@@ -30,9 +30,16 @@ class HomeScreen extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
-        title: const Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('منصتي'),
-          Text('الإصدار $appVersion', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset('assets/brand/icon.png', width: 34, height: 34),
+          ),
+          const SizedBox(width: 10),
+          const Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('NEXA نيكسا'),
+            Text('الإصدار $appVersion', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+          ]),
         ]),
         leading: IconButton(
           tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',

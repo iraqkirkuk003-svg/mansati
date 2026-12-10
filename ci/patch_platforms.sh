@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# يعدّل ملفات المنصات الي يولدها `flutter create` حتى تناسب منصتي.
+# يعدّل ملفات المنصات الي يولدها `flutter create` حتى تناسب نيكسا.
 set -euo pipefail
 
 if [ -d android ]; then
@@ -8,7 +8,7 @@ import re, pathlib
 p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
 s = p.read_text(encoding='utf-8')
 # اسم التطبيق بالعربي
-s = re.sub(r'android:label="[^"]*"', 'android:label="منصتي"', s, count=1)
+s = re.sub(r'android:label="[^"]*"', 'android:label="نيكسا"', s, count=1)
 # إنترنت (للذكاء الاصطناعي والنقل) + كاميرا
 perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -75,12 +75,20 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 class MainActivity : FlutterFragmentActivity()
 KT
   fi
+  # أيقونة نيكسا (عادية + متكيفة)
+  cp -r ci/brand/android/res/. android/app/src/main/res/
+  if ! grep -q 'android:icon=' android/app/src/main/AndroidManifest.xml; then
+    sed -i 's/<application/<application android:icon="@mipmap\/ic_launcher"/' android/app/src/main/AndroidManifest.xml
+  fi
   echo "Android patched"
 fi
 
 if [ -d windows ]; then
-  # عنوان النافذة: منصتي
-  sed -i 's/window.Create(L"[^"]*"/window.Create(L"\\u0645\\u0646\\u0635\\u062a\\u064a"/' windows/runner/main.cpp
+  # عنوان النافذة: NEXA نيكسا
+  sed -i 's/window.Create(L"[^"]*"/window.Create(L"NEXA \\u0646\\u064a\\u0643\\u0633\\u0627"/' windows/runner/main.cpp
+  # أيقونة نيكسا واسم البرنامج NEXA.exe
+  cp ci/brand/windows/app_icon.ico windows/runner/resources/app_icon.ico
+  sed -i 's/set(BINARY_NAME "[^"]*")/set(BINARY_NAME "NEXA")/' windows/CMakeLists.txt
   # إصلاح توافق إضافة البصمة (local_auth_windows) مع Visual Studio الجديد
   if ! grep -q _SILENCE_EXPERIMENTAL_COROUTINE windows/CMakeLists.txt; then
     sed -i '0,/^project(/s//add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)\nproject(/' windows/CMakeLists.txt

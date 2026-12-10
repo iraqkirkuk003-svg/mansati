@@ -32,7 +32,7 @@ class _LockScreenState extends State<LockScreen> {
     final state = AppScope.read(context);
     try {
       final ok = await _auth.authenticate(
-        localizedReason: 'افتح منصتي',
+        localizedReason: 'افتح نيكسا',
         options: const AuthenticationOptions(stickyAuth: true),
       );
       if (ok && mounted) state.unlock();
@@ -80,9 +80,12 @@ class _LockScreenState extends State<LockScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.lock_rounded, size: 56, color: scheme.primary),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset('assets/brand/icon.png', width: 88, height: 88),
+                  ),
                   const SizedBox(height: 12),
-                  Text('منصتي',
+                  Text('NEXA نيكسا',
                       style: Theme.of(context)
                           .textTheme
                           .headlineMedium

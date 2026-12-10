@@ -40,6 +40,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/brand/icon.png
+    - assets/brand/banner.jpg
     - assets/fonts/NotoNaskhArabic-Regular.ttf
     - assets/fonts/NotoNaskhArabic-Bold.ttf
   fonts:

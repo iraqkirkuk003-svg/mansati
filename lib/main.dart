@@ -59,7 +59,7 @@ class _MansatiAppState extends State<MansatiApp> {
         listenable: state,
         builder: (context, _) => MaterialApp(
           navigatorKey: navigatorKey,
-          title: 'منصتي',
+          title: 'NEXA نيكسا',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),
           supportedLocales: const [Locale('ar'), Locale('en')],

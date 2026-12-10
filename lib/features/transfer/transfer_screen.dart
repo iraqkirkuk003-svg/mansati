@@ -12,9 +12,9 @@ import '../../core/file_store.dart';
 import '../../core/transfer/lan.dart';
 import '../common/pick.dart';
 
-/// مجلد الاستلام بالجهاز: التنزيلات/منصتي - المستلمة (وإذا ما يسمح الجهاز، مجلد منصتي الخاص).
+/// مجلد الاستلام بالجهاز: التنزيلات/نيكسا - المستلمة (وإذا ما يسمح الجهاز، مجلد نيكسا الخاص).
 Future<Directory> receiveFolder() async {
-  const name = 'منصتي - المستلمة';
+  const name = 'نيكسا - المستلمة';
   final tries = <Directory>[
     if (Platform.isAndroid) Directory('/storage/emulated/0/Download/$name'),
     if (!Platform.isAndroid) ...[
@@ -82,7 +82,7 @@ class _ReceiveState extends State<_Receive> {
       final store = await FileStore.instance();
       final dir = await receiveFolder();
       final rx = LanReceiver(onFile: (name, bytes, path) async {
-        // نسخة بالجهاز بنفس ترتيب المجلدات + نسخة بمنصتي (تنفتح بالقارئ)
+        // نسخة بالجهاز بنفس ترتيب المجلدات + نسخة بنيكسا (تنفتح بالقارئ)
         final rel = path ?? name;
         final f = File('${dir.path}/$rel'.replaceAll('/', Platform.pathSeparator));
         await f.parent.create(recursive: true);
@@ -259,7 +259,7 @@ class _SendState extends State<_Send> {
   }
 
   Future<void> _sendStored() async {
-    final files = await pickStoredFiles(context, title: 'اختار من ملفاتي بمنصتي');
+    final files = await pickStoredFiles(context, title: 'اختار من ملفاتي بنيكسا');
     await _sendAll([for (final f in files) (f.name, null, () => File(f.path).readAsBytes())]);
   }
 
@@ -293,7 +293,7 @@ class _SendState extends State<_Send> {
             _SendButton(icon: Icons.insert_drive_file_rounded, label: 'ملفات أو مستندات', onTap: _busy ? null : _sendFiles),
             _SendButton(icon: Icons.photo_library_rounded, label: 'صور', onTap: _busy ? null : _sendImages),
             _SendButton(icon: Icons.folder_copy_rounded, label: 'مجلد كامل بملفاته', onTap: _busy ? null : _sendFolder),
-            _SendButton(icon: Icons.inventory_2_rounded, label: 'من ملفاتي بمنصتي', onTap: _busy ? null : _sendStored),
+            _SendButton(icon: Icons.inventory_2_rounded, label: 'من ملفاتي بنيكسا', onTap: _busy ? null : _sendStored),
           ],
         ),
         if (_busy)

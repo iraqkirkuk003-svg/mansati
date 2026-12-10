@@ -9,7 +9,7 @@ import 'desktop_oauth.dart';
 import 'drive_client.dart';
 import 'google_config.dart';
 
-/// حساب Google واحد لمنصتي (هاتف: مكتبة Google الرسمية، لابتوب: المتصفح).
+/// حساب Google واحد لنيكسا (هاتف: مكتبة Google الرسمية، لابتوب: المتصفح).
 class GoogleAccount {
   GoogleAccount._();
   static final GoogleAccount instance = GoogleAccount._();

@@ -1,4 +1,4 @@
-name: بناء منصتي
+name: بناء نيكسا
 
 on:
   push:
@@ -43,11 +43,11 @@ jobs:
           flutter pub get
           flutter build apk --release --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-release.apk out/mansati-$APP_VERSION.apk
+          cp build/app/outputs/flutter-apk/app-release.apk out/nexa-$APP_VERSION.apk
 
       - name: التأكد إن رقم الإصدار داخل التطبيق
         run: |
-          mkdir -p /tmp/apk && cd /tmp/apk && unzip -o -q $GITHUB_WORKSPACE/out/mansati-$APP_VERSION.apk 'lib/arm64-v8a/libapp.so'
+          mkdir -p /tmp/apk && cd /tmp/apk && unzip -o -q $GITHUB_WORKSPACE/out/nexa-$APP_VERSION.apk 'lib/arm64-v8a/libapp.so'
           python3 -c "
           import os,sys
           v=os.environ['APP_VERSION']; b=open('lib/arm64-v8a/libapp.so','rb').read()
@@ -97,7 +97,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "out\mansati-windows-$env:APP_VERSION.zip"
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "out\nexa-windows-$env:APP_VERSION.zip"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -118,8 +118,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
-          name: منصتي ${{ env.APP_VERSION }}
+          name: NEXA نيكسا ${{ env.APP_VERSION }}
           body: |
             📱 للأندرويد: نزّل ملف `.apk` ونصّبه.
-            💻 للابتوب: نزّل ملف `.zip`، فك الضغط، وشغّل `mansati.exe`.
+            💻 للابتوب: نزّل ملف `.zip`، فك الضغط، وشغّل `NEXA.exe`.
           files: dist/*

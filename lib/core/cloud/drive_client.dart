@@ -30,7 +30,7 @@ class DriveError implements Exception {
 /// يجيب مفتاح وصول صالح. force=true يعني جدده (بعد رفض 401).
 typedef TokenProvider = Future<String> Function({bool force});
 
-/// تعامل مباشر ويه Google Drive API v3 (رفع، قائمة، تنزيل، حذف) داخل مجلد منصتي.
+/// تعامل مباشر ويه Google Drive API v3 (رفع، قائمة، تنزيل، حذف) داخل مجلد نيكسا.
 class DriveClient {
   DriveClient(this._token, {http.Client? client}) : _http = client ?? http.Client();
   final TokenProvider _token;
@@ -71,7 +71,18 @@ class DriveClient {
 
   static String _q(String s) => s.replaceAll(r'\', r'\\').replaceAll("'", r"\'");
 
-  /// يرجع مجلد منصتي بالدرايف، ويسويه إذا ما موجود.
+  /// يدور على مجلد بالاسم بدون ما يسويه (null إذا ما موجود).
+  Future<String?> findFolder(String name) async {
+    final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
+      'q': "name = '${_q(name)}' and mimeType = '$_folderMime' and trashed = false",
+      'fields': 'files(id)',
+      'spaces': 'drive',
+    }));
+    final files = (jsonDecode(r.body)['files'] as List?) ?? const [];
+    return files.isEmpty ? null : files.first['id'] as String;
+  }
+
+  /// يرجع مجلد نيكسا بالدرايف، ويسويه إذا ما موجود.
   Future<String> ensureFolder(String name) async {
     final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
       'q': "name = '${_q(name)}' and mimeType = '$_folderMime' and trashed = false",

@@ -147,7 +147,7 @@ class LoopbackReceiver {
         req.response.write('<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">'
             '<body style="font-family:sans-serif;text-align:center;padding-top:80px">'
             '<h2>${ok ? 'تم تسجيل الدخول ✅' : 'ما تم تسجيل الدخول ❌'}</h2>'
-            '<p>${ok ? 'ارجع لمنصتي، تكدر تسد هاي الصفحة.' : 'ارجع لمنصتي وحاول مرة ثانية.'}</p></body></html>');
+            '<p>${ok ? 'ارجع لنيكسا، تكدر تسد هاي الصفحة.' : 'ارجع لنيكسا وحاول مرة ثانية.'}</p></body></html>');
         await req.response.close();
         if (q['error'] != null) {
           throw OAuthError(q['error'] == 'access_denied' ? 'انلغى تسجيل الدخول' : 'خطأ من Google: ${q['error']}');

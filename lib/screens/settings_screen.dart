@@ -107,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(
         title: const Column(mainAxisSize: MainAxisSize.min, children: [
           Text('الإعدادات'),
-          Text('منصتي • الإصدار $appVersion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+          Text('نيكسا • الإصدار $appVersion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
         ]),
       ),
       body: ListView(
@@ -205,9 +205,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(),
           const _Header('حول'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Image.asset('assets/brand/banner.jpg', fit: BoxFit.cover),
+              ),
+            ),
+          ),
           const ListTile(
             leading: Icon(Icons.info_outline_rounded),
-            title: Text('منصتي'),
+            title: Text('NEXA نيكسا'),
             subtitle: Text('الإصدار $appVersion'),
           ),
         ],

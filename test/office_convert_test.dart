@@ -15,7 +15,7 @@ final out = Directory('build/test_out')..createSync(recursive: true);
 void save(String n, Uint8List b) => File('${out.path}/$n').writeAsBytesSync(b);
 
 void main() {
-  test('بوربوينت: بناء + قراءة بقارئ منصتي (نص وجداول عربية)', () {
+  test('بوربوينت: بناء + قراءة بقارئ نيكسا (نص وجداول عربية)', () {
     final rows = [
       ['ت', 'الاسم', 'الرتبة'],
       for (var i = 1; i <= 30; i++) ['$i', 'اسم رقم $i عبد الأمير', i.isEven ? 'نقيب' : 'عريف'],

@@ -115,7 +115,12 @@ class _BackupScreenState extends State<BackupScreen> {
     await _run(() async {
       drive = GoogleAccount.instance.drive();
       final folder = await drive!.ensureFolder(GoogleConfig.backupFolderName);
-      files = await drive!.list(folder);
+      final all = await drive!.list(folder);
+      // النسخ القديمة (قبل تغيير الاسم) تنعرض هم
+      final old = await drive!.findFolder(GoogleConfig.oldBackupFolderName);
+      if (old != null) all.addAll(await drive!.list(old));
+      all.sort((a, b) => (b.modified ?? DateTime(2000)).compareTo(a.modified ?? DateTime(2000)));
+      files = all;
     });
     if (!mounted || files == null) return;
     if (files!.isEmpty) return _msg('ماكو نسخ بالدرايف بعد');
@@ -176,7 +181,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_busy) const LinearProgressIndicator(),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('النسخة فيها كل ملفاتك بمنصتي + قوالب المستمسكات + الإعدادات (بدون الرمز السري).',
+            child: Text('النسخة فيها كل ملفاتك بنيكسا + قوالب المستمسكات + الإعدادات (بدون الرمز السري).',
                 style: TextStyle(height: 1.6)),
           ),
           // ── Google Drive ──
@@ -190,7 +195,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 leading: CircleAvatar(child: Icon(signed ? Icons.verified_user_rounded : Icons.account_circle_rounded)),
                 title: Text(signed ? _email! : 'تسجيل الدخول بحساب Google'),
                 subtitle: Text(signed
-                    ? 'منصتي تشوف بس ملفاتها بالدرايف (مجلد "${GoogleConfig.backupFolderName}")'
+                    ? 'نيكسا تشوف بس ملفاتها بالدرايف (مجلد "${GoogleConfig.backupFolderName}")'
                     : 'حتى ترفع النسخ مباشرة للدرايف وتسترجعها من أي جهاز'),
                 trailing: signed
                     ? TextButton(onPressed: _busy ? null : _signOut, child: const Text('خروج'))
@@ -206,7 +211,7 @@ class _BackupScreenState extends State<BackupScreen> {
                 child: SwitchListTile(
                   secondary: const Icon(Icons.autorenew_rounded, size: 30),
                   title: const Text('نسخ تلقائي يومي للدرايف'),
-                  subtitle: const Text('مرة باليوم وقت تفتح منصتي، ويبقي آخر 10 نسخ تلقائية'),
+                  subtitle: const Text('مرة باليوم وقت تفتح نيكسا، ويبقي آخر 10 نسخ تلقائية'),
                   value: _auto,
                   onChanged: _busy ? null : _toggleAuto,
                 ),

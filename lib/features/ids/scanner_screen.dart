@@ -76,7 +76,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
   Future<Uint8List> _pdf() => imagesToPdf([for (final p in _pages) p.bytes], fit: ImageFit.a4Contain);
 
-  /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، وتنحفظ نسخة بمنصتي.
+  /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، وتنحفظ نسخة بنيكسا.
   Future<void> _share() async {
     setState(() => _busy = true);
     try {

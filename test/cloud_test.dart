@@ -120,7 +120,7 @@ void main() {
         log.add('${r.method} ${r.url.path}');
         expect(r.headers['Authorization'], 'Bearer T');
         if (r.method == 'GET' && r.url.path == '/drive/v3/files' && r.url.queryParameters['q']!.contains('mimeType')) {
-          expect(r.url.queryParameters['q'], contains("name = 'منصتي - نسخ احتياطية'"));
+          expect(r.url.queryParameters['q'], contains("name = 'نيكسا - نسخ احتياطية'"));
           return http.Response(jsonEncode({'files': created ? [{'id': 'F1'}] : []}), 200);
         }
         if (r.method == 'POST' && r.url.path == '/drive/v3/files') {
@@ -196,7 +196,7 @@ void main() {
 
   test('اسم النسخة', () {
     final at = DateTime(2026, 12, 10, 9, 5);
-    expect(backupName(at: at), 'منصتي - نسخة احتياطية 2026-12-10 0905.zip');
+    expect(backupName(at: at), 'نيكسا - نسخة احتياطية 2026-12-10 0905.zip');
     expect(backupName(auto: true, at: at), startsWith(autoPrefix));
   });
 }

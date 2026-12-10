@@ -12,13 +12,13 @@ const backupSettingsKeys = ['theme_mode', 'id_templates_v1', 'persons_v1'];
 
 const kAutoDrive = 'auto_drive_backup';
 const kLastDrive = 'last_drive_backup';
-const autoPrefix = 'منصتي - نسخة تلقائية';
+const autoPrefix = 'نيكسا - نسخة تلقائية';
 const keepAuto = 10;
 
 String backupName({bool auto = false, DateTime? at}) {
   final d = at ?? DateTime.now();
   String two(int x) => x.toString().padLeft(2, '0');
-  final p = auto ? autoPrefix : 'منصتي - نسخة احتياطية';
+  final p = auto ? autoPrefix : 'نيكسا - نسخة احتياطية';
   return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}.zip';
 }
 

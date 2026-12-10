@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'file_kind.dart';
 
-/// ملف محفوظ داخل منصتي.
+/// ملف محفوظ داخل نيكسا.
 class StoredFile {
   StoredFile({
     required this.id,
@@ -52,7 +52,7 @@ class StoredFile {
 }
 
 /// مخزن الملفات: نسخة من كل ملف تفتحه تنحفظ داخل مجلد التطبيق الخاص
-/// (ما يشوفه غير منصتي)، حتى تبقى متاحة حتى لو انحذف الأصل.
+/// (ما يشوفه غير نيكسا)، حتى تبقى متاحة حتى لو انحذف الأصل.
 class FileStore {
   FileStore._(this._base);
 
@@ -148,9 +148,9 @@ class FileStore {
   Future<(int, Map<String, dynamic>)> importZip(Uint8List bytes) async {
     final a = ZipDecoder().decodeBytes(bytes);
     final manifest = a.find('manifest.json');
-    if (manifest == null) throw const FormatException('هذا الملف مو نسخة احتياطية من منصتي');
+    if (manifest == null) throw const FormatException('هذا الملف مو نسخة احتياطية من نيكسا');
     final m = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
-    if (m['app'] != 'mansati') throw const FormatException('هذا الملف مو نسخة احتياطية من منصتي');
+    if (m['app'] != 'mansati') throw const FormatException('هذا الملف مو نسخة احتياطية من نيكسا');
     final idx = a.find('files/index.json');
     var added = 0;
     if (idx != null) {

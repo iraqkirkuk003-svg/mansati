@@ -127,7 +127,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
-                    child: Text('يدور بكل ملفاتك بمنصتي (وورد، إكسل، PDF، بوربوينت، CSV، نصوص).\n'
+                    child: Text('يدور بكل ملفاتك بنيكسا (وورد، إكسل، PDF، بوربوينت، CSV، نصوص).\n'
                         'يتجاهل اختلاف الكتابة: حمزة = حمزه، ١٢٣ = 123.\n'
                         'للبحث داخل الصور: حول الصورة لنص أولاً من "الذكاء الاصطناعي".',
                         textAlign: TextAlign.center, style: TextStyle(height: 1.8)),

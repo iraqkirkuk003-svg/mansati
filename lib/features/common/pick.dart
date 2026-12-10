@@ -8,7 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 
-/// اختيار ملفات: من الجهاز (تنضاف نسخة لمنصتي) أو من ملفات منصتي نفسها.
+/// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
   BuildContext context, {
   Set<FileKind>? kinds,
@@ -51,7 +51,7 @@ Future<List<StoredFile>> pickStoredFiles(
           ),
           ListTile(
             leading: const Icon(Icons.inventory_2_rounded),
-            title: const Text('من ملفاتي بمنصتي'),
+            title: const Text('من ملفاتي بنيكسا'),
             subtitle: Text(inStore == 0 ? 'ماكو ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
             enabled: inStore > 0,
             onTap: () => Navigator.pop(ctx, 'store'),
@@ -99,7 +99,7 @@ Future<List<StoredFile>> pickStoredFiles(
   if (!context.mounted) return [];
   if (files.isEmpty) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('ماكو ملفات مناسبة بمنصتي بعد')));
+        .showSnackBar(const SnackBar(content: Text('ماكو ملفات مناسبة بنيكسا بعد')));
     return [];
   }
   final selected = <StoredFile>{};

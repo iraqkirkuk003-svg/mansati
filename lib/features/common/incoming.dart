@@ -7,7 +7,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart';
 
-/// "مشاركة ← منصتي" من أي تطبيق (واتساب، ماسنجر، إنستا، تلغرام، المعرض...) - بالأندرويد.
+/// "مشاركة ← نيكسا" من أي تطبيق (واتساب، ماسنجر، إنستا، تلغرام، المعرض...) - بالأندرويد.
 class IncomingFiles {
   IncomingFiles(this.navigatorKey);
   final GlobalKey<NavigatorState> navigatorKey;

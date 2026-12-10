@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// قسم من أقسام منصتي.
+/// قسم من أقسام نيكسا.
 class Section {
   const Section({
     required this.title,

@@ -63,8 +63,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('حذف من منصتي؟'),
-        content: Text('"${f.name}" ينحذف من منصتي بس. الملف الأصلي بجهازك يبقى مثل ما هو.'),
+        title: const Text('حذف من نيكسا؟'),
+        content: Text('"${f.name}" ينحذف من نيكسا بس. الملف الأصلي بجهازك يبقى مثل ما هو.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
@@ -152,7 +152,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               },
                               itemBuilder: (_) => const [
                                 PopupMenuItem(value: 'share', child: Text('مشاركة')),
-                                PopupMenuItem(value: 'delete', child: Text('حذف من منصتي')),
+                                PopupMenuItem(value: 'delete', child: Text('حذف من نيكسا')),
                               ],
                             ),
                           );

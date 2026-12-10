@@ -10,7 +10,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart';
 
-/// يحفظ ناتج بمنصتي ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
+/// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
 Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
     {String title = 'تم ✅'}) async {
   if (outputs.isEmpty) {
@@ -36,7 +36,7 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('انحفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بمنصتي (بالقارئ).'),
+            Text('انحفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بنيكسا (بالقارئ).'),
             const SizedBox(height: 8),
             for (final f in saved) _OutputTile(file: f),
           ],
