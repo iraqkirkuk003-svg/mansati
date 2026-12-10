@@ -12,13 +12,16 @@ import 'scan_editor.dart';
 
 /// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
 class ScannerScreen extends StatefulWidget {
-  const ScannerScreen({super.key});
+  const ScannerScreen({super.key, this.initialPages = const []});
+
+  /// صفحات جاهزة (للتجارب أو لما تنفتح من مكان ثاني).
+  final List<Uint8List> initialPages;
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
 class _ScannerScreenState extends State<ScannerScreen> {
-  final _pages = <Uint8List>[];
+  late final _pages = <Uint8List>[...widget.initialPages];
   bool _busy = false;
 
   bool get _android => !kIsWeb && Platform.isAndroid;

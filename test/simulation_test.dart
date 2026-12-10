@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mansati/app_state.dart';
 import 'package:mansati/core/checker/checker.dart';
 import 'package:mansati/core/tables/table_source.dart';
+import 'package:image/image.dart' as img;
 import 'package:mansati/features/checker/checker_screen.dart';
+import 'package:mansati/features/ids/scanner_screen.dart';
 import 'package:mansati/main.dart';
 import 'package:mansati/screens/settings_screen.dart';
 import 'package:mansati/sections.dart';
@@ -239,5 +241,32 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     final r = tester.getRect(last);
     expect(r.bottom, lessThanOrEqualTo(844 - 48), reason: 'رقم الإصدار تحت شريط التنقل');
+  });
+
+  testWidgets('الماسح: أزرار المسح والإضافة والمشاركة', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Widget app(List<Uint8List> pages) => MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+          home: ScannerScreen(initialPages: pages),
+        );
+    await tester.pumpWidget(app(const []));
+    await tester.pump();
+    expect(find.text('مسح صفحة'), findsOneWidget);
+    expect(find.text('إضافة صورة'), findsOneWidget);
+    expect(find.text('مشاركة'), findsNothing);
+    final png = Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 28)));
+    await tester.pumpWidget(app([png, png]));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('مسح جديد'), findsOneWidget);
+    expect(find.text('إضافة صورة'), findsOneWidget);
+    expect(find.text('مشاركة'), findsOneWidget);
+    expect(find.byTooltip('مشاركة PDF'), findsOneWidget);
+    expect(find.text('حفظ PDF'), findsOneWidget);
+    expect(find.text('صفحة 2'), findsOneWidget);
+    await _shot(tester, 'scanner_pages');
   });
 }
