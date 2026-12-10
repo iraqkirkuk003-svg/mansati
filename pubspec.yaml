@@ -25,6 +25,8 @@ dependencies:
   printing: any
   image: any
   receive_sharing_intent: any
+  image_picker: any
+  http: any
 
 dev_dependencies:
   flutter_test:
