@@ -8,8 +8,14 @@ import '../../core/ooxml/xlsx_parser.dart' show colName;
 
 /// عرض جدول كبير بسرعة: رؤوس أعمدة (A، B...)، أرقام صفوف، بحث، ونسخ خلية بالضغط.
 class DataTableView extends StatefulWidget {
-  const DataTableView({super.key, required this.rows});
+  const DataTableView({super.key, required this.rows, this.onEdit, this.edited = const {}});
   final List<List<String>> rows;
+
+  /// إذا موجود: الضغط على خلية يعدلها (بدل النسخ).
+  final void Function(int row, int col)? onEdit;
+
+  /// خلايا معدلة تنعرض بلون مميز (row * 100000 + col).
+  final Set<int> edited;
 
   @override
   State<DataTableView> createState() => _DataTableViewState();
@@ -78,14 +84,14 @@ class _DataTableViewState extends State<DataTableView> {
     final total = _numW + _widths.fold<double>(0, (a, b) => a + b);
     final border = BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6), width: 0.6);
 
-    Widget cell(String text, double w, {bool header = false, VoidCallback? onTap}) {
+    Widget cell(String text, double w, {bool header = false, bool mark = false, VoidCallback? onTap}) {
       final child = Container(
         width: w,
         height: _rowH,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: AlignmentDirectional.centerStart,
         decoration: BoxDecoration(
-          color: header ? scheme.surfaceContainerHighest : null,
+          color: header ? scheme.surfaceContainerHighest : (mark ? Colors.yellow.withValues(alpha: 0.35) : null),
           border: Border(right: border, bottom: border),
         ),
         child: Text(
@@ -142,7 +148,9 @@ class _DataTableViewState extends State<DataTableView> {
                           return Row(children: [
                             cell('${r + 1}', _numW, header: true),
                             for (var c = 0; c < _cols; c++)
-                              cell(row[c], _widths[c], onTap: row[c].isEmpty
+                              cell(row[c], _widths[c], mark: widget.edited.contains(r * 100000 + c), onTap: widget.onEdit != null
+                                  ? () => widget.onEdit!(r, c)
+                                  : row[c].isEmpty
                                   ? null
                                   : () {
                                       Clipboard.setData(ClipboardData(text: row[c]));

@@ -9,7 +9,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 
 /// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة).
-const _settingsKeys = ['theme_mode', 'id_templates_v1'];
+const _settingsKeys = ['theme_mode', 'id_templates_v1', 'persons_v1'];
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
@@ -72,8 +72,10 @@ class _BackupScreenState extends State<BackupScreen> {
         final store = await FileStore.instance();
         final (added, settings) = await store.importZip(await picked.first.readAsBytes());
         final prefs = await SharedPreferences.getInstance();
-        final t = settings['id_templates_v1'];
-        if (t is String) await prefs.setString('id_templates_v1', t);
+        for (final k in ['id_templates_v1', 'persons_v1']) {
+          final v = settings[k];
+          if (v is String && (prefs.getString(k) == null)) await prefs.setString(k, v);
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('انسترجع ✅ انضاف $added ملف')));
         }

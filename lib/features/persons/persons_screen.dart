@@ -1,0 +1,211 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/file_store.dart';
+import '../../core/normalize.dart';
+import '../common/pick.dart';
+import '../reader/reader_screen.dart';
+
+/// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
+class Person {
+  Person({required this.id, required this.name, this.stat = '', this.note = '', List<String>? files})
+      : files = files ?? [];
+  final String id;
+  String name, stat, note;
+  final List<String> files;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'stat': stat, 'note': note, 'files': files};
+  static Person fromJson(Map<String, dynamic> j) => Person(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        stat: j['stat'] as String? ?? '',
+        note: j['note'] as String? ?? '',
+        files: [for (final f in (j['files'] as List? ?? const [])) '$f'],
+      );
+}
+
+const _k = 'persons_v1';
+
+Future<List<Person>> loadPersons() async {
+  final raw = (await SharedPreferences.getInstance()).getString(_k);
+  if (raw == null) return [];
+  try {
+    return [for (final j in jsonDecode(raw) as List) Person.fromJson(j as Map<String, dynamic>)];
+  } catch (_) {
+    return [];
+  }
+}
+
+Future<void> savePersons(List<Person> l) async =>
+    (await SharedPreferences.getInstance()).setString(_k, jsonEncode([for (final p in l) p.toJson()]));
+
+class PersonsScreen extends StatefulWidget {
+  const PersonsScreen({super.key});
+  @override
+  State<PersonsScreen> createState() => _PersonsScreenState();
+}
+
+class _PersonsScreenState extends State<PersonsScreen> {
+  List<Person> _all = [];
+  String _q = '';
+
+  @override
+  void initState() {
+    super.initState();
+    loadPersons().then((l) => setState(() => _all = l));
+  }
+
+  Future<void> _edit(Person? p) async {
+    final name = TextEditingController(text: p?.name ?? '');
+    final stat = TextEditingController(text: p?.stat ?? '');
+    final note = TextEditingController(text: p?.note ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(p == null ? 'شخص جديد' : 'تعديل'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
+          TextField(controller: stat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرقم الإحصائي (اختياري)')),
+          TextField(controller: note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
+        ]),
+        actions: [
+          if (p != null)
+            TextButton(
+              onPressed: () {
+                _all.remove(p);
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('حذف'),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty) return;
+              if (p == null) {
+                _all.add(Person(id: '${DateTime.now().microsecondsSinceEpoch}', name: name.text.trim(), stat: stat.text.trim(), note: note.text.trim()));
+              } else {
+                p
+                  ..name = name.text.trim()
+                  ..stat = stat.text.trim()
+                  ..note = note.text.trim();
+              }
+              Navigator.pop(ctx, true);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await savePersons(_all);
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = compareKey(_q);
+    final shown = _all.where((p) => q.isEmpty || compareKey(p.name).contains(q) || compareKey(p.stat).contains(q)).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return Scaffold(
+      appBar: AppBar(title: const Text('ملفات الأشخاص')),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.person_add_rounded),
+        label: const Text('شخص جديد'),
+        onPressed: () => _edit(null),
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'بالاسم أو الرقم الإحصائي'),
+            onChanged: (v) => setState(() => _q = v),
+          ),
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? const Center(child: Text('ماكو أشخاص بعد. هذا القسم اختياري، تسويه إذا تحتاجه.'))
+              : ListView(children: [
+                  for (final p in shown)
+                    ListTile(
+                      leading: CircleAvatar(child: Text(p.name.characters.first)),
+                      title: Text(p.name),
+                      subtitle: Text([if (p.stat.isNotEmpty) p.stat, '${p.files.length} ملف', if (p.note.isNotEmpty) p.note].join(' • ')),
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => _PersonPage(person: p, all: _all)));
+                        setState(() {});
+                      },
+                      onLongPress: () => _edit(p),
+                    ),
+                ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PersonPage extends StatefulWidget {
+  const _PersonPage({required this.person, required this.all});
+  final Person person;
+  final List<Person> all;
+  @override
+  State<_PersonPage> createState() => _PersonPageState();
+}
+
+class _PersonPageState extends State<_PersonPage> {
+  List<StoredFile> _files = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final store = await FileStore.instance();
+    final byId = {for (final f in store.files) f.id: f};
+    setState(() => _files = [for (final id in widget.person.files) if (byId[id] != null) byId[id]!]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.person;
+    return Scaffold(
+      appBar: AppBar(title: Text(p.name)),
+      floatingActionButton: FloatingActionButton.extended(
+        icon: const Icon(Icons.attach_file_rounded),
+        label: const Text('إضافة ملفات'),
+        onPressed: () async {
+          final picked = await pickStoredFiles(context, title: 'مستمسكات وملفات ${p.name}');
+          for (final f in picked) {
+            if (!p.files.contains(f.id)) p.files.add(f.id);
+          }
+          await savePersons(widget.all);
+          await _load();
+        },
+      ),
+      body: _files.isEmpty
+          ? const Center(child: Text('ماكو ملفات بعد'))
+          : ListView(children: [
+              if (p.stat.isNotEmpty) ListTile(leading: const Icon(Icons.numbers_rounded), title: Text(p.stat)),
+              for (final f in _files)
+                ListTile(
+                  leading: Icon(f.kind.icon, color: f.kind.color),
+                  title: Text(f.name),
+                  onTap: () => openStoredFile(context, f),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.link_off_rounded),
+                    tooltip: 'شيل من ملف الشخص',
+                    onPressed: () async {
+                      p.files.remove(f.id);
+                      await savePersons(widget.all);
+                      await _load();
+                    },
+                  ),
+                ),
+            ]),
+    );
+  }
+}

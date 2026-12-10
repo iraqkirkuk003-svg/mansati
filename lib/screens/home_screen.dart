@@ -10,6 +10,9 @@ import '../features/print/print_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/transfer/transfer_screen.dart';
 import '../features/converter/converter_screen.dart';
+import '../features/editor/editor_screen.dart';
+import '../features/image_edit/image_edit_screen.dart';
+import '../features/persons/persons_screen.dart';
 import '../features/ids/ids_screen.dart';
 import '../features/ids/scanner_screen.dart';
 import '../features/pdf_tools/pdf_tools_screen.dart';
@@ -180,6 +183,9 @@ void openSection(BuildContext context, Section s) {
     'البحث الشامل' => const SearchScreen(),
     'النسخ الاحتياطي' => const BackupScreen(),
     'المزامنة والنقل' => const TransferScreen(),
+    'المحرر' => const EditorScreen(),
+    'تعديل الصور' => const ImageEditScreen(),
+    'ملفات الأشخاص' => const PersonsScreen(),
     _ => SectionScreen(section: s),
   };
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
