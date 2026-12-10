@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../features/reader/reader_screen.dart';
 import '../sections.dart';
 import 'section_screen.dart';
 import 'settings_screen.dart';
@@ -150,5 +151,9 @@ class _SectionCard extends StatelessWidget {
 }
 
 void openSection(BuildContext context, Section s) {
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => SectionScreen(section: s)));
+  final Widget page = switch (s.title) {
+    'القارئ' => const ReaderScreen(),
+    _ => SectionScreen(section: s),
+  };
+  Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 }

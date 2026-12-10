@@ -1,0 +1,84 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import 'ooxml/package.dart';
+
+enum FileKind {
+  pdf('PDF', Icons.picture_as_pdf_rounded, Color(0xFFEF4444)),
+  word('وورد', Icons.description_rounded, Color(0xFF2563EB)),
+  excel('إكسل', Icons.grid_on_rounded, Color(0xFF16A34A)),
+  powerpoint('بوربوينت', Icons.slideshow_rounded, Color(0xFFEA580C)),
+  csv('CSV', Icons.table_rows_rounded, Color(0xFF0D9488)),
+  image('صورة', Icons.image_rounded, Color(0xFFDB2777)),
+  text('نص', Icons.notes_rounded, Color(0xFF64748B)),
+  legacyOffice('أوفيس قديم', Icons.history_rounded, Color(0xFFA16207)),
+  unknown('ملف', Icons.insert_drive_file_rounded, Color(0xFF6B7280));
+
+  const FileKind(this.label, this.icon, this.color);
+  final String label;
+  final IconData icon;
+  final Color color;
+}
+
+const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif'};
+const _texts = {'txt', 'log', 'md', 'json', 'xml', 'html', 'htm'};
+
+/// يحدد نوع الملف من الامتداد، ويتأكد من محتواه إذا الامتداد مفقود أو غلط.
+FileKind detectKind(String fileName, Uint8List head) {
+  final dot = fileName.lastIndexOf('.');
+  final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
+  switch (ext) {
+    case 'pdf':
+      return FileKind.pdf;
+    case 'docx' || 'docm' || 'dotx':
+      return FileKind.word;
+    case 'xlsx' || 'xlsm' || 'xltx':
+      return FileKind.excel;
+    case 'pptx' || 'pptm' || 'ppsx':
+      return FileKind.powerpoint;
+    case 'csv' || 'tsv':
+      return FileKind.csv;
+    case 'doc' || 'xls' || 'ppt':
+      return FileKind.legacyOffice;
+  }
+  if (_images.contains(ext)) return FileKind.image;
+  if (_texts.contains(ext)) return FileKind.text;
+  return sniffKind(head);
+}
+
+/// يتعرف على الملف من أول بايتات.
+FileKind sniffKind(Uint8List b) {
+  bool starts(List<int> sig) {
+    if (b.length < sig.length) return false;
+    for (var i = 0; i < sig.length; i++) {
+      if (b[i] != sig[i]) return false;
+    }
+    return true;
+  }
+
+  if (starts([0x25, 0x50, 0x44, 0x46])) return FileKind.pdf; // %PDF
+  if (starts([0x89, 0x50, 0x4E, 0x47]) || starts([0xFF, 0xD8, 0xFF]) ||
+      starts([0x47, 0x49, 0x46]) || starts([0x42, 0x4D])) {
+    return FileKind.image;
+  }
+  if (starts([0x52, 0x49, 0x46, 0x46]) && b.length > 12 && b[8] == 0x57 && b[9] == 0x45) {
+    return FileKind.image; // WEBP
+  }
+  if (starts([0xD0, 0xCF, 0x11, 0xE0])) return FileKind.legacyOffice;
+  if (starts([0x50, 0x4B, 0x03, 0x04])) {
+    try {
+      final pkg = OoxmlPackage(b);
+      if (pkg.has('word/document.xml')) return FileKind.word;
+      if (pkg.has('xl/workbook.xml')) return FileKind.excel;
+      if (pkg.has('ppt/presentation.xml')) return FileKind.powerpoint;
+    } catch (_) {}
+  }
+  return FileKind.unknown;
+}
+
+String formatSize(int bytes) {
+  if (bytes < 1024) return '$bytes بايت';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}

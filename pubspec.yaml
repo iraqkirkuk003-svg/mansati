@@ -2,7 +2,7 @@ name: mansati
 description: "منصتي - منصة شخصية لإدارة الملفات والمستمسكات والتدقيق"
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 0.2.0+1
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -15,12 +15,12 @@ dependencies:
   shared_preferences: ^2.3.2
   local_auth: ^2.3.0
   crypto: ^3.0.5
-  file_picker: any
-  pdfrx: any
-  archive: any
-  xml: any
-  share_plus: any
-  path_provider: any
+  file_picker: ^13.6.1
+  pdfrx: ^3.6.0
+  archive: ^4.7.1
+  xml: ^7.2.0
+  share_plus: ^13.3.1
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:
