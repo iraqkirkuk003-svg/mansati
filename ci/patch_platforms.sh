@@ -2,28 +2,59 @@
 # يعدّل ملفات المنصات الي يولدها `flutter create` حتى تناسب منصتي.
 set -euo pipefail
 
-# ---------- Android ----------
 if [ -d android ]; then
-  manifest=android/app/src/main/AndroidManifest.xml
-  # اسم التطبيق بالعربي
-  sed -i 's/android:label="[^"]*"/android:label="منصتي"/' "$manifest"
+  python3 - <<'PY'
+import re, pathlib
+p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+s = p.read_text(encoding='utf-8')
+# اسم التطبيق بالعربي
+s = re.sub(r'android:label="[^"]*"', 'android:label="منصتي"', s, count=1)
+# إنترنت (للذكاء الاصطناعي والنقل) + كاميرا
+perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+'''
+if 'android.permission.INTERNET' not in s:
+    s = s.replace('<application', perms + '    <application', 1)
+# استقبال الملفات من التطبيقات الثانية (مشاركة ← منصتي، وفتح بواسطة)
+filters = '''            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content" android:mimeType="*/*"/>
+            </intent-filter>
+'''
+if 'android.intent.action.SEND' not in s:
+    i = s.index('</activity>')
+    s = s[:i] + filters + '        ' + s[i:]
+p.write_text(s, encoding='utf-8')
+print('manifest patched')
+PY
 
   # local_auth يحتاج FlutterFragmentActivity
   main_kt=$(find android/app/src/main -name 'MainActivity.kt' | head -n1)
   if [ -n "$main_kt" ]; then
     pkg=$(grep -m1 '^package ' "$main_kt")
-    cat > "$main_kt" <<EOF
+    cat > "$main_kt" <<KT
 $pkg
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 
 class MainActivity : FlutterFragmentActivity()
-EOF
+KT
   fi
   echo "Android patched"
 fi
 
-# ---------- Windows ----------
 if [ -d windows ]; then
   # عنوان النافذة: منصتي
   sed -i 's/window.Create(L"[^"]*"/window.Create(L"\\u0645\\u0646\\u0635\\u062a\\u064a"/' windows/runner/main.cpp

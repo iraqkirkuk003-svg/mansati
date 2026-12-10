@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../features/converter/converter_screen.dart';
+import '../features/pdf_tools/pdf_tools_screen.dart';
 import '../features/reader/reader_screen.dart';
 import '../sections.dart';
 import 'section_screen.dart';
@@ -153,6 +155,8 @@ class _SectionCard extends StatelessWidget {
 void openSection(BuildContext context, Section s) {
   final Widget page = switch (s.title) {
     'القارئ' => const ReaderScreen(),
+    'المحوّل' => const ConverterScreen(),
+    'أدوات PDF' => const PdfToolsScreen(),
     _ => SectionScreen(section: s),
   };
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
