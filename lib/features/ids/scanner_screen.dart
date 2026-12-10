@@ -20,8 +20,16 @@ class ScannerScreen extends StatefulWidget {
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
+/// صفحة بمعرّف ثابت (حتى لو نفس الصورة انضافت مرتين ما يصير تعارض بالترتيب).
+class _Page {
+  _Page(this.bytes) : id = _next++;
+  static int _next = 0;
+  Uint8List bytes;
+  final int id;
+}
+
 class _ScannerScreenState extends State<ScannerScreen> {
-  late final _pages = <Uint8List>[...widget.initialPages];
+  late final _pages = <_Page>[for (final b in widget.initialPages) _Page(b)];
   bool _busy = false;
 
   bool get _android => !kIsWeb && Platform.isAndroid;
@@ -30,7 +38,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
   Future<void> _scan() async {
     if (_android) {
       final pages = await scanPagesAuto(context);
-      if (pages.isNotEmpty && mounted) setState(() => _pages.addAll(pages));
+      if (pages.isNotEmpty && mounted) setState(() => _pages.addAll(pages.map(_Page.new)));
       return;
     }
     await _addImages();
@@ -51,7 +59,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
           ),
         ),
       );
-      if (out != null && mounted) setState(() => _pages.add(out));
+      if (out != null && mounted) setState(() => _pages.add(_Page(out)));
     }
   }
 
@@ -59,14 +67,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
   Future<void> _edit(int i) async {
     final out = await Navigator.push<Uint8List>(
       context,
-      MaterialPageRoute(builder: (_) => ScanEditor(bytes: _pages[i], alreadyCropped: true, outWidthPx: null)),
+      MaterialPageRoute(builder: (_) => ScanEditor(bytes: _pages[i].bytes, alreadyCropped: true, outWidthPx: null)),
     );
-    if (out != null && mounted) setState(() => _pages[i] = out);
+    if (out != null && mounted) setState(() => _pages[i].bytes = out);
   }
 
   String get _pdfName => 'مسح ضوئي (${_pages.length} صفحة).pdf';
 
-  Future<Uint8List> _pdf() => imagesToPdf(_pages, fit: ImageFit.a4Contain);
+  Future<Uint8List> _pdf() => imagesToPdf([for (final p in _pages) p.bytes], fit: ImageFit.a4Contain);
 
   /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، وتنحفظ نسخة بمنصتي.
   Future<void> _share() async {
@@ -120,10 +128,10 @@ class _ScannerScreenState extends State<ScannerScreen> {
                     _pages.insert(b, _pages.removeAt(a));
                   }),
                   itemBuilder: (context, i) => Card(
-                    key: ObjectKey(_pages[i]),
+                    key: ValueKey(_pages[i].id),
                     child: ListTile(
                       onTap: () => _edit(i),
-                      leading: SizedBox(width: 56, height: 72, child: Image.memory(_pages[i], fit: BoxFit.cover)),
+                      leading: SizedBox(width: 56, height: 72, child: Image.memory(_pages[i].bytes, fit: BoxFit.cover)),
                       title: Text('صفحة ${i + 1}'),
                       subtitle: const Text('اضغط حتى تعدل الوضوح أو الإطار'),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -191,7 +199,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       onPressed: _busy
                           ? null
                           : () => deliverOutputs(context, [
-                                for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i]),
+                                for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i].bytes),
                               ]),
                     ),
                   ),
