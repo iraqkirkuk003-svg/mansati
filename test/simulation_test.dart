@@ -252,7 +252,7 @@ void main() {
           child: MaterialApp(
             theme: buildTheme(Brightness.dark),
             builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
-            home: ScannerScreen(initialPages: pages),
+            home: ScannerScreen(key: ValueKey(pages.length), initialPages: pages),
           ),
         );
     await tester.pumpWidget(app(const []));
