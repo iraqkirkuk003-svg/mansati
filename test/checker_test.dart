@@ -181,4 +181,82 @@ void main() {
       expect(String.fromCharCodes(b.sublist(3)), 'a,"b,c"\r\n"""x""",y');
     });
   });
+
+  group('دقة المطابقة', () {
+    TableFile mem(String n, List<List<String>> rows) => TableFile(
+          name: n,
+          kind: SourceKind.csv,
+          bytes: Uint8List(0),
+          sheets: [TableSheet(name: n, index: 0, rows: rows)],
+        );
+
+    test('الرقم الإحصائي بأي شكل', () {
+      expect(matchKey('stat', '81158813'), '81158813');
+      expect(matchKey('stat', '81158813.0'), '81158813');
+      expect(matchKey('stat', '٨١١٥٨٨١٣'), '81158813');
+      expect(matchKey('stat', '0081158813'), '81158813');
+      expect(matchKey('stat', '8.1158813E7'), '81158813');
+      expect(matchKey('stat', ' 81 158 813 '), '81158813');
+      expect(matchKey('stat', '199012345678'), '199012345678');
+      expect(matchKey('stat', 'ض/8'), compareKey('ض/8'));
+      expect(matchKey('name', 'عبد الأمير'), compareKey('عبدالامير'));
+    });
+
+    test('مرجع رقمي وملف نصي بأشكال مختلفة يتطابقون ويتصحح الاسم والعنوان والرتبة', () {
+      final ref = mem('ref', [
+        ['الرقم الاحصائي', 'الاسم الرباعي', 'الرتبة', 'عنوان السكن'],
+        ['81158813', 'هاشم حميد سعدون حسوني', 'عريف', 'كركوك - الحي العسكري'],
+        ['78114170', 'خالد عوده ناصر جبر', 'نائب ضابط', 'كركوك - دوميز'],
+        ['1852000229', 'احمد سلمان رحيم كاظم', 'جندي', 'الحويجة'],
+      ]);
+      final target = mem('t', [
+        ['ت', 'رقم احصائي', 'الاسم', 'الرتبه', 'السكن'],
+        ['1', '81158813.0', 'هاشم حميد سعدون', 'عريف', 'كركوك'],
+        ['2', '٧٨١١٤١٧٠', 'خالد عودة ناصر جبر', 'عريف', 'كركوك - دوميز'],
+        ['3', '01852000229', 'احمد سلمان رحيم كاظم', 'جندي', 'الحويجه'],
+      ]);
+      final s = runCheck([ref], [target], options: const CheckOptions(keyFields: ['stat'])).sheets.single;
+      expect(s.rows.map((r) => r.status), [RowStatus.diff, RowStatus.diff, RowStatus.match]);
+      final r1 = s.rows[0].diffs.map((d) => d.field).toSet();
+      expect(r1, {'name', 'address'});
+      final r2 = s.rows[1].diffs.where((d) => !d.spellingOnly).map((d) => d.field).toSet();
+      expect(r2, {'rank'}, reason: 'عودة/عوده فرق كتابة بس');
+      // التطبيق: نختار الاسم والعنوان فقط
+      final edits = buildCorrections(runCheck([ref], [target], options: const CheckOptions(keyFields: ['stat'])),
+          fields: {'name', 'address'}, includeSpelling: false);
+      final cells = edits.values.single.map((e) => '${e.row}:${e.col}=${e.value}').toList();
+      expect(cells, ['1:2=هاشم حميد سعدون حسوني', '1:4=كركوك - الحي العسكري']);
+    });
+
+    test('المطابقة بالاسم: الثلاثي ويه الرباعي يطلع "يحتاج قرارك" مو "ما موجود"', () {
+      final ref = mem('ref', [
+        ['الاسم', 'الرتبة'],
+        ['عبد الأمير ثامر راضي حمدان', 'نائب ضابط'],
+        ['علي حسين محمد', 'رائد'],
+      ]);
+      final target = mem('t', [
+        ['الاسم', 'الرتبة'],
+        ['عبدالامير ثامر راضي', 'عريف'],
+        ['علي حسين', 'رائد'],
+      ]);
+      final s = runCheck([ref], [target], options: const CheckOptions(keyFields: ['name'])).sheets.single;
+      expect(s.rows[0].status, RowStatus.conflict);
+      expect(s.rows[0].note, contains('عبد الأمير ثامر راضي حمدان'));
+      expect(s.rows[1].status, RowStatus.missing, reason: 'اسم ثنائي ما يكفي للتعرف');
+    });
+
+    test('رقم إحصائي غلط بس الاسم الثلاثي موجود: يتنبه عليه', () {
+      final ref = mem('ref', [
+        ['الرقم الاحصائي', 'الاسم'],
+        ['81753645', 'عبدالامير ثامر راضي حمدان'],
+      ]);
+      final target = mem('t', [
+        ['الرقم الاحصائي', 'الاسم'],
+        ['81100358', 'عبد الأمير ثامر راضي'],
+      ]);
+      final s = runCheck([ref], [target], options: const CheckOptions(keyFields: ['stat'])).sheets.single;
+      expect(s.rows.single.status, RowStatus.conflict);
+      expect(s.rows.single.diffs.map((d) => d.field), contains('stat'));
+    });
+  });
 }

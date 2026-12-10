@@ -130,6 +130,50 @@ List<String> effectiveFields(TableSheet s, Map<String, String> columnMap) {
 /// اسم حقل المطابقة (يدعم المركب مثل stat+name).
 String keyLabel(String key) => key.split('+').map((k) => fieldLabel(k)).join(' + ');
 
+/// حقول أرقام تعريفية: تتقارن كأرقام (81158813 = 81158813.0 = ٨١١٥٨٨١٣ = 0081158813 = 8.1158813E7).
+const _idFields = {'stat', 'jobno', 'idno', 'phone'};
+
+/// مفتاح مطابقة لقيمة حسب نوع الحقل.
+String matchKey(String field, String value) {
+  final k = compareKey(value);
+  if (!_idFields.contains(field)) return k;
+  final n = normalizeText(value).replaceAll(RegExp(r'[\s,،]'), '');
+  if (RegExp(r'^\d+(\.\d+)?e[+-]?\d+$').hasMatch(n)) {
+    final d = double.tryParse(n);
+    if (d != null && d == d.roundToDouble() && d.abs() < 1e18) return d.toInt().toString();
+  }
+  final m = RegExp(r'^0*(\d+?)(\.0+)?$').firstMatch(n);
+  if (m != null) return m.group(1)!;
+  return k;
+}
+
+/// كلمات الاسم بعد التوحيد (عبد + اسم تنحسب كلمة وحدة).
+List<String> nameTokens(String name) {
+  final words = normalizeText(name).replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ').split(' ')
+    ..removeWhere((w) => w.isEmpty);
+  final out = <String>[];
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    if ((w == 'عبد' || w == 'ابو' || w == 'ام') && i + 1 < words.length) {
+      out.add(w + words[++i]);
+    } else {
+      out.add(w);
+    }
+  }
+  return out;
+}
+
+/// اسمين لنفس الشخص إذا واحد بداية الثاني (ثلاثي ويه رباعي)، بشرط 3 كلمات على الأقل.
+bool namePrefixMatch(String a, String b) {
+  final x = nameTokens(a), y = nameTokens(b);
+  final n = x.length < y.length ? x.length : y.length;
+  if (n < 3) return false;
+  for (var i = 0; i < n; i++) {
+    if (x[i] != y[i]) return false;
+  }
+  return true;
+}
+
 /// ترتيب الحقول المفضلة كمفتاح للمطابقة.
 const keyPriority = ['stat', 'jobno', 'idno', 'chassis', 'plate', 'weapon', 'name'];
 
@@ -201,7 +245,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         for (final k in keys) {
           final v = r.values[k];
           if (v == null || v.trim().isEmpty) return null;
-          parts.add(compareKey(v));
+          parts.add(matchKey(k, v));
         }
         return parts.join('|');
       }
@@ -228,7 +272,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         final kParts = [for (final c in keyCols) c < row.length ? row[c].trim() : ''];
         if (kParts.any((p) => p.isEmpty)) continue;
         final kRaw = kParts.join(' + ');
-        final k = kParts.map(compareKey).join('|');
+        final k = [for (var i = 0; i < keys.length; i++) matchKey(keys[i], kParts[i])].join('|');
         final hits = byKey[k] ?? const [];
 
         if (hits.length > 1 && !_allSame(hits)) {
@@ -257,9 +301,37 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           continue;
         }
 
+        // المطابقة بالاسم: إذا ما انلگى حرفياً، نجرب الاسم الثلاثي ويه الرباعي
+        if (keys.length == 1 && key == 'name') {
+          final near = records.where((rc) {
+            final v = rc.values['name'];
+            return v != null && namePrefixMatch(v, kParts.first);
+          }).toList();
+          if (near.length == 1) {
+            final rec = near.first;
+            usedRefs.add(rec);
+            final diffs = _compare(row, frx, rec, compared, options.compareFields, forceInclude: {'name'});
+            rows.add(RowResult(
+              row: r,
+              status: RowStatus.conflict,
+              key: kRaw,
+              diffs: diffs,
+              refRecord: rec,
+              note: 'الاسم بالمرجع: ${rec.values['name']} (ناقص أو زايد، تأكد إنه نفس الشخص)',
+            ));
+            continue;
+          }
+        }
+
         // ما لگيناه بالمفتاح: نجرب بالاسم حتى نكشف رقم غلط
         if (keys.length == 1 && key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
-          final byN = byName[compareKey(row[nameCol])] ?? const [];
+          var byN = byName[compareKey(row[nameCol])] ?? const <RefRecord>[];
+          if (byN.isEmpty) {
+            byN = records.where((rc) {
+              final v = rc.values['name'];
+              return v != null && namePrefixMatch(v, row[nameCol]);
+            }).toList();
+          }
           if (byN.length == 1) {
             final rec = byN.first;
             usedRefs.add(rec);
