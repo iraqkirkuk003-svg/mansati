@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../core/ai/groq_client.dart';
+import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
@@ -173,6 +175,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (state.lockEnabled && _bioAvailable)
                 ? (v) => _toggleBio(state, v)
                 : null,
+          ),
+          const Divider(),
+          const _Header('الملفات الي يطلعها البرنامج'),
+          SwitchListTile(
+            secondary: const Icon(Icons.pin_outlined),
+            title: const Text('الأرقام بالملفات ١٢٣ (هندية)'),
+            subtitle: Text(OutputStyle.arabicDigits
+                ? 'وورد، PDF، بوربوينت، إكسل وCSV: ٨١١٥٨٨١٣ (بالإكسل تصير نص)'
+                : 'الأرقام تنكتب 123'),
+            value: OutputStyle.arabicDigits,
+            onChanged: (v) async {
+              OutputStyle.arabicDigits = v;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool(kArabicDigits, v);
+              setState(() {});
+            },
+          ),
+          const ListTile(
+            leading: Icon(Icons.format_textdirection_r_to_l_rounded),
+            title: Text('اتجاه المحتوى: من اليمين لليسار'),
+            subtitle: Text('الجداول والفقرات والشرائح وأوراق الإكسل تبدي من اليمين'),
           ),
           const Divider(),
           const _Header('حساب Google'),

@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../checker/checker.dart' show CellEdit;
+import '../output_style.dart';
 import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colName, colIndexOfRef;
 import 'table_source.dart';
@@ -15,6 +16,8 @@ const highlightRgb = 'FFFF00';
 
 /// يطبّق التعديلات على نسخة من الملف ويحافظ على باقي محتواه وتنسيقه كما هو.
 Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true}) {
+  // القيم الي يكتبها نيكسا تنكتب بشكل الأرقام المختار بالإعدادات
+  edits = [for (final e in edits) CellEdit(sheetIndex: e.sheetIndex, row: e.row, col: e.col, value: outDigits(e.value))];
   switch (f.kind) {
     case SourceKind.xlsx:
       return editXlsx(f.bytes, edits, highlight: highlight);
@@ -56,10 +59,12 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
 
 /// CSV بترميز UTF-8 مع BOM حتى إكسل يفتح العربي صح.
 Uint8List encodeCsv(List<List<String>> rows) {
-  String q(String v) =>
-      (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r'))
+  String q(String raw) {
+    final v = outDigits(raw);
+    return (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r'))
           ? '"${v.replaceAll('"', '""')}"'
           : v;
+  }
   final text = rows.map((r) => r.map(q).join(',')).join('\r\n');
   return Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(text)]);
 }

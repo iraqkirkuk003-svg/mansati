@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/convert/office_convert.dart';
@@ -9,6 +11,10 @@ import 'package:nexa/core/ooxml/pptx_parser.dart';
 import 'package:nexa/core/ooxml/spreadsheet.dart';
 import 'package:nexa/core/tables/pptx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/output_style.dart';
+import 'package:nexa/core/checker/checker.dart' show matchKey;
+import 'package:nexa/core/normalize.dart' show sameValue;
+import 'package:nexa/core/tables/table_writer.dart' show encodeCsv;
 
 Uint8List fx(String n) => File('test/fixtures/$n').readAsBytesSync();
 final out = Directory('build/test_out')..createSync(recursive: true);
@@ -95,5 +101,43 @@ void main() {
     final z = ZipDecoder().decodeBytes(linesToPptx('عنوان', ['سطر']));
     expect(z.find('ppt/presentation.xml'), isNotNull);
     expect(z.find('ppt/theme/theme1.xml'), isNotNull);
+  });
+
+  test('الأرقام ١٢٣ واتجاه من اليمين لليسار بكل الملفات', () {
+    OutputStyle.arabicDigits = true;
+    addTearDown(() => OutputStyle.arabicDigits = false);
+    expect(outDigits('الراتب 1250000.5 بتاريخ 2026-12-10'), 'الراتب ١٢٥٠٠٠٠٫٥ بتاريخ ٢٠٢٦-١٢-١٠');
+    expect(outDigits('v1.2 ok.'), 'v١٫٢ ok.');
+    final rows = [
+      ['الاسم', 'الرقم الإحصائي', 'الراتب'],
+      ['حمزة عطية', '81158813', '850000'],
+    ];
+    // وورد
+    final d = tablesToDocx('كشف 2026', [('كشف', rows)]);
+    final docXml = utf8.decode(ZipDecoder().decodeBytes(d).find('word/document.xml')!.readBytes()!);
+    expect(docXml, contains('٨١١٥٨٨١٣'));
+    expect(docXml, isNot(contains('81158813')));
+    expect(docXml, contains('<w:bidiVisual/>'), reason: 'الجدول من اليمين');
+    expect(docXml, contains('<w:bidi/>'), reason: 'الصفحة من اليمين');
+    // إكسل
+    final x = tablesToXlsx([('كشف', rows)]);
+    final z = ZipDecoder().decodeBytes(x);
+    final sheet = utf8.decode(z.find('xl/worksheets/sheet1.xml')!.readBytes()!);
+    expect(sheet, contains('٨٥٠٠٠٠'));
+    expect(sheet, contains('rightToLeft="1"'));
+    // بوربوينت
+    final p = buildPptx(tableSlides('كشف', rows));
+    final slide = utf8.decode(ZipDecoder().decodeBytes(p).find('ppt/slides/slide1.xml')!.readBytes()!);
+    expect(slide, contains('٨١١٥٨٨١٣'));
+    expect(slide, contains('rtl="1"'));
+    // CSV
+    expect(utf8.decode(encodeCsv(rows)), contains('٨١١٥٨٨١٣'));
+    // ملف طالع بأرقام عربية يرجع ينقرا ويتطابق عادي بالتدقيق
+    expect(matchKey('stat', '٨١١٥٨٨١٣'), '81158813');
+    expect(sameValue('١٢٥٠٠٠٠٫٥', '1250000.5'), isTrue);
+    Directory('build/test_out').createSync(recursive: true);
+    File('build/test_out/arabic_digits.docx').writeAsBytesSync(d);
+    File('build/test_out/arabic_digits.xlsx').writeAsBytesSync(x);
+    File('build/test_out/arabic_digits.pptx').writeAsBytesSync(p);
   });
 }

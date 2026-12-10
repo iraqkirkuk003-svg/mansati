@@ -77,7 +77,7 @@ Uint8List buildXlsx(
     for (var r = 0; r < rows.length; r++) {
       sb.write('<row r="${r + 1}">');
       for (var c = 0; c < rows[r].length; c++) {
-        final v = rows[r][c];
+        final v = outDigits(rows[r][c]);
         if (v.isEmpty) continue;
         final ref = '${colName(c)}${r + 1}';
         final style = (highlights[i]?.contains(r * 100000 + c) ?? false)

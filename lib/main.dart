@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
+import 'core/output_style.dart';
 import 'features/common/incoming.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
@@ -17,6 +18,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await pdfrxFlutterInitialize();
   final prefs = await SharedPreferences.getInstance();
+  OutputStyle.arabicDigits = prefs.getBool(kArabicDigits) ?? true;
   runApp(MansatiApp(state: AppState(prefs)));
 }
 

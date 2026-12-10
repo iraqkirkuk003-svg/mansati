@@ -19,6 +19,7 @@ bool _isRtl(String s) {
 }
 
 String _para(String text, {bool bold = false, bool center = false, int sizeHalfPt = 24}) {
+  text = outDigits(text);
   final rtl = _isRtl(text);
   final lines = text.split('\n');
   final runs = StringBuffer();

@@ -37,6 +37,7 @@ const _emptyTree = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr
 const _w = 12192000, _h = 6858000, _m = 457200;
 
 String _para(String text, {int size = 1800, bool bold = false, String? align}) {
+  text = outDigits(text);
   final rtl = _rtl(text);
   final al = align ?? (rtl ? 'r' : 'l');
   return '<a:p><a:pPr algn="$al" rtl="${rtl ? 1 : 0}"/>'

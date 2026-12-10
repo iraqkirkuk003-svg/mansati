@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import '../output_style.dart';
 import '../normalize.dart';
 import '../ooxml/package.dart';
 
@@ -41,6 +42,7 @@ int matchColumn(String placeholder, List<String> headers) {
 
 /// يعبي قالب وورد بقيم صف واحد. الحقول الي ما لها قيمة تبقى فارغة.
 Uint8List fillDocx(Uint8List template, Map<String, String> values) {
+  values = {for (final e in values.entries) e.key: outDigits(e.value)};
   final archive = ZipDecoder().decodeBytes(template);
   final out = Archive();
   for (final f in archive.files) {

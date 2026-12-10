@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../output_style.dart';
 import '../ooxml/docx_parser.dart';
 import '../ooxml/package.dart' show startsRtl;
 import '../ooxml/pptx_parser.dart';
@@ -60,7 +61,7 @@ pw.Widget _pdfParagraph(DocParagraph p) {
       continue;
     }
     spans.add(pw.TextSpan(
-      text: r.text,
+      text: outDigits(r.text),
       style: pw.TextStyle(
         fontWeight: (r.bold || p.headingLevel > 0) ? pw.FontWeight.bold : null,
         fontStyle: r.italic ? pw.FontStyle.italic : null,
@@ -150,7 +151,7 @@ Future<Uint8List> tablesToPdf(List<(String, List<List<String>>)> sheets, PdfFont
       textDirection: pw.TextDirection.rtl,
       header: (ctx) => pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 6),
-        child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
+        child: pw.Text(outDigits(title), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
       ),
       build: (ctx) => [
         pw.Table(
@@ -163,7 +164,7 @@ Future<Uint8List> tablesToPdf(List<(String, List<List<String>>)> sheets, PdfFont
                   for (final c in nonEmpty[i])
                     pw.Padding(
                       padding: const pw.EdgeInsets.all(2.5),
-                      child: pw.Text(c, textDirection: _dir(c), style: pw.TextStyle(fontSize: size)),
+                      child: pw.Text(outDigits(c), textDirection: _dir(c), style: pw.TextStyle(fontSize: size)),
                     ),
                 ],
               ),
@@ -188,7 +189,7 @@ Future<Uint8List> textToPdf(String text, PdfFonts fonts) async {
       for (final l in lines)
         l.trim().isEmpty
             ? pw.SizedBox(height: 8)
-            : pw.Text(l, textDirection: _dir(l), style: const pw.TextStyle(fontSize: 11, lineSpacing: 3)),
+            : pw.Text(outDigits(l), textDirection: _dir(l), style: const pw.TextStyle(fontSize: 11, lineSpacing: 3)),
     ],
   ));
   return doc.save();
@@ -209,7 +210,7 @@ Future<Uint8List> pptxToPdf(PptxPresentation p, PdfFonts fonts) async {
             SlideText t => pw.Padding(
                 padding: pw.EdgeInsets.only(bottom: 5, right: t.isTitle ? 0 : 12.0 + t.level * 14),
                 child: pw.Text(
-                  t.isTitle ? t.text : '•  ${t.text}',
+                  outDigits(t.isTitle ? t.text : '•  ${t.text}'),
                   textDirection: _dir(t.text),
                   style: pw.TextStyle(
                     fontSize: t.isTitle ? 22 : 14,
@@ -224,7 +225,7 @@ Future<Uint8List> pptxToPdf(PptxPresentation p, PdfFonts fonts) async {
                   for (final r in tb.rows)
                     pw.TableRow(children: [
                       for (final c in r)
-                        pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(c, textDirection: _dir(c))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(outDigits(c), textDirection: _dir(c))),
                     ]),
                 ],
               ),
