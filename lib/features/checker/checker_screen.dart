@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/ai/ai_features.dart';
+import '../../core/ai/batch_ocr.dart';
 import '../../core/ai/groq_client.dart';
 import '../../core/checker/checker.dart';
 import '../../core/file_kind.dart';
@@ -52,29 +53,141 @@ class _CheckerScreenState extends State<CheckerScreen> {
       _snack('قراءة الصور تحتاج مفتاح Groq، وهو مو موجود بهذي النسخة');
       return;
     }
-    final files = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'صورة المرجع (مثل ورقة الراتب)');
+    final files = await pickStoredFiles(context,
+        kinds: {FileKind.image}, title: 'صور المرجع (صورة وحدة أو مئات، مثل أوراق الراتب)');
     if (files.isEmpty || !mounted) return;
-    final only = await _askText('تريد أعمدة معينة بس؟',
-        'اكتبها مفصولة بفاصلة، مثلاً: الرقم الإحصائي، الرتبة، الاسم، الرقم الوظيفي\nأو اتركها فارغة حتى يقرا كل الأعمدة');
-    if (only == null || !mounted) return;
-    final fields = only.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-    final rows = await runWithProgress(context, 'الذكاء الاصطناعي يقرا الصورة...', () async {
-      return extractTableFromImage(ai, await File(files.first.path).readAsBytes(), onlyFields: fields);
-    });
-    if (rows == null || !mounted) return;
-    // لازم تتأكد من القراءة قبل الاعتماد عليها
+    final fields = await _askImageFields(files.length);
+    if (fields == null || !mounted) return;
+
+    final store = await FileStore.instance();
+    final batch = BatchOcr(
+      (b, f) => extractTableFromImage(ai, b, onlyFields: f),
+      cacheFile: File('${store.baseDir}${Platform.pathSeparator}ocr_cache.json'),
+    );
+    final images = <(String, Uint8List)>[for (final f in files) (f.name, await File(f.path).readAsBytes())];
+    final before = batch.cachedCount([for (final i in images) i.$2], fields);
+    if (!mounted) return;
+    final status = ValueNotifier<(int, int, String)>((before, images.length, 'نبدي...'));
+    var stop = false;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('قراءة صور المرجع'),
+          content: ValueListenableBuilder<(int, int, String)>(
+            valueListenable: status,
+            builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LinearProgressIndicator(value: v.$2 == 0 ? null : v.$1 / v.$2),
+              const SizedBox(height: 12),
+              Text(v.$3),
+              const SizedBox(height: 8),
+              Text('الصور المقروءة تنحفظ أول بأول. إذا وقفت أو انقطع النت، ارجع اختار نفس الصور ويكمل من وين وقف.',
+                  style: Theme.of(ctx).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                stop = true;
+                status.value = (status.value.$1, status.value.$2, 'جاري الإيقاف بعد الصورة الحالية...');
+              },
+              child: const Text('وقف واعتمد الي انقرا'),
+            ),
+          ],
+        ),
+      ),
+    );
+    List<BatchImageResult> results = const [];
+    try {
+      results = await batch.run(images, fields,
+          onProgress: (d, t, m) => status.value = (d, t, m), cancelled: () => stop);
+    } finally {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    }
+    if (!mounted) return;
+    final merged = mergeImageTables(results);
+    final failed = results.where((r) => !r.ok).toList();
+    if (merged.length < 2) {
+      _snack(failed.isEmpty ? 'ما انقرا أي جدول من الصور' : 'ما انقرا شي: ${failed.first.error}');
+      return;
+    }
     final ok = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => _ConfirmTable(rows: rows, name: files.first.name)),
+      MaterialPageRoute(
+        builder: (_) => _ConfirmTable(
+          rows: merged,
+          name: '${results.where((r) => r.ok).length} صورة',
+          note: [
+            'انقرت ${results.where((r) => r.ok).length} صورة من ${images.length} • ${merged.length - 1} صف.',
+            if (failed.isNotEmpty)
+              '⚠️ ما انقرت ${failed.length}: ${failed.take(20).map((f) => prettyName(f.name)).join('، ')}${failed.length > 20 ? '...' : ''}\n'
+                  'تكدر تعتمد هذا وتضيف الفاشلة بعدين (المقروءة ما تنعاد).',
+            if (images.length - results.length > 0) 'وقفت قبل ${images.length - results.length} صورة.',
+          ].join('\n'),
+        ),
+      ),
     );
     if (ok == true) {
       setState(() => _refs.add(TableFile(
-            name: '${files.first.name} (مقروءة)',
+            name: 'صور المرجع (${results.where((r) => r.ok).length} صورة)',
             kind: SourceKind.image,
             bytes: Uint8List(0),
-            sheets: [TableSheet(name: 'الصورة', rows: rows, index: 0)],
+            sheets: [TableSheet(name: 'الصور', rows: merged, index: 0)],
           )));
     }
+  }
+
+  /// يختار شنو ياخذ من الصور: حقول جاهزة + أي حقل يكتبه.
+  Future<List<String>?> _askImageFields(int count) {
+    const ready = ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الرقم الوظيفي', 'رقم الهوية', 'العنوان', 'الوحدة', 'المنصب', 'الراتب'];
+    final chosen = <String>{'الرقم الإحصائي', 'الاسم', 'الرتبة'};
+    final extra = TextEditingController();
+    return showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text('شنو ناخذ من $count صورة؟'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('اختار الأعمدة الي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final f in ready)
+                  FilterChip(
+                    label: Text(f),
+                    selected: chosen.contains(f),
+                    onSelected: (v) => setD(() => v ? chosen.add(f) : chosen.remove(f)),
+                  ),
+              ]),
+              const SizedBox(height: 8),
+              TextField(
+                controller: extra,
+                decoration: const InputDecoration(
+                  labelText: 'حقول ثانية (اختياري)',
+                  hintText: 'مثلاً: اسم الأم، التولد',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(count > 30 ? 'تقريباً ${(count * 6 / 60).ceil()} دقيقة. خلي الشاشة مفتوحة والنت شغال.' : '',
+                  style: Theme.of(ctx).textTheme.bodySmall),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            TextButton(onPressed: () => Navigator.pop(ctx, <String>[]), child: const Text('كل الأعمدة')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, [
+                ...ready.where(chosen.contains),
+                ...extra.text.split(RegExp(r'[,،]')).map((e) => e.trim()).where((e) => e.isNotEmpty),
+              ]),
+              child: const Text('ابدأ القراءة'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<String?> _askText(String title, String hint) {
@@ -160,7 +273,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
             ),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.photo_camera_rounded),
-              label: const Text('صورة مرجع (بالذكاء)'),
+              label: const Text('صور مرجع (وحدة أو مئات، بالذكاء)'),
               onPressed: _addImageRef,
             ),
           ]),
@@ -227,9 +340,10 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
 /// تأكيد جدول مقروء من صورة قبل استخدامه.
 class _ConfirmTable extends StatelessWidget {
-  const _ConfirmTable({required this.rows, required this.name});
+  const _ConfirmTable({required this.rows, required this.name, this.note = ''});
   final List<List<String>> rows;
   final String name;
+  final String note;
 
   @override
   Widget build(BuildContext context) {
@@ -238,9 +352,14 @@ class _ConfirmTable extends StatelessWidget {
       body: Column(children: [
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('قارن هذا الجدول ويه الصورة. إذا كلشي صح اعتمده كمرجع، وإذا بيه غلط ارجع وصور الورقة أوضح.',
+          child: Text('قارن هذا الجدول ويه الصور. إذا كلشي صح اعتمده كمرجع، وإذا بيه غلط ارجع وصور الورقة أوضح.',
               style: TextStyle(height: 1.6)),
         ),
+        if (note.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(note, style: const TextStyle(height: 1.6, fontWeight: FontWeight.w600)),
+          ),
         Expanded(child: DataTableView(rows: rows)),
       ]),
       bottomNavigationBar: SafeArea(
