@@ -81,7 +81,8 @@ void main() {
         await tester.pumpWidget(RepaintBoundary(key: _key, child: MansatiApp(state: AppState(prefs))));
         await tester.pump(const Duration(milliseconds: 300));
         for (final t in titles) {
-          final finder = find.text(t);
+          // نضغط بطاقة القسم نفسها (مو عنوان المجموعة الي ممكن يحمل نفس الاسم)
+          final finder = find.descendant(of: find.byType(Card), matching: find.text(t));
           if (finder.evaluate().isEmpty) {
             await tester.scrollUntilVisible(finder, 150, scrollable: find.byType(Scrollable).first);
           }
