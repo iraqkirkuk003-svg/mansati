@@ -24,6 +24,11 @@ Future<void> loadFonts() async {
     loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Tajawal-$w.ttf').readAsBytesSync())));
   }
   await loader.load();
+  final naskh = FontLoader('NotoNaskh');
+  for (final w in ['Regular', 'Bold']) {
+    naskh.addFont(Future.value(ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-$w.ttf').readAsBytesSync())));
+  }
+  await naskh.load();
   // خط الأيقونات
   final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   if (icons.existsSync()) {

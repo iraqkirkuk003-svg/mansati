@@ -8,6 +8,7 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     colorScheme: scheme,
     fontFamily: 'Tajawal',
+    fontFamilyFallback: const ['NotoNaskh'],
     brightness: brightness,
   );
   return base.copyWith(

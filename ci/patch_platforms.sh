@@ -38,6 +38,12 @@ if 'android.intent.action.SEND' not in s:
     s = s[:i] + filters + '        ' + s[i:]
 p.write_text(s, encoding='utf-8')
 print('manifest patched')
+# بعض الإضافات (استقبال المشاركة) تحتاج compileSdk 37
+g = pathlib.Path('android/app/build.gradle.kts')
+gs = g.read_text(encoding='utf-8')
+gs = gs.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = maxOf(flutter.compileSdkVersion, 37)')
+g.write_text(gs, encoding='utf-8')
+print('compileSdk patched' if 'maxOf(' in gs else 'compileSdk NOT patched')
 PY
 
   # local_auth يحتاج FlutterFragmentActivity
