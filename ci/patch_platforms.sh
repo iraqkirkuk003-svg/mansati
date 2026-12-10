@@ -27,5 +27,9 @@ fi
 if [ -d windows ]; then
   # عنوان النافذة: منصتي
   sed -i 's/window.Create(L"[^"]*"/window.Create(L"\\u0645\\u0646\\u0635\\u062a\\u064a"/' windows/runner/main.cpp
+  # إصلاح توافق إضافة البصمة (local_auth_windows) مع Visual Studio الجديد
+  if ! grep -q _SILENCE_EXPERIMENTAL_COROUTINE windows/CMakeLists.txt; then
+    sed -i '0,/^project(/s//add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)\nproject(/' windows/CMakeLists.txt
+  fi
   echo "Windows patched"
 fi
