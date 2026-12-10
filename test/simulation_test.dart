@@ -247,10 +247,13 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    Widget app(List<Uint8List> pages) => MaterialApp(
-          theme: buildTheme(Brightness.dark),
-          builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
-          home: ScannerScreen(initialPages: pages),
+    Widget app(List<Uint8List> pages) => RepaintBoundary(
+          key: _key,
+          child: MaterialApp(
+            theme: buildTheme(Brightness.dark),
+            builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+            home: ScannerScreen(initialPages: pages),
+          ),
         );
     await tester.pumpWidget(app(const []));
     await tester.pump();
