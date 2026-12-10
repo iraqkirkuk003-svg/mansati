@@ -1,9 +1,13 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
+import 'core/cloud/backup_service.dart';
 import 'features/common/incoming.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
@@ -33,6 +37,10 @@ class _MansatiAppState extends State<MansatiApp> {
   void initState() {
     super.initState();
     _incoming.start();
+    // نسخة تلقائية يومية للدرايف (إذا مفعّلة) بعد ما يستقر البرنامج.
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      Timer(const Duration(seconds: 8), () => unawaited(autoBackupIfDue()));
+    }
   }
 
   @override

@@ -1,0 +1,145 @@
+import 'dart:io';
+
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'desktop_oauth.dart';
+import 'drive_client.dart';
+import 'google_config.dart';
+
+/// حساب Google واحد لمنصتي (هاتف: مكتبة Google الرسمية، لابتوب: المتصفح).
+class GoogleAccount {
+  GoogleAccount._();
+  static final GoogleAccount instance = GoogleAccount._();
+
+  static const _kEmail = 'google_email';
+  static const _kRefresh = 'google_refresh_token';
+
+  final _http = http.Client();
+  bool _inited = false;
+  GoogleSignInAccount? _android;
+  OAuthTokens? _desktop;
+  String? _lastAndroidToken;
+
+  static bool get supported => Platform.isAndroid || Platform.isWindows;
+
+  Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
+
+  /// الإيميل المسجل (null = ما مسجل).
+  Future<String?> email() async => (await _prefs).getString(_kEmail);
+
+  Future<void> _initAndroid() async {
+    if (_inited) return;
+    await GoogleSignIn.instance.initialize(serverClientId: GoogleConfig.webClientId);
+    _inited = true;
+  }
+
+  /// تسجيل الدخول (يفتح اختيار الحساب أو المتصفح). يرجع الإيميل.
+  Future<String> signIn() async {
+    final prefs = await _prefs;
+    if (Platform.isAndroid) {
+      await _initAndroid();
+      try {
+        _android = await GoogleSignIn.instance.authenticate(scopeHint: const [GoogleConfig.driveScope]);
+        final authz = await _android!.authorizationClient.authorizeScopes(const [GoogleConfig.driveScope]);
+        _lastAndroidToken = authz.accessToken;
+      } on GoogleSignInException catch (e) {
+        throw OAuthError(_androidError(e));
+      }
+      await prefs.setString(_kEmail, _android!.email);
+      return _android!.email;
+    }
+    if (Platform.isWindows) {
+      final rx = await LoopbackReceiver.start();
+      final verifier = randomVerifier();
+      final state = randomVerifier().substring(0, 16);
+      final url = buildAuthUrl(
+        clientId: GoogleConfig.desktopClientId,
+        redirectUri: rx.redirectUri,
+        scopes: GoogleConfig.scopes,
+        state: state,
+        challenge: codeChallenge(verifier),
+      );
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        await rx.close();
+        throw OAuthError('ما انفتح المتصفح');
+      }
+      final code = await rx.waitForCode(state);
+      final t = await exchangeCode(_http,
+          code: code,
+          verifier: verifier,
+          redirectUri: rx.redirectUri,
+          clientId: GoogleConfig.desktopClientId,
+          clientSecret: GoogleConfig.desktopClientSecret);
+      if (t.refreshToken == null) throw OAuthError('Google ما رجع مفتاح دائم، حاول مرة ثانية');
+      _desktop = t;
+      await prefs.setString(_kRefresh, t.refreshToken!);
+      final mail = t.email ?? 'حساب Google';
+      await prefs.setString(_kEmail, mail);
+      return mail;
+    }
+    throw OAuthError('تسجيل الدخول متوفر على الأندرويد والويندوز بس');
+  }
+
+  String _androidError(GoogleSignInException e) => switch (e.code) {
+        GoogleSignInExceptionCode.canceled => 'انلغى تسجيل الدخول (إذا ما لغيته إنت: تأكد إن إيميلك مضاف كمستخدم تجريبي)',
+        GoogleSignInExceptionCode.clientConfigurationError => 'إعدادات Google Cloud ناقصة (الحزمة أو SHA-1)',
+        GoogleSignInExceptionCode.uiUnavailable => 'ما تكدر تنفتح نافذة الحساب هسه',
+        _ => 'خطأ بتسجيل الدخول: ${e.description ?? e.code.name}',
+      };
+
+  /// مفتاح وصول للدرايف. interactive=false للنسخ التلقائي (بدون نوافذ).
+  Future<String> accessToken({bool force = false, bool interactive = true}) async {
+    if (Platform.isAndroid) {
+      await _initAndroid();
+      _android ??= await GoogleSignIn.instance.attemptLightweightAuthentication(reportAllExceptions: false);
+      if (_android == null) throw OAuthError('سجل دخول Google أول');
+      if (force && _lastAndroidToken != null) {
+        await _android!.authorizationClient.clearAuthorizationToken(accessToken: _lastAndroidToken!);
+      }
+      var authz = await _android!.authorizationClient.authorizationForScopes(const [GoogleConfig.driveScope]);
+      if (authz == null && interactive) {
+        authz = await _android!.authorizationClient.authorizeScopes(const [GoogleConfig.driveScope]);
+      }
+      if (authz == null) throw OAuthError('يحتاج موافقة على الدرايف، افتح النسخ الاحتياطي وسجل دخول');
+      _lastAndroidToken = authz.accessToken;
+      return authz.accessToken;
+    }
+    final prefs = await _prefs;
+    final refresh = prefs.getString(_kRefresh);
+    if (refresh == null) throw OAuthError('سجل دخول Google أول');
+    if (_desktop == null || _desktop!.expired || force) {
+      _desktop = await refreshTokens(_http,
+          refreshToken: refresh,
+          clientId: GoogleConfig.desktopClientId,
+          clientSecret: GoogleConfig.desktopClientSecret,
+          email: prefs.getString(_kEmail));
+    }
+    return _desktop!.accessToken;
+  }
+
+  DriveClient drive({bool interactive = true}) =>
+      DriveClient(({bool force = false}) => accessToken(force: force, interactive: interactive), client: _http);
+
+  Future<void> signOut() async {
+    final prefs = await _prefs;
+    if (Platform.isAndroid) {
+      try {
+        await _initAndroid();
+        await GoogleSignIn.instance.disconnect();
+      } catch (_) {}
+      _android = null;
+    }
+    final refresh = prefs.getString(_kRefresh);
+    if (refresh != null) {
+      try {
+        await _http.post(Uri.https('oauth2.googleapis.com', '/revoke'), body: {'token': refresh});
+      } catch (_) {}
+    }
+    _desktop = null;
+    await prefs.remove(_kRefresh);
+    await prefs.remove(_kEmail);
+  }
+}

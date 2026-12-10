@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/cloud/backup_service.dart';
+import '../../core/cloud/drive_client.dart';
+import '../../core/cloud/google_account.dart';
+import '../../core/cloud/google_config.dart';
 import '../../core/file_kind.dart';
-import '../../core/file_store.dart';
-
-/// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة).
-const _settingsKeys = ['theme_mode', 'id_templates_v1', 'persons_v1'];
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
@@ -19,21 +19,29 @@ class BackupScreen extends StatefulWidget {
 
 class _BackupScreenState extends State<BackupScreen> {
   bool _busy = false;
+  String? _email;
+  bool _auto = false;
+  DateTime? _last;
 
-  String get _fileName {
-    final d = DateTime.now();
-    String two(int x) => x.toString().padLeft(2, '0');
-    return 'منصتي - نسخة احتياطية ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}.zip';
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  Future<File> _make() async {
-    final store = await FileStore.instance();
+  Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final settings = {for (final k in _settingsKeys) k: prefs.get(k)};
-    final zip = await store.exportZip(settings);
-    final tmp = File('${Directory.systemTemp.path}${Platform.pathSeparator}$_fileName');
-    await tmp.writeAsBytes(zip, flush: true);
-    return tmp;
+    final mail = GoogleAccount.supported ? await GoogleAccount.instance.email() : null;
+    if (!mounted) return;
+    setState(() {
+      _email = mail;
+      _auto = prefs.getBool(kAutoDrive) ?? false;
+      _last = DateTime.tryParse(prefs.getString(kLastDrive) ?? '');
+    });
+  }
+
+  void _msg(String t) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   }
 
   Future<void> _run(Future<void> Function() job) async {
@@ -41,50 +49,123 @@ class _BackupScreenState extends State<BackupScreen> {
     try {
       await job();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('صار خطأ: $e')));
+      _msg('صار خطأ: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
+      await _load();
     }
+  }
+
+  Future<File> _make() async {
+    final tmp = File('${Directory.systemTemp.path}${Platform.pathSeparator}${backupName()}');
+    await tmp.writeAsBytes(await makeBackupZip(), flush: true);
+    return tmp;
   }
 
   Future<void> _saveLocal() => _run(() async {
         final f = await _make();
         final uri = await FilePicker.saveFile(
-          fileName: _fileName,
+          fileName: f.uri.pathSegments.last,
           bytes: await f.readAsBytes(),
           dialogTitle: 'وين تحفظ النسخة؟',
         );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(uri == null ? 'انلغى الحفظ' : 'انحفظت النسخة ✅ (${formatSize(await f.length())})'),
-          ));
-        }
+        _msg(uri == null ? 'انلغى الحفظ' : 'انحفظت النسخة ✅ (${formatSize(await f.length())})');
       });
 
   Future<void> _share() => _run(() async {
         final f = await _make();
-        await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], fileNameOverrides: [_fileName]));
+        await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], fileNameOverrides: [f.uri.pathSegments.last]));
       });
 
-  Future<void> _restore() => _run(() async {
+  Future<void> _restoreFile() => _run(() async {
         final picked = await FilePicker.pickFiles(dialogTitle: 'اختار ملف النسخة (.zip)');
         if (picked.isEmpty) return;
-        final store = await FileStore.instance();
-        final (added, settings) = await store.importZip(await picked.first.readAsBytes());
-        final prefs = await SharedPreferences.getInstance();
-        for (final k in ['id_templates_v1', 'persons_v1']) {
-          final v = settings[k];
-          if (v is String && (prefs.getString(k) == null)) await prefs.setString(k, v);
-        }
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('انسترجع ✅ انضاف $added ملف')));
-        }
+        final added = await restoreBackupZip(await picked.first.readAsBytes());
+        _msg('انسترجع ✅ انضاف $added ملف');
       });
+
+  Future<void> _signIn() => _run(() async {
+        final mail = await GoogleAccount.instance.signIn();
+        _msg('تم تسجيل الدخول: $mail ✅');
+      });
+
+  Future<void> _signOut() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('تسجيل خروج'),
+        content: const Text('النسخ الموجودة بالدرايف تبقى. النسخ التلقائي يتوقف لحد ما تسجل دخول.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('خروج')),
+        ],
+      ),
+    );
+    if (ok == true) await _run(() => GoogleAccount.instance.signOut());
+  }
+
+  Future<void> _upload() => _run(() async {
+        final f = await uploadBackup(GoogleAccount.instance.drive());
+        _msg('انرفعت للدرايف ✅ ${f.size != null ? '(${formatSize(f.size!)})' : ''}');
+      });
+
+  Future<void> _restoreDrive() async {
+    List<DriveFile>? files;
+    DriveClient? drive;
+    await _run(() async {
+      drive = GoogleAccount.instance.drive();
+      final folder = await drive!.ensureFolder(GoogleConfig.backupFolderName);
+      files = await drive!.list(folder);
+    });
+    if (!mounted || files == null) return;
+    if (files!.isEmpty) return _msg('ماكو نسخ بالدرايف بعد');
+    final pick = await showModalBottomSheet<DriveFile>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('اختار النسخة الي تسترجعها', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          for (final f in files!)
+            ListTile(
+              leading: const Icon(Icons.cloud_done_rounded),
+              title: Text(f.name.replaceAll('.zip', '')),
+              subtitle: Text([if (f.size != null) formatSize(f.size!), if (f.modified != null) _fmt(f.modified!)].join(' • ')),
+              onTap: () => Navigator.pop(c, f),
+            ),
+        ]),
+      ),
+    );
+    if (pick == null) return;
+    await _run(() async {
+      final added = await restoreBackupZip(await drive!.download(pick.id));
+      _msg('انسترجع ✅ انضاف $added ملف');
+    });
+  }
+
+  Future<void> _toggleAuto(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(kAutoDrive, v);
+    setState(() => _auto = v);
+    if (v) {
+      await _run(() async {
+        if (await autoBackupIfDue()) _msg('انرفعت أول نسخة تلقائية ✅');
+      });
+    }
+  }
+
+  String _fmt(DateTime d) {
+    String two(int x) => x.toString().padLeft(2, '0');
+    return '${d.year}/${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+  }
 
   @override
   Widget build(BuildContext context) {
     final mobile = Platform.isAndroid;
-    Widget tile(IconData i, String t, String s, VoidCallback f) => Card(
+    final signed = _email != null;
+    Widget tile(IconData i, String t, String s, VoidCallback? f) => Card(
           child: ListTile(leading: Icon(i, size: 30), title: Text(t), subtitle: Text(s), onTap: _busy ? null : f),
         );
     return Scaffold(
@@ -98,22 +179,53 @@ class _BackupScreenState extends State<BackupScreen> {
             child: Text('النسخة فيها كل ملفاتك بمنصتي + قوالب المستمسكات + الإعدادات (بدون الرمز السري).',
                 style: TextStyle(height: 1.6)),
           ),
+          // ── Google Drive ──
+          if (GoogleAccount.supported) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 8, 8, 4),
+              child: Text('Google Drive', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(child: Icon(signed ? Icons.verified_user_rounded : Icons.account_circle_rounded)),
+                title: Text(signed ? _email! : 'تسجيل الدخول بحساب Google'),
+                subtitle: Text(signed
+                    ? 'منصتي تشوف بس ملفاتها بالدرايف (مجلد "${GoogleConfig.backupFolderName}")'
+                    : 'حتى ترفع النسخ مباشرة للدرايف وتسترجعها من أي جهاز'),
+                trailing: signed
+                    ? TextButton(onPressed: _busy ? null : _signOut, child: const Text('خروج'))
+                    : FilledButton(onPressed: _busy ? null : _signIn, child: const Text('دخول')),
+              ),
+            ),
+            if (signed) ...[
+              tile(Icons.cloud_upload_rounded, 'رفع نسخة للدرايف هسه',
+                  _last == null ? 'ما انرفعت نسخة بعد' : 'آخر رفع: ${_fmt(_last!)}', _upload),
+              tile(Icons.cloud_download_rounded, 'استرجاع من الدرايف', 'تختار من النسخ المرفوعة. الموجود ما ينمسح',
+                  _restoreDrive),
+              Card(
+                child: SwitchListTile(
+                  secondary: const Icon(Icons.autorenew_rounded, size: 30),
+                  title: const Text('نسخ تلقائي يومي للدرايف'),
+                  subtitle: const Text('مرة باليوم وقت تفتح منصتي، ويبقي آخر 10 نسخ تلقائية'),
+                  value: _auto,
+                  onChanged: _busy ? null : _toggleAuto,
+                ),
+              ),
+            ],
+            const Divider(height: 32),
+          ],
+          // ── الجهاز و MEGA ──
           tile(mobile ? Icons.phone_android_rounded : Icons.laptop_windows_rounded,
               mobile ? 'حفظ على الهاتف' : 'حفظ على اللابتوب', 'تختار المجلد', _saveLocal),
-          tile(Icons.cloud_upload_rounded, 'MEGA أو Google Drive',
+          tile(Icons.cloud_rounded, 'MEGA',
               mobile
-                  ? 'يفتح المشاركة، واختار تطبيق MEGA أو Drive وارفعها'
-                  : 'احفظها بمجلد MEGA أو Google Drive باللابتوب فتترفع تلقائياً',
+                  ? 'يفتح المشاركة، واختار تطبيق MEGA وارفعها'
+                  : 'احفظها بمجلد MEGA باللابتوب فتترفع تلقائياً',
               mobile ? _share : _saveLocal),
           tile(Icons.share_rounded, 'مشاركة لأي تطبيق', 'واتساب، تلغرام، إيميل...', _share),
           const Divider(height: 32),
-          tile(Icons.settings_backup_restore_rounded, 'استرجاع من نسخة',
-              'من الهاتف أو اللابتوب أو مجلد MEGA/Drive. الملفات الموجودة ما تنمسح', _restore),
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text('الرفع المباشر لـGoogle Drive (بتسجيل دخول Google) راح يتفعل بالتحديث الجاي.',
-                style: TextStyle(height: 1.6)),
-          ),
+          tile(Icons.settings_backup_restore_rounded, 'استرجاع من ملف نسخة',
+              'من الهاتف أو اللابتوب أو مجلد MEGA. الملفات الموجودة ما تنمسح', _restoreFile),
         ],
       ),
     );

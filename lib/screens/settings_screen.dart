@@ -4,6 +4,7 @@ import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
 import '../core/ai/groq_client.dart';
+import '../features/backup/backup_screen.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -167,6 +168,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (state.lockEnabled && _bioAvailable)
                 ? (v) => _toggleBio(state, v)
                 : null,
+          ),
+          const Divider(),
+          const _Header('حساب Google'),
+          ListTile(
+            leading: const Icon(Icons.account_circle_rounded),
+            title: const Text('تسجيل الدخول بكوكل والنسخ للدرايف'),
+            subtitle: const Text('دخول/خروج، رفع واسترجاع، نسخ تلقائي يومي'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
           ),
           const Divider(),
           const _Header('الذكاء الاصطناعي'),
