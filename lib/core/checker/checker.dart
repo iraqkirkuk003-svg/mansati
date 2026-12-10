@@ -301,7 +301,8 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
 
         if (hits.isNotEmpty) {
           final rec = hits.first;
-          usedRefs.add(rec);
+          // نفس الشخص مكرر بالمرجع بنفس المعلومات (مثلاً بورقتين): كلهم انلگوا
+          usedRefs.addAll(hits);
           final diffs = _compare(row, frx, rec, compared, options.compareFields);
           final real = diffs.where((d) => !d.spellingOnly).isNotEmpty;
           rows.add(RowResult(
