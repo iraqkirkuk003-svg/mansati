@@ -70,7 +70,10 @@ void main() {
     await _fonts();
   });
 
-  final titles = [for (final g in sectionGroups) for (final s in g.sections) s.title];
+  final titles = [
+    for (var i = 0; i < sectionGroups.length; i++)
+      for (final s in sectionGroups[i].sections) (i, s.title),
+  ];
 
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
     for (final mode in [ThemeMode.dark, ThemeMode.light]) {
@@ -84,11 +87,21 @@ void main() {
         await tester.pumpWidget(RepaintBoundary(key: _key, child: MansatiApp(state: AppState(prefs))));
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('الإصدار تجريبي'), findsOneWidget, reason: 'رقم الإصدار بالرئيسية');
-        for (final t in titles) {
+        var sheet = -1;
+        for (final (si, t) in titles) {
+          // نفتح ورقة المجموعة من الأوراق الي تحت (مثل الإكسل)
+          if (si != sheet) {
+            await tester.tap(find.byKey(Key('sheet_$si')));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            sheet = si;
+            expect(find.text(sectionGroups[si].title), findsWidgets, reason: 'ورقة ${sectionGroups[si].title}');
+          }
           // نضغط بطاقة القسم نفسها (مو عنوان المجموعة الي ممكن يحمل نفس الاسم)
           final finder = find.descendant(of: find.byType(Card), matching: find.text(t));
           if (finder.evaluate().isEmpty) {
-            await tester.scrollUntilVisible(finder, 150, scrollable: find.byType(Scrollable).first);
+            await tester.scrollUntilVisible(finder, 150,
+                scrollable: find.descendant(of: find.byType(PageView), matching: find.byType(Scrollable)).at(1));
           }
           expect(finder, findsWidgets, reason: 'القسم $t ما موجود بالرئيسية');
           // نجيب القسم لنص الشاشة حتى ما ينغطى بالشريط العلوي
@@ -99,7 +112,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
           expect(tester.takeException(), isNull, reason: 'خطأ بقسم $t');
-          await _shot(tester, '${tag}_${titles.indexOf(t).toString().padLeft(2, '0')}');
+          await _shot(tester, '${tag}_${titles.indexWhere((x) => x.$2 == t).toString().padLeft(2, '0')}');
           // رجوع للرئيسية
           final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
           expect(nav.canPop(), isTrue, reason: 'قسم $t ما انفتح');

@@ -21,8 +21,29 @@ import '../sections.dart';
 import 'section_screen.dart';
 import 'settings_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+/// الرئيسية مثل ملف إكسل: كل مجموعة أقسام بورقة، وأسماء الأوراق تحت (تسحب أو تضغط).
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static int _lastSheet = 0; // يرجع لآخر ورقة فتحتها
+  late final _pages = PageController(initialPage: _lastSheet);
+  int _sheet = _lastSheet;
+
+  void _go(int i) {
+    setState(() => _sheet = _lastSheet = i);
+    _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,35 +87,103 @@ class HomeScreen extends StatelessWidget {
           // عدد الأعمدة حسب عرض الشاشة: هاتف 2، تابلت 3، لابتوب 4-5
           final raw = (c.maxWidth / 220).floor();
           final int cols = raw < 2 ? 2 : (raw > 5 ? 5 : raw);
-          return CustomScrollView(
-            slivers: [
-              const SliverToBoxAdapter(child: _SearchBar()),
-              for (final g in sectionGroups) ...[
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                  sliver: SliverToBoxAdapter(
-                    child: Text(g.title,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
-                  ),
+          return PageView(
+            controller: _pages,
+            onPageChanged: (i) => setState(() => _sheet = _lastSheet = i),
+            children: [
+              for (final g in sectionGroups)
+                CustomScrollView(
+                  key: PageStorageKey('sheet_${g.title}'),
+                  slivers: [
+                    const SliverToBoxAdapter(child: _SearchBar()),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(g.title,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      sliver: SliverGrid.count(
+                        crossAxisCount: cols,
+                        mainAxisSpacing: 10,
+                        crossAxisSpacing: 10,
+                        childAspectRatio: 1.15,
+                        children: [for (final s in g.sections) _SectionCard(section: s)],
+                      ),
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                  ],
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  sliver: SliverGrid.count(
-                    crossAxisCount: cols,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.15,
-                    children: [for (final s in g.sections) _SectionCard(section: s)],
-                  ),
-                ),
-              ],
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           );
         },
+      ),
+      bottomNavigationBar: _SheetTabs(current: _sheet, onTap: _go),
+    );
+  }
+}
+
+/// أوراق تحت مثل الإكسل: الورقة المفتوحة مرفوعة وبخط ملون.
+class _SheetTabs extends StatelessWidget {
+  const _SheetTabs({required this.current, required this.onTap});
+  final int current;
+  final ValueChanged<int> onTap;
+
+  static const _icons = [
+    Icons.folder_copy_rounded,
+    Icons.fact_check_rounded,
+    Icons.badge_rounded,
+    Icons.sync_lock_rounded,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            children: [
+              for (var i = 0; i < sectionGroups.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(left: 2),
+                  child: InkWell(
+                    key: Key('sheet_$i'),
+                    onTap: () => onTap(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: i == current ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
+                        border: Border(
+                          bottom: BorderSide(color: i == current ? cs.primary : Colors.transparent, width: 3),
+                          left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
+                        ),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(_icons[i % _icons.length], size: 18, color: i == current ? cs.primary : cs.onSurfaceVariant),
+                        const SizedBox(width: 6),
+                        Text(
+                          sectionGroups[i].title,
+                          style: TextStyle(
+                            fontWeight: i == current ? FontWeight.w700 : FontWeight.w400,
+                            color: i == current ? cs.primary : cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
