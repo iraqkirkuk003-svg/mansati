@@ -1,12 +1,16 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/convert/pdf_builder.dart';
+import '../../core/file_store.dart';
 import '../common/output.dart';
+import '../reader/reader_screen.dart' show shareStoredFile;
 import 'scan_editor.dart';
 
-/// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور.
+/// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
   @override
@@ -15,41 +19,97 @@ class ScannerScreen extends StatefulWidget {
 
 class _ScannerScreenState extends State<ScannerScreen> {
   final _pages = <Uint8List>[];
+  bool _busy = false;
 
-  Future<void> _add() async {
-    final got = await acquireImage(context);
-    if (got == null || !mounted) return;
+  bool get _android => !kIsWeb && Platform.isAndroid;
+
+  /// مسح جديد: بالهاتف يفتح ماسح Google لعدة صفحات مباشرة، باللابتوب يختار صور ويضبط إطارها.
+  Future<void> _scan() async {
+    if (_android) {
+      final pages = await scanPagesAuto(context);
+      if (pages.isNotEmpty && mounted) setState(() => _pages.addAll(pages));
+      return;
+    }
+    await _addImages();
+  }
+
+  /// إضافة صورة أو أكثر من المعرض/الملفات، وكل وحدة تنضبط (إطار تلقائي + وضوح).
+  Future<void> _addImages() async {
+    final imgs = await pickImagesMulti(context);
+    for (var i = 0; i < imgs.length; i++) {
+      if (!mounted) return;
+      final out = await Navigator.push<Uint8List>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ScanEditor(
+            bytes: imgs[i],
+            outWidthPx: null,
+            title: imgs.length > 1 ? 'صورة ${i + 1} من ${imgs.length}' : 'ضبط الإطار والوضوح',
+          ),
+        ),
+      );
+      if (out != null && mounted) setState(() => _pages.add(out));
+    }
+  }
+
+  /// تعديل صفحة موجودة (الوضوح، التدوير، الإطار).
+  Future<void> _edit(int i) async {
     final out = await Navigator.push<Uint8List>(
       context,
-      MaterialPageRoute(builder: (_) => ScanEditor(bytes: got.$1, alreadyCropped: got.$2, outWidthPx: null)),
+      MaterialPageRoute(builder: (_) => ScanEditor(bytes: _pages[i], alreadyCropped: true, outWidthPx: null)),
     );
-    if (out != null) setState(() => _pages.add(out));
+    if (out != null && mounted) setState(() => _pages[i] = out);
+  }
+
+  String get _pdfName => 'مسح ضوئي (${_pages.length} صفحة).pdf';
+
+  Future<Uint8List> _pdf() => imagesToPdf(_pages, fit: ImageFit.a4Contain);
+
+  /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، وتنحفظ نسخة بمنصتي.
+  Future<void> _share() async {
+    setState(() => _busy = true);
+    try {
+      final store = await FileStore.instance();
+      final f = await store.add(_pdfName, await _pdf());
+      if (mounted) await shareStoredFile(context, f);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نشارك: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final has = _pages.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('الماسح')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.document_scanner_rounded),
-        label: Text(_pages.isEmpty ? 'مسح صفحة' : 'صفحة ثانية'),
-        onPressed: _add,
+      appBar: AppBar(
+        title: const Text('الماسح'),
+        actions: [
+          if (has)
+            IconButton(
+              tooltip: 'مشاركة PDF',
+              icon: const Icon(Icons.share_rounded),
+              onPressed: _busy ? null : _share,
+            ),
+        ],
       ),
-      body: _pages.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'صور الورقة أو البطاقة: الماسح يكتشف الحواف وحده، يعدل الميلان، ويوضح الكتابة.\n'
-                  'تگدر تمسح عدة صفحات وتطلعها PDF واحد.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(height: 1.8),
-                ),
-              ),
-            )
-          : Column(children: [
-              Expanded(
-                child: ReorderableListView.builder(
+      body: Column(children: [
+        if (_busy) const LinearProgressIndicator(),
+        Expanded(
+          child: !has
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'صور الورقة أو البطاقة: الماسح يكتشف الحواف وحده، يعدل الميلان، ويوضح الكتابة.\n'
+                      'تگدر تمسح عدة صفحات أو تضيف صور من المعرض، وتطلعها PDF واحد أو تشاركها مباشرة.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(height: 1.8),
+                    ),
+                  ),
+                )
+              : ReorderableListView.builder(
                   padding: const EdgeInsets.all(8),
                   itemCount: _pages.length,
                   onReorder: (a, b) => setState(() {
@@ -57,46 +117,87 @@ class _ScannerScreenState extends State<ScannerScreen> {
                     _pages.insert(b, _pages.removeAt(a));
                   }),
                   itemBuilder: (context, i) => Card(
-                    key: ValueKey(_pages[i].hashCode ^ i),
+                    key: ObjectKey(_pages[i]),
                     child: ListTile(
+                      onTap: () => _edit(i),
                       leading: SizedBox(width: 56, height: 72, child: Image.memory(_pages[i], fit: BoxFit.cover)),
                       title: Text('صفحة ${i + 1}'),
+                      subtitle: const Text('اضغط حتى تعدل الوضوح أو الإطار'),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: () => setState(() => _pages.removeAt(i))),
+                        IconButton(
+                          tooltip: 'حذف',
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          onPressed: () => setState(() => _pages.removeAt(i)),
+                        ),
                         ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle_rounded)),
                       ]),
                     ),
                   ),
                 ),
-              ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 80),
-                  child: Row(children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        icon: const Icon(Icons.picture_as_pdf_rounded),
-                        label: const Text('حفظ PDF'),
-                        onPressed: () async {
-                          final pdf = await imagesToPdf(_pages, fit: ImageFit.a4Contain);
-                          if (context.mounted) await deliverOutputs(context, [('مسح ضوئي (${_pages.length} صفحة).pdf', pdf)]);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.tonalIcon(
-                        icon: const Icon(Icons.image_rounded),
-                        label: const Text('حفظ صور'),
-                        onPressed: () => deliverOutputs(context, [
-                          for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i]),
-                        ]),
-                      ),
-                    ),
-                  ]),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.document_scanner_rounded),
+                    label: Text(has ? 'مسح جديد' : 'مسح صفحة'),
+                    onPressed: _busy ? null : _scan,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.add_photo_alternate_rounded),
+                    label: const Text('إضافة صورة'),
+                    onPressed: _busy ? null : _addImages,
+                  ),
+                ),
+              ]),
+              if (has) ...[
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.share_rounded),
+                      label: const Text('مشاركة'),
+                      onPressed: _busy ? null : _share,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.picture_as_pdf_rounded),
+                      label: const Text('حفظ PDF'),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final pdf = await _pdf();
+                              if (context.mounted) await deliverOutputs(context, [(_pdfName, pdf)]);
+                            },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.image_rounded),
+                      label: const Text('صور'),
+                      onPressed: _busy
+                          ? null
+                          : () => deliverOutputs(context, [
+                                for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i]),
+                              ]),
+                    ),
+                  ),
+                ]),
+              ],
             ]),
+          ),
+        ),
+      ]),
     );
   }
 }

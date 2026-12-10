@@ -85,6 +85,51 @@ Future<(Uint8List, bool)?> acquireImage(BuildContext context, {bool allowScanner
   }
 }
 
+/// ماسح Google التلقائي لعدة صفحات بجلسة وحدة (أندرويد). يرجع الصفحات مقصوصة وجاهزة.
+Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) async {
+  final scanner = DocumentScanner(
+    options: DocumentScannerOptions(
+      documentFormats: const {DocumentFormat.jpeg},
+      pageLimit: limit,
+      mode: ScannerMode.full,
+      isGalleryImport: true,
+    ),
+  );
+  try {
+    final res = await scanner.scanDocument();
+    final out = <Uint8List>[];
+    for (final path in res.images ?? const <String>[]) {
+      final p = path.startsWith('file:') ? Uri.parse(path).toFilePath() : path;
+      out.add(await File(p).readAsBytes());
+    }
+    return out;
+  } catch (e) {
+    if (context.mounted && !'$e'.toLowerCase().contains('cancel')) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('الماسح ما اشتغل: $e')));
+    }
+    return const [];
+  } finally {
+    await scanner.close();
+  }
+}
+
+/// اختيار صورة أو أكثر (المعرض بالهاتف، الملفات باللابتوب).
+Future<List<Uint8List>> pickImagesMulti(BuildContext context) async {
+  try {
+    if (!kIsWeb && Platform.isAndroid) {
+      final xs = await ImagePicker().pickMultiImage(imageQuality: 95);
+      return [for (final x in xs) await x.readAsBytes()];
+    }
+    final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختار صورة أو أكثر');
+    return [for (final f in files) await f.readAsBytes()];
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نجيب الصور: $e')));
+    }
+    return const [];
+  }
+}
+
 // ---------------- المعالجة بعزلة (حتى الواجهة ما تعلق) ----------------
 class _Job {
   _Job(this.bytes, this.quad, this.mode, this.outW, this.outH, this.brightness, this.contrast, this.rotate);
