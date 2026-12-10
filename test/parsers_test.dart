@@ -97,6 +97,21 @@ void main() {
     });
   });
 
+  group('جداول وورد', () {
+    test('عرض الأعمدة من الشبكة + اتجاه عربي + دمج أفقي', () {
+      final d = parseDocx(fx('table_rtl.docx'));
+      final t = d.blocks.whereType<DocTable>().single;
+      expect(t.rtl, isTrue);
+      expect(t.gridWidths, [567, 2835, 1701]);
+      expect(t.gridCount, 3);
+      expect(t.rows[0].map((c) => c.plainText).toList(), ['ت', 'الوحدة', 'الموقع']);
+      expect(t.rows[1].length, 2);
+      expect(t.rows[1][0].span, 2);
+      expect(t.rows[1][0].plainText, 'مدمجة');
+      expect(t.rows[1][1].gridStart, 2);
+    });
+  });
+
   group('بوربوينت', () {
     test('الشرائح بالترتيب مع العناوين', () {
       final pres = parsePptx(fx('sample.pptx'));

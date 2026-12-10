@@ -266,39 +266,85 @@ Widget _paragraph(BuildContext context, DocParagraph p) {
 }
 
 Widget _table(BuildContext context, DocTable t) {
+  final n = t.gridCount;
+  if (n == 0 || t.rows.isEmpty) return const SizedBox.shrink();
   final scheme = Theme.of(context).colorScheme;
   final side = BorderSide(color: scheme.outline.withValues(alpha: 0.6));
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Container(
-      decoration: BoxDecoration(border: Border(top: side, left: side)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final row in t.rows)
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final c in row)
-                    Expanded(
-                      flex: c.span,
-                      child: Container(
+
+  // عرض الأعمدة: من الملف نفسه (twip ÷ 15 ≈ بكسل)، وإلا متساوية
+  const minCol = 56.0;
+  final natural = t.gridWidths.isNotEmpty
+      ? [for (final w in t.gridWidths) (w / 15.0) < minCol ? minCol : w / 15.0]
+      : List<double>.filled(n, 120);
+  final naturalTotal = natural.fold<double>(0, (a, b) => a + b);
+
+  return LayoutBuilder(builder: (context, c) {
+    final avail = c.maxWidth.isFinite ? c.maxWidth : naturalTotal;
+    // إذا الجدول أصغر من الشاشة نكبّره ليملأها، وإذا أكبر نخليه يتمرر أفقياً
+    final scale = naturalTotal < avail ? avail / naturalTotal : 1.0;
+    final widths = [for (final w in natural) w * scale];
+    final total = widths.fold<double>(0, (a, b) => a + b);
+
+    double spanWidth(DocTableCell cell) {
+      var w = 0.0;
+      for (var i = cell.gridStart; i < cell.gridStart + cell.span && i < widths.length; i++) {
+        w += widths[i];
+      }
+      return w <= 0 ? minCol : w;
+    }
+
+    final table = Directionality(
+      textDirection: t.rtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Container(
+        width: total,
+        decoration: BoxDecoration(border: Border(top: side, left: side, right: side)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final row in t.rows)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < row.length; i++)
+                      Container(
+                        width: spanWidth(row[i]),
                         padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(border: Border(right: side, bottom: side)),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [for (final b in c.blocks) _block(context, b)],
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: side,
+                            // خط فاصل بين الخلايا (مو بعد آخر خلية)
+                            right: (t.rtl || i == row.length - 1) ? BorderSide.none : side,
+                            left: (t.rtl && i != row.length - 1) ? side : BorderSide.none,
+                          ),
+                        ),
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [for (final b in row[i].blocks) _block(context, b)],
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: total > avail + 0.5
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: t.rtl,
+              child: table,
+            )
+          : table,
+    );
+  });
 }
 
 // ---------------- بوربوينت ----------------

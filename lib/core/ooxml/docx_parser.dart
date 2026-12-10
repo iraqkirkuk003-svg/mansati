@@ -64,15 +64,35 @@ class DocRun {
 }
 
 class DocTableCell {
-  DocTableCell(this.blocks, {this.span = 1});
+  DocTableCell(this.blocks, {this.span = 1, this.gridStart = 0});
   final List<DocBlock> blocks;
   final int span;
+
+  /// رقم أول عمود (من شبكة الجدول) يبدأ منه هذا الخلية.
+  final int gridStart;
   String get plainText => blocks.map((b) => b.plainText).join('\n');
 }
 
 class DocTable extends DocBlock {
-  DocTable(this.rows);
+  DocTable(this.rows, {this.gridWidths = const [], this.rtl = false});
   final List<List<DocTableCell>> rows;
+
+  /// عرض كل عمود بالشبكة (بوحدة twip = 1/1440 إنج). فارغة إذا الملف ما يحددها.
+  final List<int> gridWidths;
+
+  /// الجدول معكوس بصرياً (عمود 1 على اليمين) مثل الجداول العربية.
+  final bool rtl;
+
+  /// عدد أعمدة الشبكة.
+  int get gridCount {
+    if (gridWidths.isNotEmpty) return gridWidths.length;
+    var n = 0;
+    for (final r in rows) {
+      final w = r.fold<int>(0, (a, c) => a + c.span);
+      if (w > n) n = w;
+    }
+    return n;
+  }
 
   @override
   String get plainText =>
@@ -230,9 +250,22 @@ List<DocRun> _run(XmlElement r, OoxmlPackage pkg, Map<String, String> rels) {
 }
 
 DocTable _table(XmlElement tbl, OoxmlPackage pkg, Map<String, String> rels) {
+  final grid = <int>[];
+  final tblGrid = childNamed(tbl, 'tblGrid');
+  if (tblGrid != null) {
+    for (final gc in childrenNamed(tblGrid, 'gridCol')) {
+      grid.add(int.tryParse(attr(gc, 'w') ?? '') ?? 0);
+    }
+  }
+  final tblPr = childNamed(tbl, 'tblPr');
+  final rtl = toggleProp(tblPr, 'bidiVisual') ?? false;
   final rows = <List<DocTableCell>>[];
   for (final tr in childrenNamed(tbl, 'tr')) {
     final cells = <DocTableCell>[];
+    var col = 0;
+    final trPr = childNamed(tr, 'trPr');
+    final before = trPr == null ? null : childNamed(trPr, 'gridBefore');
+    col += int.tryParse(before == null ? '' : attr(before, 'val') ?? '') ?? 0;
     for (final tc in childrenNamed(tr, 'tc')) {
       final tcPr = childNamed(tc, 'tcPr');
       var span = 1;
@@ -243,9 +276,11 @@ DocTable _table(XmlElement tbl, OoxmlPackage pkg, Map<String, String> rels) {
         final vm = childNamed(tcPr, 'vMerge');
         if (vm != null && attr(vm, 'val') != 'restart') mergedContinue = true;
       }
-      cells.add(DocTableCell(mergedContinue ? [] : _blocks(tc, pkg, rels), span: span < 1 ? 1 : span));
+      if (span < 1) span = 1;
+      cells.add(DocTableCell(mergedContinue ? [] : _blocks(tc, pkg, rels), span: span, gridStart: col));
+      col += span;
     }
     rows.add(cells);
   }
-  return DocTable(rows);
+  return DocTable(rows, gridWidths: grid.every((w) => w > 0) ? grid : const [], rtl: rtl);
 }
