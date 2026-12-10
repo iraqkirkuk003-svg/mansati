@@ -8,7 +8,8 @@ import '../../core/csv_parser.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
 import '../../core/ooxml/pptx_parser.dart';
-import '../../core/ooxml/spreadsheet.dart';\nimport '../../core/ooxml/xlsx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';
+import '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
 import 'table_view.dart';
 
