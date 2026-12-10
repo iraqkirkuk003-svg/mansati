@@ -44,6 +44,20 @@ gs = g.read_text(encoding='utf-8')
 gs = gs.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = maxOf(flutter.compileSdkVersion, 37)')
 g.write_text(gs, encoding='utf-8')
 print('compileSdk patched' if 'maxOf(' in gs else 'compileSdk NOT patched')
+# فحص lint الإجباري بالإصدار ينهار داخل إضافة image_picker (خلل بأداة lint نفسها)، فنوقفه
+r = pathlib.Path('android/build.gradle.kts')
+rs = r.read_text(encoding='utf-8')
+if 'lintVital' not in rs:
+    rs += '''
+
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) enabled = false
+    }
+}
+'''
+    r.write_text(rs, encoding='utf-8')
+print('lintVital disabled')
 PY
 
   # local_auth يحتاج FlutterFragmentActivity
