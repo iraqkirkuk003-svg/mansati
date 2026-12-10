@@ -174,68 +174,165 @@ enum ScanMode {
 img.Image enhance(img.Image src, ScanMode mode) {
   switch (mode) {
     case ScanMode.original:
-      return _sharpen(img.normalize(img.Image.from(src), min: 0, max: 255));
+      // أصلي = نفس الصورة بالضبط (بس القص وتعديل الميلان)
+      return src;
     case ScanMode.enhanced:
-      return _sharpen(_flatten(src, keepColor: true));
+      return _evenLight(src, gray: false);
     case ScanMode.gray:
-      return _sharpen(_flatten(img.grayscale(img.Image.from(src)), keepColor: false));
+      return _evenLight(src, gray: true);
     case ScanMode.blackWhite:
-      return _adaptiveThreshold(img.grayscale(img.Image.from(src)));
+      return _blackWhite(src);
   }
 }
 
-/// إزالة الظل: نقسم كل بكسل على "الخلفية" (نسخة مموهة كثير) فتصير الخلفية بيضاء ثابتة.
-img.Image _flatten(img.Image src, {required bool keepColor}) {
-  final bgSmallW = math.max(8, src.width ~/ 12);
-  final bg = img.copyResize(
-    img.gaussianBlur(img.copyResize(src, width: bgSmallW), radius: 3),
-    width: src.width,
-    height: src.height,
-    interpolation: img.Interpolation.linear,
-  );
+double _lum(num r, num g, num b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/// خريطة إضاءة الورقة: نصغر الصورة، ناخذ أفتح قيمة بكل منطقة (الورقة أفتح من الكتابة)،
+/// ونمّوهها. هيچ الظل ينحسب بدون ما الكتابة أو المربعات الملونة تأثر عليه (بدون هالات).
+({Float32List map, int w, int h, double median}) _illumination(img.Image src) {
+  final sw = math.max(24, src.width ~/ 24);
+  final sh = math.max(24, (src.height * sw / src.width).round());
+  final small = img.copyResize(src, width: sw, height: sh, interpolation: img.Interpolation.average);
+  var l = Float32List(sw * sh);
+  for (final p in small) {
+    l[p.y * sw + p.x] = _lum(p.r, p.g, p.b);
+  }
+  // الوسيط من الصورة نفسها (قبل أخذ الأفتح) حتى نعرف هي ورقة فاتحة لو شاشة داكنة
+  final median = _median(l);
+  // أعلى قيمة بجيرة 3×3، ثلاث مرات
+  for (var it = 0; it < 3; it++) {
+    final o = Float32List(sw * sh);
+    for (var y = 0; y < sh; y++) {
+      for (var x = 0; x < sw; x++) {
+        var m = 0.0;
+        for (var dy = -1; dy <= 1; dy++) {
+          final yy = (y + dy).clamp(0, sh - 1);
+          for (var dx = -1; dx <= 1; dx++) {
+            final v = l[yy * sw + (x + dx).clamp(0, sw - 1)];
+            if (v > m) m = v;
+          }
+        }
+        o[y * sw + x] = m;
+      }
+    }
+    l = o;
+  }
+  // تمويه خفيف (صندوق 5×5 مرتين ≈ غاوسي)
+  for (var it = 0; it < 2; it++) {
+    final o = Float32List(sw * sh);
+    for (var y = 0; y < sh; y++) {
+      for (var x = 0; x < sw; x++) {
+        var sum = 0.0;
+        for (var dy = -2; dy <= 2; dy++) {
+          final yy = (y + dy).clamp(0, sh - 1);
+          for (var dx = -2; dx <= 2; dx++) {
+            sum += l[yy * sw + (x + dx).clamp(0, sw - 1)];
+          }
+        }
+        o[y * sw + x] = sum / 25;
+      }
+    }
+    l = o;
+  }
+  return (map: l, w: sw, h: sh, median: median);
+}
+
+/// قيمة الإضاءة بأي بكسل (استيفاء خطي من الخريطة الصغيرة).
+double _sampleIllum(({Float32List map, int w, int h, double median}) il, int x, int y, int W, int H) {
+  final fx = (x + 0.5) * il.w / W - 0.5, fy = (y + 0.5) * il.h / H - 0.5;
+  final x0 = fx.floor().clamp(0, il.w - 1), y0 = fy.floor().clamp(0, il.h - 1);
+  final x1 = (x0 + 1).clamp(0, il.w - 1), y1 = (y0 + 1).clamp(0, il.h - 1);
+  final ax = (fx - x0).clamp(0.0, 1.0), ay = (fy - y0).clamp(0.0, 1.0);
+  final m = il.map, w = il.w;
+  final top = m[y0 * w + x0] * (1 - ax) + m[y0 * w + x1] * ax;
+  final bot = m[y1 * w + x0] * (1 - ax) + m[y1 * w + x1] * ax;
+  return top * (1 - ay) + bot * ay;
+}
+
+double _median(Float32List v) {
+  final c = Float32List.fromList(v)..sort();
+  return c.isEmpty ? 255 : c[c.length ~/ 2];
+}
+
+/// صورة غامقة (شاشة بالوضع الداكن، ليل...): ما نشيل ظل، بس نمد التباين.
+img.Image _stretch(img.Image src, {required bool gray}) {
+  final hist = List<int>.filled(256, 0);
+  for (final p in src) {
+    hist[_lum(p.r, p.g, p.b).round().clamp(0, 255)]++;
+  }
+  final total = src.width * src.height;
+  int pct(double q) {
+    var acc = 0;
+    for (var i = 0; i < 256; i++) {
+      acc += hist[i];
+      if (acc >= total * q) return i;
+    }
+    return 255;
+  }
+
+  final lo = pct(0.005), hi = pct(0.995);
+  final span = math.max(10, hi - lo);
   final out = img.Image.from(src);
   for (final p in out) {
-    final b = bg.getPixel(p.x, p.y);
-    double f(num v, num base) {
-      final r = base <= 1 ? 1.0 : (v / base);
-      // منحنى تباين: يغمق الكتابة ويبيض الخلفية
-      final c = math.pow(r.clamp(0.0, 1.0), 1.6).toDouble();
-      return (c * 255).clamp(0, 255).toDouble();
-    }
-
-    if (keepColor) {
-      p
-        ..r = f(p.r, b.r)
-        ..g = f(p.g, b.g)
-        ..b = f(p.b, b.b);
-    } else {
-      final v = f(p.r, b.r);
+    double f(num v) => ((v - lo) * 255 / span).clamp(0, 255).toDouble();
+    if (gray) {
+      final v = f(_lum(p.r, p.g, p.b));
       p
         ..r = v
         ..g = v
         ..b = v;
+    } else {
+      p
+        ..r = f(p.r)
+        ..g = f(p.g)
+        ..b = f(p.b);
     }
   }
   return out;
 }
 
-img.Image _sharpen(img.Image src) =>
-    img.convolution(src, filter: const [0, -1, 0, -1, 5, -1, 0, -1, 0], div: 1, offset: 0);
+/// يوحّد الإضاءة (يشيل الظل)، والخلفية الفاتحة تصير بيضاء، والكتابة تغمق شوية.
+/// الألوان تبقى (التصحيح على الإضاءة بس)، فالأختام والصور الملونة ما تتخرب.
+img.Image _evenLight(img.Image src, {required bool gray}) {
+  final il = _illumination(src);
+  if (il.median < 110) return _stretch(src, gray: gray);
+  final W = src.width, H = src.height;
+  final out = img.Image.from(src);
+  for (final p in out) {
+    final g = (255 / math.max(1, _sampleIllum(il, p.x, p.y, W, H))).clamp(1.0, 3.0);
+    double f(num v) {
+      final x = (v * g / 255).clamp(0.0, 1.0);
+      return (x > 0.92 ? 1.0 : math.pow(x / 0.92, 1.15).toDouble()) * 255;
+    }
 
-/// أبيض وأسود مثل السكانر: كل بكسل يتقارن ويه متوسط ما حوله.
-img.Image _adaptiveThreshold(img.Image gray) {
-  final smallW = math.max(16, gray.width ~/ 8);
-  final mean = img.copyResize(
-    img.gaussianBlur(img.copyResize(gray, width: smallW), radius: 2),
-    width: gray.width,
-    height: gray.height,
-    interpolation: img.Interpolation.linear,
-  );
-  final out = img.Image(width: gray.width, height: gray.height);
-  for (final p in gray) {
-    final m = mean.getPixel(p.x, p.y).r;
-    final v = p.r < m * 0.88 ? 0 : 255;
-    out.setPixelRgb(p.x, p.y, v, v, v);
+    if (gray) {
+      final v = f(_lum(p.r, p.g, p.b));
+      p
+        ..r = v
+        ..g = v
+        ..b = v;
+    } else {
+      p
+        ..r = f(p.r)
+        ..g = f(p.g)
+        ..b = f(p.b);
+    }
+  }
+  return out;
+}
+
+/// أبيض وأسود مثل السكانر: بعد توحيد الإضاءة، كل شي أغمق من الحد يصير أسود.
+/// الصور الغامقة (كتابة فاتحة على خلفية غامقة) تنقلب حتى تطلع كتابة سودة على أبيض.
+img.Image _blackWhite(img.Image src) {
+  final il = _illumination(src);
+  final dark = il.median < 110;
+  final even = dark ? _stretch(src, gray: true) : _evenLight(src, gray: true);
+  final out = img.Image(width: src.width, height: src.height);
+  for (final p in even) {
+    var v = p.r.toDouble();
+    if (dark) v = 255 - v;
+    final b = v < 150 ? 0 : 255;
+    out.setPixelRgb(p.x, p.y, b, b, b);
   }
   return out;
 }

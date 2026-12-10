@@ -121,4 +121,78 @@ void main() {
       expect(v == 0 || v == 255, isTrue);
     });
   });
+
+  group('أوضاع الوضوح بدون هالات', () {
+    // صفحة: خلفية + مربع ملون كبير + خطوط "كتابة"
+    img.Image page({required int bg, required int text, bool shadow = false}) {
+      final im = img.Image(width: 600, height: 800);
+      for (final p in im) {
+        final s = shadow ? 0.55 + 0.45 * p.x / 600 : 1.0;
+        p
+          ..r = bg * s
+          ..g = bg * s
+          ..b = bg * s;
+      }
+      img.fillRect(im, x1: 60, y1: 60, x2: 160, y2: 160, color: img.ColorRgb8(210, 40, 40));
+      for (var i = 0; i < 12; i++) {
+        final y = 220 + i * 45;
+        for (var x = 60; x < 540; x += 18) {
+          img.fillRect(im, x1: x, y1: y, x2: x + 10, y2: y + 14,
+              color: img.ColorRgb8((text * (shadow ? 0.55 + 0.45 * x / 600 : 1)).round(), (text * (shadow ? 0.55 + 0.45 * x / 600 : 1)).round(), (text * (shadow ? 0.55 + 0.45 * x / 600 : 1)).round()));
+        }
+      }
+      return im;
+    }
+
+    test('أصلي = نفس الصورة بالضبط', () {
+      final im = page(bg: 240, text: 30);
+      final o = enhance(im, ScanMode.original);
+      for (final xy in [(10, 10), (65, 65), (64, 224), (300, 500)]) {
+        expect(o.getPixel(xy.$1, xy.$2), im.getPixel(xy.$1, xy.$2));
+      }
+    });
+
+    test('ورقة بظل: الخلفية بيضاء بالجهتين والكتابة غامقة وبدون هالات', () {
+      final im = page(bg: 235, text: 40, shadow: true);
+      for (final m in [ScanMode.enhanced, ScanMode.gray]) {
+        final o = enhance(im, m);
+        expect(o.getPixel(20, 400).r, greaterThan(240), reason: '$m يسار (بالظل)');
+        expect(o.getPixel(580, 400).r, greaterThan(240), reason: '$m يمين');
+        expect(o.getPixel(64, 226).r, lessThan(110), reason: '$m كتابة بالظل');
+        expect(o.getPixel(514, 226).r, lessThan(110), reason: '$m كتابة');
+        expect(o.getPixel(74, 240).r, greaterThan(225), reason: '$m جنب الكتابة: بدون هالة');
+        expect(o.getPixel(170, 110).r, greaterThan(225), reason: '$m جنب المربع: بدون هالة');
+      }
+      final c = enhance(im, ScanMode.enhanced).getPixel(110, 110);
+      expect(c.r, greaterThan(c.g + 60), reason: 'المربع الأحمر يبقى أحمر');
+      final bw = enhance(im, ScanMode.blackWhite);
+      expect(bw.getPixel(20, 400).r, 255);
+      expect(bw.getPixel(64, 226).r, 0);
+      expect(bw.getPixel(74, 240).r, 255);
+    });
+
+    test('شاشة فاتحة: الألوان ثابتة والمربع ما يصير بيه توهج', () {
+      final im = page(bg: 248, text: 25);
+      final o = enhance(im, ScanMode.enhanced);
+      final center = o.getPixel(110, 110), edge = o.getPixel(64, 64);
+      expect(center.r, greaterThan(150));
+      expect(center.g, lessThan(90));
+      expect((center.r - edge.r).abs(), lessThan(25), reason: 'نص المربع مثل حافته (بدون توهج)');
+      expect(o.getPixel(170, 110).r, greaterThan(240));
+    });
+
+    test('شاشة داكنة: تبقى داكنة والكتابة فاتحة وبدون هالات، والأبيض والأسود ينقلب', () {
+      final im = page(bg: 20, text: 230);
+      for (final m in [ScanMode.enhanced, ScanMode.gray]) {
+        final o = enhance(im, m);
+        expect(o.getPixel(20, 400).r, lessThan(40), reason: '$m الخلفية');
+        expect(o.getPixel(64, 226).r, greaterThan(200), reason: '$m الكتابة');
+        expect(o.getPixel(170, 110).r, lessThan(60), reason: '$m جنب المربع');
+        expect(o.getPixel(74, 240).r, lessThan(60), reason: '$m جنب الكتابة');
+      }
+      final bw = enhance(im, ScanMode.blackWhite);
+      expect(bw.getPixel(20, 400).r, 255, reason: 'خلفية بيضاء');
+      expect(bw.getPixel(64, 226).r, 0, reason: 'كتابة سودة');
+    });
+  });
 }
