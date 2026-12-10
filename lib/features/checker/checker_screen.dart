@@ -190,21 +190,6 @@ class _CheckerScreenState extends State<CheckerScreen> {
     );
   }
 
-  Future<String?> _askText(String title, String hint) {
-    final c = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(controller: c, maxLines: 3, decoration: InputDecoration(hintText: hint)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('متابعة')),
-        ],
-      ),
-    );
-  }
-
   void _snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
   Future<void> _run() async {
