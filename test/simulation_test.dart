@@ -80,6 +80,7 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         await tester.pumpWidget(RepaintBoundary(key: _key, child: MansatiApp(state: AppState(prefs))));
         await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('الإصدار تجريبي'), findsOneWidget, reason: 'رقم الإصدار بالرئيسية');
         for (final t in titles) {
           // نضغط بطاقة القسم نفسها (مو عنوان المجموعة الي ممكن يحمل نفس الاسم)
           final finder = find.descendant(of: find.byType(Card), matching: find.text(t));
@@ -107,6 +108,7 @@ void main() {
         await tester.tap(find.byIcon(Icons.settings_rounded));
         await tester.pump(const Duration(milliseconds: 600));
         expect(tester.takeException(), isNull);
+        expect(find.text('منصتي • الإصدار تجريبي'), findsOneWidget, reason: 'رقم الإصدار بأعلى الإعدادات');
         await _shot(tester, '${tag}_settings');
       });
     }

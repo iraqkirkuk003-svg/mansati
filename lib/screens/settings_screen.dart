@@ -104,7 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('الإعدادات')),
+      appBar: AppBar(
+        title: const Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('الإعدادات'),
+          Text('منصتي • الإصدار $appVersion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+        ]),
+      ),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [

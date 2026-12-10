@@ -30,7 +30,10 @@ class HomeScreen extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('منصتي'),
+        title: const Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('منصتي'),
+          Text('الإصدار $appVersion', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+        ]),
         leading: IconButton(
           tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
           icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
