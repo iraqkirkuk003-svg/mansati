@@ -33,6 +33,9 @@ filters = '''            <intent-filter>
                 <data android:scheme="content" android:mimeType="*/*"/>
             </intent-filter>
 '''
+# النقل بالواي فاي يستخدم http محلي داخل الشبكة
+if 'usesCleartextTraffic' not in s:
+    s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
 if 'android.intent.action.SEND' not in s:
     i = s.index('</activity>')
     s = s[:i] + filters + '        ' + s[i:]

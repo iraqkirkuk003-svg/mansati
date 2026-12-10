@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
+import '../core/ai/groq_client.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -166,6 +167,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (state.lockEnabled && _bioAvailable)
                 ? (v) => _toggleBio(state, v)
                 : null,
+          ),
+          const Divider(),
+          const _Header('الذكاء الاصطناعي'),
+          ListTile(
+            leading: Icon(GroqClient.hasBuiltInKey ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                color: GroqClient.hasBuiltInKey ? Colors.green : Theme.of(context).colorScheme.error),
+            title: Text(GroqClient.hasBuiltInKey ? 'مفعّل (Groq)' : 'غير مفعّل (ماكو مفتاح بهذي النسخة)'),
+            subtitle: const Text('اضغط حتى تجرب الاتصال'),
+            onTap: !GroqClient.hasBuiltInKey
+                ? null
+                : () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    messenger.showSnackBar(const SnackBar(content: Text('جاري التجربة...')));
+                    try {
+                      final r = await GroqClient().ask('جاوب بكلمة وحدة: تمام');
+                      messenger.showSnackBar(SnackBar(content: Text('الذكاء يشتغل ✅ ($r)')));
+                    } catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text('ما اشتغل: $e')));
+                    }
+                  },
           ),
           const Divider(),
           const _Header('حول'),
