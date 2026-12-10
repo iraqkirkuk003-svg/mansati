@@ -82,7 +82,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         for (final t in titles) {
           final finder = find.text(t);
-          await tester.scrollUntilVisible(finder.first, 200, scrollable: find.byType(Scrollable).first);
+          if (finder.evaluate().isEmpty) {
+            await tester.scrollUntilVisible(finder, 150, scrollable: find.byType(Scrollable).first);
+          }
+          expect(finder, findsWidgets, reason: 'القسم $t ما موجود بالرئيسية');
+          // نجيب القسم لنص الشاشة حتى ما ينغطى بالشريط العلوي
+          Scrollable.ensureVisible(tester.element(finder.first), alignment: 0.5);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
           await tester.tap(finder.first);
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
@@ -90,6 +97,7 @@ void main() {
           await _shot(tester, '${tag}_${titles.indexOf(t).toString().padLeft(2, '0')}');
           // رجوع للرئيسية
           final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+          expect(nav.canPop(), isTrue, reason: 'قسم $t ما انفتح');
           nav.pop();
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
