@@ -211,4 +211,25 @@ void main() {
     final single = rerun(['stat']);
     expect(single.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.diff)), greaterThan(changed));
   });
+
+  testWidgets('آخر سطر بالإعدادات ما ينغطى بشريط التنقل السفلي', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MansatiApp(state: AppState(prefs)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('الإعدادات'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final last = find.text('الإصدار تجريبي');
+    await tester.scrollUntilVisible(last, 300, scrollable: find.byType(Scrollable).last);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
+    await tester.pump(const Duration(milliseconds: 600));
+    final r = tester.getRect(last);
+    expect(r.bottom, lessThanOrEqualTo(844 - 48), reason: 'رقم الإصدار تحت شريط التنقل');
+  });
 }
