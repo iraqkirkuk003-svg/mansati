@@ -63,6 +63,13 @@ const sectionGroups = <SectionGroup>[
       phase: 6,
     ),
     Section(
+      title: 'تعديل الصور',
+      subtitle: 'مسح كتابة أو إزالة أي شي، قص وإضاءة',
+      icon: Icons.auto_fix_normal_rounded,
+      color: Color(0xFFE11D48),
+      phase: 6,
+    ),
+    Section(
       title: 'الطباعة',
       subtitle: 'كل الصفحات أو صفحات محددة',
       icon: Icons.print_rounded,
