@@ -32,13 +32,16 @@ String _para(String text, {bool bold = false, bool center = false, int sizeHalfP
   return '<w:p><w:pPr>${rtl ? '<w:bidi/>' : ''}${center ? '<w:jc w:val="center"/>' : ''}</w:pPr>$runs</w:p>';
 }
 
-/// ينشئ ملف وورد: عنوان (اختياري) + فقرات + جدول (الصف الأول عناوين).
-Uint8List buildDocx({String title = '', List<String> paragraphs = const [], List<List<String>> table = const []}) {
-  final body = StringBuffer();
-  if (title.isNotEmpty) body.write(_para(title, bold: true, center: true, sizeHalfPt: 32));
-  for (final p in paragraphs) {
-    body.write(_para(p));
-  }
+/// قسم بملف وورد: عنوان فرعي + فقرات + جدول، ويبدأ بصفحة جديدة إذا تريد.
+class DocxSection {
+  DocxSection({this.heading = '', this.paragraphs = const [], this.table = const [], this.newPage = false});
+  final String heading;
+  final List<String> paragraphs;
+  final List<List<String>> table;
+  final bool newPage;
+}
+
+void _writeTable(StringBuffer body, List<List<String>> table) {
   if (table.isNotEmpty) {
     final cols = table.fold<int>(0, (a, r) => r.length > a ? r.length : a);
     final rtl = table.any((r) => r.any((c) => c.trim().isNotEmpty && _isRtl(c)));
@@ -58,6 +61,29 @@ Uint8List buildDocx({String title = '', List<String> paragraphs = const [], List
     }
     body.write('</w:tbl>');
     body.write('<w:p/>');
+  }
+}
+
+/// ينشئ ملف وورد: عنوان (اختياري) + فقرات + جدول (الصف الأول عناوين) + أقسام إضافية.
+Uint8List buildDocx({
+  String title = '',
+  List<String> paragraphs = const [],
+  List<List<String>> table = const [],
+  List<DocxSection> sections = const [],
+}) {
+  final body = StringBuffer();
+  if (title.isNotEmpty) body.write(_para(title, bold: true, center: true, sizeHalfPt: 32));
+  for (final p in paragraphs) {
+    body.write(_para(p));
+  }
+  _writeTable(body, table);
+  for (final sec in sections) {
+    if (sec.newPage) body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    if (sec.heading.isNotEmpty) body.write(_para(sec.heading, bold: true, sizeHalfPt: 28));
+    for (final p in sec.paragraphs) {
+      body.write(_para(p));
+    }
+    _writeTable(body, sec.table);
   }
 
   final a = Archive();

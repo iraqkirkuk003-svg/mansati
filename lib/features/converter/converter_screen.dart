@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/ai/ai_features.dart';
+import '../../core/ai/groq_client.dart';
 import '../../core/convert/fonts.dart';
+import '../../core/convert/office_convert.dart';
 import '../../core/convert/pdf_builder.dart';
 import '../../core/convert/pdf_tools.dart';
 import '../../core/csv_parser.dart';
@@ -55,6 +58,14 @@ class _ConverterScreenState extends State<ConverterScreen> {
           (c) => _imagesToPdf(ImageFit.a4Full)));
       out.add(_Conversion('صور ← PDF (بحجمها الأصلي)', Icons.photo_size_select_actual_rounded,
           (c) => _imagesToPdf(ImageFit.original)));
+      out.add(_Conversion('صورة بيها كتابة ← وورد قابل للتعديل (يحتاج نت)', Icons.description_rounded,
+          (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.docx', linesToDocx('', (await readTextFromImage(ai, b)).split('\n')))])));
+      out.add(_Conversion('صورة جدول ← إكسل قابل للتعديل (يحتاج نت)', Icons.grid_on_rounded,
+          (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.xlsx', tablesToXlsx([(baseName(f.name), await extractTableFromImage(ai, b))]))])));
+      out.add(_Conversion('صورة جدول ← وورد بجدول (يحتاج نت)', Icons.table_view_rounded,
+          (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.docx', tablesToDocx('', [('', await extractTableFromImage(ai, b))]))])));
+      out.add(_Conversion('صورة بيها كتابة ← بوربوينت (يحتاج نت)', Icons.slideshow_rounded,
+          (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.pptx', linesToPptx(baseName(f.name), (await readTextFromImage(ai, b)).split('\n')))])));
       return out;
     }
 
@@ -71,6 +82,24 @@ class _ConverterScreenState extends State<ConverterScreen> {
             final text = [for (var i = 0; i < pages.length; i++) '— صفحة ${i + 1} —\n${pages[i]}'].join('\n\n');
             return [('${baseName(f.name)}.txt', Uint8List.fromList(utf8.encode(text)))];
           })));
+      out.add(_Conversion('PDF ← وورد (النص قابل للتعديل)', Icons.description_rounded, (c) => _each((f) async {
+            final pages = await pdfToText(f.path);
+            _needText(pages);
+            return [('${baseName(f.name)}.docx', pagesToDocx('', pages))];
+          })));
+      out.add(_Conversion('PDF ← إكسل (كل سطر صف)', Icons.grid_on_rounded, (c) => _each((f) async {
+            final pages = await pdfToText(f.path);
+            _needText(pages);
+            return [
+              ('${baseName(f.name)}.xlsx',
+                  tablesToXlsx([for (var i = 0; i < pages.length; i++) ('صفحة ${i + 1}', linesToRows(pages[i].split('\n')))]))
+            ];
+          })));
+      out.add(_Conversion('PDF ← بوربوينت', Icons.slideshow_rounded, (c) => _each((f) async {
+            final pages = await pdfToText(f.path);
+            _needText(pages);
+            return [('${baseName(f.name)}.pptx', pagesToPptx(baseName(f.name), pages))];
+          })));
     }
     if (all(FileKind.word)) {
       out.add(_Conversion('وورد ← PDF', Icons.picture_as_pdf_rounded, (c) => _each((f) async {
@@ -80,6 +109,14 @@ class _ConverterScreenState extends State<ConverterScreen> {
       out.add(_Conversion('وورد ← نص', Icons.notes_rounded, (c) => _each((f) async {
             final d = await compute(parseDocx, await File(f.path).readAsBytes());
             return [('${baseName(f.name)}.txt', Uint8List.fromList(utf8.encode(d.plainText)))];
+          })));
+      out.add(_Conversion('وورد ← إكسل (الجداول، وإذا ماكو: الفقرات)', Icons.grid_on_rounded, (c) => _each((f) async {
+            final b = await File(f.path).readAsBytes();
+            return [('${baseName(f.name)}.xlsx', tablesToXlsx(await compute(docxToTables, b)))];
+          })));
+      out.add(_Conversion('وورد ← بوربوينت', Icons.slideshow_rounded, (c) => _each((f) async {
+            final b = await File(f.path).readAsBytes();
+            return [('${baseName(f.name)}.pptx', docxToPptx(baseName(f.name), b))];
           })));
     }
     if (all(FileKind.excel)) {
@@ -95,6 +132,14 @@ class _ConverterScreenState extends State<ConverterScreen> {
                 if (s.rows.isNotEmpty) ('${baseName(f.name)} - ${s.name}.csv', encodeCsv(s.rows)),
             ];
           })));
+      out.add(_Conversion('إكسل ← وورد (جدول لكل ورقة)', Icons.description_rounded, (c) => _each((f) async {
+            final t = await compute(spreadsheetTables, await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.docx', tablesToDocx(baseName(f.name), t))];
+          })));
+      out.add(_Conversion('إكسل ← بوربوينت (الجداول بشرائح)', Icons.slideshow_rounded, (c) => _each((f) async {
+            final t = await compute(spreadsheetTables, await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.pptx', tablesToPptx(baseName(f.name), t))];
+          })));
     }
     if (all(FileKind.csv)) {
       out.add(_Conversion('CSV ← إكسل', Icons.grid_on_rounded, (c) => _each((f) async {
@@ -104,6 +149,14 @@ class _ConverterScreenState extends State<ConverterScreen> {
       out.add(_Conversion('CSV ← PDF', Icons.picture_as_pdf_rounded, (c) => _each((f) async {
             final rows = parseCsv(decodeText(await File(f.path).readAsBytes()));
             return [('${baseName(f.name)}.pdf', await tablesToPdf([(baseName(f.name), rows)], await loadPdfFonts()))];
+          })));
+      out.add(_Conversion('CSV ← وورد', Icons.description_rounded, (c) => _each((f) async {
+            final rows = parseCsv(decodeText(await File(f.path).readAsBytes()));
+            return [('${baseName(f.name)}.docx', tablesToDocx(baseName(f.name), [(baseName(f.name), rows)]))];
+          })));
+      out.add(_Conversion('CSV ← بوربوينت', Icons.slideshow_rounded, (c) => _each((f) async {
+            final rows = parseCsv(decodeText(await File(f.path).readAsBytes()));
+            return [('${baseName(f.name)}.pptx', tablesToPptx(baseName(f.name), [(baseName(f.name), rows)]))];
           })));
     }
     if (all(FileKind.powerpoint)) {
@@ -116,11 +169,31 @@ class _ConverterScreenState extends State<ConverterScreen> {
             final t = [for (var i = 0; i < p.slides.length; i++) '— شريحة ${i + 1} —\n${p.slides[i].plainText}'].join('\n\n');
             return [('${baseName(f.name)}.txt', Uint8List.fromList(utf8.encode(t)))];
           })));
+      out.add(_Conversion('بوربوينت ← وورد', Icons.description_rounded, (c) => _each((f) async {
+            final p = await compute(parsePptx, await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.docx', pptxToDocx(baseName(f.name), p))];
+          })));
+      out.add(_Conversion('بوربوينت ← إكسل (نصوص الشرائح وجداولها)', Icons.grid_on_rounded, (c) => _each((f) async {
+            final p = await compute(parsePptx, await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.xlsx', tablesToXlsx(pptxToTables(p)))];
+          })));
     }
     if (all(FileKind.text)) {
       out.add(_Conversion('نص ← PDF', Icons.picture_as_pdf_rounded, (c) => _each((f) async {
             final t = decodeText(await File(f.path).readAsBytes());
             return [('${baseName(f.name)}.pdf', await textToPdf(t, await loadPdfFonts()))];
+          })));
+      out.add(_Conversion('نص ← وورد', Icons.description_rounded, (c) => _each((f) async {
+            final t = decodeText(await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.docx', linesToDocx('', t.split('\n')))];
+          })));
+      out.add(_Conversion('نص ← إكسل (كل سطر صف)', Icons.grid_on_rounded, (c) => _each((f) async {
+            final t = decodeText(await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.xlsx', tablesToXlsx([(baseName(f.name), linesToRows(t.split('\n')))]))];
+          })));
+      out.add(_Conversion('نص ← بوربوينت', Icons.slideshow_rounded, (c) => _each((f) async {
+            final t = decodeText(await File(f.path).readAsBytes());
+            return [('${baseName(f.name)}.pptx', linesToPptx(baseName(f.name), t.split('\n')))];
           })));
     }
     return out;
@@ -132,6 +205,20 @@ class _ConverterScreenState extends State<ConverterScreen> {
       out.addAll(await fn(f));
     }
     return out;
+  }
+
+  /// PDF مصور (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
+  void _needText(List<String> pages) {
+    if (pages.every((p) => p.trim().isEmpty)) {
+      throw Exception('هذا PDF مصوّر وما بيه نص. حوله لصور (PDF ← صور) وبعدها صورة ← وورد/إكسل بالذكاء الاصطناعي');
+    }
+  }
+
+  Future<List<(String, Uint8List)>> _eachAi(
+      Future<List<(String, Uint8List)>> Function(GroqClient ai, StoredFile f, Uint8List bytes) fn) async {
+    final ai = GroqClient();
+    if (!ai.hasKey) throw Exception('هذا التحويل يحتاج الذكاء الاصطناعي (مفتاح Groq)');
+    return _each((f) async => fn(ai, f, await File(f.path).readAsBytes()));
   }
 
   Future<List<(String, Uint8List)>> _imagesToPdf(ImageFit fit) async {
@@ -188,8 +275,12 @@ class _ConverterScreenState extends State<ConverterScreen> {
             ),
           if (_files.isEmpty)
             const _Note('التحويلات المتاحة:\n'
-                '• صور ← PDF\n• PDF ← صور أو نص\n• وورد ← PDF أو نص\n• إكسل ← PDF أو CSV\n'
-                '• CSV ← إكسل أو PDF\n• بوربوينت ← PDF أو نص\n• نص ← PDF\n\n'
+                '• وورد ← إكسل، بوربوينت، PDF، نص\n'
+                '• إكسل (xlsx و xls) ← وورد، بوربوينت، PDF، CSV\n'
+                '• بوربوينت ← وورد، إكسل، PDF، نص\n'
+                '• PDF ← وورد، إكسل، بوربوينت، صور، نص\n'
+                '• صورة بيها كتابة أو جدول ← وورد، إكسل، بوربوينت (يحتاج نت)\n'
+                '• صور ← PDF\n• CSV ← إكسل، وورد، بوربوينت، PDF\n• نص ← وورد، إكسل، بوربوينت، PDF\n\n'
                 'وأدوات PDF (دمج، تقسيم، تدوير، ترتيب) بقسم "أدوات PDF".'),
         ],
       ),

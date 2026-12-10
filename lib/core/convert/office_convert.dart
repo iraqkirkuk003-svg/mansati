@@ -1,0 +1,198 @@
+import 'dart:typed_data';
+
+import '../ooxml/docx_parser.dart';
+import '../ooxml/pptx_parser.dart';
+import '../ooxml/spreadsheet.dart';
+import '../tables/docx_builder.dart';
+import '../tables/pptx_builder.dart';
+import '../tables/table_source.dart' show docxTables;
+import '../tables/xlsx_builder.dart';
+
+/// تحويلات بين وورد وإكسل وبوربوينت (على الجهاز، بدون نت).
+/// الجداول تنتقل كجداول، والنصوص كفقرات/نقاط.
+
+typedef NamedTable = (String name, List<List<String>> rows);
+
+List<List<String>> _trim(List<List<String>> rows) {
+  // نشيل الصفوف الفارغة بالآخر والأعمدة الفارغة باليسار
+  final r = [...rows];
+  while (r.isNotEmpty && r.last.every((c) => c.trim().isEmpty)) {
+    r.removeLast();
+  }
+  var cols = 0;
+  for (final row in r) {
+    for (var c = row.length - 1; c >= 0; c--) {
+      if (row[c].trim().isNotEmpty) {
+        if (c + 1 > cols) cols = c + 1;
+        break;
+      }
+    }
+  }
+  return [for (final row in r) [for (var c = 0; c < cols; c++) c < row.length ? row[c] : '']];
+}
+
+/// أوراق إكسل (xlsx / xls) الظاهرة.
+List<NamedTable> spreadsheetTables(Uint8List bytes) {
+  final wb = parseSpreadsheet(bytes);
+  return [
+    for (final s in wb.sheets)
+      if (!s.hidden && _trim(s.rows).isNotEmpty) (s.name, _trim(s.rows)),
+  ];
+}
+
+// ───────── إلى وورد ─────────
+Uint8List tablesToDocx(String title, List<NamedTable> tables) => buildDocx(
+      title: title,
+      sections: [
+        for (var i = 0; i < tables.length; i++)
+          DocxSection(heading: tables.length > 1 ? tables[i].$1 : '', table: tables[i].$2, newPage: i > 0),
+      ],
+    );
+
+Uint8List linesToDocx(String title, List<String> lines) => buildDocx(title: title, paragraphs: lines);
+
+Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(
+      title: title,
+      sections: [
+        for (var i = 0; i < pages.length; i++)
+          DocxSection(
+            heading: pages.length > 1 ? 'صفحة ${i + 1}' : '',
+            paragraphs: pages[i].split('\n'),
+            newPage: i > 0,
+          ),
+      ],
+    );
+
+Uint8List pptxToDocx(String title, PptxPresentation p) => buildDocx(
+      title: title,
+      sections: [
+        for (var i = 0; i < p.slides.length; i++)
+          ..._slideSections(i, p.slides[i]),
+      ],
+    );
+
+List<DocxSection> _slideSections(int i, PptxSlide s) {
+  final out = <DocxSection>[];
+  final texts = <String>[];
+  final tables = <List<List<String>>>[];
+  for (final it in s.items) {
+    switch (it) {
+      case SlideText(:final text, :final isTitle):
+        if (!isTitle && text.trim().isNotEmpty) texts.add(text);
+      case SlideTable(:final rows):
+        tables.add(rows);
+      case SlideImage():
+        break;
+    }
+  }
+  final head = 'شريحة ${i + 1}${s.title.trim().isEmpty ? '' : ': ${s.title.trim()}'}';
+  out.add(DocxSection(heading: head, paragraphs: texts, table: tables.isEmpty ? const [] : tables.first));
+  for (final t in tables.skip(1)) {
+    out.add(DocxSection(table: t));
+  }
+  return out;
+}
+
+// ───────── إلى إكسل ─────────
+Uint8List tablesToXlsx(List<NamedTable> tables) => buildXlsx(
+      [for (final t in tables) (_sheetName(t.$1), t.$2)],
+      boldHeader: true,
+    );
+
+String _sheetName(String n) {
+  final s = n.replaceAll(RegExp(r'[\\/?*\[\]:]'), ' ').trim();
+  if (s.isEmpty) return 'ورقة';
+  return s.length > 31 ? s.substring(0, 31) : s;
+}
+
+/// يكسر سطر نص لأعمدة (تاب، أو فاصلة منقوطة، أو مسافتين أو أكثر).
+List<String> splitColumns(String line) {
+  if (line.contains('\t')) return line.split('\t').map((c) => c.trim()).toList();
+  final parts = line.split(RegExp(r' {2,}|\s*\|\s*'));
+  return parts.map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+}
+
+List<List<String>> linesToRows(List<String> lines) =>
+    [for (final l in lines) if (l.trim().isNotEmpty) splitColumns(l)];
+
+/// جداول الوورد ← أوراق إكسل. إذا ماكو جداول: الفقرات صف لكل فقرة.
+List<NamedTable> docxToTables(Uint8List bytes) {
+  final ts = docxTables(bytes);
+  final out = <NamedTable>[
+    for (var i = 0; i < ts.length; i++)
+      if (_trim(ts[i].rows).isNotEmpty) ('جدول ${i + 1}', _trim(ts[i].rows)),
+  ];
+  if (out.isNotEmpty) return out;
+  final d = parseDocx(bytes);
+  final paras = [
+    for (final b in d.blocks)
+      if (b is DocParagraph && b.plainText.trim().isNotEmpty) [b.plainText.trim()],
+  ];
+  return [('النص', paras)];
+}
+
+List<NamedTable> pptxToTables(PptxPresentation p) {
+  final text = <List<String>>[
+    ['الشريحة', 'العنوان', 'النص'],
+    for (var i = 0; i < p.slides.length; i++)
+      [
+        '${i + 1}',
+        p.slides[i].title,
+        p.slides[i].items.whereType<SlideText>().where((t) => !t.isTitle).map((t) => t.text).join('\n'),
+      ],
+  ];
+  var n = 0;
+  return [
+    ('الشرائح', text),
+    for (final s in p.slides)
+      for (final t in s.items.whereType<SlideTable>()) ('جدول ${++n}', t.rows),
+  ];
+}
+
+// ───────── إلى بوربوينت ─────────
+Uint8List tablesToPptx(String title, List<NamedTable> tables) => buildPptx([
+      PptSlide(title: title),
+      for (final t in tables) ...tableSlides(tables.length > 1 ? t.$1 : title, t.$2),
+    ]);
+
+/// الوورد ← شرائح بنفس الترتيب: كل عنوان أو 8 فقرات شريحة، والجداول شرائح جداول.
+Uint8List docxToPptx(String title, Uint8List bytes) {
+  final d = parseDocx(bytes);
+  final tables = docxTables(bytes);
+  final slides = <PptSlide>[PptSlide(title: title)];
+  var buf = <String>[];
+  var head = title;
+  var ti = 0;
+  void flush() {
+    slides.addAll(textSlides(head, buf, perSlide: 8));
+    buf = [];
+  }
+
+  for (final b in d.blocks) {
+    if (b is DocTable) {
+      flush();
+      if (ti < tables.length) slides.addAll(tableSlides('$head - جدول ${ti + 1}', _trim(tables[ti].rows)));
+      ti++;
+    } else if (b is DocParagraph) {
+      final t = b.plainText.trim();
+      if (t.isEmpty) continue;
+      final looksHeading = b.headingLevel > 0 ||
+          (t.length <= 60 && b.runs.isNotEmpty && b.runs.every((r) => r.bold || r.text.trim().isEmpty));
+      if (looksHeading) {
+        flush();
+        head = t;
+      } else {
+        buf.add(t);
+      }
+    }
+  }
+  flush();
+  return buildPptx(slides);
+}
+
+Uint8List linesToPptx(String title, List<String> lines) => buildPptx([PptSlide(title: title), ...textSlides(title, lines)]);
+
+Uint8List pagesToPptx(String title, List<String> pages) => buildPptx([
+      PptSlide(title: title),
+      for (var i = 0; i < pages.length; i++) ...textSlides('صفحة ${i + 1}', pages[i].split('\n')),
+    ]);
