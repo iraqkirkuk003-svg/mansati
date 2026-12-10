@@ -40,6 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
+        id: flutter1
+        continue-on-error: true
+        with:
+          channel: stable
+      # تنصيب Flutter على ويندوز يفشل أحياناً بشكل عشوائي، فنعيد المحاولة مرة
+      - uses: subosito/flutter-action@v2
+        if: steps.flutter1.outcome == 'failure'
         with:
           channel: stable
       - name: بناء Windows

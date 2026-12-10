@@ -101,7 +101,7 @@ void main() {
       final out = applyEdits(target, buildCorrections(report)[target]!);
       File('${outDir.path}/corrected.docx').writeAsBytesSync(out);
       final t = docxTables(out).single;
-      expect(t.rows[1][2], 'ملازم');
+      expect(t.rows[1][2], 'نقيب'); // رتبة المرجع
       expect(t.rows[2][0], 'زيد خالد');
       final xml = OoxmlPackage(out).xml('word/document.xml')!;
       final tc = descendantsNamed(descendantsNamed(xml, 'tr').elementAt(1), 'tc').elementAt(2);

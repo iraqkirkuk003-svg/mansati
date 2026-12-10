@@ -7,6 +7,9 @@ import 'package:mansati/core/convert/pdf_builder.dart';
 import 'package:mansati/core/ooxml/docx_parser.dart';
 import 'package:mansati/core/ooxml/pptx_parser.dart';
 import 'package:mansati/core/ooxml/xlsx_parser.dart';
+import 'package:mansati/core/csv_parser.dart';
+import 'package:mansati/core/tables/xlsx_builder.dart';
+import 'package:mansati/core/text_decode.dart';
 
 Uint8List fx(String name) => File('test/fixtures/$name').readAsBytesSync();
 
@@ -46,5 +49,17 @@ void main() {
     final pdf = await imagesToPdf([img.encodePng(a), img.encodeJpg(b)]);
     save('images.pdf', pdf);
     save('images_original.pdf', await imagesToPdf([img.encodePng(a)], fit: ImageFit.original));
+  });
+
+  test('CSV -> إكسل: الأرقام الطويلة والأصفار بالبداية تبقى صح', () {
+    final rows = parseCsv(decodeText(fx('target.csv')))
+      ..add(['007', '199012345678', '12.5']);
+    final x = buildXlsx([('بيانات', rows), ('بيانات', [['a']])]);
+    File('${out.path}/from_csv.xlsx').writeAsBytesSync(x);
+    final wb = parseXlsx(x);
+    expect(wb.sheets.length, 2);
+    expect(wb.sheets[0].rows[1][0], 'عبد الأمير كاظم');
+    expect(wb.sheets[0].rows.last, ['007', '199012345678', '12.5']);
+    expect(wb.sheets[1].name, 'بيانات 2');
   });
 }

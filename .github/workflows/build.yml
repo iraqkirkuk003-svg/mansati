@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION: 0.2.${{ github.run_number }}
+  APP_VERSION: 0.3.${{ github.run_number }}
 
 jobs:
   android:
@@ -45,6 +45,16 @@ jobs:
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk out/mansati-$APP_VERSION.apk
 
+      - name: التأكد إن رقم الإصدار داخل التطبيق
+        run: |
+          mkdir -p /tmp/apk && cd /tmp/apk && unzip -o -q $GITHUB_WORKSPACE/out/mansati-$APP_VERSION.apk 'lib/arm64-v8a/libapp.so'
+          python3 -c "
+          import os,sys
+          v=os.environ['APP_VERSION']; b=open('lib/arm64-v8a/libapp.so','rb').read()
+          ok=v.encode() in b or v.encode('utf-16-le') in b
+          print('الإصدار',v,'موجود' if ok else 'مفقود!'); sys.exit(0 if ok else 1)"
+
+
       - uses: actions/upload-artifact@v4
         with:
           name: android
@@ -57,6 +67,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: subosito/flutter-action@v2
+        id: flutter1
+        continue-on-error: true
+        with:
+          channel: stable
+      # تنصيب Flutter على ويندوز يفشل أحياناً بشكل عشوائي، فنعيد المحاولة مرة
+      - uses: subosito/flutter-action@v2
+        if: steps.flutter1.outcome == 'failure'
         with:
           channel: stable
 
