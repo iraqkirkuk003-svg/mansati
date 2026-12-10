@@ -125,7 +125,7 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
       if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
       final isEl = _el(cell, 'is');
       final t = _el(cell, 't');
-      t.attributes.add(XmlAttribute(XmlName('space', 'xml'), 'preserve'));
+      t.attributes.add(XmlAttribute(_qn('space', 'xml'), 'preserve'));
       t.children.add(XmlText(e.value));
       isEl.children.add(t);
       cell.children.add(isEl);
@@ -193,7 +193,7 @@ XmlElement _findOrCreateCell(XmlElement row, int r, int c) {
 
 /// عنصر جديد بنفس بادئة الأب (حتى يبقى بنفس namespace).
 XmlElement _el(XmlElement parent, String local) =>
-    XmlElement(XmlName(local, parent.name.prefix));
+    XmlElement(_qn(local, parent.name.prefix));
 
 void _setAttr(XmlElement e, String local, String value) {
   final i = e.attributes.indexWhere((a) => a.name.local == local && a.name.prefix == null);
@@ -235,8 +235,8 @@ const _tcPrOrder = [
 
 void setDocxCellText(XmlElement tc, String value, {bool highlight = true}) {
   final prefix = tc.name.prefix;
-  XmlElement w(String local) => XmlElement(XmlName(local, prefix));
-  XmlAttribute wa(String local, String v) => XmlAttribute(XmlName(local, prefix), v);
+  XmlElement w(String local) => XmlElement(_qn(local, prefix));
+  XmlAttribute wa(String local, String v) => XmlAttribute(_qn(local, prefix), v);
 
   final paras = childrenNamed(tc, 'p').toList();
   final first = paras.isNotEmpty ? paras.first : null;
@@ -256,7 +256,7 @@ void setDocxCellText(XmlElement tc, String value, {bool highlight = true}) {
     final r = w('r');
     if (rPr != null) r.children.add(rPr.copy());
     final t = w('t');
-    t.attributes.add(XmlAttribute(XmlName('space', 'xml'), 'preserve'));
+    t.attributes.add(XmlAttribute(_qn('space', 'xml'), 'preserve'));
     t.children.add(XmlText(line));
     r.children.add(t);
     p.children.add(r);
@@ -286,6 +286,9 @@ void setDocxCellText(XmlElement tc, String value, {bool highlight = true}) {
 }
 
 // ======================= مشترك =======================
+
+/// اسم مؤهل مثل w:t (يتوافق مع نسخة مكتبة xml الحالية).
+XmlName _qn(String local, String? prefix) => XmlName(prefix == null ? local : '$prefix:$local');
 
 Uint8List _rezip(Archive src, Map<String, Uint8List> replaced, Set<String> drop) {
   final out = Archive();
