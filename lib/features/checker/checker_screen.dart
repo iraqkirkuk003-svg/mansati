@@ -1,0 +1,542 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/ai/ai_features.dart';
+import '../../core/ai/groq_client.dart';
+import '../../core/checker/checker.dart';
+import '../../core/file_kind.dart';
+import '../../core/file_store.dart';
+import '../../core/normalize.dart';
+import '../../core/tables/table_source.dart';
+import '../../core/tables/table_writer.dart';
+import '../../core/tables/xlsx_builder.dart';
+import '../common/output.dart';
+import '../common/pick.dart';
+import '../reader/table_view.dart';
+
+const _tableKinds = {FileKind.excel, FileKind.csv, FileKind.word};
+
+TableFile _loadIsolate((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
+
+Future<TableFile> _load(StoredFile f) async =>
+    compute(_loadIsolate, (f.name, await File(f.path).readAsBytes()));
+
+/// المدقق الذكي.
+class CheckerScreen extends StatefulWidget {
+  const CheckerScreen({super.key});
+  @override
+  State<CheckerScreen> createState() => _CheckerScreenState();
+}
+
+class _CheckerScreenState extends State<CheckerScreen> {
+  final _refs = <TableFile>[];
+  final _targets = <TableFile>[];
+  String? _key; // null = تلقائي
+
+  Future<void> _addFiles(List<TableFile> to) async {
+    final files = await pickStoredFiles(context, kinds: _tableKinds, title: 'اختار ملفات (إكسل، وورد، CSV)');
+    if (files.isEmpty || !mounted) return;
+    final loaded = await runWithProgress(context, 'جاري قراءة الملفات...', () async {
+      return [for (final f in files) await _load(f)];
+    });
+    if (loaded != null) setState(() => to.addAll(loaded));
+  }
+
+  Future<void> _addImageRef() async {
+    final ai = GroqClient();
+    if (!ai.hasKey) {
+      _snack('قراءة الصور تحتاج مفتاح Groq، وهو مو موجود بهذي النسخة');
+      return;
+    }
+    final files = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'صورة المرجع (مثل ورقة الراتب)');
+    if (files.isEmpty || !mounted) return;
+    final only = await _askText('تريد أعمدة معينة بس؟',
+        'اكتبها مفصولة بفاصلة، مثلاً: الرقم الإحصائي، الرتبة، الاسم، الرقم الوظيفي\nأو اتركها فارغة حتى يقرا كل الأعمدة');
+    if (only == null || !mounted) return;
+    final fields = only.split(RegExp(r'[,،]')).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    final rows = await runWithProgress(context, 'الذكاء الاصطناعي يقرا الصورة...', () async {
+      return extractTableFromImage(ai, await File(files.first.path).readAsBytes(), onlyFields: fields);
+    });
+    if (rows == null || !mounted) return;
+    // لازم تتأكد من القراءة قبل الاعتماد عليها
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => _ConfirmTable(rows: rows, name: files.first.name)),
+    );
+    if (ok == true) {
+      setState(() => _refs.add(TableFile(
+            name: '${files.first.name} (مقروءة)',
+            kind: SourceKind.image,
+            bytes: Uint8List(0),
+            sheets: [TableSheet(name: 'الصورة', rows: rows, index: 0)],
+          )));
+    }
+  }
+
+  Future<String?> _askText(String title, String hint) {
+    final c = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, maxLines: 3, decoration: InputDecoration(hintText: hint)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('متابعة')),
+        ],
+      ),
+    );
+  }
+
+  void _snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  void _run() {
+    final report = runCheck(_refs, _targets, forcedKey: _key);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _ResultsScreen(report: report, refs: _refs)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget list(String title, List<TableFile> files, List<Widget> actions) => Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                for (final f in files)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(f.kind == SourceKind.image ? Icons.image_rounded : Icons.table_chart_rounded),
+                    title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(_describe(f)),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => setState(() => files.remove(f)),
+                    ),
+                  ),
+                Wrap(spacing: 8, runSpacing: 6, children: actions),
+              ],
+            ),
+          ),
+        );
+
+    final allFields = <String>{
+      for (final f in [..._refs, ..._targets])
+        for (final s in f.sheets) ...s.frame.fields.where((x) => keyPriority.contains(x)),
+    };
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('المدقق الذكي')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          list('١. المراجع (الصحيحة)', _refs, [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('ملف مرجع'),
+              onPressed: () => _addFiles(_refs),
+            ),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.photo_camera_rounded),
+              label: const Text('صورة مرجع (بالذكاء)'),
+              onPressed: _addImageRef,
+            ),
+          ]),
+          list('٢. الملفات الي تريد تدققها', _targets, [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('إضافة ملفات'),
+              onPressed: () => _addFiles(_targets),
+            ),
+          ]),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                const Text('المطابقة على: '),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButton<String?>(
+                    isExpanded: true,
+                    value: allFields.contains(_key) ? _key : null,
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('تلقائي (الرقم الإحصائي أولاً)')),
+                      for (final f in keyPriority)
+                        if (allFields.contains(f)) DropdownMenuItem(value: f, child: Text(fieldLabel(f))),
+                    ],
+                    onChanged: (v) => setState(() => _key = v),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
+            icon: const Icon(Icons.fact_check_rounded),
+            label: const Text('دقّق', style: TextStyle(fontSize: 18)),
+            onPressed: (_refs.isEmpty || _targets.isEmpty) ? null : _run,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'الألوان: 🟢 مطابق  🟡 مختلف  🔴 ما موجود بالمرجع  🟠 يحتاج قرارك\n'
+            'يفهم الكتابات المختلفة (حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123).\n'
+            'التصحيح يطلع نسخ جديدة مظللة بالأصفر، والملفات الأصلية تبقى مثل ما هي.\n'
+            '⚠️ لا ترسل صور مستمسكات للذكاء الاصطناعي.',
+            style: TextStyle(height: 1.7),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _describe(TableFile f) {
+    final ok = f.sheets.where((s) => s.frame.headerRow >= 0).toList();
+    if (ok.isEmpty) return 'ما لگينا جدول بعناوين واضحة';
+    final keys = {for (final s in ok) ...s.frame.fields.where(keyPriority.contains)}.map(fieldLabel);
+    return '${ok.length} جدول • ${keys.isEmpty ? 'بدون حقول مطابقة معروفة' : keys.join('، ')}';
+  }
+}
+
+/// تأكيد جدول مقروء من صورة قبل استخدامه.
+class _ConfirmTable extends StatelessWidget {
+  const _ConfirmTable({required this.rows, required this.name});
+  final List<List<String>> rows;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تأكد من القراءة')),
+      body: Column(children: [
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('قارن هذا الجدول ويه الصورة. إذا كلشي صح اعتمده كمرجع، وإذا بيه غلط ارجع وصور الورقة أوضح.',
+              style: TextStyle(height: 1.6)),
+        ),
+        Expanded(child: DataTableView(rows: rows)),
+      ]),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Expanded(
+              child: OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('صحيح، اعتمده')),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ======================= النتائج =======================
+
+Color statusColor(RowStatus s) => switch (s) {
+      RowStatus.match => const Color(0xFF16A34A),
+      RowStatus.diff => const Color(0xFFEAB308),
+      RowStatus.missing => const Color(0xFFDC2626),
+      RowStatus.conflict => const Color(0xFFEA580C),
+    };
+
+String statusLabel(RowStatus s) => switch (s) {
+      RowStatus.match => 'مطابق',
+      RowStatus.diff => 'مختلف',
+      RowStatus.missing => 'ما موجود بالمرجع',
+      RowStatus.conflict => 'يحتاج قرارك',
+    };
+
+class _ResultsScreen extends StatefulWidget {
+  const _ResultsScreen({required this.report, required this.refs});
+  final CheckReport report;
+  final List<TableFile> refs;
+  @override
+  State<_ResultsScreen> createState() => _ResultsScreenState();
+}
+
+class _ResultsScreenState extends State<_ResultsScreen> {
+  RowStatus? _filter;
+  late final Set<String> _fields = {
+    for (final s in widget.report.sheets)
+      for (final r in s.rows) ...r.diffs.map((d) => d.field),
+  };
+  late final Set<String> _chosen = {..._fields};
+  bool _spelling = true;
+  bool _conflicts = false;
+
+  int _count(RowStatus st) => widget.report.sheets.fold(0, (a, s) => a + s.count(st));
+
+  Future<void> _command() async {
+    final ai = GroqClient();
+    if (!ai.hasKey) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الأوامر بالكلام تحتاج مفتاح Groq')));
+      return;
+    }
+    final c = TextEditingController();
+    final cmd = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اكتب أمرك'),
+        content: TextField(
+          controller: c,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'مثال: خذ الرقم الإحصائي والرتبة والاسم من المرجع وطبقها على كل الملفات'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('نفّذ')),
+        ],
+      ),
+    );
+    if (cmd == null || cmd.trim().isEmpty || !mounted) return;
+    final res = await runWithProgress(context, 'جاري فهم الأمر...', () => parseCheckerCommand(ai, cmd, _fields.toList()));
+    if (res == null || !mounted) return;
+    setState(() {
+      _chosen
+        ..clear()
+        ..addAll(res.fields);
+      _spelling = res.spelling;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(res.fields.isEmpty
+          ? 'ما فهمت حقول تنطبق، اختارها يدوياً'
+          : 'راح أصحح: ${res.fields.map(fieldLabel).join('، ')}. راجعها واضغط "طبّق التصحيحات"'),
+    ));
+  }
+
+  Future<void> _apply() async {
+    final edits = buildCorrections(
+      widget.report,
+      fields: _chosen,
+      includeSpelling: _spelling,
+      includeConflicts: _conflicts,
+    );
+    if (edits.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ماكو شي يتصحح بالاختيارات الحالية')));
+      return;
+    }
+    final total = edits.values.fold<int>(0, (a, l) => a + l.length);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد التصحيح'),
+        content: Text('راح يتغير $total خلية بـ ${edits.length} ملف.\n'
+            'تطلع نسخ جديدة مظللة بالأصفر، والأصلية ما تتغير.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('طبّق')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final out = await runWithProgress(context, 'جاري التصحيح...', () async {
+      return [
+        for (final e in edits.entries)
+          if (e.key.kind != SourceKind.image)
+            ('${baseName(e.key.name)} (مصحح).${e.key.kind == SourceKind.xlsx ? 'xlsx' : e.key.kind == SourceKind.docx ? 'docx' : 'csv'}',
+                applyEdits(e.key, e.value)),
+      ];
+    });
+    if (out != null && mounted) await deliverOutputs(context, out, title: 'خلص التصحيح ✅');
+  }
+
+  Future<void> _exportReport() async {
+    final rows = <List<String>>[
+      ['الملف', 'الجدول', 'الصف', 'الحالة', 'المفتاح', 'الحقل', 'القيمة بالملف', 'القيمة بالمرجع', 'ملاحظة'],
+    ];
+    for (final s in widget.report.sheets) {
+      for (final r in s.rows) {
+        if (r.diffs.isEmpty) {
+          rows.add([s.file.name, s.sheet.name, '${r.row + 1}', statusLabel(r.status), r.key, '', '', '', r.note]);
+        }
+        for (final d in r.diffs) {
+          rows.add([
+            s.file.name, s.sheet.name, '${r.row + 1}', statusLabel(r.status), r.key, d.label, d.target, d.reference,
+            d.spellingOnly ? 'كتابة فقط' : r.note,
+          ]);
+        }
+      }
+    }
+    final missing = <List<String>>[
+      ['المصدر', 'البيانات'],
+      for (final r in widget.report.refNotFound)
+        [r.source, r.values.entries.map((e) => '${fieldLabel(e.key)}: ${e.value}').join(' | ')],
+    ];
+    final x = buildXlsx([('نتائج التدقيق', rows), ('بالمرجع فقط', missing)]);
+    await deliverOutputs(context, [('تقرير التدقيق.xlsx', x)], title: 'التقرير جاهز ✅');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rep = widget.report;
+    final skipped = rep.sheets.where((s) => s.keyField.isEmpty).toList();
+    final visible = rep.sheets.where((s) => s.keyField.isNotEmpty).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('نتائج التدقيق'),
+        actions: [
+          IconButton(tooltip: 'تقرير إكسل', icon: const Icon(Icons.summarize_rounded), onPressed: _exportReport),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final st in RowStatus.values)
+              FilterChip(
+                avatar: CircleAvatar(backgroundColor: statusColor(st), radius: 7),
+                label: Text('${statusLabel(st)} (${_count(st)})'),
+                selected: _filter == st,
+                onSelected: (v) => setState(() => _filter = v ? st : null),
+              ),
+            Chip(label: Text('بالمرجع بس: ${rep.refNotFound.length} من ${rep.refCount}')),
+          ]),
+          if (skipped.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'ما تدققت (ما بيها عمود رقم إحصائي أو اسم أو غيره مشترك ويه المرجع):\n'
+                '${skipped.map((s) => '• ${s.file.name} / ${s.sheet.name}').join('\n')}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          for (final s in visible) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+              child: Text('${s.file.name} • ${s.sheet.name}  (المطابقة على: ${fieldLabel(s.keyField)})',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            for (final r in s.rows)
+              if (_filter == null || r.status == _filter) _RowCard(row: r, sheet: s),
+          ],
+          if (rep.refNotFound.isNotEmpty && (_filter == null)) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
+              child: Text('موجودين بالمرجع بس (ما انلگوا بالملفات)', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            for (final r in rep.refNotFound.take(300))
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.person_search_rounded),
+                title: Text(r.values['name'] ?? r.values.values.first),
+                subtitle: Text(r.source),
+              ),
+          ],
+          const SizedBox(height: 120),
+        ],
+      ),
+      bottomNavigationBar: _fields.isEmpty
+          ? null
+          : SafeArea(
+              child: Card(
+                margin: const EdgeInsets.all(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      for (final f in _fields)
+                        FilterChip(
+                          label: Text(fieldLabel(f)),
+                          selected: _chosen.contains(f),
+                          onSelected: (v) => setState(() => v ? _chosen.add(f) : _chosen.remove(f)),
+                        ),
+                    ]),
+                    Row(children: [
+                      Expanded(
+                        child: CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: _spelling,
+                          onChanged: (v) => setState(() => _spelling = v ?? true),
+                          title: const Text('صحح الكتابة حسب المرجع'),
+                        ),
+                      ),
+                      Expanded(
+                        child: CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: _conflicts,
+                          onChanged: (v) => setState(() => _conflicts = v ?? false),
+                          title: const Text('حتى الحالات البرتقالية'),
+                        ),
+                      ),
+                    ]),
+                    Row(children: [
+                      IconButton.filledTonal(
+                        tooltip: 'أمر بالكلام',
+                        icon: const Icon(Icons.auto_awesome_rounded),
+                        onPressed: _command,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          icon: const Icon(Icons.done_all_rounded),
+                          label: const Text('طبّق التصحيحات'),
+                          onPressed: _chosen.isEmpty ? null : _apply,
+                        ),
+                      ),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _RowCard extends StatelessWidget {
+  const _RowCard({required this.row, required this.sheet});
+  final RowResult row;
+  final SheetResult sheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final values = sheet.sheet.rows[row.row];
+    final nameCol = sheet.sheet.frame.col('name');
+    final name = nameCol >= 0 && nameCol < values.length ? values[nameCol] : '';
+    final color = statusColor(row.status);
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: color, width: 1.4),
+      ),
+      child: ExpansionTile(
+        leading: CircleAvatar(backgroundColor: color, radius: 8),
+        title: Text(name.isEmpty ? row.key : name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text('صف ${row.row + 1} • ${statusLabel(row.status)}'
+            '${row.diffs.where((d) => !d.spellingOnly).isEmpty ? '' : ' • ${row.diffs.where((d) => !d.spellingOnly).length} اختلاف'}'
+            '${row.note.isEmpty ? '' : ' • ${row.note}'}'),
+        children: [
+          if (row.diffs.isEmpty)
+            const Padding(padding: EdgeInsets.all(12), child: Text('ماكو اختلافات')),
+          for (final d in row.diffs)
+            ListTile(
+              dense: true,
+              title: Text(d.label + (d.spellingOnly ? ' (كتابة بس)' : '')),
+              subtitle: Text.rich(TextSpan(children: [
+                const TextSpan(text: 'بالملف: '),
+                TextSpan(text: d.target.isEmpty ? '(فارغ)' : d.target, style: const TextStyle(color: Color(0xFFDC2626))),
+                const TextSpan(text: '\nبالمرجع: '),
+                TextSpan(text: d.reference, style: const TextStyle(color: Color(0xFF16A34A))),
+              ])),
+            ),
+          if (row.refRecord != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text('المصدر: ${row.refRecord!.source}', style: Theme.of(context).textTheme.bodySmall),
+            ),
+        ],
+      ),
+    );
+  }
+}

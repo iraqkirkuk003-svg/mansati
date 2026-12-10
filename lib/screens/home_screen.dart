@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../features/checker/checker_screen.dart';
 import '../features/converter/converter_screen.dart';
 import '../features/pdf_tools/pdf_tools_screen.dart';
 import '../features/reader/reader_screen.dart';
@@ -157,6 +158,7 @@ void openSection(BuildContext context, Section s) {
     'القارئ' => const ReaderScreen(),
     'المحوّل' => const ConverterScreen(),
     'أدوات PDF' => const PdfToolsScreen(),
+    'المدقق الذكي' => const CheckerScreen(),
     _ => SectionScreen(section: s),
   };
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));

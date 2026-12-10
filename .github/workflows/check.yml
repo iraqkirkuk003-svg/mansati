@@ -27,6 +27,18 @@ jobs:
         run: |
           pip install -q openpyxl python-docx
           python3 ci/verify_outputs.py
+      - name: تحويل ملفات PDF الناتجة لصور (لفحص الخط بالعين)
+        if: always()
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          mkdir -p build/test_out/pdf_pages
+          for f in build/test_out/*.pdf; do [ -f "$f" ] && pdftoppm -png -r 70 -f 1 -l 2 "$f" "build/test_out/pdf_pages/$(basename "${f%.pdf}")"; done
+          ls build/test_out/pdf_pages | head -50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-output
+          path: build/test_out
       - name: بناء APK
         run: |
           flutter create --org com.mansati --project-name mansati --platforms android .

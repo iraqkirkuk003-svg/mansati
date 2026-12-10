@@ -1,0 +1,116 @@
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+
+import '../normalize.dart';
+import 'groq_client.dart';
+
+/// تصغير الصورة قبل الإرسال (أسرع وأرخص، وما تتجاوز حد الحجم).
+Uint8List prepareImage(Uint8List bytes, {int maxSide = 1800}) {
+  final im = img.decodeImage(bytes);
+  if (im == null) return bytes;
+  final oriented = img.bakeOrientation(im);
+  final big = oriented.width > maxSide || oriented.height > maxSide;
+  final resized = !big
+      ? oriented
+      : (oriented.width >= oriented.height
+          ? img.copyResize(oriented, width: maxSide)
+          : img.copyResize(oriented, height: maxSide));
+  return Uint8List.fromList(img.encodeJpg(resized, quality: 88));
+}
+
+List<List<String>> _rowsFromJson(Map<String, dynamic> j) {
+  final headers = [for (final h in (j['headers'] as List? ?? const [])) '$h'.trim()];
+  final rows = <List<String>>[
+    if (headers.isNotEmpty) headers,
+    for (final r in (j['rows'] as List? ?? const []))
+      [for (final c in (r as List)) c == null ? '' : '$c'.trim()],
+  ];
+  var n = 0;
+  for (final r in rows) {
+    if (r.length > n) n = r.length;
+  }
+  for (final r in rows) {
+    while (r.length < n) {
+      r.add('');
+    }
+  }
+  return rows;
+}
+
+const _tableRules = '''
+- انقل النص حرفياً كما مكتوب بالصورة (لا تصحح ولا تترجم الأسماء).
+- الأرقام اكتبها بالأرقام الإنگليزية 0-9 وبدون فواصل آلاف، وبدون تقريب.
+- إذا خلية فارغة اكتبها "".
+- إذا كلمة غير واضحة اكتبها كما تبين وحط بعدها (؟).
+- رتب الأعمدة مثل ما بالصورة من اليمين لليسار إذا الجدول عربي (العمود الأول = أقصى اليمين).
+''';
+
+/// يقرأ جدول من صورة (كشف، ورقة راتب، قائمة...).
+/// [onlyFields] إذا تريد أعمدة معينة بس (مثل الرقم الإحصائي والرتبة والاسم).
+Future<List<List<String>>> extractTableFromImage(GroqClient ai, Uint8List image,
+    {List<String> onlyFields = const []}) async {
+  final only = onlyFields.isEmpty
+      ? 'استخرج كل الأعمدة.'
+      : 'استخرج بس هذي الأعمدة وبهذا الترتيب: ${onlyFields.join('، ')}.';
+  final j = await ai.askJson(
+    'اقرأ الجدول بهذي الصورة بدقة تامة. $only\n$_tableRules\n'
+    'أرجع JSON بالشكل: {"headers": ["..."], "rows": [["...", "..."]]}',
+    images: [prepareImage(image)],
+    system: 'أنت قارئ مستندات دقيق جداً. ترجع JSON فقط.',
+  );
+  return _rowsFromJson(j);
+}
+
+/// "يسوي مثله": يفهم شكل جدول أو نموذج من صورة ويرجع هيكله + محتواه
+/// حتى نبني ملف وورد أو إكسل بنفس الأعمدة والترتيب.
+Future<({String title, List<List<String>> rows})> replicateFromImage(GroqClient ai, Uint8List image) async {
+  final j = await ai.askJson(
+    'هاي صورة لنموذج أو جدول. أريد أسوي ملف بنفس الشكل بالضبط.\n'
+    'استخرج: العنوان (إذا موجود)، وأسماء الأعمدة بنفس الترتيب، وكل الصفوف بنفس محتواها.\n$_tableRules\n'
+    'أرجع JSON: {"title": "...", "headers": ["..."], "rows": [["..."]]}',
+    images: [prepareImage(image)],
+    system: 'أنت قارئ مستندات دقيق جداً. ترجع JSON فقط.',
+  );
+  return (title: '${j['title'] ?? ''}'.trim(), rows: _rowsFromJson(j));
+}
+
+/// يفهم أمر مكتوب للمدقق، مثل: "خذ الرقم الإحصائي والرتبة والاسم من المرجع وطبقها على كل الملفات".
+/// يرجع الحقول الموحدة المطلوبة (stat, rank, name...) وحقل المطابقة إذا ذكره.
+Future<({Set<String> fields, String? key, bool spelling})> parseCheckerCommand(
+    GroqClient ai, String command, List<String> availableFields) async {
+  final options = [for (final f in availableFields) '$f = ${fieldLabel(f)}'].join('\n');
+  final j = await ai.askJson(
+    'المستخدم يدقق ملفات على ملف مرجعي ويريد يصحح حقول. أمره:\n"$command"\n\n'
+    'الحقول المتاحة (الرمز = الاسم):\n$options\n\n'
+    'أرجع JSON: {"fields": ["رموز الحقول الي يريد يصححها من المرجع"], '
+    '"key": "رمز الحقل الي يطابق عليه إذا ذكره وإلا null", '
+    '"spelling": true إذا يريد تصحيح كتابة الأسماء حسب المرجع وإلا false}. '
+    'استخدم الرموز المتاحة بس.',
+    system: 'ترجع JSON فقط.',
+  );
+  final fields = {
+    for (final f in (j['fields'] as List? ?? const [])) '$f',
+  }.where(availableFields.contains).toSet();
+  final key = j['key'] is String && availableFields.contains(j['key']) ? j['key'] as String : null;
+  return (fields: fields, key: key, spelling: j['spelling'] != false);
+}
+
+/// ترجمة نص (عربي ↔ إنگليزي). [toArabic]=null يعني يكتشف تلقائياً.
+Future<String> translateText(GroqClient ai, String text, {bool? toArabic}) async {
+  final target = toArabic == null
+      ? 'إذا النص عربي ترجمه للإنگليزي، وإذا إنگليزي ترجمه للعربي الفصيح'
+      : (toArabic ? 'ترجمه للعربي الفصيح' : 'ترجمه للإنگليزي');
+  return ai.ask(
+    '$target. حافظ على الأسطر والترقيم والأرقام والأسماء العلم كما هي. أرجع الترجمة بس بدون أي شرح.\n\n$text',
+    system: 'أنت مترجم محترف دقيق.',
+    temperature: 0.2,
+  );
+}
+
+/// قراءة كل النص من صورة (OCR) بالترتيب.
+Future<String> readTextFromImage(GroqClient ai, Uint8List image) => ai.ask(
+      'اقرأ كل النص الموجود بالصورة حرفياً وبنفس ترتيب الأسطر. لا تضيف أي شرح.',
+      images: [prepareImage(image)],
+      system: 'أنت قارئ نصوص دقيق جداً.',
+    );
