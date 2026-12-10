@@ -41,7 +41,7 @@ jobs:
       - name: بناء APK
         run: |
           flutter pub get
-          flutter build apk --release --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build apk --release --dart-define=APP_VERSION=$APP_VERSION --build-name=$APP_VERSION --build-number=${{ github.run_number }}
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk out/mansati-$APP_VERSION.apk
 
@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           flutter pub get
-          flutter build windows --release --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build windows --release --dart-define=APP_VERSION=$APP_VERSION --build-name=$APP_VERSION --build-number=${{ github.run_number }}
 
       - name: ضغط البرنامج
         shell: pwsh

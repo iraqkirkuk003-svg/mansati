@@ -4,6 +4,9 @@ import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
 
+/// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -169,7 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const ListTile(
             leading: Icon(Icons.info_outline_rounded),
             title: Text('منصتي'),
-            subtitle: Text('الإصدار التجريبي 0.1 - الهيكل والواجهة'),
+            subtitle: Text('الإصدار $appVersion'),
           ),
         ],
       ),
