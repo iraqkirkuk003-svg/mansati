@@ -1,0 +1,480 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/ids/scan.dart';
+
+/// مصدر الصورة.
+enum ImageSourceKind { scanner, camera, gallery }
+
+/// يجيب صورة: بالهاتف الماسح التلقائي أو الكاميرا أو المعرض، وباللابتوب من الملفات.
+/// يرجع البايتات و هل الصورة مقصوصة جاهزة من الماسح.
+Future<(Uint8List, bool)?> acquireImage(BuildContext context, {bool allowScanner = true}) async {
+  final android = !kIsWeb && Platform.isAndroid;
+  final choice = await showModalBottomSheet<ImageSourceKind>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (android && allowScanner)
+          ListTile(
+            leading: const Icon(Icons.document_scanner_rounded),
+            title: const Text('ماسح تلقائي (يكتشف الحواف وحده)'),
+            subtitle: const Text('بالكاميرا، على الجهاز بدون نت'),
+            onTap: () => Navigator.pop(ctx, ImageSourceKind.scanner),
+          ),
+        if (android)
+          ListTile(
+            leading: const Icon(Icons.photo_camera_rounded),
+            title: const Text('كاميرا عادية'),
+            onTap: () => Navigator.pop(ctx, ImageSourceKind.camera),
+          ),
+        ListTile(
+          leading: const Icon(Icons.photo_library_rounded),
+          title: Text(android ? 'من المعرض' : 'من الملفات'),
+          onTap: () => Navigator.pop(ctx, ImageSourceKind.gallery),
+        ),
+        const SizedBox(height: 8),
+      ]),
+    ),
+  );
+  if (choice == null) return null;
+  try {
+    switch (choice) {
+      case ImageSourceKind.scanner:
+        final scanner = DocumentScanner(
+          options: DocumentScannerOptions(
+            documentFormats: const {DocumentFormat.jpeg},
+            pageLimit: 1,
+            mode: ScannerMode.full,
+            isGalleryImport: true,
+          ),
+        );
+        try {
+          final res = await scanner.scanDocument();
+          final path = res.images?.isNotEmpty == true ? res.images!.first : null;
+          if (path == null) return null;
+          final p = path.startsWith('file:') ? Uri.parse(path).toFilePath() : path;
+          return (await File(p).readAsBytes(), true);
+        } finally {
+          await scanner.close();
+        }
+      case ImageSourceKind.camera:
+        final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 95);
+        return x == null ? null : (await x.readAsBytes(), false);
+      case ImageSourceKind.gallery:
+        if (android) {
+          final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+          return x == null ? null : (await x.readAsBytes(), false);
+        }
+        final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختار صورة');
+        if (files.isEmpty) return null;
+        return (await files.first.readAsBytes(), false);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نجيب الصورة: $e')));
+    }
+    return null;
+  }
+}
+
+// ---------------- المعالجة بعزلة (حتى الواجهة ما تعلق) ----------------
+class _Job {
+  _Job(this.bytes, this.quad, this.mode, this.outW, this.outH, this.brightness, this.contrast, this.rotate);
+  final Uint8List bytes;
+  final Quad quad;
+  final ScanMode mode;
+  final int? outW, outH;
+  final double brightness, contrast;
+  final int rotate;
+}
+
+Uint8List _process(_Job j) {
+  var src = decodeForScan(j.bytes)!;
+  if (j.rotate % 4 != 0) src = img.copyRotate(src, angle: 90 * (j.rotate % 4));
+  final (nw, nh) = naturalSize(src, j.quad);
+  final w = j.outW ?? nw, h = j.outH ?? nh;
+  var out = rectify(src, j.quad, w, h);
+  out = enhance(out, j.mode);
+  if (j.brightness != 1 || j.contrast != 1) {
+    out = img.adjustColor(out, brightness: j.brightness, contrast: j.contrast);
+  }
+  return Uint8List.fromList(img.encodeJpg(out, quality: 92));
+}
+
+Quad? _detect((Uint8List, int) a) {
+  var src = decodeForScan(a.$1, maxSide: 1400)!;
+  if (a.$2 % 4 != 0) src = img.copyRotate(src, angle: 90 * (a.$2 % 4));
+  return detectDocument(src);
+}
+
+(Uint8List, int, int) _preview((Uint8List, int) a) {
+  var src = decodeForScan(a.$1, maxSide: 1400)!;
+  if (a.$2 % 4 != 0) src = img.copyRotate(src, angle: 90 * (a.$2 % 4));
+  return (Uint8List.fromList(img.encodeJpg(src, quality: 85)), src.width, src.height);
+}
+
+/// شاشة ضبط الإطار والوضوح.
+/// [aspect] = عرض/ارتفاع الناتج (مثل البطاقة 85.6/54). [outWidthPx] = عرض الناتج بالبكسل.
+class ScanEditor extends StatefulWidget {
+  const ScanEditor({
+    super.key,
+    required this.bytes,
+    this.aspect,
+    this.outWidthPx,
+    this.alreadyCropped = false,
+    this.photoMode = false,
+    this.title = 'ضبط الإطار والوضوح',
+  });
+
+  final Uint8List bytes;
+  final double? aspect;
+  final int? outWidthPx;
+  final bool alreadyCropped;
+
+  /// للصور الشخصية: بدون أوضاع المسح، بس إضاءة وتباين.
+  final bool photoMode;
+  final String title;
+
+  @override
+  State<ScanEditor> createState() => _ScanEditorState();
+}
+
+class _ScanEditorState extends State<ScanEditor> {
+  Uint8List? _shown;
+  double _iw = 1, _ih = 1;
+  Quad _quad = fullQuad;
+  bool _auto = false;
+  late ScanMode _mode = widget.photoMode ? ScanMode.original : ScanMode.enhanced;
+  int _rotate = 0;
+  double _brightness = 1, _contrast = 1;
+  Uint8List? _result;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final (shown, iw, ih) = await compute(_preview, (widget.bytes, _rotate));
+    _iw = iw.toDouble();
+    _ih = ih.toDouble();
+    Quad q;
+    var auto = false;
+    if (widget.alreadyCropped) {
+      q = const [NPoint(0, 0), NPoint(1, 0), NPoint(1, 1), NPoint(0, 1)];
+    } else if (widget.photoMode) {
+      q = _centeredQuad();
+    } else {
+      final d = await compute(_detect, (widget.bytes, _rotate));
+      auto = d != null;
+      q = d ?? fullQuad;
+    }
+    if (mounted) {
+      setState(() {
+        _shown = shown;
+        _quad = q;
+        _auto = auto;
+        _result = null;
+      });
+    }
+  }
+
+  /// نسبة الإطار بإحداثيات الصورة النسبية (للصور الشخصية حتى ما تنمط).
+  double? get _lockN => widget.photoMode && widget.aspect != null ? widget.aspect! * _ih / _iw : null;
+
+  /// إطار وسطي بنسبة القالب (للصور الشخصية).
+  Quad _centeredQuad() {
+    final r = _lockN ?? 1;
+    var w = 0.6, h = w / r;
+    if (h > 0.8) {
+      h = 0.8;
+      w = h * r;
+    }
+    return rectQuad(0.5 - w / 2, 0.5 - h / 2, w, h);
+  }
+
+  Future<void> _apply() async {
+    setState(() => _busy = true);
+    final outW = widget.outWidthPx;
+    final outH = (outW != null && widget.aspect != null) ? (outW / widget.aspect!).round() : null;
+    final r = await compute(
+      _process,
+      _Job(widget.bytes, _quad, _mode, outH == null ? null : outW, outH, _brightness, _contrast, _rotate),
+    );
+    if (mounted) {
+      setState(() {
+        _result = r;
+        _busy = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          if (_result == null)
+            IconButton(
+              tooltip: 'تدوير',
+              icon: const Icon(Icons.rotate_90_degrees_cw_rounded),
+              onPressed: () {
+                _rotate = (_rotate + 1) % 4;
+                setState(() => _shown = null);
+                _load();
+              },
+            ),
+        ],
+      ),
+      body: shown == null
+          ? const Center(child: CircularProgressIndicator())
+          : _result != null
+              ? Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Center(child: InteractiveViewer(maxScale: 6, child: Image.memory(_result!))),
+                )
+              : Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      widget.alreadyCropped
+                          ? 'الماسح قص الورقة تلقائياً ✅ اختار الوضوح واضغط "تطبيق".'
+                          : widget.photoMode
+                              ? 'حرك الزوايا الأربعة حول الوجه والكتفين.'
+                              : (_auto
+                                  ? 'لگينا حواف الورقة تلقائياً ✅ تگدر تعدل الزوايا إذا تحتاج.'
+                                  : 'ما بانت الحواف بوضوح، حرك الزوايا الأربعة على حواف الورقة.'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  Expanded(
+                    child: _CornerEditor(
+                      image: shown,
+                      iw: _iw,
+                      ih: _ih,
+                      quad: _quad,
+                      lockAspect: _lockN,
+                      onChanged: (q) => setState(() => _quad = q),
+                    ),
+                  ),
+                ]),
+      bottomNavigationBar: shown == null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (!widget.photoMode)
+                    Wrap(spacing: 6, children: [
+                      for (final m in ScanMode.values)
+                        ChoiceChip(
+                          label: Text(m.label),
+                          selected: _mode == m,
+                          onSelected: (_) => setState(() {
+                            _mode = m;
+                            if (_result != null) _apply();
+                          }),
+                        ),
+                    ]),
+                  if (widget.photoMode || _mode == ScanMode.original) ...[
+                    Row(children: [
+                      const SizedBox(width: 70, child: Text('الإضاءة')),
+                      Expanded(
+                        child: Slider(
+                          min: 0.6,
+                          max: 1.6,
+                          value: _brightness,
+                          onChanged: (v) => setState(() => _brightness = v),
+                          onChangeEnd: (_) => _result != null ? _apply() : null,
+                        ),
+                      ),
+                    ]),
+                    Row(children: [
+                      const SizedBox(width: 70, child: Text('التباين')),
+                      Expanded(
+                        child: Slider(
+                          min: 0.6,
+                          max: 1.8,
+                          value: _contrast,
+                          onChanged: (v) => setState(() => _contrast = v),
+                          onChangeEnd: (_) => _result != null ? _apply() : null,
+                        ),
+                      ),
+                    ]),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(children: [
+                    if (_result != null)
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setState(() => _result = null),
+                          child: const Text('تعديل الإطار'),
+                        ),
+                      ),
+                    if (_result != null) const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : (_result == null ? _apply : () => Navigator.pop(context, _result)),
+                        child: _busy
+                            ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : Text(_result == null ? 'تطبيق' : 'تم ✅'),
+                      ),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+    );
+  }
+}
+
+/// الصورة مع أربع زوايا تنسحب.
+Quad rectQuad(double x, double y, double w, double h) =>
+    [NPoint(x, y), NPoint(x + w, y), NPoint(x + w, y + h), NPoint(x, y + h)];
+
+/// يسحب زاوية مع تثبيت النسبة (الزاوية المقابلة ثابتة).
+Quad dragLocked(Quad q, int i, NPoint p, double ratio) {
+  final opp = q[(i + 2) % 4];
+  var w = (p.x - opp.x).abs();
+  var h = w / ratio;
+  final dirX = p.x >= opp.x ? 1 : -1, dirY = p.y >= opp.y ? 1 : -1;
+  // حدود الصورة
+  final maxW = dirX > 0 ? 1 - opp.x : opp.x;
+  final maxH = dirY > 0 ? 1 - opp.y : opp.y;
+  if (w > maxW) {
+    w = maxW;
+    h = w / ratio;
+  }
+  if (h > maxH) {
+    h = maxH;
+    w = h * ratio;
+  }
+  if (w < 0.05) {
+    w = 0.05;
+    h = w / ratio;
+  }
+  final x = dirX > 0 ? opp.x : opp.x - w;
+  final y = dirY > 0 ? opp.y : opp.y - h;
+  return rectQuad(x, y, w, h);
+}
+
+/// يحرك الإطار كله.
+Quad moveQuad(Quad q, double dx, double dy) {
+  final minX = q.map((p) => p.x).reduce((a, b) => a < b ? a : b);
+  final maxX = q.map((p) => p.x).reduce((a, b) => a > b ? a : b);
+  final minY = q.map((p) => p.y).reduce((a, b) => a < b ? a : b);
+  final maxY = q.map((p) => p.y).reduce((a, b) => a > b ? a : b);
+  final cdx = dx.clamp(-minX, 1 - maxX), cdy = dy.clamp(-minY, 1 - maxY);
+  return [for (final p in q) NPoint(p.x + cdx, p.y + cdy)];
+}
+
+class _CornerEditor extends StatelessWidget {
+  const _CornerEditor({
+    required this.image,
+    required this.iw,
+    required this.ih,
+    required this.quad,
+    required this.onChanged,
+    this.lockAspect,
+  });
+  final Uint8List image;
+  final double iw, ih;
+  final Quad quad;
+  final ValueChanged<Quad> onChanged;
+  final double? lockAspect;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final scale = [c.maxWidth / iw, c.maxHeight / ih].reduce((a, b) => a < b ? a : b) * 0.94;
+      final w = iw * scale, h = ih * scale;
+      final ox = (c.maxWidth - w) / 2, oy = (c.maxHeight - h) / 2;
+      Offset toPx(NPoint p) => Offset(ox + p.x * w, oy + p.y * h);
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(children: [
+          Positioned(left: ox, top: oy, width: w, height: h, child: Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true)),
+          Positioned.fill(child: CustomPaint(painter: _QuadPainter([for (final p in quad) toPx(p)], Theme.of(context).colorScheme.primary))),
+          if (lockAspect != null)
+            // سحب من الوسط يحرك الإطار كله
+            Positioned(
+              left: toPx(quad[0]).dx + 22,
+              top: toPx(quad[0]).dy + 22,
+              width: (toPx(quad[2]).dx - toPx(quad[0]).dx - 44).clamp(0, double.infinity),
+              height: (toPx(quad[2]).dy - toPx(quad[0]).dy - 44).clamp(0, double.infinity),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (d) => onChanged(moveQuad(quad, d.delta.dx / w, d.delta.dy / h)),
+                child: const Center(child: Icon(Icons.open_with_rounded, color: Colors.white70)),
+              ),
+            ),
+          for (var i = 0; i < 4; i++)
+            Positioned(
+              left: toPx(quad[i]).dx - 22,
+              top: toPx(quad[i]).dy - 22,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: (d) {
+                  final cur = toPx(quad[i]) + d.delta;
+                  final np = NPoint(((cur.dx - ox) / w).clamp(0.0, 1.0), ((cur.dy - oy) / h).clamp(0.0, 1.0));
+                  onChanged(lockAspect != null
+                      ? dragLocked(quad, i, np, lockAspect!)
+                      : [for (var j = 0; j < 4; j++) j == i ? np : quad[j]]);
+                },
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.85),
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+    });
+  }
+}
+
+class _QuadPainter extends CustomPainter {
+  _QuadPainter(this.pts, this.color);
+  final List<Offset> pts;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addPolygon(pts, true);
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.18));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _QuadPainter old) => old.pts != pts || old.color != color;
+}
