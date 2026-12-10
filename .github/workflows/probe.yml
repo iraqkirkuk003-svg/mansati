@@ -1,0 +1,32 @@
+name: probe
+on:
+  push:
+    branches: [phase3]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter --version
+      - run: flutter pub get
+      - name: versions
+        run: grep -A2 -E "^  (file_picker|pdfrx|pdfrx_engine|archive|xml|share_plus|path_provider|local_auth|shared_preferences):" pubspec.lock
+      - name: api
+        run: |
+          C=~/.pub-cache/hosted/pub.dev
+          echo "== file_picker"; grep -rn "pickFiles(" $C/file_picker-*/lib/src/file_picker.dart | head -5
+          grep -rn "static.*platform\|static Future" $C/file_picker-*/lib/src/file_picker.dart | head -10
+          sed -n '/pickFiles(/,/})/p' $C/file_picker-*/lib/src/file_picker.dart | head -40
+          grep -rn "class PlatformFile" -A30 $C/file_picker-*/lib/src/platform_file.dart | grep -E "final|String|int" | head -15
+          echo "== pdfrx"; grep -rn "pdfrxFlutterInitialize" $C/pdfrx-*/lib | head -5
+          grep -rn "PdfViewer.file(" -A12 $C/pdfrx-*/lib/src/widgets/pdf_viewer.dart | head -30
+          grep -rn "PdfViewer.data(" -A12 $C/pdfrx-*/lib/src/widgets/pdf_viewer.dart | head -20
+          grep -rn "class PdfViewerParams" $C/pdfrx-*/lib -r | head
+          echo "== archive"; grep -rn "class ZipDecoder" -A25 $C/archive-*/lib/src/codecs/zip_decoder.dart $C/archive-*/lib/src/zip_decoder.dart 2>/dev/null | grep -E "decode|Archive " | head
+          grep -rn "readBytes\|get content\|Uint8List\? content\|dynamic get content" $C/archive-*/lib/src/archive/archive_file.dart $C/archive-*/lib/src/archive_file.dart 2>/dev/null | head
+          grep -rn "ArchiveFile? find\|findFile" $C/archive-*/lib/src -r | head -5
+          echo "== share_plus"; grep -rn "class SharePlus\|shareXFiles\|class ShareParams\|Future<ShareResult> share(" $C/share_plus-*/lib | head
+          sed -n '/class ShareParams/,/})/p' $C/share_plus_platform_interface-*/lib/platform_interface/share_plus_platform.dart | head -60
+          echo "== xml"; grep -rn "static XmlDocument parse\|factory XmlDocument.parse" $C/xml-*/lib -r | head -3

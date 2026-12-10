@@ -15,6 +15,12 @@ dependencies:
   shared_preferences: ^2.3.2
   local_auth: ^2.3.0
   crypto: ^3.0.5
+  file_picker: any
+  pdfrx: any
+  archive: any
+  xml: any
+  share_plus: any
+  path_provider: any
 
 dev_dependencies:
   flutter_test:
