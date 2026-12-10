@@ -161,7 +161,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
     expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton).last).onPressed, isNull);
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
     expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsNothing);
