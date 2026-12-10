@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/transfer/lan.dart';
+import 'package:nexa/core/transfer/lan.dart';
 
 void main() {
   test('نقل ملف بالشبكة المحلية برمز، ورفض الرمز الغلط', () async {

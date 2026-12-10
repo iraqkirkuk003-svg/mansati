@@ -5,10 +5,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:mansati/core/cloud/backup_service.dart';
-import 'package:mansati/core/cloud/desktop_oauth.dart';
-import 'package:mansati/core/cloud/drive_client.dart';
-import 'package:mansati/core/cloud/google_config.dart';
+import 'package:nexa/core/cloud/backup_service.dart';
+import 'package:nexa/core/cloud/desktop_oauth.dart';
+import 'package:nexa/core/cloud/drive_client.dart';
+import 'package:nexa/core/cloud/google_config.dart';
 
 void main() {
   group('تسجيل الدخول (لابتوب)', () {

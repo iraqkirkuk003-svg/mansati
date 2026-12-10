@@ -3,12 +3,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/convert/office_convert.dart';
-import 'package:mansati/core/ooxml/docx_parser.dart';
-import 'package:mansati/core/ooxml/pptx_parser.dart';
-import 'package:mansati/core/ooxml/spreadsheet.dart';
-import 'package:mansati/core/tables/pptx_builder.dart';
-import 'package:mansati/core/tables/table_source.dart';
+import 'package:nexa/core/convert/office_convert.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/ooxml/pptx_parser.dart';
+import 'package:nexa/core/ooxml/spreadsheet.dart';
+import 'package:nexa/core/tables/pptx_builder.dart';
+import 'package:nexa/core/tables/table_source.dart';
 
 Uint8List fx(String n) => File('test/fixtures/$n').readAsBytesSync();
 final out = Directory('build/test_out')..createSync(recursive: true);

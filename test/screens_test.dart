@@ -6,15 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/app_state.dart';
-import 'package:mansati/core/checker/checker.dart';
-import 'package:mansati/core/tables/table_source.dart';
-import 'package:mansati/features/converter/converter_screen.dart';
-import 'package:mansati/features/pdf_tools/pdf_tools_screen.dart';
-import 'package:mansati/features/checker/checker_screen.dart';
-import 'package:mansati/features/reader/table_view.dart';
-import 'package:mansati/main.dart';
-import 'package:mansati/theme.dart';
+import 'package:nexa/app_state.dart';
+import 'package:nexa/core/checker/checker.dart';
+import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/features/converter/converter_screen.dart';
+import 'package:nexa/features/pdf_tools/pdf_tools_screen.dart';
+import 'package:nexa/features/checker/checker_screen.dart';
+import 'package:nexa/features/reader/table_view.dart';
+import 'package:nexa/main.dart';
+import 'package:nexa/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// محاكاة الشاشات: كل شاشة تنرسم بالخط العربي الحقيقي وتنحفظ صورة حتى تنراجع بالعين.

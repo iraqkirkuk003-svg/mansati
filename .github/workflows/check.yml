@@ -45,7 +45,7 @@ jobs:
           path: build/test_out
       - name: بناء APK
         run: |
-          flutter create --org com.mansati --project-name mansati --platforms android .
+          flutter create --org com.nexa --project-name nexa --platforms android .
           bash ci/patch_platforms.sh
           mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
           flutter build apk --release
@@ -72,7 +72,7 @@ jobs:
       - name: بناء Windows
         shell: bash
         run: |
-          flutter create --org com.mansati --project-name mansati --platforms windows .
+          flutter create --org com.nexa --project-name nexa --platforms windows .
           bash ci/patch_platforms.sh
           flutter pub get
           flutter build windows --release

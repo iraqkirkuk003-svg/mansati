@@ -30,7 +30,7 @@ jobs:
 
       - name: توليد ملفات المنصة
         run: |
-          flutter create --org com.mansati --project-name mansati --platforms android .
+          flutter create --org com.nexa --project-name nexa --platforms android .
           bash ci/patch_platforms.sh
 
       - name: مفتاح التوقيع الثابت (حتى التحديثات تنصب فوگ القديم)
@@ -84,7 +84,7 @@ jobs:
       - name: توليد ملفات المنصة
         shell: bash
         run: |
-          flutter create --org com.mansati --project-name mansati --platforms windows .
+          flutter create --org com.nexa --project-name nexa --platforms windows .
           bash ci/patch_platforms.sh
 
       - name: بناء Windows

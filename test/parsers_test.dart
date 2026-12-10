@@ -2,14 +2,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/csv_parser.dart';
-import 'package:mansati/core/file_kind.dart';
-import 'package:mansati/core/ooxml/docx_parser.dart';
-import 'package:mansati/core/ooxml/pptx_parser.dart';
-import 'package:mansati/core/ooxml/xlsx_parser.dart';
-import 'package:mansati/core/ole/xls_parser.dart';
-import 'package:mansati/core/ooxml/spreadsheet.dart';
-import 'package:mansati/core/text_decode.dart';
+import 'package:nexa/core/csv_parser.dart';
+import 'package:nexa/core/file_kind.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/ooxml/pptx_parser.dart';
+import 'package:nexa/core/ooxml/xlsx_parser.dart';
+import 'package:nexa/core/ole/xls_parser.dart';
+import 'package:nexa/core/ooxml/spreadsheet.dart';
+import 'package:nexa/core/text_decode.dart';
 
 Uint8List fx(String name) => File('test/fixtures/$name').readAsBytesSync();
 

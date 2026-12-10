@@ -2,11 +2,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/checker/checker.dart';
-import 'package:mansati/core/normalize.dart';
-import 'package:mansati/core/ooxml/package.dart';
-import 'package:mansati/core/tables/table_source.dart';
-import 'package:mansati/core/tables/table_writer.dart';
+import 'package:nexa/core/checker/checker.dart';
+import 'package:nexa/core/normalize.dart';
+import 'package:nexa/core/ooxml/package.dart';
+import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/table_writer.dart';
 
 Uint8List fx(String name) => File('test/fixtures/$name').readAsBytesSync();
 TableFile load(String name) => loadTableFile(name, fx(name));

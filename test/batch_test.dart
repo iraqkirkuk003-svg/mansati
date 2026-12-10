@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/batch/batch_edit.dart';
-import 'package:mansati/core/tables/docx_builder.dart';
-import 'package:mansati/core/tables/table_source.dart';
-import 'package:mansati/core/tables/table_writer.dart';
+import 'package:nexa/core/batch/batch_edit.dart';
+import 'package:nexa/core/tables/docx_builder.dart';
+import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/table_writer.dart';
 
 TableFile load(String n) => loadTableFile(n, File('test/fixtures/$n').readAsBytesSync());
 

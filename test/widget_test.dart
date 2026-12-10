@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/app_state.dart';
-import 'package:mansati/main.dart';
+import 'package:nexa/app_state.dart';
+import 'package:nexa/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

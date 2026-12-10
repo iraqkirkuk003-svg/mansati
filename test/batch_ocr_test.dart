@@ -2,10 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/ai/batch_ocr.dart';
-import 'package:mansati/core/ai/groq_client.dart';
-import 'package:mansati/core/checker/checker.dart';
-import 'package:mansati/core/tables/table_source.dart';
+import 'package:nexa/core/ai/batch_ocr.dart';
+import 'package:nexa/core/ai/groq_client.dart';
+import 'package:nexa/core/checker/checker.dart';
+import 'package:nexa/core/tables/table_source.dart';
 
 void main() {
   test('500 صورة: قراءة، انتظار عند الحد، حفظ وإكمال، دمج', () async {

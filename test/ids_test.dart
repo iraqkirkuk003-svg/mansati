@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:mansati/core/ids/layout.dart';
-import 'package:mansati/core/ids/scan.dart';
-import 'package:mansati/core/ids/templates.dart';
+import 'package:nexa/core/ids/layout.dart';
+import 'package:nexa/core/ids/scan.dart';
+import 'package:nexa/core/ids/templates.dart';
 
 void main() {
   group('ترتيب المستمسكات على A4', () {

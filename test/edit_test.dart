@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:mansati/core/edit/docx_edit.dart';
-import 'package:mansati/core/edit/inpaint.dart';
-import 'package:mansati/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/edit/docx_edit.dart';
+import 'package:nexa/core/edit/inpaint.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
 
 void main() {
   final out = Directory('build/test_out')..createSync(recursive: true);

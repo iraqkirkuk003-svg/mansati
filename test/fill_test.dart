@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mansati/core/fill/mail_merge.dart';
-import 'package:mansati/core/ooxml/docx_parser.dart';
-import 'package:mansati/core/tables/table_source.dart';
+import 'package:nexa/core/fill/mail_merge.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/tables/table_source.dart';
 
 void main() {
   final out = Directory('build/test_out')..createSync(recursive: true);
