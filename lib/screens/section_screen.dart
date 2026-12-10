@@ -35,7 +35,7 @@ class SectionScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Chip(
                 avatar: const Icon(Icons.construction_rounded, size: 18),
-                label: Text('قريباً - المرحلة ${section.phase}'),
+                label: const Text('قريباً - بالتحديث الجاي'),
               ),
             ],
           ),

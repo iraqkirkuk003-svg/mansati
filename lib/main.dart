@@ -4,6 +4,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
+import 'features/common/incoming.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'theme.dart';
@@ -15,9 +16,32 @@ Future<void> main() async {
   runApp(MansatiApp(state: AppState(prefs)));
 }
 
-class MansatiApp extends StatelessWidget {
+final navigatorKey = GlobalKey<NavigatorState>();
+
+class MansatiApp extends StatefulWidget {
   const MansatiApp({super.key, required this.state});
   final AppState state;
+
+  @override
+  State<MansatiApp> createState() => _MansatiAppState();
+}
+
+class _MansatiAppState extends State<MansatiApp> {
+  late final _incoming = IncomingFiles(navigatorKey);
+
+  @override
+  void initState() {
+    super.initState();
+    _incoming.start();
+  }
+
+  @override
+  void dispose() {
+    _incoming.dispose();
+    super.dispose();
+  }
+
+  AppState get state => widget.state;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +50,7 @@ class MansatiApp extends StatelessWidget {
       child: ListenableBuilder(
         listenable: state,
         builder: (context, _) => MaterialApp(
+          navigatorKey: navigatorKey,
           title: 'منصتي',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),

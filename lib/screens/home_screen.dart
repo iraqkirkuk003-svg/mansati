@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../features/ai/ai_screen.dart';
+import '../features/backup/backup_screen.dart';
+import '../features/batch/batch_screen.dart';
 import '../features/checker/checker_screen.dart';
+import '../features/print/print_screen.dart';
+import '../features/search/search_screen.dart';
 import '../features/converter/converter_screen.dart';
 import '../features/ids/ids_screen.dart';
 import '../features/ids/scanner_screen.dart';
@@ -164,6 +169,13 @@ void openSection(BuildContext context, Section s) {
     'المستمسكات' => const IdsScreen(),
     'الماسح' => const ScannerScreen(),
     'الصور الشخصية' => const IdsScreen(start: 1),
+    'التعديل الجماعي' => const BatchScreen(),
+    'مستخرج الجداول' => const AiScreen(focus: 'table'),
+    'الذكاء الاصطناعي' => const AiScreen(),
+    'الترجمة' => const AiScreen(focus: 'translate'),
+    'الطباعة' => const PrintScreen(),
+    'البحث الشامل' => const SearchScreen(),
+    'النسخ الاحتياطي' => const BackupScreen(),
     _ => SectionScreen(section: s),
   };
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));

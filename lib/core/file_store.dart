@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'file_kind.dart';
@@ -120,6 +121,58 @@ class FileStore {
   Future<void> markOpened(StoredFile f) async {
     f.lastOpened = DateTime.now();
     await _save();
+  }
+
+  String get baseDir => _base;
+
+  /// نسخة احتياطية: كل الملفات + الفهرس + إعدادات مختارة، بملف zip واحد.
+  Future<Uint8List> exportZip(Map<String, Object?> settings) async {
+    final a = Archive();
+    a.add(ArchiveFile.bytes('manifest.json', utf8.encode(jsonEncode({
+      'app': 'mansati',
+      'format': 1,
+      'created': DateTime.now().toIso8601String(),
+      'files': _files.length,
+    }))));
+    a.add(ArchiveFile.bytes('settings.json', utf8.encode(jsonEncode(settings))));
+    a.add(ArchiveFile.bytes('files/index.json', utf8.encode(jsonEncode([for (final f in _files) f.toJson(_base)]))));
+    for (final f in _files) {
+      final file = File(f.path);
+      if (!await file.exists()) continue;
+      a.add(ArchiveFile.bytes('files/${f.path.substring(_base.length + 1)}', await file.readAsBytes()));
+    }
+    return ZipEncoder().encodeBytes(a);
+  }
+
+  /// استرجاع: يضيف الملفات الناقصة بس (ما يمسح الموجود). يرجع (عدد المضاف، الإعدادات).
+  Future<(int, Map<String, dynamic>)> importZip(Uint8List bytes) async {
+    final a = ZipDecoder().decodeBytes(bytes);
+    final manifest = a.find('manifest.json');
+    if (manifest == null) throw const FormatException('هذا الملف مو نسخة احتياطية من منصتي');
+    final m = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
+    if (m['app'] != 'mansati') throw const FormatException('هذا الملف مو نسخة احتياطية من منصتي');
+    final idx = a.find('files/index.json');
+    var added = 0;
+    if (idx != null) {
+      final list = jsonDecode(utf8.decode(idx.readBytes()!)) as List;
+      for (final j in list) {
+        final map = j as Map<String, dynamic>;
+        if (_files.any((f) => f.id == map['id'])) continue;
+        final entry = a.find('files/${map['file']}');
+        final data = entry?.readBytes();
+        if (data == null) continue;
+        final f = StoredFile.fromJson(map, _base);
+        await File(f.path).writeAsBytes(data, flush: true);
+        _files.add(f);
+        added++;
+      }
+      await _save();
+    }
+    final st = a.find('settings.json');
+    final settings = st == null
+        ? <String, dynamic>{}
+        : jsonDecode(utf8.decode(st.readBytes()!)) as Map<String, dynamic>;
+    return (added, settings);
   }
 
   Future<void> remove(StoredFile f) async {
