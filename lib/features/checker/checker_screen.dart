@@ -276,6 +276,17 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       for (final r in s.rows) ...r.diffs.map((d) => d.field),
   };
   late final Set<String> _chosen = {..._fields};
+  late final Map<String, int> _fieldCounts = () {
+    final m = <String, int>{};
+    for (final s in widget.report.sheets) {
+      for (final r in s.rows) {
+        for (final d in r.diffs) {
+          m[d.field] = (m[d.field] ?? 0) + 1;
+        }
+      }
+    }
+    return m;
+  }();
   bool _spelling = true;
   bool _conflicts = false;
 
@@ -448,10 +459,16 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text('شنو تريد تاخذ من المرجع وتطبقه ع الملفات؟',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    const SizedBox(height: 6),
                     Wrap(spacing: 6, runSpacing: 4, children: [
                       for (final f in _fields)
                         FilterChip(
-                          label: Text(fieldLabel(f)),
+                          label: Text('${fieldLabel(f)} (${_fieldCounts[f] ?? 0})'),
                           selected: _chosen.contains(f),
                           onSelected: (v) => setState(() => v ? _chosen.add(f) : _chosen.remove(f)),
                         ),
