@@ -100,7 +100,17 @@ class _CheckerScreenState extends State<CheckerScreen> {
     );
     if (opt == null || !mounted) return;
     final report = runCheck(_refs, _targets, options: opt);
-    Navigator.push(context, MaterialPageRoute(builder: (_) => CheckResultsScreen(report: report, refs: _refs)));
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CheckResultsScreen(
+          report: report,
+          refs: _refs,
+          rerunWith: (keys) => runCheck(_refs, _targets,
+              options: CheckOptions(keyFields: keys, refSheets: opt.refSheets, columnMap: opt.columnMap)),
+        ),
+      ),
+    );
   }
 
   @override
@@ -262,9 +272,12 @@ String statusLabel(RowStatus s) => switch (s) {
     };
 
 class CheckResultsScreen extends StatefulWidget {
-  const CheckResultsScreen({required this.report, required this.refs});
+  const CheckResultsScreen({required this.report, required this.refs, this.rerunWith});
   final CheckReport report;
   final List<TableFile> refs;
+
+  /// إعادة التدقيق بحقول مطابقة ثانية (نفس الملفات والأوراق والربط، وكل الحقول تتقارن).
+  final CheckReport Function(List<String> keys)? rerunWith;
   @override
   State<CheckResultsScreen> createState() => _CheckResultsScreenState();
 }
@@ -289,6 +302,47 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   }();
   bool _spelling = true;
   bool _conflicts = false;
+
+  /// إذا المطابقة كانت على عدة حقول سوة: يرجع الحقل المقترح للمطابقة لوحده (الرقم الإحصائي أول).
+  String? get _compositeKey {
+    final multi = widget.report.sheets.map((s) => s.keyField).where((k) => k.contains('+')).toList();
+    if (multi.isEmpty) return null;
+    final parts = multi.first.split('+');
+    for (final pref in keyPriority) {
+      if (parts.contains(pref)) return pref;
+    }
+    return parts.first;
+  }
+
+  Widget _compositeBanner(BuildContext context) {
+    final k = _compositeKey!;
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      color: cs.tertiaryContainer,
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('المطابقة كانت على عدة حقول سوة، فأي شخص اسمه أو رتبته تختلف عن المرجع يطلع "ما موجود" وما ينصحح.',
+              style: TextStyle(color: cs.onTertiaryContainer, height: 1.5)),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            icon: const Icon(Icons.auto_fix_high_rounded),
+            label: Text('طابق على ${fieldLabel(k)} بس وصحح الباقي'),
+            onPressed: () {
+              final rep = widget.rerunWith!([k]);
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CheckResultsScreen(report: rep, refs: widget.refs, rerunWith: widget.rerunWith),
+                ),
+              );
+            },
+          ),
+        ]),
+      ),
+    );
+  }
 
   int _count(RowStatus st) => widget.report.sheets.fold(0, (a, s) => a + s.count(st));
 
@@ -417,6 +471,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
               ),
             Chip(label: Text('بالمرجع بس: ${rep.refNotFound.length} من ${rep.refCount}')),
           ]),
+          if (_compositeKey != null && widget.rerunWith != null) _compositeBanner(context),
           if (skipped.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -452,7 +507,20 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
         ],
       ),
       bottomNavigationBar: _fields.isEmpty
-          ? null
+          ? SafeArea(
+              child: Card(
+                margin: const EdgeInsets.all(8),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    _count(RowStatus.match) > 0 && _count(RowStatus.missing) == 0
+                        ? 'كلشي مطابق للمرجع ✅ ماكو شي يتصحح'
+                        : 'ماكو فروقات بالحقول حتى تنطبق من المرجع. التصحيح يشتغل على الأشخاص الي انلگوا بالمرجع وبيهم اختلاف (الأصفر)',
+                    style: const TextStyle(height: 1.5),
+                  ),
+                ),
+              ),
+            )
           : SafeArea(
               child: Card(
                 margin: const EdgeInsets.all(8),
@@ -712,7 +780,8 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                   ),
                 ]),
             ]),
-          section('٣. المطابقة على', 'الحقل (أو الحقول سوة) الي يتعرف بيها على نفس الشخص أو الشي بالملفين', [
+          section('٣. المطابقة على',
+              'الحقل الي يميّز الشخص بالملفين (الأفضل الرقم الإحصائي). الحقول الي تريد تصححها مثل الاسم والرتبة لا تختارها هنا، تلگاها بالخطوة ٤', [
             if (common.isEmpty)
               Text('ماكو أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة بالخطوة ٢.', style: TextStyle(color: theme.colorScheme.error)),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -726,9 +795,12 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                   }),
                 ),
             ]),
-            if (_keys.length > 1) Text('لازم كل هذني يتطابقون سوة: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}'),
+            if (_keys.length > 1)
+              Text('لازم كل هذني يتطابقون سوة: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}\n'
+                  '⚠️ يعني إذا واحد منهم مختلف، الشخص يطلع "ما موجود" وما ينصحح.',
+                  style: TextStyle(color: theme.colorScheme.error, height: 1.5)),
           ]),
-          section('٤. شنو يتقارن', 'أشّر على الحقول الي تريد تدققها', [
+          section('٤. شنو يتقارن ويتصحح', 'أشّر على الحقول الي تريد تدققها وتاخذها من المرجع (الاسم، العنوان، الرتبة...)', [
             if (compareOptions.isEmpty) const Text('ماكو حقول ثانية مشتركة.'),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in compareOptions)

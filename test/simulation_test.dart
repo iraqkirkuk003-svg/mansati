@@ -177,4 +177,33 @@ void main() {
     expect(tester.takeException(), isNull);
     await _shot(tester, 'checker_results_open');
   });
+
+  testWidgets('محاكاة: مطابقة على عدة حقول ← زر المطابقة على الرقم الإحصائي بس', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final refs = [_load('ref.xlsx')];
+    final targets = [_load('target.xlsx'), _load('legacy.xls'), _load('target.docx')];
+    CheckReport rerun(List<String> keys) => runCheck(refs, targets, options: CheckOptions(keyFields: keys));
+    final composite = rerun(['stat', 'name', 'rank']);
+    final changed = composite.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.different));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.dark),
+      builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+      home: CheckResultsScreen(report: composite, refs: refs, rerunWith: rerun),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final btn = find.textContaining('طابق على الرقم الإحصائي بس');
+    expect(btn, findsOneWidget);
+    await tester.tap(btn);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // بعد إعادة التدقيق: يطلع زر التطبيق والفروقات أكثر من قبل
+    expect(btn, findsNothing);
+    expect(find.text('طبّق التصحيحات'), findsOneWidget);
+    expect(find.text('شنو تريد تاخذ من المرجع وتطبقه ع الملفات؟'), findsOneWidget);
+    final single = rerun(['stat']);
+    expect(single.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.different)), greaterThan(changed));
+  });
 }
