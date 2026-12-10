@@ -186,7 +186,7 @@ void main() {
     final targets = [_load('target.xlsx'), _load('legacy.xls'), _load('target.docx')];
     CheckReport rerun(List<String> keys) => runCheck(refs, targets, options: CheckOptions(keyFields: keys));
     final composite = rerun(['stat', 'name', 'rank']);
-    final changed = composite.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.different));
+    final changed = composite.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.diff));
     await tester.pumpWidget(MaterialApp(
       theme: buildTheme(Brightness.dark),
       builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
@@ -204,6 +204,6 @@ void main() {
     expect(find.text('طبّق التصحيحات'), findsOneWidget);
     expect(find.text('شنو تريد تاخذ من المرجع وتطبقه ع الملفات؟'), findsOneWidget);
     final single = rerun(['stat']);
-    expect(single.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.different)), greaterThan(changed));
+    expect(single.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.diff)), greaterThan(changed));
   });
 }
