@@ -66,6 +66,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # بعض أجهزة ويندوز بـGitHub ما بيها unzip، وأداة تنصيب Flutter تحتاجه
+      - name: تنصيب unzip
+        shell: pwsh
+        run: if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip --no-progress -y }
       - uses: subosito/flutter-action@v2
         id: flutter1
         continue-on-error: true
