@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import '../output_style.dart';
+
 /// شريحة: عنوان + نقاط + جدول (الصف الأول عناوين).
 class PptSlide {
   PptSlide({this.title = '', this.lines = const [], this.table = const []});

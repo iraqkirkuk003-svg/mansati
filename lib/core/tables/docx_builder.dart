@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import '../output_style.dart';
+
 String _e(String s) => s
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

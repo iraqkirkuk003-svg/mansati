@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import '../output_style.dart';
+
 import '../ooxml/xlsx_parser.dart' show colName;
 
 String _esc(String s) => s
