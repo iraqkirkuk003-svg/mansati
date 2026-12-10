@@ -186,6 +186,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
       if (fr.headerRow < 0) continue;
       if (opt.refSheets != null && !opt.refSheets!.contains(sheetId(f, s))) continue;
       final fields = effectiveFields(s, opt.columnMap);
+      final srcCol = fr.headers.indexWhere((h) => compareKey(h) == compareKey(sourceColumnHeader));
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
@@ -197,7 +198,8 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
           if (v.isEmpty) continue;
           m.putIfAbsent(f2, () => v);
         }
-        if (m.isNotEmpty) out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}'));
+        final src = srcCol >= 0 && srcCol < row.length && row[srcCol].trim().isNotEmpty ? ' / ${row[srcCol].trim()}' : '';
+        if (m.isNotEmpty) out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src'));
       }
     }
   }

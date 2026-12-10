@@ -118,7 +118,7 @@ class BatchOcr {
   }
 }
 
-/// يجمع جداول كل الصور بجدول واحد: الأعمدة تتوحد بالاسم، وعمود "الصورة" يبين المصدر.
+/// يجمع جداول كل الصور بجدول واحد: الأعمدة تتوحد بالاسم، وعمود المصدر يبين من يا صورة.
 List<List<String>> mergeImageTables(List<BatchImageResult> results) {
   final headers = <String>[];
   final keyIdx = <String, int>{};
@@ -132,7 +132,7 @@ List<List<String>> mergeImageTables(List<BatchImageResult> results) {
     }
   }
   final out = <List<String>>[
-    [...headers, 'الصورة'],
+    [...headers, sourceColumnHeader],
   ];
   for (final r in results) {
     if (!r.ok || r.rows.length < 2) continue;

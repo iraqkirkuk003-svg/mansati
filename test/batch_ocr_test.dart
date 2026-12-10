@@ -60,7 +60,7 @@ void main() {
     expect(all.where((r) => !r.ok).length, 2, reason: 'صورة 9 و 265 (نفس البايت الأول) غير واضحة');
 
     final merged = mergeImageTables(all);
-    expect(merged.first, ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الصورة']);
+    expect(merged.first, ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'المصدر (الصورة)']);
     expect(merged.length, 1 + 498 * 2);
     final row = merged.firstWhere((r) => r[3] == 'صورة 3.jpg');
     expect(row.sublist(0, 3), ['1006', 'شخص 6', 'عريف'], reason: 'الأعمدة المعكوسة تتوحد');
@@ -77,6 +77,7 @@ void main() {
     final rep = runCheck([ref], [target], options: const CheckOptions(keyFields: ['stat'])).sheets.single;
     expect(rep.rows.map((r) => r.status), [RowStatus.diff, RowStatus.match]);
     expect(rep.rows.first.diffs.single.reference, 'عريف');
+    expect(rep.rows.first.refRecord!.source, endsWith('صورة 3.jpg'), reason: 'يبين من يا صورة');
     dir.deleteSync(recursive: true);
   });
 }

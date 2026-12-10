@@ -71,10 +71,13 @@ const knownFields = <String, String>{
   'seq': 'التسلسل',
 };
 
+/// عمود مصدر (مثلاً اسم الصورة الي انقرا منها الصف): ينعرض كمصدر وما يتقارن.
+const sourceColumnHeader = 'المصدر (الصورة)';
+
 /// يحول عنوان عمود لاسم موحد.
 String canonicalField(String header) {
   final h = compareKey(header);
-  if (h.isEmpty) return '';
+  if (h.isEmpty || h == compareKey(sourceColumnHeader)) return '';
   bool has(String k) => h.contains(compareKey(k));
   if (has('احصائ')) return 'stat';
   if (has('وظيف')) return 'jobno';
