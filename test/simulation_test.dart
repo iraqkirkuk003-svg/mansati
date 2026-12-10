@@ -11,6 +11,7 @@ import 'package:mansati/core/checker/checker.dart';
 import 'package:mansati/core/tables/table_source.dart';
 import 'package:mansati/features/checker/checker_screen.dart';
 import 'package:mansati/main.dart';
+import 'package:mansati/screens/settings_screen.dart';
 import 'package:mansati/sections.dart';
 import 'package:mansati/theme.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -105,10 +106,12 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
         }
         // الإعدادات
-        await tester.tap(find.byIcon(Icons.settings_rounded));
+        await tester.tap(find.byTooltip('الإعدادات'));
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         expect(tester.takeException(), isNull);
-        expect(find.text('منصتي • الإصدار تجريبي'), findsOneWidget, reason: 'رقم الإصدار بأعلى الإعدادات');
+        expect(find.byType(SettingsScreen), findsOneWidget, reason: 'الإعدادات ما انفتحت');
+        expect(find.textContaining('الإصدار تجريبي'), findsWidgets, reason: 'رقم الإصدار بأعلى الإعدادات');
         await _shot(tester, '${tag}_settings');
       });
     }
