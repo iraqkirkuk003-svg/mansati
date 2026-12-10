@@ -23,6 +23,10 @@ jobs:
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: الاختبارات
         run: flutter test
+      - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
+        run: |
+          pip install -q openpyxl python-docx
+          python3 ci/verify_outputs.py
       - name: بناء APK
         run: |
           flutter create --org com.mansati --project-name mansati --platforms android .

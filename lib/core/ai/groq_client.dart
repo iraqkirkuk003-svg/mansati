@@ -1,0 +1,147 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+
+/// المفتاح ينضاف وقت البناء من سر GitHub (GROQ_API_KEY)، وما ينكتب بالكود.
+const _builtInKey = String.fromEnvironment('GROQ_API_KEY');
+
+class GroqException implements Exception {
+  GroqException(this.message, {this.status});
+  final String message;
+  final int? status;
+  @override
+  String toString() => message;
+}
+
+/// اتصال بخدمة Groq (ذكاء اصطناعي يفهم النص والصور).
+class GroqClient {
+  GroqClient({String? apiKey, http.Client? client})
+      : _key = (apiKey == null || apiKey.isEmpty) ? _builtInKey : apiKey,
+        _http = client ?? http.Client();
+
+  final String _key;
+  final http.Client _http;
+
+  static const _base = 'https://api.groq.com/openai/v1';
+
+  /// النماذج الي تفهم الصور، بالترتيب المفضل (حسب وثائق Groq، ديسمبر 2026).
+  static const visionModels = ['qwen/qwen3.8-27b', 'qwen/qwen3.6-27b'];
+
+  bool get hasKey => _key.isNotEmpty;
+
+  static bool get hasBuiltInKey => _builtInKey.isNotEmpty;
+
+  String? _model;
+
+  /// يختار أول نموذج صور متاح فعلياً بحسابك.
+  Future<String> _pickModel() async {
+    if (_model != null) return _model!;
+    try {
+      final r = await _http.get(Uri.parse('$_base/models'), headers: _headers)
+          .timeout(const Duration(seconds: 20));
+      if (r.statusCode == 200) {
+        final ids = [
+          for (final m in (jsonDecode(r.body)['data'] as List)) (m as Map)['id'] as String,
+        ];
+        for (final v in visionModels) {
+          if (ids.contains(v)) return _model = v;
+        }
+      } else if (r.statusCode == 401) {
+        throw GroqException('مفتاح Groq غير صالح (401)', status: 401);
+      }
+    } on GroqException {
+      rethrow;
+    } catch (_) {
+      // إذا فشل جلب القائمة نجرب الأول مباشرة
+    }
+    return _model = visionModels.first;
+  }
+
+  Map<String, String> get _headers => {
+        'Authorization': 'Bearer $_key',
+        'Content-Type': 'application/json',
+      };
+
+  /// يرسل تعليمات + صور (اختياري) ويرجع نص الجواب.
+  /// [json] = يطلب جواب JSON صالح.
+  Future<String> ask(
+    String prompt, {
+    List<Uint8List> images = const [],
+    String? system,
+    bool json = false,
+    double temperature = 0.1,
+  }) async {
+    if (!hasKey) throw GroqException('ماكو مفتاح Groq بالتطبيق');
+    final model = await _pickModel();
+    final content = <Map<String, dynamic>>[
+      {'type': 'text', 'text': prompt},
+      for (final img in images)
+        {
+          'type': 'image_url',
+          'image_url': {'url': 'data:${_mime(img)};base64,${base64Encode(img)}'},
+        },
+    ];
+    Map<String, dynamic> body({required bool withReasoning}) => {
+          'model': model,
+          'temperature': temperature,
+          'messages': [
+            if (system != null) {'role': 'system', 'content': system},
+            {'role': 'user', 'content': images.isEmpty ? prompt : content},
+          ],
+          if (json) 'response_format': {'type': 'json_object'},
+          if (withReasoning) 'reasoning_effort': 'none',
+        };
+
+    var r = await _post(body(withReasoning: true));
+    // إذا النموذج ما يقبل reasoning_effort نعيد بدونه
+    if (r.statusCode == 400 && r.body.contains('reasoning')) {
+      r = await _post(body(withReasoning: false));
+    }
+    if (r.statusCode != 200) {
+      final msg = switch (r.statusCode) {
+        401 => 'مفتاح Groq غير صالح',
+        413 => 'الصورة كبيرة على الخدمة، صغّرها وجرب',
+        429 => 'تجاوزت حد الاستخدام المجاني مؤقتاً، انتظر دقيقة وجرب',
+        _ => 'خطأ من Groq (${r.statusCode})',
+      };
+      throw GroqException(msg, status: r.statusCode);
+    }
+    final data = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    final text = ((data['choices'] as List).first as Map)['message']['content'] as String? ?? '';
+    return stripThinking(text);
+  }
+
+  Future<http.Response> _post(Map<String, dynamic> body) => _http
+      .post(Uri.parse('$_base/chat/completions'), headers: _headers, body: jsonEncode(body))
+      .timeout(const Duration(seconds: 120));
+
+  /// يطلب JSON ويفكه.
+  Future<Map<String, dynamic>> askJson(String prompt,
+      {List<Uint8List> images = const [], String? system}) async {
+    final text = await ask(prompt, images: images, system: system, json: true);
+    return decodeJsonLoose(text);
+  }
+
+  static String _mime(Uint8List b) {
+    if (b.length > 3 && b[0] == 0x89 && b[1] == 0x50) return 'image/png';
+    if (b.length > 12 && b[8] == 0x57 && b[9] == 0x45) return 'image/webp';
+    return 'image/jpeg';
+  }
+}
+
+/// يشيل <think>...</think> إذا النموذج رجعها.
+String stripThinking(String s) => s.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
+
+/// يفك JSON حتى لو محاط بنص أو ```json.
+Map<String, dynamic> decodeJsonLoose(String text) {
+  var t = text.trim();
+  final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(t);
+  if (fence != null) t = fence.group(1)!.trim();
+  final start = t.indexOf('{');
+  final end = t.lastIndexOf('}');
+  if (start < 0 || end <= start) throw GroqException('الجواب مو بصيغة JSON');
+  final decoded = jsonDecode(t.substring(start, end + 1));
+  if (decoded is! Map<String, dynamic>) throw GroqException('الجواب مو بصيغة JSON');
+  return decoded;
+}
