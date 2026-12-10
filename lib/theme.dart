@@ -24,6 +24,13 @@ ThemeData buildTheme(Brightness brightness) {
         color: scheme.onSurface,
       ),
     ),
+    // الخيارات المختارة تبين بوضوح (لون أساسي + علامة ✓)
+    chipTheme: base.chipTheme.copyWith(
+      selectedColor: scheme.primary,
+      checkmarkColor: scheme.onPrimary,
+      showCheckmark: true,
+      secondaryLabelStyle: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700),
+    ),
     cardTheme: CardThemeData(
       elevation: 0,
       color: scheme.surfaceContainerHighest.withOpacity(

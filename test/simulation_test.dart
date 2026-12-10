@@ -157,6 +157,14 @@ void main() {
     expect(find.textContaining('لازم كل هذني يتطابقون سوة'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
     await tester.pump();
+    // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل
+    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
+    await tester.pump();
+    expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed, isNull);
+    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
+    await tester.pump();
+    expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsNothing);
     await tester.tap(find.text('دقّق'));
     await tester.pumpAndSettle();
     expect(got, isNotNull);

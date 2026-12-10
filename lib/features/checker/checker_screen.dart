@@ -795,6 +795,12 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                   }),
                 ),
             ]),
+            if (_keys.isEmpty && common.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('⚠️ ما مختار ولا حقل. اضغط على "${labelOf['stat'] ?? labelOf[common.first] ?? 'الرقم الإحصائي'}" حتى يصير ملون ✓',
+                    style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700)),
+              ),
             if (_keys.length > 1)
               Text('لازم كل هذني يتطابقون سوة: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}\n'
                   '⚠️ يعني إذا واحد منهم مختلف، الشخص يطلع "ما موجود" وما ينصحح.',
@@ -821,11 +827,25 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(padding: const EdgeInsets.all(14)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_sheets.isEmpty || _keys.isEmpty || compare.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _sheets.isEmpty
+                      ? 'اختار ورقة مرجع وحدة على الأقل (الخطوة ١)'
+                      : _keys.isEmpty
+                          ? 'اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'
+                          : 'اختار حقل واحد على الأقل يتقارن بالخطوة ٤',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700),
+                ),
+              ),
+            FilledButton.icon(
+            style: FilledButton.styleFrom(padding: const EdgeInsets.all(14), minimumSize: const Size.fromHeight(52)),
             icon: const Icon(Icons.fact_check_rounded),
             label: const Text('دقّق', style: TextStyle(fontSize: 18)),
-            onPressed: _keys.isEmpty || _sheets.isEmpty
+            onPressed: _keys.isEmpty || _sheets.isEmpty || compare.isEmpty
                 ? null
                 : () => Navigator.pop(
                       context,
@@ -836,7 +856,8 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                         columnMap: {..._map},
                       ),
                     ),
-          ),
+            ),
+          ]),
         ),
       ),
     );
