@@ -9,7 +9,8 @@ import '../ooxml/package.dart';
 import '../ooxml/spreadsheet.dart';
 import '../text_decode.dart';
 
-/// xls = إكسل قديم (يُقرأ، والتصحيح يطلع بملف xlsx جديد).\nenum SourceKind { xlsx, xls, csv, docx, image }
+/// xls = إكسل قديم (يُقرأ، والتصحيح يطلع بملف xlsx جديد).
+enum SourceKind { xlsx, xls, csv, docx, image }
 
 /// جدول واحد: ورقة إكسل، أو جدول داخل وورد، أو ملف CSV.
 class TableSheet {
