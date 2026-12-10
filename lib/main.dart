@@ -1,0 +1,87 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_state.dart';
+import 'screens/home_screen.dart';
+import 'screens/lock_screen.dart';
+import 'theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  runApp(MansatiApp(state: AppState(prefs)));
+}
+
+class MansatiApp extends StatelessWidget {
+  const MansatiApp({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScope(
+      state: state,
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => MaterialApp(
+          title: 'منصتي',
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: state.themeMode,
+          home: const _LockGate(),
+        ),
+      ),
+    );
+  }
+}
+
+/// يعرض شاشة القفل إذا القفل مفعّل، ويقفل من جديد إذا طلعت من التطبيق أكثر من 30 ثانية.
+class _LockGate extends StatefulWidget {
+  const _LockGate();
+
+  @override
+  State<_LockGate> createState() => _LockGateState();
+}
+
+class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
+  DateTime? _pausedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    final state = AppScope.read(context);
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
+      _pausedAt ??= DateTime.now();
+    } else if (s == AppLifecycleState.resumed) {
+      final p = _pausedAt;
+      _pausedAt = null;
+      if (p != null && DateTime.now().difference(p).inSeconds >= 30) state.lock();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    if (state.lockEnabled && state.locked) return const LockScreen();
+    return const HomeScreen();
+  }
+}

@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
+
+import '../app_state.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _auth = LocalAuthentication();
+  bool _bioAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBio();
+  }
+
+  Future<void> _checkBio() async {
+    try {
+      final supported = await _auth.isDeviceSupported();
+      if (mounted) setState(() => _bioAvailable = supported);
+    } on PlatformException {
+      // الجهاز ما يدعم
+    }
+  }
+
+  Future<String?> _askPin(String title) async {
+    final c1 = TextEditingController();
+    final c2 = TextEditingController();
+    String? error;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: c1,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 8,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'الرمز (4 إلى 8 أرقام)'),
+              ),
+              TextField(
+                controller: c2,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 8,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(labelText: 'أعد كتابة الرمز', errorText: error),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () {
+                if (c1.text.length < 4) {
+                  setD(() => error = 'الرمز لازم 4 أرقام على الأقل');
+                } else if (c1.text != c2.text) {
+                  setD(() => error = 'الرمزين مو متطابقين');
+                } else {
+                  Navigator.pop(ctx, c1.text);
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleBio(AppState state, bool v) async {
+    if (!v) {
+      await state.setBiometric(false);
+      return;
+    }
+    try {
+      final ok = await _auth.authenticate(localizedReason: 'تأكيد تفعيل البصمة أو الوجه');
+      if (ok) await state.setBiometric(true);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('ما گدرنا نفعّل البصمة: ${e.message ?? e.code}')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإعدادات')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          const _Header('المظهر'),
+          RadioListTile<ThemeMode>(
+            value: ThemeMode.system,
+            groupValue: state.themeMode,
+            onChanged: (v) => state.setThemeMode(v!),
+            title: const Text('حسب الجهاز'),
+            secondary: const Icon(Icons.brightness_auto_rounded),
+          ),
+          RadioListTile<ThemeMode>(
+            value: ThemeMode.light,
+            groupValue: state.themeMode,
+            onChanged: (v) => state.setThemeMode(v!),
+            title: const Text('فاتح'),
+            secondary: const Icon(Icons.light_mode_rounded),
+          ),
+          RadioListTile<ThemeMode>(
+            value: ThemeMode.dark,
+            groupValue: state.themeMode,
+            onChanged: (v) => state.setThemeMode(v!),
+            title: const Text('داكن'),
+            secondary: const Icon(Icons.dark_mode_rounded),
+          ),
+          const Divider(),
+          const _Header('القفل والأمان'),
+          SwitchListTile(
+            secondary: const Icon(Icons.pin_rounded),
+            title: const Text('قفل بالرمز السري'),
+            subtitle: Text(state.lockEnabled ? 'مفعّل' : 'غير مفعّل'),
+            value: state.lockEnabled,
+            onChanged: (v) async {
+              if (v) {
+                final pin = await _askPin('رمز سري جديد');
+                if (pin != null) {
+                  await state.setPin(pin);
+                  state.unlock();
+                }
+              } else {
+                await state.removeLock();
+              }
+            },
+          ),
+          if (state.lockEnabled)
+            ListTile(
+              leading: const Icon(Icons.password_rounded),
+              title: const Text('تغيير الرمز السري'),
+              onTap: () async {
+                final pin = await _askPin('تغيير الرمز');
+                if (pin != null) await state.setPin(pin);
+              },
+            ),
+          SwitchListTile(
+            secondary: const Icon(Icons.fingerprint_rounded),
+            title: const Text('البصمة أو الوجه'),
+            subtitle: Text(!state.lockEnabled
+                ? 'فعّل الرمز السري أولاً'
+                : (_bioAvailable ? 'افتح بدون ما تكتب الرمز' : 'الجهاز ما يدعمها')),
+            value: state.biometricEnabled,
+            onChanged: (state.lockEnabled && _bioAvailable)
+                ? (v) => _toggleBio(state, v)
+                : null,
+          ),
+          const Divider(),
+          const _Header('حول'),
+          const ListTile(
+            leading: Icon(Icons.info_outline_rounded),
+            title: Text('منصتي'),
+            subtitle: Text('الإصدار التجريبي 0.1 - الهيكل والواجهة'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+        child: Text(text,
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
+      );
+}

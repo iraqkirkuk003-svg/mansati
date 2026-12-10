@@ -1,0 +1,154 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../sections.dart';
+import 'section_screen.dart';
+import 'settings_screen.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('منصتي'),
+        leading: IconButton(
+          tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
+          icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+          onPressed: () => state.setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
+        ),
+        actions: [
+          if (state.lockEnabled)
+            IconButton(
+              tooltip: 'اقفل الآن',
+              icon: const Icon(Icons.lock_outline_rounded),
+              onPressed: state.lock,
+            ),
+          IconButton(
+            tooltip: 'الإعدادات',
+            icon: const Icon(Icons.settings_rounded),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, c) {
+          // عدد الأعمدة حسب عرض الشاشة: هاتف 2، تابلت 3، لابتوب 4-5
+          final raw = (c.maxWidth / 220).floor();
+          final int cols = raw < 2 ? 2 : (raw > 5 ? 5 : raw);
+          return CustomScrollView(
+            slivers: [
+              const SliverToBoxAdapter(child: _SearchBar()),
+              for (final g in sectionGroups) ...[
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                  sliver: SliverToBoxAdapter(
+                    child: Text(g.title,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  sliver: SliverGrid.count(
+                    crossAxisCount: cols,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 1.15,
+                    children: [for (final s in g.sections) _SectionCard(section: s)],
+                  ),
+                ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SearchBar extends StatelessWidget {
+  const _SearchBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final search = sectionGroups
+        .expand((g) => g.sections)
+        .firstWhere((s) => s.title == 'البحث الشامل');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.5),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => openSection(context, search),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Icon(Icons.search_rounded),
+                SizedBox(width: 10),
+                Text('ابحث باسم أو رقم إحصائي...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.section});
+  final Section section;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openSection(context, section),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: section.color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(section.icon, color: section.color, size: 28),
+              ),
+              const Spacer(),
+              Text(section.title,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                section.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void openSection(BuildContext context, Section s) {
+  Navigator.of(context).push(MaterialPageRoute(builder: (_) => SectionScreen(section: s)));
+}

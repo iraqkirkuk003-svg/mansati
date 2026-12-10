@@ -1,0 +1,19 @@
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.idea/
+.vscode/
+*.iml
+.DS_Store
+pubspec.lock
+# ملفات المنصات تتولد تلقائياً بالبناء
+/android/
+/windows/
+/ios/
+/linux/
+/macos/
+/web/

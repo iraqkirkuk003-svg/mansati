@@ -1,0 +1,104 @@
+name: بناء منصتي
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  APP_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: توليد ملفات المنصة
+        run: |
+          flutter create --org com.mansati --project-name mansati --platforms android .
+          bash ci/patch_platforms.sh
+
+      - name: مفتاح التوقيع الثابت (حتى التحديثات تنصب فوگ القديم)
+        run: |
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
+      - name: بناء APK
+        run: |
+          flutter pub get
+          flutter build apk --release --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk out/mansati-$APP_VERSION.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: توليد ملفات المنصة
+        shell: bash
+        run: |
+          flutter create --org com.mansati --project-name mansati --platforms windows .
+          bash ci/patch_platforms.sh
+
+      - name: بناء Windows
+        shell: bash
+        run: |
+          flutter pub get
+          flutter build windows --release --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+
+      - name: ضغط البرنامج
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "out\mansati-windows-$env:APP_VERSION.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.zip
+
+  release:
+    name: نشر الإصدار
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: منصتي ${{ env.APP_VERSION }}
+          body: |
+            📱 للأندرويد: نزّل ملف `.apk` ونصّبه.
+            💻 للابتوب: نزّل ملف `.zip`، فك الضغط، وشغّل `mansati.exe`.
+          files: dist/*
