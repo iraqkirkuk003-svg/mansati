@@ -21,7 +21,7 @@ class SectionScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
-                  color: section.color.withOpacity(0.15),
+                  color: section.color.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(section.icon, size: 56, color: section.color),

@@ -33,8 +33,7 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: scheme.surfaceContainerHighest.withOpacity(
-          brightness == Brightness.dark ? 0.35 : 0.6),
+      color: scheme.surfaceContainerHighest.withValues(alpha: brightness == Brightness.dark ? 0.35 : 0.6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );

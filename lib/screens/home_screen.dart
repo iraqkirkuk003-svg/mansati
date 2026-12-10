@@ -146,43 +146,46 @@ class _SheetTabs extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 58,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            children: [
-              for (var i = 0; i < sectionGroups.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(left: 2),
-                  child: InkWell(
-                    key: Key('sheet_$i'),
-                    onTap: () => onTap(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: i == current ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
-                        border: Border(
-                          bottom: BorderSide(color: i == current ? cs.primary : Colors.transparent, width: 3),
-                          left: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-                        ),
+          height: 62,
+          // كل الأوراق تبين بعرض الشاشة (حتى بالهاتف ما تختفي ورقة)
+          child: Row(children: [
+            for (var i = 0; i < sectionGroups.length; i++)
+              Expanded(
+                child: InkWell(
+                  key: Key('sheet_$i'),
+                  onTap: () => onTap(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: i == current ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
+                      border: Border(
+                        top: BorderSide(color: i == current ? cs.primary : Colors.transparent, width: 3),
+                        left: i == sectionGroups.length - 1
+                            ? BorderSide.none
+                            : BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
                       ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(_icons[i % _icons.length], size: 18, color: i == current ? cs.primary : cs.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Text(
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(_icons[i % _icons.length], size: 20, color: i == current ? cs.primary : cs.onSurfaceVariant),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
                           sectionGroups[i].title,
+                          maxLines: 1,
                           style: TextStyle(
+                            fontSize: 12.5,
                             fontWeight: i == current ? FontWeight.w700 : FontWeight.w400,
                             color: i == current ? cs.primary : cs.onSurfaceVariant,
                           ),
                         ),
-                      ]),
-                    ),
+                      ),
+                    ]),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ]),
         ),
       ),
     );
@@ -200,7 +203,7 @@ class _SearchBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(0.5),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -240,7 +243,7 @@ class _SectionCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: section.color.withOpacity(0.15),
+                  color: section.color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(section.icon, color: section.color, size: 28),
