@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +8,7 @@ import 'package:mansati/core/transfer/lan.dart';
 void main() {
   test('نقل ملف بالشبكة المحلية برمز، ورفض الرمز الغلط', () async {
     final got = <String, Uint8List>{};
-    final rx = LanReceiver(onFile: (n, b) async => got[n] = b);
+    final rx = LanReceiver(onFile: (n, b, p) async => got[n] = b);
     await rx.start(port: 0);
     final addr = '127.0.0.1:${rx.port}';
     expect(await ping(addr), isTrue);
@@ -16,5 +17,46 @@ void main() {
     expect(utf8.decode(got['ملف عربي.txt']!), 'محتوى تجريبي');
     await expectLater(sendFile(addr, '0000', 'x.txt', data), throwsA(isA<String>()));
     await rx.stop();
+  });
+
+  test('مسار آمن: ما يطلع برا مجلد الاستلام', () {
+    expect(safeRelativePath('../../etc/passwd'), 'etc/passwd');
+    expect(safeRelativePath('/abs/x.txt'), 'abs/x.txt');
+    expect(safeRelativePath(r'C:\Users\a\b.txt'), 'C_/Users/a/b.txt');
+    expect(safeRelativePath('الأوراق/2026/كشف?.xlsx'), 'الأوراق/2026/كشف_.xlsx');
+    expect(safeRelativePath(''), isNull);
+    expect(safeRelativePath(null), isNull);
+  });
+
+  test('إرسال مجلد كامل بملفاته ومجلداته الداخلية', () async {
+    final tmp = Directory.systemTemp.createTempSync('mansati_send');
+    final src = Directory('${tmp.path}/أوراق الدائرة')..createSync();
+    File('${src.path}/كشف.xlsx').writeAsBytesSync([1, 2, 3]);
+    Directory('${src.path}/2026/كانون')..createSync(recursive: true);
+    File('${src.path}/2026/تقرير.docx').writeAsBytesSync([4, 5]);
+    File('${src.path}/2026/كانون/صورة.jpg').writeAsBytesSync(List.filled(300000, 7));
+    final files = await listFolder(src.path);
+    expect(files.map((f) => f.$1), [
+      'أوراق الدائرة/2026/تقرير.docx',
+      'أوراق الدائرة/2026/كانون/صورة.jpg',
+      'أوراق الدائرة/كشف.xlsx',
+    ]);
+
+    final dest = Directory('${tmp.path}/استلام')..createSync();
+    final rx = LanReceiver(onFile: (n, b, p) async {
+      final f = File('${dest.path}/${p ?? n}');
+      await f.parent.create(recursive: true);
+      await f.writeAsBytes(b);
+    });
+    await rx.start(port: 0);
+    final addr = '127.0.0.1:${rx.port}';
+    for (final (rel, f) in files) {
+      await sendFile(addr, rx.pin, rel.split('/').last, await f.readAsBytes(), folderPath: rel);
+    }
+    await rx.stop();
+    expect(File('${dest.path}/أوراق الدائرة/كشف.xlsx').readAsBytesSync(), [1, 2, 3]);
+    expect(File('${dest.path}/أوراق الدائرة/2026/تقرير.docx').readAsBytesSync(), [4, 5]);
+    expect(File('${dest.path}/أوراق الدائرة/2026/كانون/صورة.jpg').lengthSync(), 300000);
+    tmp.deleteSync(recursive: true);
   });
 }

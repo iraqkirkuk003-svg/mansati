@@ -11,8 +11,8 @@ import 'package:http/http.dart' as http;
 class LanReceiver {
   LanReceiver({required this.onFile});
 
-  /// يستدعى لكل ملف يوصل (الاسم، البايتات).
-  final Future<void> Function(String name, Uint8List bytes) onFile;
+  /// يستدعى لكل ملف يوصل (الاسم، البايتات، والمسار داخل المجلد إذا انرسل مجلد كامل).
+  final Future<void> Function(String name, Uint8List bytes, String? folderPath) onFile;
 
   HttpServer? _server;
   final String pin = (Random.secure().nextInt(9000) + 1000).toString();
@@ -45,7 +45,8 @@ class LanReceiver {
           await for (final chunk in req) {
             builder.add(chunk);
           }
-          await onFile(name, builder.takeBytes());
+          final path = safeRelativePath(req.uri.queryParameters['path']);
+          await onFile(name, builder.takeBytes(), path);
           received++;
           res.write('ok');
         }
@@ -74,10 +75,38 @@ Future<List<String>> localAddresses() async {
   return out;
 }
 
-/// إرسال ملف لجهاز ثاني.
-Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes) async {
+/// مسار نسبي آمن داخل مجلد (يشيل .. والمسارات المطلقة) أو null.
+String? safeRelativePath(String? p) {
+  if (p == null) return null;
+  final parts = p.replaceAll('\\', '/').split('/').map((e) => e.trim()).where((e) => e.isNotEmpty && e != '.' && e != '..').map(
+        (e) => e.replaceAll(RegExp(r'[<>:"|?*\x00-\x1F]'), '_'),
+      ).toList();
+  return parts.isEmpty ? null : parts.join('/');
+}
+
+/// كل ملفات مجلد (وكل المجلدات الي بداخله) مع مسارها النسبي، مبدوءة باسم المجلد نفسه.
+Future<List<(String relPath, File file)>> listFolder(String dir) async {
+  final root = Directory(dir);
+  final base = root.path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+  final top = base.split('/').last;
+  final out = <(String, File)>[];
+  await for (final e in root.list(recursive: true, followLinks: false)) {
+    if (e is! File) continue;
+    final rel = e.path.replaceAll('\\', '/').substring(base.length).replaceAll(RegExp(r'^/+'), '');
+    out.add(('$top/$rel', e));
+  }
+  out.sort((a, b) => a.$1.compareTo(b.$1));
+  return out;
+}
+
+/// إرسال ملف لجهاز ثاني. [folderPath] = مساره داخل مجلد (مثل "الأوراق/2026/كشف.xlsx").
+Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes, {String? folderPath}) async {
   final hp = hostPort.contains(':') ? hostPort : '$hostPort:8787';
-  final uri = Uri.parse('http://$hp/upload').replace(queryParameters: {'pin': pin, 'name': name});
+  final uri = Uri.parse('http://$hp/upload').replace(queryParameters: {
+    'pin': pin,
+    'name': name,
+    if (folderPath != null) 'path': folderPath,
+  });
   final r = await http.post(uri, body: bytes).timeout(const Duration(minutes: 5));
   if (r.statusCode == 403) throw 'الرمز غلط';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
