@@ -8,7 +8,7 @@ import '../../core/csv_parser.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
 import '../../core/ooxml/pptx_parser.dart';
-import '../../core/ooxml/xlsx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';\nimport '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
 import 'table_view.dart';
 
@@ -138,7 +138,7 @@ class _ExcelFileViewState extends State<ExcelFileView> {
   @override
   Widget build(BuildContext context) {
     return _Loader<XlsxWorkbook>(
-      load: () async => compute(parseXlsx, await File(widget.path).readAsBytes()),
+      load: () async => compute(parseSpreadsheet, await File(widget.path).readAsBytes()),
       builder: (context, wb) {
         if (wb.sheets.isEmpty) return const Center(child: Text('ما بيه أوراق'));
         final s = wb.sheets[_sheet.clamp(0, wb.sheets.length - 1)];

@@ -116,6 +116,62 @@ void main() {
       expect(s.rows.single.diffs, isEmpty);
     });
 
+    test('خيارات التدقيق: مطابقة على حقلين، حصر الحقول، ربط يدوي، اختيار الأوراق', () {
+      final ref = load('ref.xlsx');
+      // مطابقة مركبة: الاسم + الرتبة
+      final comp = runCheck([ref], [load('target.xlsx')],
+          options: const CheckOptions(keyFields: ['name', 'rank'])).sheets.single;
+      expect(comp.keyField, 'name+rank');
+      expect(keyLabel(comp.keyField), 'الاسم + الرتبة');
+      final byRow = {for (final r in comp.rows) r.row: r};
+      expect(byRow[1]!.status, RowStatus.match); // حمزه/حمزة + نقيب
+      expect(byRow[2]!.status, RowStatus.missing); // الرتبة مختلفة فما يتطابق
+      // حصر المقارنة بالاسم بس: الرتبة المختلفة ما تنحسب
+      final only = runCheck([ref], [load('target.xlsx')],
+          options: const CheckOptions(compareFields: {'name'})).sheets.single;
+      final r2 = only.rows.firstWhere((r) => r.row == 2);
+      expect(r2.status, RowStatus.match);
+      expect(r2.diffs.every((d) => d.field == 'name'), isTrue);
+      // ربط يدوي لعمود اسمه غير معروف
+      final csv = TableFile(
+        name: 'x.csv',
+        kind: SourceKind.csv,
+        bytes: Uint8List(0),
+        sheets: [
+          TableSheet(name: 'x', index: 0, rows: [
+            ['الاسم', 'الرقم الاحصائي', 'الدرجة'],
+            ['حمزة عطية جاسم', '199012345678', 'ملازم'],
+          ]),
+        ],
+      );
+      final noMap = runCheck([ref], [csv]).sheets.single;
+      expect(noMap.rows.single.status, RowStatus.match);
+      final mapped = runCheck([ref], [csv],
+          options: CheckOptions(columnMap: {compareKey('الدرجة'): 'rank'})).sheets.single;
+      expect(mapped.rows.single.status, RowStatus.diff);
+      expect(mapped.rows.single.diffs.single.reference, 'نقيب');
+      // بدون أوراق مرجع = كلشي ناقص
+      final none = runCheck([ref], [load('target.xlsx')], options: const CheckOptions(refSheets: {})).sheets.single;
+      expect(none.rows, isEmpty); // ما ينفع يتدقق (ماكو حقول مشتركة بالمرجع)
+    });
+
+    test('إكسل قديم (xls) كملف مدقق، والتصحيح يطلع xlsx مظلل', () {
+      final x = load('legacy.xls');
+      expect(x.kind, SourceKind.xls);
+      expect(outputExtension(x), 'xlsx');
+      final report = runCheck([load('ref.xlsx')], [x]);
+      final s = report.sheets.firstWhere((s) => s.sheet.name == 'الموقف');
+      expect(s.keyField, 'stat');
+      final r2 = s.rows.firstWhere((r) => r.row == 2);
+      expect(r2.status, RowStatus.diff); // نقيب ← ملازم
+      final out = applyEdits(x, buildCorrections(report)[x]!);
+      File('${outDir.path}/from_xls_corrected.xlsx').writeAsBytesSync(out);
+      final again = loadTableFile('c.xlsx', out).sheets.firstWhere((s) => s.name == 'الموقف').rows;
+      expect(again[1][1], 'حمزة عطية جاسم');
+      expect(again[2][3], 'ملازم');
+      expect(again[1][4], '2015-03-01');
+    });
+
     test('كتابة CSV مع BOM وتنصيص', () {
       final b = encodeCsv([
         ['a', 'b,c'],

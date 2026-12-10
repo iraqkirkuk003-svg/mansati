@@ -95,22 +95,59 @@ class CheckReport {
   final int refCount;
 }
 
+/// اختياراتك للتدقيق.
+class CheckOptions {
+  const CheckOptions({
+    this.keyFields = const [],
+    this.compareFields,
+    this.refSheets,
+    this.columnMap = const {},
+  });
+
+  /// حقول المطابقة (حقل واحد أو أكثر سوة، مثل الاسم + رقم الهوية). فارغة = تلقائي.
+  final List<String> keyFields;
+
+  /// الحقول الي تتقارن. null = كل الحقول المشتركة.
+  final Set<String>? compareFields;
+
+  /// أوراق المرجع المستخدمة: "اسم الملف#رقم الورقة". null = كلها.
+  final Set<String>? refSheets;
+
+  /// ربط يدوي: عمود بالملف (بعد توحيد اسمه) ← حقل بالمرجع.
+  final Map<String, String> columnMap;
+}
+
+String sheetId(TableFile f, TableSheet s) => '${f.name}#${s.index}';
+
+/// حقول ورقة بعد تطبيق الربط اليدوي.
+List<String> effectiveFields(TableSheet s, Map<String, String> columnMap) {
+  final fr = s.frame;
+  return [
+    for (var i = 0; i < fr.fields.length; i++) columnMap[compareKey(fr.headers[i])] ?? fr.fields[i],
+  ];
+}
+
+/// اسم حقل المطابقة (يدعم المركب مثل stat+name).
+String keyLabel(String key) => key.split('+').map((k) => fieldLabel(k)).join(' + ');
+
 /// ترتيب الحقول المفضلة كمفتاح للمطابقة.
 const keyPriority = ['stat', 'jobno', 'idno', 'chassis', 'plate', 'weapon', 'name'];
 
 /// يجمع سجلات المرجع من كل الملفات المرجعية.
-List<RefRecord> collectReference(List<TableFile> refs) {
+List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const CheckOptions()]) {
   final out = <RefRecord>[];
   for (final f in refs) {
     for (final s in f.sheets) {
       final fr = s.frame;
       if (fr.headerRow < 0) continue;
+      if (opt.refSheets != null && !opt.refSheets!.contains(sheetId(f, s))) continue;
+      final fields = effectiveFields(s, opt.columnMap);
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
         final m = <String, String>{};
-        for (var c = 0; c < row.length && c < fr.fields.length; c++) {
-          final f2 = fr.fields[c];
+        for (var c = 0; c < row.length && c < fields.length; c++) {
+          final f2 = fields[c];
           if (f2.isEmpty || f2 == 'seq') continue;
           final v = row[c].trim();
           if (v.isEmpty) continue;
@@ -125,8 +162,9 @@ List<RefRecord> collectReference(List<TableFile> refs) {
 
 /// التدقيق الكامل: كل ورقة بكل ملف تتطابق ويه المرجع.
 /// [forcedKey] إذا تريد تحدد حقل المطابقة بنفسك.
-CheckReport runCheck(List<TableFile> refs, List<TableFile> targets, {String? forcedKey}) {
-  final records = collectReference(refs);
+CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
+    {String? forcedKey, CheckOptions options = const CheckOptions()}) {
+  final records = collectReference(refs, options);
   final usedRefs = <RefRecord>{};
   final results = <SheetResult>[];
 
@@ -137,38 +175,60 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets, {String? for
         results.add(SheetResult(file: f, sheet: s, keyField: '', rows: [], comparedFields: []));
         continue;
       }
-      final key = forcedKey != null && fr.has(forcedKey)
-          ? forcedKey
-          : keyPriority.firstWhere(
-              (k) => fr.has(k) && records.any((r) => r.values.containsKey(k)),
-              orElse: () => '',
-            );
-      if (key.isEmpty) {
+      final fields = effectiveFields(s, options.columnMap);
+      bool has(String x) => fields.contains(x);
+      // حقول المطابقة
+      List<String> keys;
+      if (options.keyFields.isNotEmpty) {
+        keys = options.keyFields.where(has).toList();
+        if (keys.length != options.keyFields.length) keys = [];
+      } else if (forcedKey != null && has(forcedKey)) {
+        keys = [forcedKey];
+      } else {
+        final k = keyPriority.firstWhere(
+          (k) => has(k) && records.any((r) => r.values.containsKey(k)),
+          orElse: () => '',
+        );
+        keys = k.isEmpty ? [] : [k];
+      }
+      if (keys.isEmpty) {
         results.add(SheetResult(file: f, sheet: s, keyField: '', rows: [], comparedFields: []));
         continue;
+      }
+      final key = keys.join('+');
+      String? recKey(RefRecord r) {
+        final parts = <String>[];
+        for (final k in keys) {
+          final v = r.values[k];
+          if (v == null || v.trim().isEmpty) return null;
+          parts.add(compareKey(v));
+        }
+        return parts.join('|');
       }
 
       // فهارس المرجع
       final byKey = <String, List<RefRecord>>{};
       final byName = <String, List<RefRecord>>{};
       for (final rec in records) {
-        final kv = rec.values[key];
-        if (kv != null) (byKey[compareKey(kv)] ??= []).add(rec);
+        final kv = recKey(rec);
+        if (kv != null) (byKey[kv] ??= []).add(rec);
         final nv = rec.values['name'];
         if (nv != null) (byName[compareKey(nv)] ??= []).add(rec);
       }
 
-      final keyCol = fr.col(key);
-      final nameCol = fr.col('name');
+      final keyCols = [for (final k in keys) fields.indexOf(k)];
+      final nameCol = fields.indexOf('name');
       final compared = <String>{};
       final rows = <RowResult>[];
+      final frx = TableFrame(fr.headerRow, fr.headers, fields);
 
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
-        final kRaw = keyCol < row.length ? row[keyCol].trim() : '';
-        if (kRaw.isEmpty) continue;
-        final k = compareKey(kRaw);
+        final kParts = [for (final c in keyCols) c < row.length ? row[c].trim() : ''];
+        if (kParts.any((p) => p.isEmpty)) continue;
+        final kRaw = kParts.join(' + ');
+        final k = kParts.map(compareKey).join('|');
         final hits = byKey[k] ?? const [];
 
         if (hits.length > 1 && !_allSame(hits)) {
@@ -185,7 +245,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets, {String? for
         if (hits.isNotEmpty) {
           final rec = hits.first;
           usedRefs.add(rec);
-          final diffs = _compare(row, fr, rec, compared);
+          final diffs = _compare(row, frx, rec, compared, options.compareFields);
           final real = diffs.where((d) => !d.spellingOnly).isNotEmpty;
           rows.add(RowResult(
             row: r,
@@ -198,12 +258,12 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets, {String? for
         }
 
         // ما لگيناه بالمفتاح: نجرب بالاسم حتى نكشف رقم غلط
-        if (key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
+        if (keys.length == 1 && key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
           final byN = byName[compareKey(row[nameCol])] ?? const [];
           if (byN.length == 1) {
             final rec = byN.first;
             usedRefs.add(rec);
-            final diffs = _compare(row, fr, rec, compared);
+            final diffs = _compare(row, frx, rec, compared, options.compareFields, forceInclude: keys.toSet());
             rows.add(RowResult(
               row: r,
               status: RowStatus.conflict,
@@ -230,7 +290,6 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets, {String? for
   final notFound = records.where((r) => !usedRefs.contains(r)).toList();
   return CheckReport(results, notFound, records.length);
 }
-
 bool _allSame(List<RefRecord> recs) {
   final a = recs.first.values;
   for (final b in recs.skip(1)) {
@@ -245,11 +304,13 @@ bool _allSame(List<RefRecord> recs) {
 /// الحقول النصية الي نصحح كتابتها حسب المرجع حتى لو المعنى نفسه.
 const _textual = {'name', 'mother', 'rank', 'unit', 'class', 'gov', 'cert', 'address'};
 
-List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<String> compared) {
+List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<String> compared, Set<String>? only,
+    {Set<String> forceInclude = const {}}) {
   final out = <CellDiff>[];
   for (var c = 0; c < fr.fields.length && c < row.length; c++) {
     final field = fr.fields[c];
     if (field.isEmpty || field == 'seq') continue;
+    if (only != null && !only.contains(field) && !forceInclude.contains(field)) continue;
     final rv = rec.values[field];
     if (rv == null || rv.trim().isEmpty) continue;
     compared.add(field);

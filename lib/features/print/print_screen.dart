@@ -9,7 +9,7 @@ import '../../core/csv_parser.dart';
 import '../../core/file_kind.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/pptx_parser.dart';
-import '../../core/ooxml/xlsx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';\nimport '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
 import '../common/pick.dart';
 import '../ids/ids_screen.dart' show PrintPreview;
@@ -33,7 +33,7 @@ class PrintScreen extends StatelessWidget {
         case FileKind.word:
           return docxToPdf(await compute(parseDocx, b), await loadPdfFonts());
         case FileKind.excel:
-          final wb = await compute(parseXlsx, b);
+          final wb = await compute(parseSpreadsheet, b);
           return tablesToPdf([for (final s in wb.sheets) if (!s.hidden) (s.name, s.rows)], await loadPdfFonts());
         case FileKind.csv:
           return tablesToPdf([(file.name, parseCsv(decodeText(b)))], await loadPdfFonts());

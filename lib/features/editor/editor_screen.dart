@@ -231,7 +231,7 @@ class _TableEditorState extends State<_TableEditor> {
       for (final e in _changes.entries) CellEdit(sheetIndex: e.key.$1, row: e.key.$2, col: e.key.$3, value: e.value),
     ];
     final out = applyEdits(t, edits, highlight: false);
-    final ext = t.kind == SourceKind.xlsx ? 'xlsx' : 'csv';
+    final ext = outputExtension(t);
     await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'انحفظت النسخة ✅');
   }
 

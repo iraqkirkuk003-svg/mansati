@@ -8,6 +8,7 @@ import '../checker/checker.dart' show CellEdit;
 import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colName, colIndexOfRef;
 import 'table_source.dart';
+import 'xlsx_builder.dart';
 
 /// لون التظليل للخلايا المعدّلة (أصفر).
 const highlightRgb = 'FFFF00';
@@ -32,6 +33,22 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
         rows[e.row][e.col] = e.value;
       }
       return encodeCsv(rows);
+    case SourceKind.xls:
+      // الإكسل القديم ما ينكتب بمكانه، فنطلع نسخة xlsx بنفس الأوراق والقيم والتعديلات مظللة
+      final sheets = [for (final s in f.sheets) (s.name, [for (final r in s.rows) [...r]])];
+      final marks = <int, Set<int>>{};
+      for (final e in edits) {
+        final rows = sheets[e.sheetIndex].$2;
+        while (rows.length <= e.row) {
+          rows.add(<String>[]);
+        }
+        while (rows[e.row].length <= e.col) {
+          rows[e.row].add('');
+        }
+        rows[e.row][e.col] = e.value;
+        if (highlight) (marks[e.sheetIndex] ??= {}).add(e.row * 100000 + e.col);
+      }
+      return buildXlsx(sheets, highlights: marks, boldHeader: false);
     case SourceKind.image:
       throw UnsupportedError('ما ينكتب على الصور');
   }

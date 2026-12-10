@@ -6,10 +6,10 @@ import '../csv_parser.dart';
 import '../file_kind.dart';
 import '../normalize.dart';
 import '../ooxml/package.dart';
-import '../ooxml/xlsx_parser.dart';
+import '../ooxml/spreadsheet.dart';
 import '../text_decode.dart';
 
-enum SourceKind { xlsx, csv, docx, image }
+/// xls = إكسل قديم (يُقرأ، والتصحيح يطلع بملف xlsx جديد).\nenum SourceKind { xlsx, xls, csv, docx, image }
 
 /// جدول واحد: ورقة إكسل، أو جدول داخل وورد، أو ملف CSV.
 class TableSheet {
@@ -36,8 +36,8 @@ TableFile loadTableFile(String name, Uint8List bytes) {
   final kind = detectKind(name, bytes);
   switch (kind) {
     case FileKind.excel:
-      final wb = parseXlsx(bytes);
-      return TableFile(name: name, kind: SourceKind.xlsx, bytes: bytes, sheets: [
+      final wb = parseSpreadsheet(bytes);
+      return TableFile(name: name, kind: isLegacyXls(bytes) ? SourceKind.xls : SourceKind.xlsx, bytes: bytes, sheets: [
         for (var i = 0; i < wb.sheets.length; i++)
           TableSheet(name: wb.sheets[i].name, rows: wb.sheets[i].rows, index: i),
       ]);
@@ -141,3 +141,10 @@ TableFrame detectFrame(List<List<String>> rows) {
   }
   return TableFrame(best, headers, fields);
 }
+
+/// امتداد الملف الناتج بعد التعديل.
+String outputExtension(TableFile f) => switch (f.kind) {
+      SourceKind.xlsx || SourceKind.xls => 'xlsx',
+      SourceKind.docx => 'docx',
+      SourceKind.csv || SourceKind.image => 'csv',
+    };

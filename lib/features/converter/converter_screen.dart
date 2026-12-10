@@ -13,7 +13,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/pptx_parser.dart';
-import '../../core/ooxml/xlsx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';\nimport '../../core/ooxml/xlsx_parser.dart';
 import '../../core/tables/table_writer.dart' show encodeCsv;
 import '../../core/tables/xlsx_builder.dart';
 import '../../core/text_decode.dart';
@@ -84,12 +84,12 @@ class _ConverterScreenState extends State<ConverterScreen> {
     }
     if (all(FileKind.excel)) {
       out.add(_Conversion('إكسل ← PDF', Icons.picture_as_pdf_rounded, (c) => _each((f) async {
-            final wb = await compute(parseXlsx, await File(f.path).readAsBytes());
+            final wb = await compute(parseSpreadsheet, await File(f.path).readAsBytes());
             final sheets = [for (final s in wb.sheets) if (!s.hidden) (s.name, s.rows)];
             return [('${baseName(f.name)}.pdf', await tablesToPdf(sheets, await loadPdfFonts()))];
           })));
       out.add(_Conversion('إكسل ← CSV (ملف لكل ورقة)', Icons.table_rows_rounded, (c) => _each((f) async {
-            final wb = await compute(parseXlsx, await File(f.path).readAsBytes());
+            final wb = await compute(parseSpreadsheet, await File(f.path).readAsBytes());
             return [
               for (final s in wb.sheets)
                 if (s.rows.isNotEmpty) ('${baseName(f.name)} - ${s.name}.csv', encodeCsv(s.rows)),
@@ -166,13 +166,13 @@ class _ConverterScreenState extends State<ConverterScreen> {
             ListTile(
               dense: true,
               leading: Icon(f.kind.icon, color: f.kind.color),
-              title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(f.kind.label),
             ),
           if (_files.isNotEmpty) const Divider(),
           if (legacy)
-            const _Note('صيغ أوفيس القديمة (doc / xls / ppt) ما تتحول على الهاتف أو اللابتوب بدون أوفيس. '
-                'افتحها بوورد أو إكسل واحفظها بالصيغة الحديثة (docx / xlsx / pptx) وبعدها حولها هنا.'),
+            const _Note('صيغ وورد وبوربوينت القديمة (doc / ppt) ما تتحول على الهاتف أو اللابتوب بدون أوفيس. '
+                'افتحها بوورد أو بوربوينت واحفظها بالصيغة الحديثة (docx / pptx) وبعدها حولها هنا. (الإكسل القديم xls مدعوم)'),
           if (mixed && !legacy)
             const _Note('اخترت أنواع مختلفة. اختار ملفات من نوع واحد حتى تطلع التحويلات المناسبة.'),
           if (_files.isNotEmpty && options.isEmpty && !mixed && !legacy)

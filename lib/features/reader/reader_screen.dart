@@ -139,7 +139,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               backgroundColor: f.kind.color.withValues(alpha: 0.15),
                               child: Icon(f.kind.icon, color: f.kind.color),
                             ),
-                            title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text('${f.kind.label} • ${formatSize(f.size)} • ${_date(f.lastOpened ?? f.added)}'),
                             onTap: () async {
                               await openStoredFile(context, f);
@@ -236,9 +236,9 @@ class ViewerScreen extends StatelessWidget {
       FileKind.text => TextFileView(path: file.path),
       FileKind.legacyOffice => const _Message(
           icon: Icons.history_rounded,
-          text: 'هذا ملف أوفيس بالصيغة القديمة (97-2003: doc / xls / ppt).\n'
-              'القارئ يدعم الصيغ الحديثة (docx / xlsx / pptx).\n'
-              'تحويل الصيغ القديمة راح ينضاف بقسم المحوّل.',
+          text: 'هذا ملف وورد أو بوربوينت بالصيغة القديمة (97-2003: doc / ppt).\n'
+              'القارئ يدعم: docx / pptx، وكل صيغ الإكسل (xlsx و xls القديم).\n'
+              'افتح الملف بوورد أو بوربوينت واحفظه بالصيغة الحديثة.',
         ),
       FileKind.unknown => const _Message(
           icon: Icons.help_outline_rounded,
@@ -247,7 +247,7 @@ class ViewerScreen extends StatelessWidget {
     };
     return Scaffold(
       appBar: AppBar(
-        title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(prettyName(file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           Builder(
             builder: (ctx) => IconButton(

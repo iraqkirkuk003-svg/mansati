@@ -25,7 +25,12 @@ bool _asNumber(String v) {
 }
 
 /// يبني ملف xlsx جديد من جداول (ورقة لكل جدول)، الصف الأول عريض، والورقة من اليمين لليسار.
-Uint8List buildXlsx(List<(String, List<List<String>>)> sheets, {bool rtl = true}) {
+Uint8List buildXlsx(
+  List<(String, List<List<String>>)> sheets, {
+  bool rtl = true,
+  Map<int, Set<int>> highlights = const {},
+  bool boldHeader = true,
+}) {
   final a = Archive();
   void add(String name, String content) =>
       a.add(ArchiveFile.bytes(name, utf8.encode(content)));
@@ -75,7 +80,9 @@ Uint8List buildXlsx(List<(String, List<List<String>>)> sheets, {bool rtl = true}
         final v = rows[r][c];
         if (v.isEmpty) continue;
         final ref = '${colName(c)}${r + 1}';
-        final style = r == 0 ? ' s="1"' : '';
+        final style = (highlights[i]?.contains(r * 100000 + c) ?? false)
+            ? ' s="2"'
+            : (r == 0 && boldHeader ? ' s="1"' : '');
         if (_asNumber(v)) {
           sb.write('<c r="$ref"$style><v>$v</v></c>');
         } else {

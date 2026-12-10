@@ -11,7 +11,7 @@ import '../../core/file_store.dart';
 import '../../core/normalize.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/pptx_parser.dart';
-import '../../core/ooxml/xlsx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';\nimport '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
 import '../reader/reader_screen.dart';
 
@@ -22,7 +22,7 @@ String _extract((FileKind, Uint8List) a) {
       case FileKind.word:
         return parseDocx(b).plainText;
       case FileKind.excel:
-        return parseXlsx(b).sheets.expand((s) => s.rows).map((r) => r.join(' | ')).join('\n');
+        return parseSpreadsheet(b).sheets.expand((s) => s.rows).map((r) => r.join(' | ')).join('\n');
       case FileKind.powerpoint:
         return parsePptx(b).slides.map((s) => s.plainText).join('\n');
       case FileKind.csv:
@@ -141,7 +141,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           child: ListTile(
                             leading: Icon(h.file.kind.icon, color: h.file.kind.color),
-                            title: Text(h.file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            title: Text(prettyName(h.file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text(h.lines.join('\n'), maxLines: 6, overflow: TextOverflow.ellipsis),
                             onTap: () => openStoredFile(context, h.file),
                           ),

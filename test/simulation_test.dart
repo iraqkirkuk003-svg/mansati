@@ -1,0 +1,171 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mansati/app_state.dart';
+import 'package:mansati/core/checker/checker.dart';
+import 'package:mansati/core/tables/table_source.dart';
+import 'package:mansati/features/checker/checker_screen.dart';
+import 'package:mansati/main.dart';
+import 'package:mansati/sections.dart';
+import 'package:mansati/theme.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// محاكاة كاملة: نفتح كل قسم من الشاشة الرئيسية (هاتف ولابتوب، داكن وفاتح)،
+/// ونتأكد ما يصير أي خطأ أو نص طالع برا الشاشة، ونمشي خطوات المدقق.
+
+class _FakePath extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  final _dir = Directory.systemTemp.createTempSync('mansati_test');
+  @override
+  Future<String?> getApplicationSupportPath() async => _dir.path;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => _dir.path;
+  @override
+  Future<String?> getTemporaryPath() async => _dir.path;
+}
+
+Future<void> _fonts() async {
+  final t = FontLoader('Tajawal');
+  for (final w in ['Regular', 'Medium', 'Bold']) {
+    t.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Tajawal-$w.ttf').readAsBytesSync())));
+  }
+  await t.load();
+  final n = FontLoader('NotoNaskh');
+  for (final w in ['Regular', 'Bold']) {
+    n.addFont(Future.value(ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-$w.ttf').readAsBytesSync())));
+  }
+  await n.load();
+  final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final l = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(icons.readAsBytesSync())));
+    await l.load();
+  }
+}
+
+final _key = GlobalKey();
+final _out = Directory('build/test_out/screens');
+
+Future<void> _shot(WidgetTester tester, String name) async {
+  final rb = _key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final image = await tester.runAsync(() => rb.toImage(pixelRatio: 1));
+  final bytes = await tester.runAsync(() => image!.toByteData(format: ui.ImageByteFormat.png));
+  _out.createSync(recursive: true);
+  File('${_out.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
+TableFile _load(String n) => loadTableFile(n, File('test/fixtures/$n').readAsBytesSync());
+
+void main() {
+  setUpAll(() async {
+    PathProviderPlatform.instance = _FakePath();
+    await _fonts();
+  });
+
+  final titles = [for (final g in sectionGroups) for (final s in g.sections) s.title];
+
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    for (final mode in [ThemeMode.dark, ThemeMode.light]) {
+      final tag = '${size.width < 600 ? 'phone' : 'laptop'}_${mode.name}';
+      testWidgets('فتح كل الأقسام ($tag)', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        SharedPreferences.setMockInitialValues({'theme_mode': mode.index});
+        final prefs = await SharedPreferences.getInstance();
+        await tester.pumpWidget(RepaintBoundary(key: _key, child: MansatiApp(state: AppState(prefs))));
+        await tester.pump(const Duration(milliseconds: 300));
+        for (final t in titles) {
+          final finder = find.text(t);
+          await tester.scrollUntilVisible(finder.first, 200, scrollable: find.byType(Scrollable).first);
+          await tester.tap(finder.first);
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(tester.takeException(), isNull, reason: 'خطأ بقسم $t');
+          await _shot(tester, '${tag}_${titles.indexOf(t).toString().padLeft(2, '0')}');
+          // رجوع للرئيسية
+          final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+          nav.pop();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+        // الإعدادات
+        await tester.tap(find.byIcon(Icons.settings_rounded));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.takeException(), isNull);
+        await _shot(tester, '${tag}_settings');
+      });
+    }
+  }
+
+  testWidgets('محاكاة المدقق: الإعداد ← النتائج', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final refs = [_load('ref.xlsx')];
+    final targets = [_load('target.xlsx'), _load('legacy.xls'), _load('target.docx')];
+    CheckOptions? got;
+    await tester.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () async {
+                  got = await Navigator.push<CheckOptions>(
+                    context,
+                    MaterialPageRoute(builder: (_) => CheckSetupScreen(refs: refs, targets: targets)),
+                  );
+                },
+                child: const Text('افتح'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('افتح'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _shot(tester, 'checker_setup');
+    // الرقم الإحصائي مختار تلقائياً، نضيف الاسم كحقل مطابقة ثاني ثم نشيله
+    expect(find.widgetWithText(FilterChip, 'الرقم الإحصائي'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
+    await tester.pump();
+    expect(find.textContaining('لازم كل هذني يتطابقون سوة'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
+    await tester.pump();
+    await tester.tap(find.text('دقّق'));
+    await tester.pumpAndSettle();
+    expect(got, isNotNull);
+    expect(got!.keyFields, ['stat']);
+    expect(got!.compareFields, containsAll(['name', 'rank']));
+
+    final report = runCheck(refs, targets, options: got!);
+    expect(report.sheets.where((s) => s.keyField == 'stat').length, 3); // إكسل + xls + وورد
+    await tester.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+        home: CheckResultsScreen(report: report, refs: refs),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _shot(tester, 'checker_results');
+    expect(find.textContaining('مختلف ('), findsOneWidget);
+    await tester.tap(find.byType(ExpansionTile).first);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _shot(tester, 'checker_results_open');
+  });
+}

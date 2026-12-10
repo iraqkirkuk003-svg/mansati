@@ -92,7 +92,7 @@ class _BatchScreenState extends State<BatchScreen> {
       return [
         for (final e in prev.entries)
           (
-            '${baseName(e.key.name)} (معدّل).${e.key.kind == SourceKind.xlsx ? 'xlsx' : e.key.kind == SourceKind.docx ? 'docx' : 'csv'}',
+            '${baseName(e.key.name)} (معدّل).${outputExtension(e.key)}',
             applyEdits(e.key, hitsToEdits(e.value))
           ),
       ];
@@ -118,7 +118,7 @@ class _BatchScreenState extends State<BatchScreen> {
             ListTile(
               dense: true,
               leading: const Icon(Icons.table_chart_rounded),
-              title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text('${prev[f]?.length ?? 0} تطابق'),
               trailing: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _files.remove(f))),
             ),

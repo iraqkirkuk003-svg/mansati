@@ -7,6 +7,8 @@ import 'package:mansati/core/file_kind.dart';
 import 'package:mansati/core/ooxml/docx_parser.dart';
 import 'package:mansati/core/ooxml/pptx_parser.dart';
 import 'package:mansati/core/ooxml/xlsx_parser.dart';
+import 'package:mansati/core/ole/xls_parser.dart';
+import 'package:mansati/core/ooxml/spreadsheet.dart';
 import 'package:mansati/core/text_decode.dart';
 
 Uint8List fx(String name) => File('test/fixtures/$name').readAsBytesSync();
@@ -65,6 +67,34 @@ void main() {
       expect(formatNumber(1.0), '1');
       expect(formatNumber(0.1 + 0.2), '0.3');
       expect(formatExcelDate(45366), '2024-03-15');
+    });
+  });
+
+  group('إكسل قديم xls', () {
+    test('نصوص عربية، أرقام طويلة، تواريخ، منطقي، أرقام RK، ورقة كبيرة بنصوص متقطعة', () {
+      final wb = parseXls(fx('legacy.xls'));
+      expect(wb.sheets.map((s) => s.name), ['الموقف', 'كبير']);
+      final s = wb.sheets[0];
+      expect(s.rows[0], ['ت', 'الاسم الثلاثي', 'الرقم الإحصائي', 'الرتبة', 'تاريخ التعيين', 'الراتب', 'فعال']);
+      expect(s.rows[1], ['1', 'حمزه عطيه جاسم', '199012345678', 'نقيب', '2015-03-01', '1250000.5', 'TRUE']);
+      expect(s.rows[2][6], 'FALSE');
+      expect(s.rows[3][4], '2020-06-30');
+      expect(s.rows[4].every((c) => c.isEmpty), isTrue);
+      expect(s.rows[5].sublist(0, 4), ['سطر بعد فراغ', '', '123', '-7.25']);
+      final big = wb.sheets[1];
+      expect(big.rows.length, 1501);
+      expect(big.rows[999][0], 'اسم رقم 999 عبد الأمير حسين كاظم');
+      expect(big.rows[999][1], '1498.5');
+      expect(big.rows[1500][0], 'English and عربي mixed');
+      for (var i = 0; i < 1500; i++) {
+        expect(big.rows[i][0], 'اسم رقم $i عبد الأمير حسين كاظم');
+      }
+    });
+    test('يتعرف عليه من المحتوى ومن الامتداد', () {
+      expect(detectKind('a.xls', fx('legacy.xls')), FileKind.excel);
+      expect(detectKind('بدون', fx('legacy.xls')), FileKind.excel);
+      expect(parseSpreadsheet(fx('legacy.xls')).sheets.length, 2);
+      expect(parseSpreadsheet(fx('ref.xlsx')).sheets.length, 1);
     });
   });
 
@@ -148,6 +178,7 @@ void main() {
       expect(detectKind('x', fx('sample.xlsx')), FileKind.excel);
       expect(detectKind('x', fx('sample.pptx')), FileKind.powerpoint);
       expect(detectKind('old.doc', Uint8List(0)), FileKind.legacyOffice);
+      expect(detectKind('old.xls', Uint8List(0)), FileKind.excel);
       expect(detectKind('p.jpeg', Uint8List(0)), FileKind.image);
     });
   });

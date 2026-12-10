@@ -29,8 +29,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final supported = await _auth.isDeviceSupported();
       if (mounted) setState(() => _bioAvailable = supported);
-    } on PlatformException {
-      // الجهاز ما يدعم
+    } catch (_) {
+      // الجهاز ما يدعم البصمة
     }
   }
 

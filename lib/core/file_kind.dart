@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'ole/xls_parser.dart' show isXlsBytes;
 import 'ooxml/package.dart';
 
 enum FileKind {
@@ -33,13 +34,13 @@ FileKind detectKind(String fileName, Uint8List head) {
       return FileKind.pdf;
     case 'docx' || 'docm' || 'dotx':
       return FileKind.word;
-    case 'xlsx' || 'xlsm' || 'xltx':
+    case 'xlsx' || 'xlsm' || 'xltx' || 'xls' || 'xlt':
       return FileKind.excel;
     case 'pptx' || 'pptm' || 'ppsx':
       return FileKind.powerpoint;
     case 'csv' || 'tsv':
       return FileKind.csv;
-    case 'doc' || 'xls' || 'ppt':
+    case 'doc' || 'ppt' || 'dot' || 'pps':
       return FileKind.legacyOffice;
   }
   if (_images.contains(ext)) return FileKind.image;
@@ -65,7 +66,7 @@ FileKind sniffKind(Uint8List b) {
   if (starts([0x52, 0x49, 0x46, 0x46]) && b.length > 12 && b[8] == 0x57 && b[9] == 0x45) {
     return FileKind.image; // WEBP
   }
-  if (starts([0xD0, 0xCF, 0x11, 0xE0])) return FileKind.legacyOffice;
+  if (starts([0xD0, 0xCF, 0x11, 0xE0])) return isXlsBytes(b) ? FileKind.excel : FileKind.legacyOffice;
   if (starts([0x50, 0x4B, 0x03, 0x04])) {
     try {
       final pkg = OoxmlPackage(b);
@@ -81,4 +82,13 @@ String formatSize(int bytes) {
   if (bytes < 1024) return '$bytes بايت';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// اسم الملف للعرض: "كشف الرواتب 2 (XLSX)" بدل ما ينقلب الامتداد بالكتابة العربية ("xlsx.2").
+String prettyName(String name) {
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot == name.length - 1 || name.length - dot > 6) return name;
+  final ext = name.substring(dot + 1);
+  if (!RegExp(r'^[A-Za-z0-9]+$').hasMatch(ext)) return name;
+  return '${name.substring(0, dot)} (${ext.toUpperCase()})';
 }

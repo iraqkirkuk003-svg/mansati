@@ -62,7 +62,7 @@ class _OutputTile extends StatelessWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(file.kind.icon, color: file.kind.color),
-              title: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: Text(prettyName(file.name), maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(formatSize(file.size)),
             ),
             Wrap(

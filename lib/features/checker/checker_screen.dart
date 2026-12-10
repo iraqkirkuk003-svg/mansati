@@ -93,9 +93,14 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
   void _snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
-  void _run() {
-    final report = runCheck(_refs, _targets, forcedKey: _key);
-    Navigator.push(context, MaterialPageRoute(builder: (_) => _ResultsScreen(report: report, refs: _refs)));
+  Future<void> _run() async {
+    final opt = await Navigator.push<CheckOptions>(
+      context,
+      MaterialPageRoute(builder: (_) => CheckSetupScreen(refs: _refs, targets: _targets, initialKey: _key)),
+    );
+    if (opt == null || !mounted) return;
+    final report = runCheck(_refs, _targets, options: opt);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CheckResultsScreen(report: report, refs: _refs)));
   }
 
   @override
@@ -113,7 +118,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(f.kind == SourceKind.image ? Icons.image_rounded : Icons.table_chart_rounded),
-                    title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(_describe(f)),
                     trailing: IconButton(
                       icon: const Icon(Icons.close_rounded),
@@ -179,8 +184,8 @@ class _CheckerScreenState extends State<CheckerScreen> {
           const SizedBox(height: 8),
           FilledButton.icon(
             style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
-            icon: const Icon(Icons.fact_check_rounded),
-            label: const Text('دقّق', style: TextStyle(fontSize: 18)),
+            icon: const Icon(Icons.tune_rounded),
+            label: const Text('التالي: إعداد التدقيق', style: TextStyle(fontSize: 18)),
             onPressed: (_refs.isEmpty || _targets.isEmpty) ? null : _run,
           ),
           const SizedBox(height: 12),
@@ -256,15 +261,15 @@ String statusLabel(RowStatus s) => switch (s) {
       RowStatus.conflict => 'يحتاج قرارك',
     };
 
-class _ResultsScreen extends StatefulWidget {
-  const _ResultsScreen({required this.report, required this.refs});
+class CheckResultsScreen extends StatefulWidget {
+  const CheckResultsScreen({required this.report, required this.refs});
   final CheckReport report;
   final List<TableFile> refs;
   @override
-  State<_ResultsScreen> createState() => _ResultsScreenState();
+  State<CheckResultsScreen> createState() => _CheckResultsScreenState();
 }
 
-class _ResultsScreenState extends State<_ResultsScreen> {
+class _CheckResultsScreenState extends State<CheckResultsScreen> {
   RowStatus? _filter;
   late final Set<String> _fields = {
     for (final s in widget.report.sheets)
@@ -343,7 +348,7 @@ class _ResultsScreenState extends State<_ResultsScreen> {
       return [
         for (final e in edits.entries)
           if (e.key.kind != SourceKind.image)
-            ('${baseName(e.key.name)} (مصحح).${e.key.kind == SourceKind.xlsx ? 'xlsx' : e.key.kind == SourceKind.docx ? 'docx' : 'csv'}',
+            ('${baseName(e.key.name)} (مصحح).${outputExtension(e.key)}',
                 applyEdits(e.key, e.value)),
       ];
     });
@@ -413,7 +418,7 @@ class _ResultsScreenState extends State<_ResultsScreen> {
           for (final s in visible) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
-              child: Text('${s.file.name} • ${s.sheet.name}  (المطابقة على: ${fieldLabel(s.keyField)})',
+              child: Text('${prettyName(s.file.name)} • ${s.sheet.name}  (المطابقة على: ${keyLabel(s.keyField)})',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
             for (final r in s.rows)
@@ -536,6 +541,214 @@ class _RowCard extends StatelessWidget {
               child: Text('المصدر: ${row.refRecord!.source}', style: Theme.of(context).textTheme.bodySmall),
             ),
         ],
+      ),
+    );
+  }
+}
+
+
+// ======================= إعداد التدقيق =======================
+/// الحقل مع اسمه المعروض.
+class _Field {
+  _Field(this.id, this.label);
+  final String id;
+  final String label;
+}
+
+class CheckSetupScreen extends StatefulWidget {
+  const CheckSetupScreen({required this.refs, required this.targets, this.initialKey});
+  final List<TableFile> refs, targets;
+  final String? initialKey;
+  @override
+  State<CheckSetupScreen> createState() => _CheckSetupScreenState();
+}
+
+class _CheckSetupScreenState extends State<CheckSetupScreen> {
+  late final Set<String> _sheets = {
+    for (final f in widget.refs)
+      for (final s in f.sheets)
+        if (s.frame.headerRow >= 0) sheetId(f, s),
+  };
+  final _map = <String, String>{}; // عمود الملف ← حقل المرجع
+  final _keys = <String>[];
+  Set<String>? _compare;
+
+  /// حقول المرجع (من الأوراق المختارة) مع أسمائها.
+  List<_Field> get _refFields {
+    final out = <String, String>{};
+    for (final f in widget.refs) {
+      for (final s in f.sheets) {
+        if (!_sheets.contains(sheetId(f, s))) continue;
+        final fr = s.frame;
+        for (var i = 0; i < fr.fields.length; i++) {
+          final id = fr.fields[i];
+          if (id.isEmpty || id == 'seq') continue;
+          out.putIfAbsent(id, () => fieldLabel(id, fallback: fr.headers[i]));
+        }
+      }
+    }
+    return [for (final e in out.entries) _Field(e.key, e.value)];
+  }
+
+  /// أعمدة الملفات المدققة (اسم العمود الموحد ← اسمه الأصلي، والحقل بعد الربط).
+  List<(String key, String header, String field)> get _targetCols {
+    final out = <String, (String, String, String)>{};
+    for (final f in widget.targets) {
+      for (final s in f.sheets) {
+        final fr = s.frame;
+        if (fr.headerRow < 0) continue;
+        for (var i = 0; i < fr.headers.length; i++) {
+          final h = fr.headers[i];
+          if (h.trim().isEmpty || fr.fields[i] == 'seq') continue;
+          final k = compareKey(h);
+          out.putIfAbsent(k, () => (k, h, _map[k] ?? fr.fields[i]));
+        }
+      }
+    }
+    return out.values.toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final common = _commonIds();
+    if (widget.initialKey != null && common.contains(widget.initialKey)) {
+      _keys.add(widget.initialKey!);
+    } else {
+      final k = keyPriority.where(common.contains).firstOrNull;
+      if (k != null) _keys.add(k);
+    }
+  }
+
+  Set<String> _commonIds() {
+    final refIds = {for (final f in _refFields) f.id};
+    return {for (final c in _targetCols) if (refIds.contains(c.$3)) c.$3};
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final refFields = _refFields;
+    final refIds = {for (final f in refFields) f.id};
+    final labelOf = {for (final f in refFields) f.id: f.label};
+    final cols = _targetCols;
+    final common = _commonIds();
+    _keys.removeWhere((k) => !common.contains(k));
+    final compareOptions = common.where((c) => !_keys.contains(c)).toList();
+    final compare = _compare ?? compareOptions.toSet();
+    final unmatched = cols.where((c) => !refIds.contains(c.$3)).toList();
+    final theme = Theme.of(context);
+
+    Widget section(String title, String hint, List<Widget> children) => Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(hint, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              ...children,
+            ]),
+          ),
+        );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('إعداد التدقيق')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          section('١. أوراق المرجع', 'أي أوراق تعتمدها كمرجع صحيح', [
+            for (final f in widget.refs)
+              for (final s in f.sheets)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: _sheets.contains(sheetId(f, s)),
+                  onChanged: s.frame.headerRow < 0
+                      ? null
+                      : (v) => setState(() => v == true ? _sheets.add(sheetId(f, s)) : _sheets.remove(sheetId(f, s))),
+                  title: Text('${prettyName(f.name)} • ${s.name}'),
+                  subtitle: Text(s.frame.headerRow < 0
+                      ? 'ما بيها جدول بعناوين'
+                      : '${s.rows.length - s.frame.headerRow - 1} صف • ${s.frame.headers.where((h) => h.isNotEmpty).join('، ')}'),
+                ),
+          ]),
+          if (unmatched.isNotEmpty)
+            section('٢. ربط الأعمدة', 'أعمدة بملفاتك ما لگينا مثلها بالمرجع. اربطها بإيدك إذا هي نفس المعلومة باسم ثاني', [
+              for (final c in unmatched)
+                Row(children: [
+                  Expanded(child: Text(c.$2)),
+                  const Icon(Icons.arrow_back_rounded, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: DropdownButton<String?>(
+                      isExpanded: true,
+                      value: _map[c.$1],
+                      hint: const Text('بدون ربط'),
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text('بدون ربط')),
+                        for (final f in refFields) DropdownMenuItem(value: f.id, child: Text(f.label)),
+                      ],
+                      onChanged: (v) => setState(() {
+                        v == null ? _map.remove(c.$1) : _map[c.$1] = v;
+                        _compare = null;
+                      }),
+                    ),
+                  ),
+                ]),
+            ]),
+          section('٣. المطابقة على', 'الحقل (أو الحقول سوة) الي يتعرف بيها على نفس الشخص أو الشي بالملفين', [
+            if (common.isEmpty)
+              Text('ماكو أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة بالخطوة ٢.', style: TextStyle(color: theme.colorScheme.error)),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final c in common)
+                FilterChip(
+                  label: Text(labelOf[c] ?? fieldLabel(c)),
+                  selected: _keys.contains(c),
+                  onSelected: (v) => setState(() {
+                    v ? _keys.add(c) : _keys.remove(c);
+                    _compare = null;
+                  }),
+                ),
+            ]),
+            if (_keys.length > 1) Text('لازم كل هذني يتطابقون سوة: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}'),
+          ]),
+          section('٤. شنو يتقارن', 'أشّر على الحقول الي تريد تدققها', [
+            if (compareOptions.isEmpty) const Text('ماكو حقول ثانية مشتركة.'),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final c in compareOptions)
+                FilterChip(
+                  label: Text(labelOf[c] ?? fieldLabel(c)),
+                  selected: compare.contains(c),
+                  onSelected: (v) => setState(() {
+                    final n = {...compare};
+                    v ? n.add(c) : n.remove(c);
+                    _compare = n;
+                  }),
+                ),
+            ]),
+          ]),
+          const SizedBox(height: 80),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(padding: const EdgeInsets.all(14)),
+            icon: const Icon(Icons.fact_check_rounded),
+            label: const Text('دقّق', style: TextStyle(fontSize: 18)),
+            onPressed: _keys.isEmpty || _sheets.isEmpty
+                ? null
+                : () => Navigator.pop(
+                      context,
+                      CheckOptions(
+                        keyFields: [..._keys],
+                        compareFields: compare,
+                        refSheets: {..._sheets},
+                        columnMap: {..._map},
+                      ),
+                    ),
+          ),
+        ),
       ),
     );
   }

@@ -78,7 +78,7 @@ Future<List<StoredFile>> pickStoredFiles(
                 CheckboxListTile(
                   value: selected.contains(f),
                   secondary: Icon(f.kind.icon, color: f.kind.color),
-                  title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(f.kind.label),
                   onChanged: (v) => setD(() {
                     if (!multiple) selected.clear();
