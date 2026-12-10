@@ -271,5 +271,5 @@ void main() {
     expect(find.text('حفظ PDF'), findsOneWidget);
     expect(find.text('صفحة 2'), findsOneWidget);
     await _shot(tester, 'scanner_pages');
-  });
+  }, semanticsEnabled: false); // خطأ معروف بإطار فلاتر (شجرة القراءة الصوتية) وقت فك صور الذاكرة بالاختبار
 }
