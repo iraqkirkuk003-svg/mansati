@@ -13,6 +13,7 @@ import '../../core/fill/mail_merge.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/tables/table_source.dart';
 import '../common/output.dart';
+import '../common/hint.dart';
 import '../common/pick.dart';
 
 TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
@@ -145,6 +146,17 @@ class _FillScreenState extends State<FillScreen> {
             const Text('⚠️ ما لگينا صف عناوين بالبيانات'),
           CheckboxListTile(value: _word, onChanged: (v) => setState(() => _word = v ?? true), title: const Text('ملف وورد لكل صف')),
           CheckboxListTile(value: _pdf, onChanged: (v) => setState(() => _pdf = v ?? true), title: const Text('PDF واحد بكل الصفوف (للطباعة)')),
+          BlockedReason(_tpl == null
+              ? 'اختار قالب الوورد أول (الخطوة ١)'
+              : _fields.isEmpty
+                  ? 'القالب ما بيه حقول مثل {{الاسم}}، اكتبها بالوورد بين قوسين مزدوجين'
+                  : data == null
+                      ? 'اختار ملف البيانات (الخطوة ٢)'
+                      : (fr?.headerRow ?? -1) < 0
+                          ? 'ملف البيانات ما بيه صف عناوين'
+                          : (!_word && !_pdf)
+                              ? 'أشّر على وورد أو PDF أو الاثنين'
+                              : null),
           FilledButton.icon(
             icon: const Icon(Icons.dynamic_feed_rounded),
             label: const Text('عبّي'),

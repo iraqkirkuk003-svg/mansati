@@ -8,6 +8,7 @@ import '../../core/convert/pdf_tools.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../common/output.dart';
+import '../common/hint.dart';
 import '../common/pick.dart';
 
 class PdfToolsScreen extends StatelessWidget {
@@ -183,6 +184,7 @@ class _MergeScreenState extends State<_MergeScreen> {
               },
             ),
           ),
+          BlockedReason(_files.length < 2 ? 'اختار ملفين PDF أو أكثر حتى يطلع زر الدمج' : null),
           const Text('اسحب الملف من ☰ حتى تغير ترتيبه'),
           Expanded(
             child: ReorderableListView.builder(

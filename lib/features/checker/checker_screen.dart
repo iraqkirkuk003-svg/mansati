@@ -14,6 +14,7 @@ import '../../core/tables/table_source.dart';
 import '../../core/tables/table_writer.dart';
 import '../../core/tables/xlsx_builder.dart';
 import '../common/output.dart';
+import '../common/hint.dart';
 import '../common/pick.dart';
 import '../reader/table_view.dart';
 
@@ -192,6 +193,11 @@ class _CheckerScreenState extends State<CheckerScreen> {
             ),
           ),
           const SizedBox(height: 8),
+          BlockedReason(_refs.isEmpty
+              ? 'اختار ملف المرجع أول (الخطوة ١)'
+              : _targets.isEmpty
+                  ? 'اختار الملفات الي تريد تدققها (الخطوة ٢)'
+                  : null),
           FilledButton.icon(
             style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
             icon: const Icon(Icons.tune_rounded),

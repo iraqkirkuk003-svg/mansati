@@ -11,6 +11,7 @@ import '../../core/normalize.dart';
 import '../../core/tables/table_source.dart';
 import '../../core/tables/table_writer.dart';
 import '../common/output.dart';
+import '../common/hint.dart';
 import '../common/pick.dart';
 
 TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
@@ -180,6 +181,11 @@ class _BatchScreenState extends State<BatchScreen> {
               ),
             ]),
           const SizedBox(height: 12),
+          BlockedReason(total > 0
+              ? null
+              : _files.isEmpty
+                  ? 'اضغط "إضافة ملفات" واختار الملفات الي تريد تعدلها'
+                  : 'ماكو خلايا تطابق الي كتبته بالملفات المختارة. تأكد من النص أو اختار "كل الأعمدة"'),
           FilledButton.icon(
             icon: const Icon(Icons.auto_fix_high_rounded),
             label: Text('تعديل ($total)'),
