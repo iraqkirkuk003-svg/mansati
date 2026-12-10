@@ -10,6 +10,6 @@ void main() {
     await tester.pumpWidget(MansatiApp(state: AppState(prefs)));
     await tester.pumpAndSettle();
     expect(find.text('منصتي'), findsWidgets);
-    expect(find.text('المدقق الذكي'), findsOneWidget);
+    expect(find.text('القارئ'), findsOneWidget);
   });
 }
