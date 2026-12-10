@@ -27,6 +27,7 @@ dependencies:
   receive_sharing_intent: any
   image_picker: any
   http: any
+  google_mlkit_document_scanner: any
 
 dev_dependencies:
   flutter_test:
