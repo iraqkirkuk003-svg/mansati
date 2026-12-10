@@ -14,8 +14,11 @@ enum SourceKind { xlsx, xls, csv, docx, image }
 
 /// جدول واحد: ورقة إكسل، أو جدول داخل وورد، أو ملف CSV.
 class TableSheet {
-  TableSheet({required this.name, required this.rows, required this.index});
+  TableSheet({required this.name, required this.rows, required this.index, this.hidden = false});
   final String name;
+
+  /// ورقة مخفية بالإكسل (حسابات داخلية عادةً): ما تدخل بالتدقيق.
+  final bool hidden;
   final List<List<String>> rows;
 
   /// رقم الورقة بالإكسل، أو رقم الجدول بالوورد (بترتيب ظهوره بالمستند).
@@ -40,7 +43,7 @@ TableFile loadTableFile(String name, Uint8List bytes) {
       final wb = parseSpreadsheet(bytes);
       return TableFile(name: name, kind: isLegacyXls(bytes) ? SourceKind.xls : SourceKind.xlsx, bytes: bytes, sheets: [
         for (var i = 0; i < wb.sheets.length; i++)
-          TableSheet(name: wb.sheets[i].name, rows: wb.sheets[i].rows, index: i),
+          TableSheet(name: wb.sheets[i].name, rows: wb.sheets[i].rows, index: i, hidden: wb.sheets[i].hidden),
       ]);
     case FileKind.csv || FileKind.text:
       return TableFile(name: name, kind: SourceKind.csv, bytes: bytes, sheets: [

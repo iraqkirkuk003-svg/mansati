@@ -761,7 +761,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
   late final Set<String> _sheets = {
     for (final f in widget.refs)
       for (final s in f.sheets)
-        if (s.frame.headerRow >= 0) sheetId(f, s),
+        if (s.frame.headerRow >= 0 && !s.hidden) sheetId(f, s),
   };
   final _map = <String, String>{}; // عمود الملف ← حقل المرجع
   final _keys = <String>[];
@@ -849,9 +849,9 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          section('١. أوراق المرجع', 'أي أوراق تعتمدها كمرجع صحيح', [
+          section('١. أوراق المرجع', 'أي أوراق تعتمدها كمرجع صحيح (الأوراق المخفية بالإكسل ما تنحسب)', [
             for (final f in widget.refs)
-              for (final s in f.sheets)
+              for (final s in f.sheets.where((s) => !s.hidden))
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,

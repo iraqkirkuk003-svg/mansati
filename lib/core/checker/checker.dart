@@ -127,6 +127,16 @@ List<String> effectiveFields(TableSheet s, Map<String, String> columnMap) {
   ];
 }
 
+/// سطر مجموع/إجمالي بآخر الجدول (مو شخص).
+bool _isTotalsRow(Map<String, String> m) {
+  if (m.keys.any((k) => const {'stat', 'jobno', 'idno', 'chassis', 'plate', 'weapon'}.contains(k))) return false;
+  const words = ['المجموع', 'مجموع', 'الاجمالي', 'اجمالي', 'المجموعالكلي', 'total', 'sum'];
+  return m.values.any((v) {
+    final k = compareKey(v);
+    return words.contains(k);
+  });
+}
+
 /// اسم حقل المطابقة (يدعم المركب مثل stat+name).
 String keyLabel(String key) => key.split('+').map((k) => fieldLabel(k)).join(' + ');
 
@@ -183,7 +193,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
   for (final f in refs) {
     for (final s in f.sheets) {
       final fr = s.frame;
-      if (fr.headerRow < 0) continue;
+      if (fr.headerRow < 0 || s.hidden) continue;
       if (opt.refSheets != null && !opt.refSheets!.contains(sheetId(f, s))) continue;
       final fields = effectiveFields(s, opt.columnMap);
       final srcCol = fr.headers.indexWhere((h) => compareKey(h) == compareKey(sourceColumnHeader));
@@ -199,7 +209,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
           m.putIfAbsent(f2, () => v);
         }
         final src = srcCol >= 0 && srcCol < row.length && row[srcCol].trim().isNotEmpty ? ' / ${row[srcCol].trim()}' : '';
-        if (m.isNotEmpty) out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src'));
+        if (m.isNotEmpty && !_isTotalsRow(m)) out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src'));
       }
     }
   }
@@ -216,6 +226,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
 
   for (final f in targets) {
     for (final s in f.sheets) {
+      if (s.hidden) continue;
       final fr = s.frame;
       if (fr.headerRow < 0) {
         results.add(SheetResult(file: f, sheet: s, keyField: '', rows: [], comparedFields: []));
