@@ -5,6 +5,7 @@ import '../features/ai/ai_screen.dart';
 import '../features/backup/backup_screen.dart';
 import '../features/batch/batch_screen.dart';
 import '../features/checker/checker_screen.dart';
+import '../features/fill/fill_screen.dart';
 import '../features/print/print_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/converter/converter_screen.dart';
@@ -174,6 +175,7 @@ void openSection(BuildContext context, Section s) {
     'الذكاء الاصطناعي' => const AiScreen(),
     'الترجمة' => const AiScreen(focus: 'translate'),
     'الطباعة' => const PrintScreen(),
+    'التعبئة' => const FillScreen(),
     'البحث الشامل' => const SearchScreen(),
     'النسخ الاحتياطي' => const BackupScreen(),
     _ => SectionScreen(section: s),
