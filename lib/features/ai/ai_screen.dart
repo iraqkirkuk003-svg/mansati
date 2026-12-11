@@ -56,7 +56,7 @@ class AiScreen extends StatelessWidget {
           tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صور كشف أو جدول، ويطلعلك إكسل ووورد قابل للتعديل', _table),
           tile('copy', Icons.auto_awesome_rounded, 'يسوي مثله', 'صورة نموذج أو جدول، ويسوي ملف بنفس الشكل والأعمدة', _copy),
           tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرا كل الكتابة بالصورة (عربي وإنگليزي)', _ocr),
-          tile('translate', Icons.translate_rounded, 'ترجمة', 'نص أو ملف وورد/نص: عربي ↔ إنگليزي', _translate),
+          tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنگليزي بنفس الشكل', _translate),
           const Padding(
             padding: EdgeInsets.all(8),
             child: Text('⚠️ هذي الأدوات ترسل الصورة/النص لخدمة Groq حتى تقراه. لا تستخدمها للمستمسكات.\n'
@@ -216,7 +216,7 @@ Future<void> _translate(BuildContext context) async {
         case FileKind.powerpoint:
           results.add(('$name.pptx', await translatePptx(b, tr, toArabic: dir)));
         case FileKind.pdf:
-          final r = await translatePdf(f.path, tr, toArabic: dir, font: font);
+          final r = await translatePdf(f.path, tr, toArabic: dir, font: font, arabicFont: (await loadPdfFonts()).regular);
           results.add(('$name.pdf', r.pdf));
           if (r.scannedPages.isNotEmpty) {
             // صفحات مصورة: نقراها ونترجمها بالذكاء بملف وورد

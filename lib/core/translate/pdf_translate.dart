@@ -31,6 +31,7 @@ Future<PdfTranslateResult> translatePdf(
   LineTranslator tr, {
   required bool toArabic,
   required pw.Font font,
+  pw.Font? arabicFont,
   double scale = 2.0,
 }) async {
   await pdfrxFlutterInitialize();
@@ -95,7 +96,14 @@ Future<PdfTranslateResult> translatePdf(
                   child: pw.Text(
                     tx,
                     textDirection: toArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-                    style: pw.TextStyle(font: font, fontSize: l.height * 0.82, color: color),
+                    style: pw.TextStyle(
+                      // العربي بخط نوتو نسخ (أشكال الحروف كاملة) والإنگليزي بتجوال
+                      font: toArabic && arabicFont != null ? arabicFont : font,
+                      fontFallback: [font],
+                      fontSize: l.height * 0.82,
+                      color: color,
+                      wordSpacing: toArabic ? arabicWordSpacing : 1,
+                    ),
                   ),
                 ),
               ),
@@ -108,6 +116,9 @@ Future<PdfTranslateResult> translatePdf(
     await doc.dispose();
   }
 }
+
+/// مكتبة PDF ترسم ذيل الحرف الأخير (ر، و، د...) فوك المسافة فتبين الكلمات ملزوگة؛ نوسع المسافة شوية.
+const arabicWordSpacing = 1.7;
 
 /// يجمع الحروف لأسطر: سطر جديد عند \n، أو فراغ أفقي كبير (عمود ثاني أو خلية جدول ثانية).
 List<PdfLine> linesFromText(String full, List<(double, double, double, double)> rects) {

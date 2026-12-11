@@ -16,7 +16,11 @@ class PdfFonts {
   final pw.Font regular;
   final pw.Font bold;
 
-  pw.ThemeData get theme => pw.ThemeData.withFont(base: regular, bold: bold);
+  /// المسافة بين الكلمات أوسع شوية: مكتبة PDF ترسم ذيل الحرف الأخير (ر، و، د) فوك المسافة.
+  pw.ThemeData get theme {
+    final t = pw.ThemeData.withFont(base: regular, bold: bold);
+    return t.copyWith(defaultTextStyle: t.defaultTextStyle.copyWith(wordSpacing: 1.7));
+  }
 }
 
 pw.TextDirection _dir(String s) => startsRtl(s) ? pw.TextDirection.rtl : pw.TextDirection.ltr;
