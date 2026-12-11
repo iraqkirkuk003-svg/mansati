@@ -31,3 +31,40 @@ String outDigits(String s) {
 }
 
 bool _isDigit(int c) => (c >= 0x30 && c <= 0x39) || (c >= 0x0660 && c <= 0x0669);
+
+/// شكل الأرقام للقيمة الي تنكتب بخلية موجودة: يمشي ويه الملف نفسه.
+/// إذا الخلية الأصلية بيها 123 تبقى 123، وإذا بيها ١٢٣ تصير ١٢٣،
+/// وإذا ما بيها أرقام ناخذ إعداد البرنامج.
+String matchDigits(String value, String original) {
+  var hasAr = false, hasEn = false;
+  for (final c in original.codeUnits) {
+    if (c >= 0x0660 && c <= 0x0669) hasAr = true;
+    if (c >= 0x30 && c <= 0x39) hasEn = true;
+  }
+  if (hasAr) {
+    final keep = OutputStyle.arabicDigits;
+    OutputStyle.arabicDigits = true;
+    try {
+      return outDigits(value);
+    } finally {
+      OutputStyle.arabicDigits = keep;
+    }
+  }
+  if (hasEn) return westernDigits(value);
+  return outDigits(value);
+}
+
+/// يرجع ٠-٩ إلى 0-9 (و٫ إلى .).
+String westernDigits(String s) {
+  final b = StringBuffer();
+  for (final c in s.codeUnits) {
+    if (c >= 0x0660 && c <= 0x0669) {
+      b.writeCharCode(0x30 + c - 0x0660);
+    } else if (c == 0x066B) {
+      b.write('.');
+    } else {
+      b.writeCharCode(c);
+    }
+  }
+  return b.toString();
+}

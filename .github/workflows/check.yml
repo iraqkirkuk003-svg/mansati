@@ -29,7 +29,7 @@ jobs:
         run: flutter test
       - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
         run: |
-          pip install -q openpyxl python-docx python-pptx
+          pip install -q openpyxl python-docx python-pptx xlrd
           python3 ci/verify_outputs.py
       - name: تحويل ملفات PDF الناتجة لصور (لفحص الخط بالعين)
         if: always()

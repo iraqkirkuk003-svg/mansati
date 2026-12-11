@@ -5,6 +5,7 @@ import sys
 import docx
 import openpyxl
 import pptx
+import xlrd
 
 out = pathlib.Path('build/test_out')
 ok = True
@@ -31,6 +32,29 @@ for f in sorted(out.glob('*.pptx')):
     except Exception as e:  # noqa
         ok = False
         print('pptx FAIL', f.name, e)
+for f in sorted(out.glob('*.xls')):
+    # الإكسل القديم المعدّل بمكانه: ينقرا، والتنسيق (الخطوط والحدود والدمج) باقي، والمعدّل مظلل
+    try:
+        wb = xlrd.open_workbook(str(f), formatting_info=True)
+        fills = sum(1 for x in wb.xf_list if x.background.fill_pattern == 1 and x.background.pattern_colour_index == 13)
+        print('xls OK', f.name, [s.name for s in wb.sheets()], 'xf', len(wb.xf_list), 'yellow', fills)
+        src = pathlib.Path('test/fixtures') / f.name.split('__')[0]
+        if src.exists():
+            a = xlrd.open_workbook(str(src), formatting_info=True)
+            for i in range(a.nsheets):
+                sa, sb = a.sheet_by_index(i), wb.sheet_by_index(i)
+                assert sa.merged_cells == sb.merged_cells, 'الدمج تغير'
+                assert sa.colinfo_map.keys() == sb.colinfo_map.keys(), 'عرض الأعمدة تغير'
+                for r in range(min(sa.nrows, sb.nrows)):
+                    for c in range(min(sa.ncols, sb.ncols)):
+                        fa = a.xf_list[sa.cell_xf_index(r, c)]
+                        fb = wb.xf_list[sb.cell_xf_index(r, c)]
+                        assert a.font_list[fa.font_index].name == wb.font_list[fb.font_index].name, f'الخط تغير {r},{c}'
+                        assert fa.border.left_line_style == fb.border.left_line_style, f'الحدود تغيرت {r},{c}'
+            print('   same formatting as', src.name)
+    except Exception as e:  # noqa
+        ok = False
+        print('xls FAIL', f.name, e)
 for f in sorted(out.glob('*.pdf')):
     data = f.read_bytes()
     good = data.startswith(b'%PDF') and b'%%EOF' in data[-1024:]

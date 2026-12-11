@@ -545,8 +545,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       return [
         for (final e in edits.entries)
           if (e.key.kind != SourceKind.image)
-            ('${baseName(e.key.name)} ($suffix).${outputExtension(e.key)}',
-                applyEdits(e.key, e.value, highlight: _mode != 1)),
+            if (applyEdits(e.key, e.value, highlight: _mode != 1) case final bytes)
+              ('${baseName(e.key.name)} ($suffix).${outputExtension(e.key, bytes)}', bytes),
       ];
     });
     if (out != null && mounted) {

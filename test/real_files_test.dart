@@ -88,7 +88,7 @@ void main() {
     expect(s.rows.length, 7, reason: 'الصف الفارغ ما ينحسب');
     expect(rep.refNotFound, isEmpty, reason: 'كل أشخاص المرجع انلگوا');
 
-    // التطبيق: الرتبة والاسم (الكتابة حسب المرجع) → xlsx جديد مظلل
+    // التطبيق: الرتبة والاسم (الكتابة حسب المرجع) → نفس ملف xls مظلل
     final edits = buildCorrections(rep, fields: {'rank', 'name'});
     final cells = edits.values.single;
     expect(cells.any((e) => e.value == 'نقيب'), isTrue);
@@ -100,7 +100,7 @@ void main() {
     expect(again[4][1], 'عبد الأمير ثامر راضي حمدان');
     expect(again[8][1], 'كريم ناصر حمود', reason: 'الي ما موجود بالمرجع ما ينلمس');
     Directory('build/test_out').createSync(recursive: true);
-    File('build/test_out/real_target_corrected.xlsx').writeAsBytesSync(out);
+    File('build/test_out/real_target.xls__corrected.xls').writeAsBytesSync(out);
   });
 
   test('تحويل الملفات الحقيقية بدون ما يضيع رقم', () {

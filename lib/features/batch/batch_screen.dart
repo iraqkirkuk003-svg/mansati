@@ -91,10 +91,8 @@ class _BatchScreenState extends State<BatchScreen> {
     final out = await runWithProgress(context, 'جاري التعديل...', () async {
       return [
         for (final e in prev.entries)
-          (
-            '${baseName(e.key.name)} (معدّل).${outputExtension(e.key)}',
-            applyEdits(e.key, hitsToEdits(e.value))
-          ),
+          if (applyEdits(e.key, hitsToEdits(e.value)) case final bytes)
+            ('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes),
       ];
     });
     if (out != null && mounted) await deliverOutputs(context, out, title: 'خلص التعديل ✅');

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/normalize.dart';
 import 'package:nexa/core/ooxml/package.dart';
+import 'package:nexa/core/ooxml/spreadsheet.dart' show isLegacyXls;
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/table_writer.dart';
 
@@ -130,8 +131,38 @@ void main() {
       final x = load('legacy.xls');
       final xr = runCheck([load('ref.xlsx')], [x]);
       final xout = applyEdits(x, buildCorrections(xr, markOnly: true)[x]!);
-      final xs = loadTableFile('x.xlsx', xout).sheets.firstWhere((s) => s.name == 'الموقف').rows;
+      final xs = loadTableFile('x.xls', xout).sheets.firstWhere((s) => s.name == 'الموقف').rows;
       expect(xs[2][3], x.sheets.firstWhere((s) => s.name == 'الموقف').rows[2][3]);
+    });
+
+    test('إكسل قديم منسق: التصحيح بنفس الملف xls، التنسيق والدمج والقيم الثانية باقية', () {
+      final x = load('formatted.xls');
+      expect(x.kind, SourceKind.xls);
+      final sheet = x.sheets.first;
+      final edits = [
+        CellEdit(sheetIndex: 0, row: 3, col: 3, value: 'عبد الأمير كاظم'),
+        CellEdit(sheetIndex: 0, row: 2, col: 2, value: sheet.rows[2][2], keepValue: true),
+        CellEdit(sheetIndex: 0, row: 4, col: 2, value: '89161072'),
+        CellEdit(sheetIndex: 0, row: 5, col: 4, value: 'نينوى'),
+      ];
+      final out = applyEdits(x, edits);
+      expect(isLegacyXls(out), isTrue);
+      expect(outputExtension(x, out), 'xls');
+      File('${outDir.path}/formatted.xls__corrected.xls').writeAsBytesSync(out);
+      final again = loadTableFile('c.xls', out).sheets.first.rows;
+      expect(again[3][3], 'عبد الأمير كاظم');
+      expect(again[4][2], '89161072'); // الرقم يبقى رقم
+      expect(again[5][4], 'نينوى');
+      expect(again[0][0], sheet.rows[0][0]); // العنوان المدموج
+      for (var r = 0; r < sheet.rows.length; r++) {
+        for (var c = 0; c < sheet.rows[r].length; c++) {
+          if ((r, c) == (3, 3) || (r, c) == (4, 2) || (r, c) == (5, 4)) continue;
+          expect(again[r][c], sheet.rows[r][c], reason: 'الخلية $r,$c لازم تبقى نفسها');
+        }
+      }
+      // بدون تعديلات: نفس القيم
+      final same = applyEdits(x, const []);
+      expect(loadTableFile('s.xls', same).sheets.first.rows, sheet.rows);
     });
 
     test('صحح بدون تظليل', () {
@@ -191,15 +222,17 @@ void main() {
     test('إكسل قديم (xls) كملف مدقق، والتصحيح يطلع xlsx مظلل', () {
       final x = load('legacy.xls');
       expect(x.kind, SourceKind.xls);
-      expect(outputExtension(x), 'xlsx');
+
       final report = runCheck([load('ref.xlsx')], [x]);
       final s = report.sheets.firstWhere((s) => s.sheet.name == 'الموقف');
       expect(s.keyField, 'stat');
       final r2 = s.rows.firstWhere((r) => r.row == 2);
       expect(r2.status, RowStatus.diff); // نقيب ← ملازم
       final out = applyEdits(x, buildCorrections(report)[x]!);
-      File('${outDir.path}/from_xls_corrected.xlsx').writeAsBytesSync(out);
-      final again = loadTableFile('c.xlsx', out).sheets.firstWhere((s) => s.name == 'الموقف').rows;
+      // ينعدل بمكانه ويبقى xls
+      expect(outputExtension(x, out), 'xls');
+      File('${outDir.path}/legacy.xls__corrected.xls').writeAsBytesSync(out);
+      final again = loadTableFile('c.xls', out).sheets.firstWhere((s) => s.name == 'الموقف').rows;
       expect(again[1][1], 'حمزة عطية جاسم');
       expect(again[2][3], 'ملازم');
       expect(again[1][4], '2015-03-01');

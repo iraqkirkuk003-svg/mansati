@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../checker/checker.dart' show CellEdit;
+import '../ole/xls_writer.dart';
 import '../output_style.dart';
 import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colName, colIndexOfRef;
@@ -17,12 +18,20 @@ const highlightRgb = 'FFFF00';
 /// يطبّق التعديلات على نسخة من الملف ويحافظ على باقي محتواه وتنسيقه كما هو.
 Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true}) {
   // القيم الي يكتبها نيكسا تنكتب بشكل الأرقام المختار بالإعدادات
+  // القيمة الجديدة تمشي ويه شكل الأرقام الي بالخلية الأصلية (حتى ما يصير عمود نصه ١٢٣ ونصه 123)
+  String original(CellEdit e) {
+    for (final s in f.sheets) {
+      if (s.index != e.sheetIndex || s.colOffset != 0) continue;
+      if (e.row < s.rows.length && e.col < s.rows[e.row].length) return s.rows[e.row][e.col];
+    }
+    return '';
+  }
   edits = [
     for (final e in edits)
       if (e.keepValue)
         e
       else
-        CellEdit(sheetIndex: e.sheetIndex, row: e.row, col: e.col, value: outDigits(e.value))
+        CellEdit(sheetIndex: e.sheetIndex, row: e.row, col: e.col, value: matchDigits(e.value, original(e)))
   ];
   switch (f.kind) {
     case SourceKind.xlsx:
@@ -44,7 +53,26 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
       }
       return encodeCsv(rows);
     case SourceKind.xls:
-      // الإكسل القديم ما ينكتب بمكانه، فنطلع نسخة xlsx بنفس الأوراق والقيم والتعديلات مظللة
+      // نعدّل ملف xls نفسه بمكانه (كل تنسيقه يبقى). إذا ما صار (مشفّر أو صيغة قديمة جداً)
+      // نطلع نسخة xlsx بنفس الأوراق والقيم والتعديلات مظللة.
+      try {
+        return editXlsInPlace(
+          f.bytes,
+          [
+            for (final e in edits)
+              XlsCellEdit(
+                sheet: e.sheetIndex,
+                row: e.row,
+                col: e.col,
+                value: e.keepValue ? null : e.value,
+                number: e.keepValue || !RegExp(r'^-?\d+(\.\d+)?$').hasMatch(e.value.trim())
+                    ? null
+                    : double.parse(e.value.trim()),
+              ),
+          ],
+          highlight: highlight,
+        );
+      } catch (_) {}
       final sheets = [for (final s in f.sheets) (s.name, [for (final r in s.rows) [...r]])];
       final marks = <int, Set<int>>{};
       for (final e in edits) {
@@ -154,9 +182,17 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
         if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
         continue;
       }
+      // خلية رقمية والقيمة الجديدة رقم: تبقى رقم (حتى تنسيق الرقم والمعادلات الي تعتمد عليها تبقى شغالة)
+      final wasNumber = (attr(cell, 't') == null || attr(cell, 't') == 'n') && childNamed(cell, 'v') != null;
+      final asNumber = wasNumber && RegExp(r'^-?\d+(\.\d+)?$').hasMatch(e.value.trim());
       cell.children.clear();
-      _setAttr(cell, 't', 'inlineStr');
       if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
+      if (asNumber) {
+        cell.attributes.removeWhere((a) => a.name.local == 't');
+        cell.children.add(_el(cell, 'v')..children.add(XmlText(e.value.trim())));
+        continue;
+      }
+      _setAttr(cell, 't', 'inlineStr');
       final isEl = _el(cell, 'is');
       final t = _el(cell, 't');
       t.attributes.add(XmlAttribute(_qn('space', 'xml'), 'preserve'));

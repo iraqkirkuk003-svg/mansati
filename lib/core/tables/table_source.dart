@@ -239,9 +239,10 @@ TableFrame detectFrame(List<List<String>> rows) {
   return TableFrame(best, headers, fields);
 }
 
-/// امتداد الملف الناتج بعد التعديل.
-String outputExtension(TableFile f) => switch (f.kind) {
-      SourceKind.xlsx || SourceKind.xls => 'xlsx',
+/// امتداد الملف الناتج بعد التعديل. الإكسل القديم يبقى xls إذا انعدل بمكانه ([out] = الناتج).
+String outputExtension(TableFile f, [Uint8List? out]) => switch (f.kind) {
+      SourceKind.xls => out != null && isLegacyXls(out) ? 'xls' : 'xlsx',
+      SourceKind.xlsx => 'xlsx',
       SourceKind.docx => 'docx',
       SourceKind.csv || SourceKind.image => 'csv',
     };
