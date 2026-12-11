@@ -97,6 +97,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path out | Out-Null
+          # مكتبات تشغيل Visual C++ داخل المجلد نفسه، حتى البرنامج يشتغل على أي لابتوب بدون تنصيب شي
+          foreach ($d in @('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll')) { Copy-Item "$env:WINDIR\System32\$d" build\windows\x64\runner\Release\ -Force }
+          Get-ChildItem build\windows\x64\runner\Release\*.dll | Select-Object Name, Length
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath "out\nexa-windows-$env:APP_VERSION.zip"
 
       - uses: actions/upload-artifact@v4
