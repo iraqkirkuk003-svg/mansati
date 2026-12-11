@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+
+import '../../core/file_store.dart';
+import '../../core/history/op_log.dart';
+import '../common/hint.dart';
+
+/// التراجع عن عملية: تنحذف الملفات الي طلعت منها من نيكسا (الملفات الأصلية ما تتغير أصلاً).
+Future<bool> undoEntry(BuildContext context, OpEntry e) async {
+  if (e.undone) return false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('التراجع عن العملية'),
+      content: Text(
+        'ستُحذف ${e.outputs.length == 1 ? 'النسخة الناتجة' : '${e.outputs.length} نسخ ناتجة'} عن "${e.title}" من نيكسا.\n'
+        'ملفاتك الأصلية لم تتغير أصلاً وتبقى كما هي.\n'
+        'إذا كنتَ حفظتَ النسخة في مكان آخر بالجهاز أو شاركتها، فتلك لا تُحذف.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تراجع')),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  final store = await FileStore.instance();
+  final ids = {for (final (id, _) in e.outputs) id};
+  for (final f in store.files.where((f) => ids.contains(f.id)).toList()) {
+    await store.remove(f);
+  }
+  await (await OpLog.instance()).markUndone(e);
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم التراجع عن العملية')));
+  }
+  return true;
+}
+
+String _when(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.year}/${two(t.month)}/${two(t.day)}  ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// سجل العمليات: كل حفظ أو تصحيح أو تحويل، متى صار، وشنو تغيّر، مع زر تراجع.
+class HistoryScreen extends StatefulWidget {
+  const HistoryScreen({super.key});
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  List<OpEntry>? _list;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final l = await (await OpLog.instance()).entries();
+    if (mounted) setState(() => _list = [...l]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سجل العمليات'),
+        actions: [
+          if (list != null && list.isNotEmpty)
+            IconButton(
+              tooltip: 'مسح السجل',
+              icon: const Icon(Icons.delete_sweep_rounded),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('مسح السجل'),
+                    content: const Text('يُمسح السجل فقط، والملفات تبقى في نيكسا كما هي.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسح')),
+                    ],
+                  ),
+                );
+                if (ok == true) {
+                  await (await OpLog.instance()).clear();
+                  await _load();
+                }
+              },
+            ),
+        ],
+      ),
+      body: list == null
+          ? const Center(child: CircularProgressIndicator())
+          : list.isEmpty
+              ? const EmptyState(
+                  icon: Icons.history_rounded,
+                  title: 'لا توجد عمليات بعد',
+                  hint: 'كل تصحيح أو تحويل أو تعديل تحفظه يظهر هنا، مع تفاصيل ما تغيّر وزر للتراجع.',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: list.length,
+                  itemBuilder: (context, i) {
+                    final e = list[i];
+                    return Card(
+                      child: ExpansionTile(
+                        leading: Icon(e.undone ? Icons.undo_rounded : Icons.check_circle_rounded,
+                            color: e.undone ? Theme.of(context).colorScheme.outline : Theme.of(context).colorScheme.primary),
+                        title: Text(e.title, style: TextStyle(decoration: e.undone ? TextDecoration.lineThrough : null)),
+                        subtitle: Text([
+                          _when(e.time),
+                          if (e.changes.isNotEmpty) '${e.changes.length} تغيير',
+                          if (e.undone) 'تم التراجع',
+                        ].join(' • ')),
+                        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (_, name) in e.outputs) Text('📄 $name'),
+                          if (e.changes.isNotEmpty) ...[
+                            const Divider(),
+                            for (final c in e.changes.take(200))
+                              Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text(c)),
+                            if (e.changes.length > 200) Text('… و${e.changes.length - 200} أخرى'),
+                          ],
+                          if (!e.undone && e.outputs.isNotEmpty)
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.undo_rounded),
+                                label: const Text('تراجع عن هذه العملية'),
+                                onPressed: () async {
+                                  if (await undoEntry(context, e)) await _load();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+    );
+  }
+}

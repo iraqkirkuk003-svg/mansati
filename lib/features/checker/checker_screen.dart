@@ -19,6 +19,7 @@ import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
 import '../reader/table_view.dart';
+import '../../core/history/op_log.dart';
 
 const _tableKinds = {FileKind.excel, FileKind.csv, FileKind.word};
 
@@ -695,7 +696,16 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       ];
     });
     if (out != null && mounted) {
-      await deliverOutputs(context, out, title: _mode == 2 ? 'اكتمل التظليل ✅' : 'اكتمل التصحيح ✅');
+      await deliverOutputs(
+        context,
+        out,
+        title: _mode == 2 ? 'اكتمل التظليل ✅' : 'اكتمل التصحيح ✅',
+        op: '${_mode == 2 ? 'تظليل' : 'تصحيح'} ${edits.length} ملف من المرجع ($total خلية)',
+        changes: [
+          for (final e in edits.entries)
+            if (e.key.kind != SourceKind.image) ...describeEdits(e.key, e.value),
+        ],
+      );
     }
   }
 

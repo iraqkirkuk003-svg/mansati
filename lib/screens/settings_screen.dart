@@ -8,6 +8,7 @@ import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
 import '../core/errors.dart';
+import '../features/history/history_screen.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -197,6 +198,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.format_textdirection_r_to_l_rounded),
             title: Text('اتجاه المحتوى: من اليمين إلى اليسار'),
             subtitle: Text('تبدأ الجداول والفقرات والشرائح وأوراق الإكسل من اليمين'),
+          ),
+          const Divider(),
+          const _Header('السجل'),
+          ListTile(
+            key: const Key('open_history'),
+            leading: const Icon(Icons.history_rounded),
+            title: const Text('سجل العمليات'),
+            subtitle: const Text('كل تصحيح وتحويل وتعديل: متى حدث، وما الذي تغيّر، مع زر للتراجع'),
+            trailing: const Icon(Icons.chevron_left_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
           ),
           const Divider(),
           const _Header('حساب Google'),

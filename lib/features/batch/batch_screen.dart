@@ -12,6 +12,7 @@ import '../../core/tables/table_writer.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../../core/history/op_log.dart';
 
 TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
 
@@ -101,7 +102,15 @@ class _BatchScreenState extends State<BatchScreen> {
       }
       return res;
     });
-    if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتمل التعديل ✅');
+    if (out != null && mounted) {
+      await deliverOutputs(
+        context,
+        out,
+        title: 'اكتمل التعديل ✅',
+        op: 'تعديل جماعي على ${prev.length} ملف',
+        changes: [for (final e in prev.entries) ...describeEdits(e.key, hitsToEdits(e.value))],
+      );
+    }
   }
 
   @override

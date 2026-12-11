@@ -8,12 +8,14 @@ import 'package:printing/printing.dart';
 import '../../core/convert/pdf_builder.dart' show imagesToPdf;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../history/history_screen.dart';
 import '../reader/reader_screen.dart';
+import '../../core/history/op_log.dart';
 import '../../core/errors.dart';
 
 /// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
 Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
-    {String title = 'تم ✅'}) async {
+    {String title = 'تم ✅', String? op, List<String> changes = const []}) async {
   if (outputs.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
     return;
@@ -22,6 +24,18 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
   final saved = <StoredFile>[];
   for (final (name, bytes) in outputs) {
     saved.add(await store.add(name, bytes));
+  }
+  // كل عملية تنسجل بالسجل (مع شنو تغيّر) حتى نگدر نتراجع عنها
+  OpEntry? entry;
+  try {
+    final opName = op ?? title.replaceAll('✅', '').trim();
+    entry = await (await OpLog.instance()).add(
+      opName == 'تم' ? 'حفظ ${saved.map((f) => f.name).join('، ')}' : opName,
+      [for (final f in saved) (f.id, f.name)],
+      changes: changes,
+    );
+  } catch (_) {
+    // السجل إضافة: إذا فشل ما يوقف الحفظ
   }
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
@@ -40,6 +54,18 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
             Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بنيكسا (بالقارئ).'),
             const SizedBox(height: 8),
             for (final f in saved) _OutputTile(file: f),
+            if (entry != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('undo_op'),
+                  icon: const Icon(Icons.undo_rounded),
+                  label: const Text('تراجع عن هذه العملية'),
+                  onPressed: () async {
+                    if (await undoEntry(ctx, entry!) && ctx.mounted) Navigator.pop(ctx);
+                  },
+                ),
+              ),
           ],
         ),
       ),
