@@ -47,17 +47,18 @@ Future<void> checkUpdateInteractive(BuildContext context, String current) async 
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
   if (u != null) return showUpdateAvailable(context, u, current);
+  final error = err;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(err == null ? 'البرنامج محدّث ✅' : 'تعذّر التحقق'),
-      content: Text(err == null
+      title: Text(error == null ? 'البرنامج محدّث ✅' : 'تعذّر التحقق'),
+      content: Text(error == null
           ? 'لديك آخر إصدار ($current).'
-          : err is UpdateUnavailable
-              ? err.message
-              : friendlyError(err)),
+          : error is UpdateUnavailable
+              ? error.message
+              : friendlyError(error)),
       actions: [
-        if (err != null)
+        if (error != null)
           TextButton(onPressed: () => _open(releasesPage), child: const Text('فتح صفحة الإصدارات')),
         FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً')),
       ],
