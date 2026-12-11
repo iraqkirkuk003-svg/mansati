@@ -18,3 +18,6 @@ pubspec.lock
 /macos/
 /web/
 ci/*.keystore
+
+# ملف المطور يبقى عند المستخدم (MEGA) — ما ينرفع للمستودع
+docs/
