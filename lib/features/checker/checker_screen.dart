@@ -398,17 +398,29 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       for (final r in s.rows) ...r.diffs.map((d) => d.field),
   };
   late final Set<String> _chosen = {..._fields};
-  late final Map<String, int> _fieldCounts = () {
-    final m = <String, int>{};
+  // لكل حقل: كم اختلاف حقيقي، وكم اختلاف كتابة بس، واسمه مثل ما مكتوب بالملف
+  late final Map<String, int> _fieldCounts = {}, _spellCounts = {};
+  late final Map<String, String> _fieldNames = () {
+    final names = <String, String>{};
     for (final s in widget.report.sheets) {
       for (final r in s.rows) {
         for (final d in r.diffs) {
+          final m = d.spellingOnly ? _spellCounts : _fieldCounts;
           m[d.field] = (m[d.field] ?? 0) + 1;
+          names.putIfAbsent(d.field, () => d.label);
         }
       }
     }
-    return m;
+    return names;
   }();
+
+  String _chipText(String f) {
+    final name = _fieldNames[f] ?? fieldLabel(f); // أول قراءة تحسب العدادات
+    final real = _fieldCounts[f] ?? 0, spell = _spellCounts[f] ?? 0;
+    if (spell == 0) return '$name ($real)';
+    if (real == 0) return '$name (كتابة بس $spell)';
+    return '$name ($real + كتابة $spell)';
+  }
   bool _spelling = true;
   bool _conflicts = false;
 
@@ -645,7 +657,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                     Wrap(spacing: 6, runSpacing: 4, children: [
                       for (final f in _fields)
                         FilterChip(
-                          label: Text('${fieldLabel(f)} (${_fieldCounts[f] ?? 0})'),
+                          label: Text(_chipText(f)),
                           selected: _chosen.contains(f),
                           onSelected: (v) => setState(() => v ? _chosen.add(f) : _chosen.remove(f)),
                         ),
@@ -657,6 +669,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           contentPadding: EdgeInsets.zero,
                           value: _spelling,
                           onChanged: (v) => setState(() => _spelling = v ?? true),
+                          controlAffinity: ListTileControlAffinity.leading,
                           title: const Text('صحح الكتابة حسب المرجع'),
                         ),
                       ),
@@ -666,6 +679,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           contentPadding: EdgeInsets.zero,
                           value: _conflicts,
                           onChanged: (v) => setState(() => _conflicts = v ?? false),
+                          controlAffinity: ListTileControlAffinity.leading,
                           title: const Text('حتى الحالات البرتقالية'),
                         ),
                       ),
