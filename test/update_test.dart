@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -89,6 +90,31 @@ void main() {
           client: MockClient((_) async => http.Response('no', 404))),
       throwsA(isA<HttpException>()),
     );
+  });
+
+  test('انقطاع وسط التنزيل (طلع من البرنامج): يعيد بروحه ويكمل من حيث وقف', () async {
+    final data = List<int>.generate(200000, (i) => (i * 7) % 256);
+    final ranges = <String?>[];
+    var calls = 0;
+    final c = MockClient.streaming((req, _) async {
+      calls++;
+      ranges.add(req.headers['Range']);
+      if (calls == 1) {
+        // يرسل نص الملف وبعدين ينقطع
+        final ctrl = StreamController<List<int>>();
+        ctrl.add(data.sublist(0, 80000));
+        ctrl.addError(http.ClientException('Connection closed while receiving data'));
+        ctrl.close();
+        return http.StreamedResponse(ctrl.stream, 200, contentLength: data.length);
+      }
+      final from = int.parse(RegExp(r'bytes=(\d+)-').firstMatch(req.headers['Range']!)!.group(1)!);
+      return http.StreamedResponse(Stream.value(data.sublist(from)), 206,
+          contentLength: data.length - from, headers: {'content-range': 'bytes $from-${data.length - 1}/${data.length}'});
+    });
+    final dir = Directory.systemTemp.createTempSync('resume');
+    final f = await downloadUpdate('https://x/a.apk', File('${dir.path}/a.apk'), client: c, retryDelay: Duration.zero);
+    expect(f.readAsBytesSync(), data);
+    expect(ranges, [null, 'bytes=80000-']);
   });
 
   test('فك zip التحديث حتى لو داخل zip ثاني، ومسار خارج المجلد يتجاهل', () async {

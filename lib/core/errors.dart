@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:http/http.dart' show ClientException;
+
 import 'ai/groq_client.dart';
 
 final _arabic = RegExp(r'[؀-ۿ]');
@@ -23,7 +25,8 @@ String friendlyError(Object e) {
     }
     return _arabic.hasMatch(e.message) ? e.message : 'تعذّر الاتصال بالذكاء الاصطناعي. تحقق من الإنترنت وأعد المحاولة.';
   }
-  if (e is SocketException || e is HttpException || e is HandshakeException || e is TimeoutException) {
+  if (e is SocketException || e is HandshakeException || e is TimeoutException || e is ClientException ||
+      (e is HttpException && !_arabic.hasMatch(e.message))) {
     return 'لا يوجد اتصال بالإنترنت أو الخادم لا يستجيب. تحقق من الاتصال وأعد المحاولة.';
   }
   if (e is FileSystemException) {

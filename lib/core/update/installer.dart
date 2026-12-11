@@ -3,35 +3,74 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 
-/// ينزّل ملف التحديث مع التقدّم (البايتات النازلة من الكلي) وإمكانية الإلغاء.
+/// ينزّل ملف التحديث مع التقدّم وإمكانية الإلغاء.
+/// إذا انقطع الاتصال (مثلاً طلعت من البرنامج والهاتف وگّف الشبكة عنه، أو النت ضعيف)
+/// يعيد المحاولة بروحه ويكمل من حيث وقف (بدون ما يبدي من الصفر).
 Future<File> downloadUpdate(
   String url,
   File target, {
   void Function(int got, int total)? onProgress,
   bool Function()? cancelled,
   http.Client? client,
+  int maxAttempts = 8,
+  Duration retryDelay = const Duration(seconds: 2),
+  Duration stallTimeout = const Duration(seconds: 30),
 }) async {
   final c = client ?? http.Client();
+  await target.parent.create(recursive: true);
+  if (await target.exists()) await target.delete();
+  var got = 0, total = 0;
+  Object? lastError;
   try {
-    final res = await c.send(http.Request('GET', Uri.parse(url)));
-    if (res.statusCode != 200) {
-      throw HttpException('تعذّر تنزيل التحديث (رمز ${res.statusCode}). جرّب التنزيل من المتصفح.');
-    }
-    final total = res.contentLength ?? 0;
-    await target.parent.create(recursive: true);
-    final sink = target.openWrite();
-    var got = 0;
-    try {
-      await for (final chunk in res.stream) {
-        if (cancelled?.call() == true) throw const _Cancelled();
-        sink.add(chunk);
-        got += chunk.length;
-        onProgress?.call(got, total);
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      if (cancelled?.call() == true) throw const _Cancelled();
+      if (attempt > 0) await Future<void>.delayed(retryDelay);
+      try {
+        final req = http.Request('GET', Uri.parse(url));
+        if (got > 0) req.headers['Range'] = 'bytes=$got-';
+        final res = await c.send(req).timeout(stallTimeout);
+        if (res.statusCode == 200) {
+          // السيرفر ما يدعم الإكمال: نبدي من جديد
+          got = 0;
+          total = res.contentLength ?? 0;
+          if (await target.exists()) await target.delete();
+        } else if (res.statusCode == 206) {
+          final range = res.headers['content-range'] ?? '';
+          final m = RegExp(r'/(\d+)$').firstMatch(range);
+          if (m != null) total = int.parse(m.group(1)!);
+        } else if (res.statusCode == 416 && total > 0 && got >= total) {
+          break; // نازل كامل
+        } else {
+          throw HttpException('تعذّر تنزيل التحديث (رمز ${res.statusCode}). جرّب التنزيل من المتصفح.');
+        }
+        final sink = target.openWrite(mode: FileMode.append);
+        try {
+          await for (final chunk in res.stream.timeout(stallTimeout)) {
+            if (cancelled?.call() == true) throw const _Cancelled();
+            sink.add(chunk);
+            got += chunk.length;
+            onProgress?.call(got, total);
+          }
+        } finally {
+          await sink.close();
+        }
+        if (total == 0 || got >= total) {
+          lastError = null;
+          break;
+        }
+        lastError = const HttpException('انقطع التنزيل قبل اكتماله');
+      } on _Cancelled {
+        rethrow;
+      } on HttpException catch (e) {
+        if (e.message.contains('رمز')) rethrow; // خطأ من السيرفر (مو انقطاع): ما نعيد
+        lastError = e;
+      } catch (e) {
+        lastError = e; // انقطاع/مهلة: نعيد ونكمل
       }
-    } finally {
-      await sink.close();
     }
-    if (total > 0 && got != total) throw const HttpException('انقطع التنزيل قبل اكتماله. أعد المحاولة.');
+    if (lastError != null || (total > 0 && got < total)) {
+      throw HttpException('انقطع التنزيل أكثر من مرة. تأكد من الإنترنت وابقَ داخل البرنامج أثناء التنزيل، ثم أعد المحاولة.');
+    }
     return target;
   } on _Cancelled {
     if (await target.exists()) await target.delete();
