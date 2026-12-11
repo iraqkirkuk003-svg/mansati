@@ -84,7 +84,10 @@ void main() {
       downloadUpdate('https://x/b.apk', t2, client: streaming(), cancelled: () => ++n > 2),
       throwsA(predicate(isDownloadCancelled)),
     );
-    expect(t2.existsSync(), isFalse);
+    // الإيقاف يخلي الجزء النازل حتى "استئناف" يكمل منه
+    expect(t2.existsSync(), isTrue);
+    final again = await downloadUpdate('https://x/b.apk', t2, client: streaming(), retryDelay: Duration.zero);
+    expect(again.lengthSync(), data.length, reason: 'السيرفر رجّع الملف كامل (200): يبدي من جديد بدون تكرار');
     await expectLater(
       downloadUpdate('https://x/c.apk', File('${dir.path}/c.apk'),
           client: MockClient((_) async => http.Response('no', 404))),

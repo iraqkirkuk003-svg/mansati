@@ -47,7 +47,7 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
   }
   final dir = await getTemporaryDirectory();
   if (!context.mounted) return;
-  final file = await runTask(context, 'جارٍ تنزيل التحديث ${u.version}', (task) async {
+  final file = await runTask(context, 'جارٍ تنزيل التحديث ${u.version}', cancelLabel: 'إيقاف', quietCancel: true, (task) async {
     final target = File('${dir.path}${Platform.pathSeparator}nexa-update-${u.version}.${Platform.isWindows ? 'zip' : 'apk'}');
     try {
       return await downloadUpdate(url, target, cancelled: () => task.cancelled, onProgress: (got, total) {
@@ -59,7 +59,18 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
       rethrow;
     }
   });
-  if (file == null || !context.mounted) return;
+  if (file == null) {
+    // توقف (إيقاف أو انقطاع): الجزء النازل محفوظ، ونعطي زر استئناف يكمل منه
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        duration: const Duration(seconds: 12),
+        content: const Text('توقّف تنزيل التحديث. ما نزل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
+        action: SnackBarAction(label: 'استئناف', onPressed: () => installUpdate(context, u)),
+      ));
+    }
+    return;
+  }
+  if (!context.mounted) return;
   try {
     if (Platform.isWindows) {
       final src = await extractUpdateZip(file, Directory('${dir.path}${Platform.pathSeparator}nexa-update'));

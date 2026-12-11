@@ -18,8 +18,8 @@ Future<File> downloadUpdate(
 }) async {
   final c = client ?? http.Client();
   await target.parent.create(recursive: true);
-  if (await target.exists()) await target.delete();
-  var got = 0, total = 0;
+  // جزء نازل من قبل (انقطع أو وگّفه المستخدم): نكمل منه بدل ما نبدي من الصفر
+  var got = await target.exists() ? await target.length() : 0, total = 0;
   Object? lastError;
   try {
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
@@ -72,12 +72,15 @@ Future<File> downloadUpdate(
       throw HttpException('انقطع التنزيل أكثر من مرة. تأكد من الإنترنت وابقَ داخل البرنامج أثناء التنزيل، ثم أعد المحاولة.');
     }
     return target;
-  } on _Cancelled {
-    if (await target.exists()) await target.delete();
-    rethrow;
   } finally {
+    // عند الإيقاف أو الانقطاع يبقى الجزء النازل محفوظ حتى "استئناف" يكمل منه
     if (client == null) c.close();
   }
+}
+
+/// يمسح الجزء النازل (إذا المستخدم يريد يبدي من جديد).
+Future<void> discardPartial(File target) async {
+  if (await target.exists()) await target.delete();
 }
 
 class _Cancelled implements Exception {

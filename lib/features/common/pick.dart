@@ -223,7 +223,8 @@ class ProgressTask {
 /// مثل [runWithProgress] بس بشريط تقدّم ونسبة وزر إلغاء.
 /// الشغل يحدّث التقدم بـ task.update وينادي task.check بين الخطوات.
 /// إذا انلغى يرجع null بدون رسالة خطأ.
-Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(ProgressTask task) job) async {
+Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(ProgressTask task) job,
+    {String cancelLabel = 'إلغاء', bool quietCancel = false}) async {
   final task = ProgressTask();
   final nav = Navigator.of(context, rootNavigator: true);
   var open = true;
@@ -263,7 +264,7 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
                         task._cancelled = true;
                         task.text.value = 'جارٍ الإيقاف بعد الخطوة الحالية...';
                       }),
-              child: const Text('إلغاء'),
+              child: Text(cancelLabel),
             ),
           ),
         ],
@@ -283,7 +284,7 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
     return r;
   } on TaskCancelled {
     close();
-    if (context.mounted) {
+    if (context.mounted && !quietCancel) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أُلغيت العملية، ولم يتغيّر شيء.')));
     }
     return null;
