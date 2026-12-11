@@ -23,7 +23,7 @@ Set<String> media(Uint8List b) => {
 void main() {
   final out = Directory('build/test_out')..createSync(recursive: true);
 
-  test('وورد إنگليزي ← عربي: الفقرات والجدول والهيدر تترجم، الصورة والخط العريض يبقون، الاتجاه يصير يمين', () async {
+  test('وورد إنجليزي ← عربي: الفقرات والجدول والهيدر تترجم، الصورة والخط العريض يبقون، الاتجاه يصير يمين', () async {
     final src = fx('en_report.docx');
     final res = await translateDocx(src, fake, toArabic: true);
     File('${out.path}/en_report_translated.docx').writeAsBytesSync(res);
@@ -41,7 +41,7 @@ void main() {
     expect(header, contains('ت:Company Monthly Report'));
   });
 
-  test('وورد عربي ← إنگليزي: الاتجاه يرجع يسار', () async {
+  test('وورد عربي ← إنجليزي: الاتجاه يرجع يسار', () async {
     final res = await translateDocx(fx('rtl.docx'), fake, toArabic: false);
     final xml = OoxmlPackage(res).xml('word/document.xml')!.toXmlString();
     expect(xml.contains('<w:bidi/>'), isFalse);

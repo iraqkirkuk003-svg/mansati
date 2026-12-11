@@ -81,7 +81,7 @@ void main() {
 
       expect(
         () => refreshTokens(mock, refreshToken: 'bad', clientId: 'id', clientSecret: 'sec'),
-        throwsA(isA<OAuthError>().having((e) => e.message, 'msg', contains('سجل دخول من جديد'))),
+        throwsA(isA<OAuthError>().having((e) => e.message, 'msg', contains('سجّل الدخول من جديد'))),
       );
     });
 
@@ -106,7 +106,7 @@ void main() {
       final c = HttpClient();
       final res = await (await c.getUrl(Uri.parse('${rx.redirectUri}/?error=access_denied&state=S1'))).close();
       await res.drain<void>();
-      await expectLater(wait, throwsA(isA<OAuthError>().having((e) => e.message, 'm', 'انلغى تسجيل الدخول')));
+      await expectLater(wait, throwsA(isA<OAuthError>().having((e) => e.message, 'm', 'أُلغي تسجيل الدخول')));
       c.close(force: true);
     });
   });
@@ -190,7 +190,7 @@ void main() {
       expect(await d.download('X'), [9]);
       expect(forces, [false, true]);
       await expectLater(d.download('Q'),
-          throwsA(isA<DriveError>().having((e) => e.message, 'm', 'مساحة الدرايف مليانة')));
+          throwsA(isA<DriveError>().having((e) => e.message, 'm', 'مساحة Google Drive ممتلئة')));
     });
   });
 

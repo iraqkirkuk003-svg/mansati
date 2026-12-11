@@ -120,20 +120,20 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
         ),
-        if (_busy) LinearProgressIndicator(value: null, semanticsLabel: 'فحص $_scanned'),
+        if (_busy) LinearProgressIndicator(value: null, semanticsLabel: 'فُحص $_scanned'),
         Expanded(
           child: hits == null
               ? const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
-                    child: Text('يدور بكل ملفاتك بنيكسا (وورد، إكسل، PDF، بوربوينت، CSV، نصوص).\n'
+                    child: Text('يبحث في كل ملفاتك في نيكسا (وورد، إكسل، PDF، بوربوينت، CSV، نصوص).\n'
                         'يتجاهل اختلاف الكتابة: حمزة = حمزه، ١٢٣ = 123.\n'
-                        'للبحث داخل الصور: حول الصورة لنص أولاً من "الذكاء الاصطناعي".',
+                        'للبحث داخل الصور: حوّل الصورة إلى نص أولاً من "الذكاء الاصطناعي".',
                         textAlign: TextAlign.center, style: TextStyle(height: 1.8)),
                   ),
                 )
               : hits.isEmpty && !_busy
-                  ? const Center(child: Text('ما لگينا شي'))
+                  ? const Center(child: Text('لم نجد شيئاً'))
                   : ListView(children: [
                       for (final h in hits)
                         Card(

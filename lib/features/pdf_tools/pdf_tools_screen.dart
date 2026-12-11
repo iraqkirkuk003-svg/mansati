@@ -29,22 +29,22 @@ class PdfToolsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          tile(Icons.merge_rounded, 'دمج', 'عدة ملفات PDF بملف واحد وبالترتيب الي تريده',
+          tile(Icons.merge_rounded, 'دمج', 'عدة ملفات PDF في ملف واحد وبالترتيب الذي تريده',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MergeScreen()))),
           tile(Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج',
-              'تشوف الصفحات وتختار، ترتب، تدور، تحذف، أو تطلع صفحات محددة', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختار ملف PDF');
+              'تعرض الصفحات فتختار، وترتّب، وتدوّر، وتحذف، أو تستخرج صفحات محددة', () async {
+            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
             if (f.isNotEmpty && context.mounted) {
               Navigator.push(context, MaterialPageRoute(builder: (_) => _PagesScreen(file: f.first)));
             }
           }),
-          tile(Icons.call_split_rounded, 'تقسيم', 'كل صفحة بملف، أو نطاقات مثل 1-3، 5', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختار ملف PDF');
+          tile(Icons.call_split_rounded, 'تقسيم', 'كل صفحة في ملف، أو نطاقات مثل 1-3، 5', () async {
+            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
             if (f.isNotEmpty && context.mounted) await _split(context, f.first);
           }),
           tile(Icons.compress_rounded, 'ضغط (تصغير الحجم)',
-              'يحول الصفحات لصور بجودة أقل. يصغر الحجم كثير، بس النص ما يبقى قابل للنسخ', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختار ملف PDF');
+              'يحوّل الصفحات إلى صور بجودة أقل. يصغّر الحجم كثيراً، لكن النص لا يبقى قابلاً للنسخ', () async {
+            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
             if (f.isNotEmpty && context.mounted) await _compress(context, f.first);
           }),
         ],
@@ -87,7 +87,7 @@ Future<void> _split(BuildContext context, StoredFile f) async {
           decoration: const InputDecoration(
             labelText: 'النطاقات (اختياري)',
             hintText: 'مثال: 1-3, 5, 7-9',
-            helperText: 'كل نطاق يطلع بملف. اتركه فارغ = كل صفحة بملف',
+            helperText: 'كل نطاق في ملف. اتركه فارغاً = كل صفحة في ملف',
           ),
         ),
       ]),
@@ -100,10 +100,10 @@ Future<void> _split(BuildContext context, StoredFile f) async {
   if (mode == null || !context.mounted) return;
   final ranges = c.text.trim().isEmpty ? [for (var i = 0; i < n; i++) [i]] : parseRanges(c.text, n);
   if (ranges.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('النطاقات مو صحيحة')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('النطاقات غير صحيحة')));
     return;
   }
-  final res = await runWithProgress(context, 'جاري التقسيم...', () async {
+  final res = await runWithProgress(context, 'جارٍ التقسيم...', () async {
     final out = <(String, Uint8List)>[];
     for (final r in ranges) {
       final label = r.length == 1 ? '${r.first + 1}' : '${r.first + 1}-${r.last + 1}';
@@ -129,7 +129,7 @@ Future<void> _compress(BuildContext context, StoredFile f) async {
   if (level == null || !context.mounted) return;
   final dpi = [150.0, 110.0, 80.0][level];
   final quality = [80, 65, 50][level];
-  final res = await runWithProgress(context, 'جاري الضغط...', () async {
+  final res = await runWithProgress(context, 'جارٍ الضغط...', () async {
     final pngs = await pdfToPngs(f.path, dpi: dpi);
     final jpgs = [
       for (final p in pngs) Uint8List.fromList(img.encodeJpg(img.decodePng(p)!, quality: quality)),
@@ -166,7 +166,7 @@ class _MergeScreenState extends State<_MergeScreen> {
               icon: const Icon(Icons.merge_rounded),
               label: Text('دمج ${_files.length} ملفات'),
               onPressed: () async {
-                final res = await runWithProgress(context, 'جاري الدمج...',
+                final res = await runWithProgress(context, 'جارٍ الدمج...',
                     () async => [('مدموج (${_files.length} ملفات).pdf', await mergePdfs([for (final f in _files) f.path]))]);
                 if (res != null && context.mounted) await deliverOutputs(context, res);
               },
@@ -179,13 +179,13 @@ class _MergeScreenState extends State<_MergeScreen> {
               icon: const Icon(Icons.add_rounded),
               label: const Text('إضافة ملفات'),
               onPressed: () async {
-                final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, title: 'اختار ملفات PDF');
+                final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, title: 'اختر ملفات PDF');
                 setState(() => _files.addAll(f));
               },
             ),
           ),
-          BlockedReason(_files.length < 2 ? 'اختار ملفين PDF أو أكثر حتى يطلع زر الدمج' : null),
-          const Text('اسحب الملف من ☰ حتى تغير ترتيبه'),
+          BlockedReason(_files.length < 2 ? 'اختر ملفَّي PDF أو أكثر ليظهر زر الدمج' : null),
+          const Text('اسحب الملف من ☰ لتغيير ترتيبه'),
           Expanded(
             child: ReorderableListView.builder(
               itemCount: _files.length,
@@ -253,7 +253,7 @@ class _PagesScreenState extends State<_PagesScreen> {
   Future<void> _save({required bool onlySelected}) async {
     final pages = _pages!.where((p) => !onlySelected || p.selected).toList();
     if (pages.isEmpty) return;
-    final res = await runWithProgress(context, 'جاري الحفظ...', () async {
+    final res = await runWithProgress(context, 'جارٍ الحفظ...', () async {
       final pdf = await assemblePdf([widget.file.path], [for (final p in pages) PageRef(0, p.index, rotate: p.rotate)]);
       final suffix = onlySelected ? 'صفحات مختارة' : 'معدّل';
       return [('${baseName(widget.file.name)} ($suffix).pdf', pdf)];
@@ -323,7 +323,7 @@ class _PagesScreenState extends State<_PagesScreen> {
               ),
             ),
       body: _error != null
-          ? Center(child: Text('ما گدرنا نفتح الملف: $_error'))
+          ? Center(child: Text('تعذّر فتح الملف: $_error'))
           : pages == null
               ? const Center(child: CircularProgressIndicator())
               : Column(children: [

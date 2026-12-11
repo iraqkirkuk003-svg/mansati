@@ -49,7 +49,7 @@ class _BackupScreenState extends State<BackupScreen> {
     try {
       await job();
     } catch (e) {
-      _msg('صار خطأ: $e');
+      _msg('حدث خطأ: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
       await _load();
@@ -67,9 +67,9 @@ class _BackupScreenState extends State<BackupScreen> {
         final uri = await FilePicker.saveFile(
           fileName: f.uri.pathSegments.last,
           bytes: await f.readAsBytes(),
-          dialogTitle: 'وين تحفظ النسخة؟',
+          dialogTitle: 'أين تحفظ النسخة؟',
         );
-        _msg(uri == null ? 'انلغى الحفظ' : 'انحفظت النسخة ✅ (${formatSize(await f.length())})');
+        _msg(uri == null ? 'أُلغي الحفظ' : 'حُفظت النسخة ✅ (${formatSize(await f.length())})');
       });
 
   Future<void> _share() => _run(() async {
@@ -78,10 +78,10 @@ class _BackupScreenState extends State<BackupScreen> {
       });
 
   Future<void> _restoreFile() => _run(() async {
-        final picked = await FilePicker.pickFiles(dialogTitle: 'اختار ملف النسخة (.zip)');
+        final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملف النسخة (.zip)');
         if (picked.isEmpty) return;
         final added = await restoreBackupZip(await picked.first.readAsBytes());
-        _msg('انسترجع ✅ انضاف $added ملف');
+        _msg('تمت الاستعادة ✅ أُضيف $added ملف');
       });
 
   Future<void> _signIn() => _run(() async {
@@ -94,7 +94,7 @@ class _BackupScreenState extends State<BackupScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('تسجيل خروج'),
-        content: const Text('النسخ الموجودة بالدرايف تبقى. النسخ التلقائي يتوقف لحد ما تسجل دخول.'),
+        content: const Text('النسخ الموجودة في Google Drive تبقى. يتوقف النسخ التلقائي إلى أن تسجّل الدخول.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('خروج')),
@@ -106,7 +106,7 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _upload() => _run(() async {
         final f = await uploadBackup(GoogleAccount.instance.drive());
-        _msg('انرفعت للدرايف ✅ ${f.size != null ? '(${formatSize(f.size!)})' : ''}');
+        _msg('رُفعت إلى Google Drive ✅ ${f.size != null ? '(${formatSize(f.size!)})' : ''}');
       });
 
   Future<void> _restoreDrive() async {
@@ -123,7 +123,7 @@ class _BackupScreenState extends State<BackupScreen> {
       files = all;
     });
     if (!mounted || files == null) return;
-    if (files!.isEmpty) return _msg('ماكو نسخ بالدرايف بعد');
+    if (files!.isEmpty) return _msg('لا توجد نسخ في Google Drive بعد');
     final pick = await showModalBottomSheet<DriveFile>(
       context: context,
       showDragHandle: true,
@@ -131,7 +131,7 @@ class _BackupScreenState extends State<BackupScreen> {
         child: ListView(shrinkWrap: true, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('اختار النسخة الي تسترجعها', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('اختر النسخة التي تريد استعادتها', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           for (final f in files!)
             ListTile(
@@ -146,7 +146,7 @@ class _BackupScreenState extends State<BackupScreen> {
     if (pick == null) return;
     await _run(() async {
       final added = await restoreBackupZip(await drive!.download(pick.id));
-      _msg('انسترجع ✅ انضاف $added ملف');
+      _msg('تمت الاستعادة ✅ أُضيف $added ملف');
     });
   }
 
@@ -156,7 +156,7 @@ class _BackupScreenState extends State<BackupScreen> {
     setState(() => _auto = v);
     if (v) {
       await _run(() async {
-        if (await autoBackupIfDue()) _msg('انرفعت أول نسخة تلقائية ✅');
+        if (await autoBackupIfDue()) _msg('رُفعت أول نسخة تلقائية ✅');
       });
     }
   }
@@ -181,7 +181,7 @@ class _BackupScreenState extends State<BackupScreen> {
           if (_busy) const LinearProgressIndicator(),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('النسخة فيها كل ملفاتك بنيكسا + قوالب المستمسكات + الإعدادات (بدون الرمز السري).',
+            child: Text('تحتوي النسخة على كل ملفاتك في نيكسا + قوالب المستمسكات + الإعدادات (بدون الرمز السري).',
                 style: TextStyle(height: 1.6)),
           ),
           // ── Google Drive ──
@@ -195,23 +195,23 @@ class _BackupScreenState extends State<BackupScreen> {
                 leading: CircleAvatar(child: Icon(signed ? Icons.verified_user_rounded : Icons.account_circle_rounded)),
                 title: Text(signed ? _email! : 'تسجيل الدخول بحساب Google'),
                 subtitle: Text(signed
-                    ? 'نيكسا تشوف بس ملفاتها بالدرايف (مجلد "${GoogleConfig.backupFolderName}")'
-                    : 'حتى ترفع النسخ مباشرة للدرايف وتسترجعها من أي جهاز'),
+                    ? 'لا يرى نيكسا إلا ملفاته في Google Drive (مجلد "${GoogleConfig.backupFolderName}")'
+                    : 'لرفع النسخ مباشرة إلى Google Drive واستعادتها من أي جهاز'),
                 trailing: signed
                     ? TextButton(onPressed: _busy ? null : _signOut, child: const Text('خروج'))
                     : FilledButton(onPressed: _busy ? null : _signIn, child: const Text('دخول')),
               ),
             ),
             if (signed) ...[
-              tile(Icons.cloud_upload_rounded, 'رفع نسخة للدرايف هسه',
-                  _last == null ? 'ما انرفعت نسخة بعد' : 'آخر رفع: ${_fmt(_last!)}', _upload),
-              tile(Icons.cloud_download_rounded, 'استرجاع من الدرايف', 'تختار من النسخ المرفوعة. الموجود ما ينمسح',
+              tile(Icons.cloud_upload_rounded, 'رفع نسخة إلى Google Drive الآن',
+                  _last == null ? 'لم تُرفع أي نسخة بعد' : 'آخر رفع: ${_fmt(_last!)}', _upload),
+              tile(Icons.cloud_download_rounded, 'استعادة من Google Drive', 'تختار من النسخ المرفوعة. الموجود لا يُحذف',
                   _restoreDrive),
               Card(
                 child: SwitchListTile(
                   secondary: const Icon(Icons.autorenew_rounded, size: 30),
-                  title: const Text('نسخ تلقائي يومي للدرايف'),
-                  subtitle: const Text('مرة باليوم وقت تفتح نيكسا، ويبقي آخر 10 نسخ تلقائية'),
+                  title: const Text('نسخ تلقائي يومي إلى Google Drive'),
+                  subtitle: const Text('مرة في اليوم عند فتح نيكسا، ويحتفظ بآخر 10 نسخ تلقائية'),
                   value: _auto,
                   onChanged: _busy ? null : _toggleAuto,
                 ),
@@ -224,13 +224,13 @@ class _BackupScreenState extends State<BackupScreen> {
               mobile ? 'حفظ على الهاتف' : 'حفظ على اللابتوب', 'تختار المجلد', _saveLocal),
           tile(Icons.cloud_rounded, 'MEGA',
               mobile
-                  ? 'يفتح المشاركة، واختار تطبيق MEGA وارفعها'
-                  : 'احفظها بمجلد MEGA باللابتوب فتترفع تلقائياً',
+                  ? 'تُفتح المشاركة، فاختر تطبيق MEGA وارفعها'
+                  : 'احفظها في مجلد MEGA على اللابتوب فتُرفع تلقائياً',
               mobile ? _share : _saveLocal),
-          tile(Icons.share_rounded, 'مشاركة لأي تطبيق', 'واتساب، تلغرام، إيميل...', _share),
+          tile(Icons.share_rounded, 'مشاركة إلى أي تطبيق', 'واتساب، تيليغرام، بريد إلكتروني...', _share),
           const Divider(height: 32),
-          tile(Icons.settings_backup_restore_rounded, 'استرجاع من ملف نسخة',
-              'من الهاتف أو اللابتوب أو مجلد MEGA. الملفات الموجودة ما تنمسح', _restoreFile),
+          tile(Icons.settings_backup_restore_rounded, 'استعادة من ملف نسخة',
+              'من الهاتف أو اللابتوب أو مجلد MEGA. الملفات الموجودة لا تُحذف', _restoreFile),
         ],
       ),
     );

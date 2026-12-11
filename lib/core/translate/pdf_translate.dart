@@ -97,7 +97,7 @@ Future<PdfTranslateResult> translatePdf(
                     tx,
                     textDirection: toArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
                     style: pw.TextStyle(
-                      // العربي بخط نوتو نسخ (أشكال الحروف كاملة) والإنگليزي بتجوال
+                      // العربي بخط نوتو نسخ (أشكال الحروف كاملة) والإنجليزي بتجوال
                       font: toArabic && arabicFont != null ? arabicFont : font,
                       fontFallback: [font],
                       fontSize: l.height * 0.82,
@@ -182,7 +182,7 @@ List<PdfLine> linesFromText(String full, List<(double, double, double, double)> 
 }
 
 /// نص عربي مقروء بالترتيب المرئي: نقلب ترتيب المقاطع ونقلب حروف المقاطع العربية بس
-/// (الأرقام والإنگليزي جوه السطر تبقى بترتيبها).
+/// (الأرقام والإنجليزي جوه السطر تبقى بترتيبها).
 String visualToLogical(String s) {
   final runs = <(bool, List<int>)>[];
   for (final c in s.runes) {

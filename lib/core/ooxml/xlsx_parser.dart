@@ -29,7 +29,7 @@ XlsxWorkbook parseXlsx(Uint8List bytes) {
   final pkg = OoxmlPackage(bytes);
   const wbPath = 'xl/workbook.xml';
   final wb = pkg.xml(wbPath);
-  if (wb == null) throw const FormatException('ملف إكسل غير صالح (ما بيه workbook.xml)');
+  if (wb == null) throw const FormatException('ملف إكسل غير صالح (لا يحتوي على workbook.xml)');
   final wbRels = pkg.rels(wbPath);
 
   var date1904 = false;

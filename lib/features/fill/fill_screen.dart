@@ -33,7 +33,7 @@ class _FillScreenState extends State<FillScreen> {
   bool _word = true, _pdf = true;
 
   Future<void> _pickTemplate() async {
-    final f = await pickStoredFiles(context, kinds: {FileKind.word}, multiple: false, title: 'القالب (وورد فيه {{الحقل}})');
+    final f = await pickStoredFiles(context, kinds: {FileKind.word}, multiple: false, title: 'القالب (وورد يحتوي على {{الحقل}})');
     if (f.isEmpty) return;
     final b = await File(f.first.path).readAsBytes();
     setState(() {
@@ -63,7 +63,7 @@ class _FillScreenState extends State<FillScreen> {
       for (var r = fr.headerRow + 1; r < s.rows.length; r++)
         if (s.rows[r].any((c) => c.trim().isNotEmpty)) s.rows[r],
     ];
-    final out = await runWithProgress(context, 'جاري تعبئة ${rows.length} ملف...', () async {
+    final out = await runWithProgress(context, 'جارٍ تعبئة ${rows.length} ملف...', () async {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');
@@ -89,7 +89,7 @@ class _FillScreenState extends State<FillScreen> {
       }
       return files;
     });
-    if (out != null && mounted) await deliverOutputs(context, out, title: 'خلصت التعبئة ✅');
+    if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتملت التعبئة ✅');
   }
 
   @override
@@ -101,23 +101,23 @@ class _FillScreenState extends State<FillScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          const Text('١. سوي قالب وورد واكتب بمكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}  {{الرقم الإحصائي}}  {{الرتبة}}',
+          const Text('١. أنشئ قالب وورد واكتب مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}  {{الرقم الإحصائي}}  {{الرتبة}}',
               style: TextStyle(height: 1.7)),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.description_rounded),
-            label: Text(_tplFile == null ? 'اختار القالب' : _tplFile!.name),
+            label: Text(_tplFile == null ? 'اختر القالب' : _tplFile!.name),
             onPressed: _pickTemplate,
           ),
           if (_tpl != null)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text(_fields.isEmpty ? '⚠️ ما لگينا أي {{حقل}} بالقالب' : 'الحقول: ${_fields.join('، ')}'),
+              child: Text(_fields.isEmpty ? '⚠️ لم نجد أي {{حقل}} في القالب' : 'الحقول: ${_fields.join('، ')}'),
             ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
             icon: const Icon(Icons.grid_on_rounded),
-            label: Text(data == null ? '٢. اختار ملف البيانات' : data.name),
+            label: Text(data == null ? '٢. اختر ملف البيانات' : data.name),
             onPressed: _pickData,
           ),
           if (data != null && data.sheets.length > 1)
@@ -135,30 +135,30 @@ class _FillScreenState extends State<FillScreen> {
                     dense: true,
                     title: Text('{{$f}}'),
                     trailing: Text(
-                      matchColumn(f, fr.headers) >= 0 ? '← ${fr.headers[matchColumn(f, fr.headers)]}' : '⚠️ ما لگيت عمود',
+                      matchColumn(f, fr.headers) >= 0 ? '← ${fr.headers[matchColumn(f, fr.headers)]}' : '⚠️ لم أجد عمود',
                       style: TextStyle(color: matchColumn(f, fr.headers) >= 0 ? null : Theme.of(context).colorScheme.error),
                     ),
                   ),
               ]),
             ),
           if (fr != null && fr.headerRow < 0)
-            const Text('⚠️ ما لگينا صف عناوين بالبيانات'),
+            const Text('⚠️ لم نجد صف عناوين في البيانات'),
           CheckboxListTile(value: _word, onChanged: (v) => setState(() => _word = v ?? true), title: const Text('ملف وورد لكل صف')),
           CheckboxListTile(value: _pdf, onChanged: (v) => setState(() => _pdf = v ?? true), title: const Text('PDF واحد بكل الصفوف (للطباعة)')),
           BlockedReason(_tpl == null
-              ? 'اختار قالب الوورد أول (الخطوة ١)'
+              ? 'اختر قالب الوورد أولاً (الخطوة ١)'
               : _fields.isEmpty
-                  ? 'القالب ما بيه حقول مثل {{الاسم}}، اكتبها بالوورد بين قوسين مزدوجين'
+                  ? 'القالب لا يحتوي على حقول مثل {{الاسم}}، اكتبها في الوورد بين قوسين مزدوجين'
                   : data == null
-                      ? 'اختار ملف البيانات (الخطوة ٢)'
+                      ? 'اختر ملف البيانات (الخطوة ٢)'
                       : (fr?.headerRow ?? -1) < 0
-                          ? 'ملف البيانات ما بيه صف عناوين'
+                          ? 'ملف البيانات لا يحتوي على صف عناوين'
                           : (!_word && !_pdf)
-                              ? 'أشّر على وورد أو PDF أو الاثنين'
+                              ? 'أشّر على وورد أو PDF أو كليهما'
                               : null),
           FilledButton.icon(
             icon: const Icon(Icons.dynamic_feed_rounded),
-            label: const Text('عبّي'),
+            label: const Text('املأ'),
             onPressed: (_tpl == null || data == null || _fields.isEmpty || (fr?.headerRow ?? -1) < 0 || (!_word && !_pdf)) ? null : _run,
           ),
         ],

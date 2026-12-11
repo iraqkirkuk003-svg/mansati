@@ -11,7 +11,7 @@ import '../text_decode.dart' show decodeCp1256;
 class _Cfb {
   _Cfb(this.b) {
     if (b.length < 512 || b[0] != 0xD0 || b[1] != 0xCF || b[2] != 0x11 || b[3] != 0xE0) {
-      throw const FormatException('مو ملف أوفيس قديم صالح');
+      throw const FormatException('ليس ملف أوفيس قديماً صالحاً');
     }
     sectorSize = 1 << _u16(30);
     miniSectorSize = 1 << _u16(32);
@@ -264,7 +264,7 @@ int _u32(Uint8List d, int o) => ByteData.sublistView(d, o, o + 4).getUint32(0, E
 XlsxWorkbook parseXls(Uint8List bytes) {
   final cfb = _Cfb(bytes);
   final stream = cfb.stream(['Workbook', 'Book']);
-  if (stream == null) throw const FormatException('الملف ما بيه جدول إكسل');
+  if (stream == null) throw const FormatException('لا يحتوي الملف على جدول إكسل');
   final recs = _records(stream);
 
   var biff8 = true;

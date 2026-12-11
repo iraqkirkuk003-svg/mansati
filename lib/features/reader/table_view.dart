@@ -156,7 +156,7 @@ class _DataTableViewState extends State<DataTableView> {
                                       Clipboard.setData(ClipboardData(text: row[c]));
                                       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                         duration: const Duration(seconds: 1),
-                                        content: Text('انسخت: ${colName(c)}${r + 1}'),
+                                        content: Text('نُسخت: ${colName(c)}${r + 1}'),
                                       ));
                                     }),
                           ]);

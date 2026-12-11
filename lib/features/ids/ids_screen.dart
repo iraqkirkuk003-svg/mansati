@@ -169,7 +169,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
           if (_mode == LayoutMode.duplex)
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Text('اطبع على الوجهين واختار "قلب من الحافة الطويلة". الظهر ينطبع بنفس مكان الوجه بالضبط حتى من تقصه يطلع متطابق.',
+              child: Text('اطبع على الوجهين واختر "قلب من الحافة الطويلة". يُطبع الظهر في مكان الوجه نفسه تماماً، فيتطابقان عند القص.',
                   style: TextStyle(height: 1.6)),
             ),
           SwitchListTile(
@@ -177,7 +177,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
             onChanged: (v) => setState(() => _guides = v),
             title: const Text('خطوط قص خفيفة'),
           ),
-          const Text('⚠️ بنافذة الطباعة خلي الحجم "100%" أو "الحجم الفعلي" (مو ملاءمة للصفحة) حتى القياس يطلع حقيقي.',
+          const Text('⚠️ في نافذة الطباعة اجعل الحجم "100%" أو "الحجم الفعلي" (وليس ملاءمة للصفحة) ليكون القياس حقيقياً.',
               style: TextStyle(height: 1.6)),
           const SizedBox(height: 8),
           FilledButton.icon(
@@ -194,10 +194,10 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'أضف مستمسك (البطاقة الوطنية، السكن، التموينية، تأييد السكن، الهوية العسكرية...).\n'
-              'بالهاتف: الماسح يكتشف حواف البطاقة وحده ويعدل الميلان.\n'
-              'بعدها تختار الوضوح، وتنطبع بقياسها الحقيقي على A4.\n'
-              'كل المعالجة على جهازك، وما ينرسل شي لأي مكان.',
+              'أضف مستمسكاً (البطاقة الوطنية، السكن، التموينية، تأييد السكن، الهوية العسكرية...).\n'
+              'على الهاتف: يكتشف الماسح حواف البطاقة تلقائياً ويصحح الميلان.\n'
+              'بعدها تختار الوضوح، وتُطبع بقياسها الحقيقي على A4.\n'
+              'كل المعالجة على جهازك، ولا يُرسل شيء إلى أي مكان.',
               style: TextStyle(height: 1.8),
             ),
           ),
@@ -221,7 +221,7 @@ class PrintPreview extends StatelessWidget {
           IconButton(
             tooltip: 'حفظ بنيكسا',
             icon: const Icon(Icons.save_rounded),
-            onPressed: () => deliverOutputs(context, [(name, bytes)], title: 'انحفظ ✅'),
+            onPressed: () => deliverOutputs(context, [(name, bytes)], title: 'حُفظ ✅'),
           ),
         ],
       ),
@@ -298,7 +298,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        FilledButton.icon(icon: const Icon(Icons.portrait_rounded), label: Text(photo == null ? 'اختار صورة' : 'تغيير الصورة'), onPressed: _pick),
+        FilledButton.icon(icon: const Icon(Icons.portrait_rounded), label: Text(photo == null ? 'اختر صورة' : 'تغيير الصورة'), onPressed: _pick),
         if (photo != null && t != null) ...[
           const SizedBox(height: 12),
           Center(child: SizedBox(width: 160, child: AspectRatio(aspectRatio: t.aspect, child: Image.memory(photo, fit: BoxFit.cover)))),
@@ -337,7 +337,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
           ),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('إزالة الخلفية وتغيير لونها: بالتحديث الجاي.', style: TextStyle(height: 1.6)),
+            child: Text('إزالة الخلفية وتغيير لونها: في التحديث القادم.', style: TextStyle(height: 1.6)),
           ),
         ],
       ],
@@ -397,7 +397,7 @@ class _TemplatesTabState extends State<_TemplatesTab> {
                 contentPadding: EdgeInsets.zero,
                 value: two,
                 onChanged: (v) => setD(() => two = v ?? false),
-                title: const Text('بيه وجه وظهر'),
+                title: const Text('له وجه وظهر'),
               ),
             ]),
           ),
@@ -444,7 +444,7 @@ class _TemplatesTabState extends State<_TemplatesTab> {
       children: [
         FilledButton.icon(icon: const Icon(Icons.add_rounded), label: const Text('قالب جديد'), onPressed: () => _edit(null)),
         const SizedBox(height: 8),
-        const Text('قيس مستمسكك بالمسطرة مرة وحدة وعدّل القالب إذا يختلف. القياس ينحفظ للمرات الجاية.',
+        const Text('قِس مستمسكك بالمسطرة مرة واحدة وعدّل القالب إذا اختلف. يُحفظ القياس للمرات القادمة.',
             style: TextStyle(height: 1.6)),
         for (final t in _all)
           ListTile(

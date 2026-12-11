@@ -74,7 +74,7 @@ OAuthTokens _parseTokens(http.Response r, {String? keepRefresh, String? keepEmai
   final body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
   if (r.statusCode != 200 || body['access_token'] == null) {
     final err = body['error'] ?? r.statusCode;
-    if (err == 'invalid_grant') throw OAuthError('انتهت صلاحية الدخول، سجل دخول من جديد');
+    if (err == 'invalid_grant') throw OAuthError('انتهت صلاحية الدخول، سجّل الدخول من جديد');
     throw OAuthError('Google رفض الطلب ($err ${body['error_description'] ?? ''})'.trim());
   }
   return OAuthTokens(
@@ -146,13 +146,13 @@ class LoopbackReceiver {
         req.response.headers.contentType = ContentType.html;
         req.response.write('<!doctype html><html dir="rtl" lang="ar"><meta charset="utf-8">'
             '<body style="font-family:sans-serif;text-align:center;padding-top:80px">'
-            '<h2>${ok ? 'تم تسجيل الدخول ✅' : 'ما تم تسجيل الدخول ❌'}</h2>'
-            '<p>${ok ? 'ارجع لنيكسا، تكدر تسد هاي الصفحة.' : 'ارجع لنيكسا وحاول مرة ثانية.'}</p></body></html>');
+            '<h2>${ok ? 'تم تسجيل الدخول ✅' : 'لم يتم تسجيل الدخول ❌'}</h2>'
+            '<p>${ok ? 'ارجع إلى نيكسا، يمكنك إغلاق هذه الصفحة.' : 'ارجع إلى نيكسا وحاول مرة أخرى.'}</p></body></html>');
         await req.response.close();
         if (q['error'] != null) {
-          throw OAuthError(q['error'] == 'access_denied' ? 'انلغى تسجيل الدخول' : 'خطأ من Google: ${q['error']}');
+          throw OAuthError(q['error'] == 'access_denied' ? 'أُلغي تسجيل الدخول' : 'خطأ من Google: ${q['error']}');
         }
-        if (q['state'] != state) throw OAuthError('رد غير متوقع، حاول مرة ثانية');
+        if (q['state'] != state) throw OAuthError('رد غير متوقع، حاول مرة أخرى');
         return q['code']!;
       }
       throw OAuthError('انتهى وقت تسجيل الدخول');

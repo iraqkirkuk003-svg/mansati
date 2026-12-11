@@ -45,7 +45,7 @@ class IncomingFiles {
       await openStoredFile(ctx, added.first);
     } else {
       ScaffoldMessenger.of(ctx).showSnackBar(
-        SnackBar(content: Text('وصلت ${added.length} ملفات، تلگاها بالقارئ')),
+        SnackBar(content: Text('وصلت ${added.length} ملفات، ستجدها في القارئ')),
       );
     }
   }

@@ -15,6 +15,6 @@ Future<PdfFonts> loadPdfFonts() async {
 
 pw.Font? _tajawal;
 
-/// خط الترجمة بالـ PDF: تجوال يغطي العربي والإنگليزي سوة.
+/// خط الترجمة بالـ PDF: تجوال يغطي العربي والإنجليزي سوة.
 Future<pw.Font> loadTranslateFont() async =>
     _tajawal ??= pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Regular.ttf'));

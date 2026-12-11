@@ -20,10 +20,10 @@ class PrintScreen extends StatelessWidget {
   const PrintScreen({super.key});
 
   Future<void> _go(BuildContext context) async {
-    final f = await pickStoredFiles(context, multiple: false, title: 'اختار الملف للطباعة');
+    final f = await pickStoredFiles(context, multiple: false, title: 'اختر الملف للطباعة');
     if (f.isEmpty || !context.mounted) return;
     final file = f.first;
-    final bytes = await runWithProgress(context, 'جاري التجهيز...', () async {
+    final bytes = await runWithProgress(context, 'جارٍ التجهيز...', () async {
       final b = await File(file.path).readAsBytes();
       switch (file.kind) {
         case FileKind.pdf:
@@ -42,7 +42,7 @@ class PrintScreen extends StatelessWidget {
         case FileKind.text:
           return textToPdf(decodeText(b), await loadPdfFonts());
         case FileKind.legacyOffice || FileKind.unknown:
-          throw 'نوع الملف ما ينطبع من هنا (احفظه بصيغة حديثة أو PDF)';
+          throw 'لا يمكن طباعة هذا النوع من هنا (احفظه بصيغة حديثة أو PDF)';
       }
     });
     if (bytes == null || !context.mounted) return;
@@ -60,13 +60,13 @@ class PrintScreen extends StatelessWidget {
             const Icon(Icons.print_rounded, size: 64),
             const SizedBox(height: 12),
             const Text(
-              'اختار أي ملف (PDF، وورد، إكسل، بوربوينت، صورة، نص).\n'
-              'بنافذة الطباعة تختار: كل الصفحات أو صفحات محددة (مثل 1-3، 5)، عدد النسخ، حجم الورق، والطباعة على الوجهين.',
+              'اختر أي ملف (PDF، وورد، إكسل، بوربوينت، صورة، نص).\n'
+              'في نافذة الطباعة تختار: كل الصفحات أو صفحات محددة (مثل 1-3، 5)، وعدد النسخ، وحجم الورق، والطباعة على الوجهين.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.8),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(icon: const Icon(Icons.folder_open_rounded), label: const Text('اختار ملف'), onPressed: () => _go(context)),
+            FilledButton.icon(icon: const Icon(Icons.folder_open_rounded), label: const Text('اختر ملفاً'), onPressed: () => _go(context)),
           ]),
         ),
       ),

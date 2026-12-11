@@ -46,7 +46,7 @@ class ImageFileView extends StatelessWidget {
           File(path),
           errorBuilder: (_, __, ___) => const Padding(
             padding: EdgeInsets.all(24),
-            child: Text('ما گدرنا نعرض الصورة (الصيغة غير مدعومة على هذا الجهاز)'),
+            child: Text('تعذّر عرض الصورة (الصيغة غير مدعومة على هذا الجهاز)'),
           ),
         ),
       ),
@@ -76,7 +76,7 @@ class _LoaderState<T> extends State<_Loader<T>> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('ما گدرنا نقرا الملف:\n${snap.error}', textAlign: TextAlign.center),
+              child: Text('تعذّرت قراءة الملف:\n${snap.error}', textAlign: TextAlign.center),
             ),
           );
         }
@@ -141,7 +141,7 @@ class _ExcelFileViewState extends State<ExcelFileView> {
     return _Loader<XlsxWorkbook>(
       load: () async => compute(parseSpreadsheet, await File(widget.path).readAsBytes()),
       builder: (context, wb) {
-        if (wb.sheets.isEmpty) return const Center(child: Text('ما بيه أوراق'));
+        if (wb.sheets.isEmpty) return const Center(child: Text('لا توجد أوراق'));
         final s = wb.sheets[_sheet.clamp(0, wb.sheets.length - 1)];
         return Column(
           children: [
@@ -169,7 +169,7 @@ class _ExcelFileViewState extends State<ExcelFileView> {
             if (s.merged.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('ملاحظة: بالورقة ${s.merged.length} خلايا مدموجة، قيمتها تنعرض بأول خلية.',
+                child: Text('ملاحظة: في الورقة ${s.merged.length} خلايا مدموجة، تُعرض قيمتها في أول خلية.',
                     style: Theme.of(context).textTheme.bodySmall),
               ),
             Expanded(child: DataTableView(key: ValueKey(_sheet), rows: s.rows)),
@@ -372,12 +372,12 @@ class _PowerPointFileViewState extends State<PowerPointFileView> {
     return _Loader<PptxPresentation>(
       load: () async => compute(parsePptx, await File(widget.path).readAsBytes()),
       builder: (context, pres) {
-        if (pres.slides.isEmpty) return const Center(child: Text('ما بيه شرائح'));
+        if (pres.slides.isEmpty) return const Center(child: Text('لا توجد شرائح'));
         return Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-              child: Text('عرض نصوص الشرائح وصورها وجداولها (بدون التصميم الأصلي)',
+              child: Text('عرض نصوص الشرائح وصورها وجداولها (دون التصميم الأصلي)',
                   style: Theme.of(context).textTheme.bodySmall),
             ),
             Expanded(

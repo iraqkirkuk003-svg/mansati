@@ -168,17 +168,17 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'الرقم الإحصائي'), findsWidgets);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
     await tester.pump();
-    expect(find.textContaining('لازم كل هذني يتطابقون سوة'), findsOneWidget);
+    expect(find.textContaining('يجب أن تتطابق كل هذه معاً'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
     await tester.pump();
     // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
-    expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsOneWidget);
+    expect(find.text('اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton).last).onPressed, isNull);
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
-    expect(find.text('اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'), findsNothing);
+    expect(find.text('اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'), findsNothing);
     await tester.tap(find.text('دقّق'));
     await tester.pumpAndSettle();
     expect(got, isNotNull);
@@ -221,7 +221,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final btn = find.textContaining('طابق على الرقم الإحصائي بس');
+    final btn = find.textContaining('طابق على الرقم الإحصائي فقط');
     expect(btn, findsOneWidget);
     await tester.tap(btn);
     await tester.pumpAndSettle();
@@ -229,7 +229,7 @@ void main() {
     // بعد إعادة التدقيق: يطلع زر التطبيق والفروقات أكثر من قبل
     expect(btn, findsNothing);
     expect(find.text('طبّق التصحيحات'), findsOneWidget);
-    expect(find.text('شنو تريد تاخذ من المرجع وتطبقه ع الملفات؟'), findsOneWidget);
+    expect(find.text('ماذا تريد أن تأخذ من المرجع وتطبّقه على الملفات؟'), findsOneWidget);
     final single = rerun(['stat']);
     expect(single.sheets.fold<int>(0, (a, s) => a + s.count(RowStatus.diff)), greaterThan(changed));
   });

@@ -97,7 +97,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       ));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نشارك: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -131,8 +131,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                      'صور الورقة أو البطاقة: الماسح يكتشف الحواف وحده، يعدل الميلان، ويوضح الكتابة.\n'
-                      'تگدر تمسح عدة صفحات أو تضيف صور من المعرض، وتطلعها PDF واحد أو تشاركها مباشرة.',
+                      'صوّر الورقة أو البطاقة: يكتشف الماسح الحواف تلقائياً، ويصحح الميلان، ويوضح الكتابة.\n'
+                      'يمكنك مسح عدة صفحات أو إضافة صور من المعرض، وإخراجها PDF واحداً أو مشاركتها مباشرة.',
                       textAlign: TextAlign.center,
                       style: TextStyle(height: 1.8),
                     ),
@@ -151,7 +151,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       onTap: () => _edit(i),
                       leading: SizedBox(width: 56, height: 72, child: Image.memory(_pages[i].bytes, fit: BoxFit.cover)),
                       title: Text('صفحة ${i + 1}'),
-                      subtitle: const Text('اضغط حتى تعدل الوضوح أو الإطار'),
+                      subtitle: const Text('اضغط لتعديل الوضوح أو الإطار'),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
                           tooltip: 'حذف',

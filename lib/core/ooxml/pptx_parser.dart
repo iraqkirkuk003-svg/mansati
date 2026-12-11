@@ -66,7 +66,7 @@ PptxPresentation parsePptx(Uint8List bytes) {
   final pkg = OoxmlPackage(bytes);
   const presPath = 'ppt/presentation.xml';
   final pres = pkg.xml(presPath);
-  if (pres == null) throw const FormatException('ملف بوربوينت غير صالح (ما بيه presentation.xml)');
+  if (pres == null) throw const FormatException('ملف بوربوينت غير صالح (لا يحتوي على presentation.xml)');
   final rels = pkg.rels(presPath);
   final slides = <PptxSlide>[];
   for (final sid in descendantsNamed(pres, 'sldId')) {

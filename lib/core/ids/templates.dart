@@ -67,10 +67,10 @@ class IdTemplate {
 const builtInTemplates = <IdTemplate>[
   IdTemplate(id: 'national', name: 'البطاقة الوطنية', widthMm: 85.6, heightMm: 54, twoSided: true),
   IdTemplate(id: 'residence', name: 'بطاقة السكن', widthMm: 85.6, heightMm: 54, twoSided: true,
-      note: 'تحقق: بطاقات السكن القديمة الورقية قياسها يختلف'),
+      note: 'تحقق: قياس بطاقات السكن الورقية القديمة مختلف'),
   IdTemplate(id: 'military', name: 'الهوية العسكرية', widthMm: 85.6, heightMm: 54, twoSided: true),
   IdTemplate(id: 'ration', name: 'البطاقة التموينية', widthMm: 150, heightMm: 105, twoSided: true,
-      kind: TemplateKind.document, note: 'تحقق: قيس بطاقتك بالمسطرة وعدّل القياس'),
+      kind: TemplateKind.document, note: 'تحقق: قِس بطاقتك بالمسطرة وعدّل القياس'),
   IdTemplate(id: 'residence_cert', name: 'تأييد السكن', widthMm: 210, heightMm: 297,
       kind: TemplateKind.document),
   IdTemplate(id: 'a4', name: 'ورقة A4', widthMm: 210, heightMm: 297, kind: TemplateKind.document),

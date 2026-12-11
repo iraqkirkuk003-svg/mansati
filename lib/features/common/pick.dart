@@ -13,7 +13,7 @@ Future<List<StoredFile>> pickStoredFiles(
   BuildContext context, {
   Set<FileKind>? kinds,
   bool multiple = true,
-  String title = 'اختار الملفات',
+  String title = 'اختر الملفات',
 }) async {
   final store0 = await FileStore.instance();
   final inStore = store0.files.where((f) => kinds == null || kinds.contains(f.kind)).length;
@@ -52,7 +52,7 @@ Future<List<StoredFile>> pickStoredFiles(
           ListTile(
             leading: const Icon(Icons.inventory_2_rounded),
             title: const Text('من ملفاتي بنيكسا'),
-            subtitle: Text(inStore == 0 ? 'ماكو ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
+            subtitle: Text(inStore == 0 ? 'لا توجد ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
             enabled: inStore > 0,
             onTap: () => Navigator.pop(ctx, 'store'),
           ),
@@ -73,7 +73,7 @@ Future<List<StoredFile>> pickStoredFiles(
       return [for (final x in xs) await store.add(x.name, await x.readAsBytes())];
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نجيب الصورة: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: $e')));
       }
       return [];
     }
@@ -89,7 +89,7 @@ Future<List<StoredFile>> pickStoredFiles(
     final filtered = kinds == null ? out : out.where((f) => kinds.contains(f.kind)).toList();
     if (filtered.length < out.length && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تجاهل ملفات نوعها ما يناسب هذا القسم')),
+        const SnackBar(content: Text('تم تجاهل ملفات لا يناسب نوعها هذا القسم')),
       );
     }
     return filtered;
@@ -99,7 +99,7 @@ Future<List<StoredFile>> pickStoredFiles(
   if (!context.mounted) return [];
   if (files.isEmpty) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('ماكو ملفات مناسبة بنيكسا بعد')));
+        .showSnackBar(const SnackBar(content: Text('لا توجد ملفات مناسبة في نيكسا بعد')));
     return [];
   }
   final selected = <StoredFile>{};
@@ -170,9 +170,9 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('صار خطأ'),
+          title: const Text('حدث خطأ'),
           content: Text('$e'),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
     }

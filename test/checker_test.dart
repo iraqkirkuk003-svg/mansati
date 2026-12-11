@@ -177,7 +177,7 @@ void main() {
       expect(loadTableFile('s.xls', same).sheets.first.rows, sheet.rows);
     });
 
-    test('صحح بدون تظليل', () {
+    test('صحّح دون تظليل', () {
       final target = load('target.xlsx');
       final report = runCheck([load('ref.xlsx')], [target]);
       final out = applyEdits(target, buildCorrections(report)[target]!, highlight: false);

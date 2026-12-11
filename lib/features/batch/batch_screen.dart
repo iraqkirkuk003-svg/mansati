@@ -36,9 +36,9 @@ class _BatchScreenState extends State<BatchScreen> {
 
   Future<void> _add() async {
     final picked = await pickStoredFiles(context,
-        kinds: {FileKind.excel, FileKind.csv, FileKind.word}, title: 'اختار الملفات (إكسل، وورد، CSV)');
+        kinds: {FileKind.excel, FileKind.csv, FileKind.word}, title: 'اختر الملفات (إكسل، وورد، CSV)');
     if (picked.isEmpty || !mounted) return;
-    final loaded = await runWithProgress(context, 'جاري القراءة...', () async {
+    final loaded = await runWithProgress(context, 'جارٍ القراءة...', () async {
       return [for (final StoredFile f in picked) await compute(_loadIso, (f.name, await File(f.path).readAsBytes()))];
     });
     if (loaded != null) setState(() => _files.addAll(loaded));
@@ -61,13 +61,13 @@ class _BatchScreenState extends State<BatchScreen> {
     final prev = _preview();
     final total = prev.values.fold<int>(0, (a, l) => a + l.length);
     if (total == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما لگينا أي تطابق')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم نجد أي تطابق')));
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('راح يتغير $total خلية'),
+        title: Text('ستتغير $total خلية'),
         content: SizedBox(
           width: 420,
           height: 360,
@@ -88,14 +88,14 @@ class _BatchScreenState extends State<BatchScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final out = await runWithProgress(context, 'جاري التعديل...', () async {
+    final out = await runWithProgress(context, 'جارٍ التعديل...', () async {
       return [
         for (final e in prev.entries)
           if (applyEdits(e.key, hitsToEdits(e.value)) case final bytes)
             ('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes),
       ];
     });
-    if (out != null && mounted) await deliverOutputs(context, out, title: 'خلص التعديل ✅');
+    if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتمل التعديل ✅');
   }
 
   @override
@@ -146,14 +146,14 @@ class _BatchScreenState extends State<BatchScreen> {
             ),
           TextButton.icon(
             icon: const Icon(Icons.add_rounded),
-            label: const Text('تغيير ثاني بنفس الوقت'),
+            label: const Text('تغيير آخر في الوقت نفسه'),
             onPressed: () => setState(() => _changes.add(_Change('', ''))),
           ),
           SwitchListTile(
             value: _whole,
             onChanged: (v) => setState(() => _whole = v),
             title: const Text('الخلية كاملة'),
-            subtitle: Text(_whole ? 'يغير الخلية إذا قيمتها نفس القيمة بالضبط' : 'يغير الكلمة وين ما تكون داخل النص'),
+            subtitle: Text(_whole ? 'يغيّر الخلية إذا كانت قيمتها مطابقة تماماً' : 'يغيّر الكلمة أينما كانت داخل النص'),
           ),
           if (_whole)
             SwitchListTile(
@@ -164,7 +164,7 @@ class _BatchScreenState extends State<BatchScreen> {
             ),
           if (fields.isNotEmpty)
             Row(children: [
-              const Text('بعمود: '),
+              const Text('في العمود: '),
               Expanded(
                 child: DropdownButton<String?>(
                   isExpanded: true,
@@ -181,8 +181,8 @@ class _BatchScreenState extends State<BatchScreen> {
           BlockedReason(total > 0
               ? null
               : _files.isEmpty
-                  ? 'اضغط "إضافة ملفات" واختار الملفات الي تريد تعدلها'
-                  : 'ماكو خلايا تطابق الي كتبته بالملفات المختارة. تأكد من النص أو اختار "كل الأعمدة"'),
+                  ? 'اضغط "إضافة ملفات" واختر الملفات التي تريد تعديلها'
+                  : 'لا توجد خلايا تطابق ما كتبته في الملفات المختارة. تأكد من النص أو اختر "كل الأعمدة"'),
           FilledButton.icon(
             icon: const Icon(Icons.auto_fix_high_rounded),
             label: Text('تعديل ($total)'),
@@ -190,7 +190,7 @@ class _BatchScreenState extends State<BatchScreen> {
           ),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('يشتغل على جداول الإكسل والوورد وملفات CSV. تطلع نسخ جديدة والخلايا المعدلة مظللة بالأصفر.',
+            child: Text('يعمل على جداول الإكسل والوورد وملفات CSV. تُنشأ نسخ جديدة والخلايا المعدّلة مظللة بالأصفر.',
                 style: TextStyle(height: 1.6)),
           ),
         ],

@@ -206,7 +206,7 @@ Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes,
     if (folderPath != null) 'path': folderPath,
   });
   final r = await http.post(uri, body: bytes).timeout(const Duration(minutes: 5));
-  if (r.statusCode == 403) throw 'الرمز غلط';
+  if (r.statusCode == 403) throw 'الرمز خاطئ';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
 }
 

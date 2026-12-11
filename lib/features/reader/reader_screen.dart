@@ -34,7 +34,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (store == null) return;
     setState(() => _busy = true);
     try {
-      final picked = await FilePicker.pickFiles(dialogTitle: 'اختار ملف أو أكثر');
+      final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملفاً أو أكثر');
       final added = <StoredFile>[];
       for (final pf in picked) {
         final bytes = await pf.readAsBytes();
@@ -47,12 +47,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         if (mounted) setState(() {});
       } else if (added.length > 1) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('انضافت ${added.length} ملفات')));
+            .showSnackBar(SnackBar(content: Text('أُضيفت ${added.length} ملفات')));
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('ما گدرنا نفتح الملف: $e')));
+            .showSnackBar(SnackBar(content: Text('تعذّر فتح الملف: $e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -64,7 +64,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حذف من نيكسا؟'),
-        content: Text('"${f.name}" ينحذف من نيكسا بس. الملف الأصلي بجهازك يبقى مثل ما هو.'),
+        content: Text('"${f.name}" سيُحذف من نيكسا فقط. الملف الأصلي في جهازك يبقى كما هو.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
@@ -184,10 +184,10 @@ class _Empty extends StatelessWidget {
           children: [
             Icon(Icons.menu_book_rounded, size: 64, color: theme.colorScheme.primary),
             const SizedBox(height: 16),
-            Text('ما فتحت أي ملف بعد', style: theme.textTheme.titleMedium),
+            Text('لم تفتح أي ملف بعد', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             const Text(
-              'اضغط "افتح ملف" واختار PDF أو وورد أو إكسل أو بوربوينت أو صورة أو نص أو CSV.',
+              'اضغط "افتح ملف" واختر PDF أو وورد أو إكسل أو بوربوينت أو صورة أو نص أو CSV.',
               textAlign: TextAlign.center,
             ),
           ],
@@ -207,7 +207,7 @@ Future<void> shareStoredFile(BuildContext context, StoredFile f) async {
     ));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نشارك: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: $e')));
     }
   }
 }
@@ -237,12 +237,12 @@ class ViewerScreen extends StatelessWidget {
       FileKind.legacyOffice => const _Message(
           icon: Icons.history_rounded,
           text: 'هذا ملف وورد أو بوربوينت بالصيغة القديمة (97-2003: doc / ppt).\n'
-              'القارئ يدعم: docx / pptx، وكل صيغ الإكسل (xlsx و xls القديم).\n'
-              'افتح الملف بوورد أو بوربوينت واحفظه بالصيغة الحديثة.',
+              'يدعم القارئ: docx / pptx، وكل صيغ الإكسل (xlsx و xls القديم).\n'
+              'افتح الملف في وورد أو بوربوينت واحفظه بالصيغة الحديثة.',
         ),
       FileKind.unknown => const _Message(
           icon: Icons.help_outline_rounded,
-          text: 'نوع هذا الملف غير مدعوم بالقارئ حالياً.\nتگدر تشاركه أو تفتحه بتطبيق ثاني.',
+          text: 'نوع هذا الملف غير مدعوم في القارئ حالياً.\nيمكنك مشاركته أو فتحه بتطبيق آخر.',
         ),
     };
     return Scaffold(
@@ -260,7 +260,7 @@ class ViewerScreen extends StatelessWidget {
       ),
       body: File(file.path).existsSync()
           ? body
-          : const _Message(icon: Icons.error_outline_rounded, text: 'الملف مو موجود بعد'),
+          : const _Message(icon: Icons.error_outline_rounded, text: 'الملف غير موجود بعد'),
     );
   }
 }

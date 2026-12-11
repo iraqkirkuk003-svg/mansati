@@ -22,7 +22,7 @@ class EditorScreen extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final f = await pickStoredFiles(context,
-        kinds: {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text}, multiple: false, title: 'اختار ملف للتعديل');
+        kinds: {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text}, multiple: false, title: 'اختر ملفاً للتعديل');
     if (f.isEmpty || !context.mounted) return;
     final file = f.first;
     final Widget page = switch (file.kind) {
@@ -45,12 +45,12 @@ class EditorScreen extends StatelessWidget {
             const SizedBox(height: 12),
             const Text(
               'عدّل ملفات الوورد والإكسل وCSV والنصوص.\n'
-              'التعديل يطلع بنسخة جديدة، والأصل يبقى. فيه تراجع وإعادة، والنسخ واللصق عادي من الكيبورد.',
+              'يُحفظ التعديل في نسخة جديدة، ويبقى الأصل. يتوفر تراجع وإعادة، والنسخ واللصق من لوحة المفاتيح.',
               textAlign: TextAlign.center,
               style: TextStyle(height: 1.8),
             ),
             const SizedBox(height: 16),
-            FilledButton.icon(icon: const Icon(Icons.folder_open_rounded), label: const Text('اختار ملف'), onPressed: () => _open(context)),
+            FilledButton.icon(icon: const Icon(Icons.folder_open_rounded), label: const Text('اختر ملفاً'), onPressed: () => _open(context)),
           ]),
         ),
       ),
@@ -150,7 +150,7 @@ class _WordEditorState extends State<_WordEditor> {
 
   Future<void> _save() async {
     final out = setDocxParagraphs(_bytes!, _changes);
-    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).docx', out)], title: 'انحفظت النسخة ✅');
+    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).docx', out)], title: 'حُفظت النسخة ✅');
   }
 
   @override
@@ -169,7 +169,7 @@ class _WordEditorState extends State<_WordEditor> {
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: TextField(
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'دور على فقرة...', isDense: true),
+                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن فقرة...', isDense: true),
                   onChanged: (v) => setState(() => _q = v),
                 ),
               ),
@@ -231,7 +231,7 @@ class _TableEditorState extends State<_TableEditor> {
     ];
     final out = applyEdits(t, edits, highlight: false);
     final ext = outputExtension(t, out);
-    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'انحفظت النسخة ✅');
+    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'حُفظت النسخة ✅');
   }
 
   @override
@@ -266,7 +266,7 @@ class _TableEditorState extends State<_TableEditor> {
                 ),
             ]),
           ),
-        const Padding(padding: EdgeInsets.all(4), child: Text('اضغط على أي خلية حتى تعدلها')),
+        const Padding(padding: EdgeInsets.all(4), child: Text('اضغط على أي خلية لتعديلها')),
         Expanded(
           child: DataTableView(
             key: ValueKey('$_sheet-${_changes.length}-${_h.canRedo}'),
@@ -324,7 +324,7 @@ class _TextEditorState extends State<_TextEditor> {
             onPressed: () => deliverOutputs(
               context,
               [('${baseName(widget.file.name)} (معدّل).txt', Uint8List.fromList(utf8.encode(_text.text)))],
-              title: 'انحفظت النسخة ✅',
+              title: 'حُفظت النسخة ✅',
             ),
           ),
         ],

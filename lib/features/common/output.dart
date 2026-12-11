@@ -14,7 +14,7 @@ import '../reader/reader_screen.dart';
 Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
     {String title = 'تم ✅'}) async {
   if (outputs.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما طلع أي ناتج')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
     return;
   }
   final store = await FileStore.instance();
@@ -36,7 +36,7 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('انحفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بنيكسا (بالقارئ).'),
+            Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بنيكسا (بالقارئ).'),
             const SizedBox(height: 8),
             for (final f in saved) _OutputTile(file: f),
           ],
@@ -106,11 +106,11 @@ Future<void> saveToDevice(BuildContext context, String name, String path) async 
     final uri = await FilePicker.saveFile(fileName: name, bytes: bytes, dialogTitle: 'حفظ باسم');
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(uri == null ? 'انلغى الحفظ' : 'انحفظ ✅'),
+      content: Text(uri == null ? 'أُلغي الحفظ' : 'حُفظ ✅'),
     ));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نحفظ: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: $e')));
     }
   }
 }
@@ -128,7 +128,7 @@ Future<void> printStoredFile(BuildContext context, StoredFile f) async {
     await printPdfBytes(pdf, f.name);
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نطبع: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: $e')));
     }
   }
 }

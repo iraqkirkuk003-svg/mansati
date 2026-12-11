@@ -61,7 +61,7 @@ class _LockScreenState extends State<LockScreen> {
     } else {
       setState(() {
         _pin = '';
-        _error = 'الرمز غلط، حاول مرة ثانية';
+        _error = 'الرمز خاطئ، حاول مرة أخرى';
       });
     }
   }

@@ -72,7 +72,7 @@ class GroqClient {
     bool json = false,
     double temperature = 0.1,
   }) async {
-    if (!hasKey) throw GroqException('ماكو مفتاح Groq بالتطبيق');
+    if (!hasKey) throw GroqException('لا يوجد مفتاح Groq في التطبيق');
     final model = await _pickModel();
     final content = <Map<String, dynamic>>[
       {'type': 'text', 'text': prompt},
@@ -101,8 +101,8 @@ class GroqClient {
     if (r.statusCode != 200) {
       final msg = switch (r.statusCode) {
         401 => 'مفتاح Groq غير صالح',
-        413 => 'الصورة كبيرة على الخدمة، صغّرها وجرب',
-        429 => 'تجاوزت حد الاستخدام المجاني مؤقتاً، انتظر دقيقة وجرب',
+        413 => 'الصورة كبيرة على الخدمة، صغّرها وحاول مجدداً',
+        429 => 'تجاوزت حد الاستخدام المجاني مؤقتاً، انتظر دقيقة وحاول مجدداً',
         _ => 'خطأ من Groq (${r.statusCode})',
       };
       throw GroqException(msg, status: r.statusCode);
@@ -140,8 +140,8 @@ Map<String, dynamic> decodeJsonLoose(String text) {
   if (fence != null) t = fence.group(1)!.trim();
   final start = t.indexOf('{');
   final end = t.lastIndexOf('}');
-  if (start < 0 || end <= start) throw GroqException('الجواب مو بصيغة JSON');
+  if (start < 0 || end <= start) throw GroqException('الرد ليس بصيغة JSON');
   final decoded = jsonDecode(t.substring(start, end + 1));
-  if (decoded is! Map<String, dynamic>) throw GroqException('الجواب مو بصيغة JSON');
+  if (decoded is! Map<String, dynamic>) throw GroqException('الرد ليس بصيغة JSON');
   return decoded;
 }

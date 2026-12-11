@@ -61,11 +61,11 @@ class DriveClient {
       msg = (j['error']?['message'] ?? '') as String;
     } catch (_) {}
     return switch (r.statusCode) {
-      401 => 'انتهت صلاحية الدخول، سجل دخول Google من جديد',
-      403 when msg.contains('storage') || msg.contains('quota') => 'مساحة الدرايف مليانة',
+      401 => 'انتهت صلاحية الدخول، سجّل الدخول إلى Google من جديد',
+      403 when msg.contains('storage') || msg.contains('quota') => 'مساحة Google Drive ممتلئة',
       403 => 'Google رفض الطلب: $msg',
-      404 => 'الملف ما موجود بالدرايف',
-      _ => 'خطأ بالدرايف (${r.statusCode}) $msg'.trim(),
+      404 => 'الملف غير موجود في Google Drive',
+      _ => 'خطأ في Google Drive (${r.statusCode}) $msg'.trim(),
     };
   }
 
@@ -111,7 +111,7 @@ class DriveClient {
       body: jsonEncode({'name': name, 'parents': [folderId]}),
     );
     final loc = start.headers['location'];
-    if (loc == null) throw DriveError('الدرايف ما رجع رابط الرفع');
+    if (loc == null) throw DriveError('لم يُرجع Google Drive رابط الرفع');
     final put = await _send('PUT', Uri.parse(loc), headers: {'Content-Type': mime}, body: bytes);
     return DriveFile.fromJson(jsonDecode(put.body) as Map<String, dynamic>);
   }

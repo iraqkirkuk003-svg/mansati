@@ -294,7 +294,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
             row: r,
             status: RowStatus.conflict,
             key: kRaw,
-            note: 'مكرر بالمرجع ${hits.length} مرات بمعلومات مختلفة',
+            note: 'مكرر في المرجع ${hits.length} مرات بمعلومات مختلفة',
           ));
           usedRefs.addAll(hits);
           continue;
@@ -332,7 +332,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
               key: kRaw,
               diffs: diffs,
               refRecord: rec,
-              note: 'الاسم بالمرجع: ${rec.values['name']} (ناقص أو زايد، تأكد إنه نفس الشخص)',
+              note: 'الاسم في المرجع: ${rec.values['name']} (ناقص أو زائد، تأكد أنه الشخص نفسه)',
             ));
             continue;
           }
@@ -357,12 +357,12 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
               key: kRaw,
               diffs: diffs,
               refRecord: rec,
-              note: 'الاسم موجود بالمرجع بس ${fieldLabel(key)} مختلف',
+              note: 'الاسم موجود في المرجع لكن ${fieldLabel(key)} مختلف',
             ));
             continue;
           }
         }
-        rows.add(RowResult(row: r, status: RowStatus.missing, key: kRaw, note: 'ما موجود بالمرجع'));
+        rows.add(RowResult(row: r, status: RowStatus.missing, key: kRaw, note: 'غير موجود في المرجع'));
       }
       results.add(SheetResult(
         file: f,

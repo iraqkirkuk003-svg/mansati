@@ -41,7 +41,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
   List<StoredFile> _files = [];
 
   Future<void> _pick() async {
-    final f = await pickStoredFiles(context, title: 'اختار ملف أو أكثر للتحويل');
+    final f = await pickStoredFiles(context, title: 'اختر ملفاً أو أكثر للتحويل');
     if (f.isNotEmpty) setState(() => _files = f);
   }
 
@@ -53,17 +53,17 @@ class _ConverterScreenState extends State<ConverterScreen> {
     if (kinds.length == 1 && kinds.first == FileKind.image) {
       out.add(_Conversion('صور ← PDF (بحجم A4 مع هامش)', Icons.picture_as_pdf_rounded,
           (c) => _imagesToPdf(ImageFit.a4Contain)));
-      out.add(_Conversion('صور ← PDF (تملي صفحة A4 كاملة)', Icons.fit_screen_rounded,
+      out.add(_Conversion('صور ← PDF (تملأ صفحة A4 كاملة)', Icons.fit_screen_rounded,
           (c) => _imagesToPdf(ImageFit.a4Full)));
       out.add(_Conversion('صور ← PDF (بحجمها الأصلي)', Icons.photo_size_select_actual_rounded,
           (c) => _imagesToPdf(ImageFit.original)));
-      out.add(_Conversion('صورة بيها كتابة ← وورد قابل للتعديل (يحتاج نت)', Icons.description_rounded,
+      out.add(_Conversion('صورة فيها كتابة ← وورد قابل للتعديل (يحتاج إنترنت)', Icons.description_rounded,
           (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.docx', linesToDocx('', (await readTextFromImage(ai, b)).split('\n')))])));
-      out.add(_Conversion('صورة جدول ← إكسل قابل للتعديل (يحتاج نت)', Icons.grid_on_rounded,
+      out.add(_Conversion('صورة جدول ← إكسل قابل للتعديل (يحتاج إنترنت)', Icons.grid_on_rounded,
           (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.xlsx', tablesToXlsx([(baseName(f.name), await extractTableFromImage(ai, b))]))])));
-      out.add(_Conversion('صورة جدول ← وورد بجدول (يحتاج نت)', Icons.table_view_rounded,
+      out.add(_Conversion('صورة جدول ← وورد بجدول (يحتاج إنترنت)', Icons.table_view_rounded,
           (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.docx', tablesToDocx('', [('', await extractTableFromImage(ai, b))]))])));
-      out.add(_Conversion('صورة بيها كتابة ← بوربوينت (يحتاج نت)', Icons.slideshow_rounded,
+      out.add(_Conversion('صورة فيها كتابة ← بوربوينت (يحتاج إنترنت)', Icons.slideshow_rounded,
           (c) => _eachAi((ai, f, b) async => [('${baseName(f.name)}.pptx', linesToPptx(baseName(f.name), (await readTextFromImage(ai, b)).split('\n')))])));
       return out;
     }
@@ -109,7 +109,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
             final d = await compute(parseDocx, await File(f.path).readAsBytes());
             return [('${baseName(f.name)}.txt', Uint8List.fromList(utf8.encode(d.plainText)))];
           })));
-      out.add(_Conversion('وورد ← إكسل (الجداول، وإذا ماكو: الفقرات)', Icons.grid_on_rounded, (c) => _each((f) async {
+      out.add(_Conversion('وورد ← إكسل (الجداول، وإن لم توجد: الفقرات)', Icons.grid_on_rounded, (c) => _each((f) async {
             final b = await File(f.path).readAsBytes();
             return [('${baseName(f.name)}.xlsx', tablesToXlsx(await compute(docxToTables, b)))];
           })));
@@ -209,7 +209,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
   /// PDF مصور (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
   void _needText(List<String> pages) {
     if (pages.every((p) => p.trim().isEmpty)) {
-      throw Exception('هذا PDF مصوّر وما بيه نص. حوله لصور (PDF ← صور) وبعدها صورة ← وورد/إكسل بالذكاء الاصطناعي');
+      throw Exception('هذا PDF مصوَّر لا يحتوي على نص. حوّله إلى صور (PDF ← صور) ثم صورة ← وورد/إكسل بالذكاء الاصطناعي');
     }
   }
 
@@ -227,8 +227,8 @@ class _ConverterScreenState extends State<ConverterScreen> {
   }
 
   Future<void> _run(_Conversion c) async {
-    final res = await runWithProgress(context, 'جاري التحويل...', () => c.run(context));
-    if (res != null && mounted) await deliverOutputs(context, res, title: 'خلص التحويل ✅');
+    final res = await runWithProgress(context, 'جارٍ التحويل...', () => c.run(context));
+    if (res != null && mounted) await deliverOutputs(context, res, title: 'اكتمل التحويل ✅');
   }
 
   @override
@@ -245,7 +245,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
           FilledButton.icon(
             onPressed: _pick,
             icon: const Icon(Icons.add_rounded),
-            label: Text(_files.isEmpty ? 'اختار ملفات' : 'تغيير الملفات'),
+            label: Text(_files.isEmpty ? 'اختر ملفات' : 'تغيير الملفات'),
           ),
           const SizedBox(height: 12),
           for (final f in _files)
@@ -257,12 +257,12 @@ class _ConverterScreenState extends State<ConverterScreen> {
             ),
           if (_files.isNotEmpty) const Divider(),
           if (legacy)
-            const _Note('صيغ وورد وبوربوينت القديمة (doc / ppt) ما تتحول على الهاتف أو اللابتوب بدون أوفيس. '
-                'افتحها بوورد أو بوربوينت واحفظها بالصيغة الحديثة (docx / pptx) وبعدها حولها هنا. (الإكسل القديم xls مدعوم)'),
+            const _Note('صيغ وورد وبوربوينت القديمة (doc / ppt) لا تُحوَّل على الهاتف أو اللابتوب دون أوفيس. '
+                'افتحها في وورد أو بوربوينت واحفظها بالصيغة الحديثة (docx / pptx) ثم حوّلها هنا. (الإكسل القديم xls مدعوم)'),
           if (mixed && !legacy)
-            const _Note('اخترت أنواع مختلفة. اختار ملفات من نوع واحد حتى تطلع التحويلات المناسبة.'),
+            const _Note('اخترت أنواعاً مختلفة. اختر ملفات من نوع واحد لتظهر التحويلات المناسبة.'),
           if (_files.isNotEmpty && options.isEmpty && !mixed && !legacy)
-            const _Note('ماكو تحويل متاح لهذا النوع حالياً.'),
+            const _Note('لا يوجد تحويل متاح لهذا النوع حالياً.'),
           for (final o in options)
             Card(
               child: ListTile(
@@ -278,9 +278,9 @@ class _ConverterScreenState extends State<ConverterScreen> {
                 '• إكسل (xlsx و xls) ← وورد، بوربوينت، PDF، CSV\n'
                 '• بوربوينت ← وورد، إكسل، PDF، نص\n'
                 '• PDF ← وورد، إكسل، بوربوينت، صور، نص\n'
-                '• صورة بيها كتابة أو جدول ← وورد، إكسل، بوربوينت (يحتاج نت)\n'
+                '• صورة فيها كتابة أو جدول ← وورد، إكسل، بوربوينت (يحتاج إنترنت)\n'
                 '• صور ← PDF\n• CSV ← إكسل، وورد، بوربوينت، PDF\n• نص ← وورد، إكسل، بوربوينت، PDF\n\n'
-                'وأدوات PDF (دمج، تقسيم، تدوير، ترتيب) بقسم "أدوات PDF".'),
+                'وأدوات PDF (دمج، تقسيم، تدوير، ترتيب) في قسم "أدوات PDF".'),
         ],
       ),
     );

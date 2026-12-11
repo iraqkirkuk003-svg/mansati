@@ -24,8 +24,8 @@ Future<(Uint8List, bool)?> acquireImage(BuildContext context, {bool allowScanner
         if (android && allowScanner)
           ListTile(
             leading: const Icon(Icons.document_scanner_rounded),
-            title: const Text('ماسح تلقائي (يكتشف الحواف وحده)'),
-            subtitle: const Text('بالكاميرا، على الجهاز بدون نت'),
+            title: const Text('ماسح تلقائي (يكتشف الحواف تلقائياً)'),
+            subtitle: const Text('بالكاميرا، على الجهاز دون إنترنت'),
             onTap: () => Navigator.pop(ctx, ImageSourceKind.scanner),
           ),
         if (android)
@@ -72,13 +72,13 @@ Future<(Uint8List, bool)?> acquireImage(BuildContext context, {bool allowScanner
           final x = await ImagePicker().pickImage(source: ImageSource.gallery);
           return x == null ? null : (await x.readAsBytes(), false);
         }
-        final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختار صورة');
+        final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختر صورة');
         if (files.isEmpty) return null;
         return (await files.first.readAsBytes(), false);
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نجيب الصورة: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: $e')));
     }
     return null;
   }
@@ -104,7 +104,7 @@ Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) as
     return out;
   } catch (e) {
     if (context.mounted && !'$e'.toLowerCase().contains('cancel')) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('الماسح ما اشتغل: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر تشغيل الماسح: $e')));
     }
     return const [];
   } finally {
@@ -119,11 +119,11 @@ Future<List<Uint8List>> pickImagesMulti(BuildContext context) async {
       final xs = await ImagePicker().pickMultiImage(imageQuality: 95);
       return [for (final x in xs) await x.readAsBytes()];
     }
-    final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختار صورة أو أكثر');
+    final files = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختر صورة أو أكثر');
     return [for (final f in files) await f.readAsBytes()];
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نجيب الصور: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصور: $e')));
     }
     return const [];
   }
@@ -294,12 +294,12 @@ class _ScanEditorState extends State<ScanEditor> {
                     padding: const EdgeInsets.all(8),
                     child: Text(
                       widget.alreadyCropped
-                          ? 'الماسح قص الورقة تلقائياً ✅ اختار الوضوح واضغط "تطبيق".'
+                          ? 'قصّ الماسح الورقة تلقائياً ✅ اختر الوضوح واضغط "تطبيق".'
                           : widget.photoMode
-                              ? 'حرك الزوايا الأربعة حول الوجه والكتفين.'
+                              ? 'حرّك الزوايا الأربع حول الوجه والكتفين.'
                               : (_auto
-                                  ? 'لگينا حواف الورقة تلقائياً ✅ تگدر تعدل الزوايا إذا تحتاج.'
-                                  : 'ما بانت الحواف بوضوح، حرك الزوايا الأربعة على حواف الورقة.'),
+                                  ? 'وجدنا حواف الورقة تلقائياً ✅ يمكنك تعديل الزوايا إذا احتجت.'
+                                  : 'لم تظهر الحواف بوضوح، حرّك الزوايا الأربع على حواف الورقة.'),
                       textAlign: TextAlign.center,
                     ),
                   ),

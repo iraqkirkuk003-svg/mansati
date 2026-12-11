@@ -9,13 +9,13 @@ import '../ole/xls_writer.dart';
 import '../ooxml/package.dart';
 import '../ooxml/spreadsheet.dart';
 
-/// ترجمة الملفات بنفسها (عربي ↔ إنگليزي) مع الحفاظ على تنسيقها:
+/// ترجمة الملفات بنفسها (عربي ↔ إنجليزي) مع الحفاظ على تنسيقها:
 /// وورد، إكسل (xlsx و xls)، بوربوينت، CSV ونص. (الـ PDF بملف pdf_translate.dart)
 
 /// يترجم قائمة أسطر ويرجع نفس العدد بنفس الترتيب.
 typedef LineTranslator = Future<List<String>> Function(List<String> lines);
 
-/// يقرر الاتجاه: إذا أغلب الحروف عربية نترجم للإنگليزي، وإلا للعربي.
+/// يقرر الاتجاه: إذا أغلب الحروف عربية نترجم للإنجليزي، وإلا للعربي.
 bool guessToArabic(Iterable<String> samples) {
   var ar = 0, en = 0;
   for (final s in samples) {

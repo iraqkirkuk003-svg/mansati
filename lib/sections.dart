@@ -64,7 +64,7 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'تعديل الصور',
-      subtitle: 'مسح كتابة أو إزالة أي شي، قص وإضاءة',
+      subtitle: 'مسح كتابة أو إزالة أي شيء، قص وإضاءة',
       icon: Icons.auto_fix_normal_rounded,
       color: Color(0xFFE11D48),
       phase: 6,
@@ -87,7 +87,7 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'التعديل الجماعي',
-      subtitle: 'غيّر معلومة بعدة ملفات سوة',
+      subtitle: 'غيّر معلومة في عدة ملفات معاً',
       icon: Icons.auto_fix_high_rounded,
       color: Color(0xFF14B8A6),
       phase: 5,
@@ -101,14 +101,14 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'الذكاء الاصطناعي',
-      subtitle: 'يفهم الصورة ويسوي مثلها',
+      subtitle: 'يفهم الصورة وينشئ مثلها',
       icon: Icons.auto_awesome_rounded,
       color: Color(0xFFD946EF),
       phase: 6,
     ),
     Section(
       title: 'الترجمة',
-      subtitle: 'إنگليزي ↔ عربي',
+      subtitle: 'إنجليزي ↔ عربي',
       icon: Icons.translate_rounded,
       color: Color(0xFF6366F1),
       phase: 6,
@@ -124,7 +124,7 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'الماسح',
-      subtitle: 'صوّر الورقة وتطلع كأنها سكانر',
+      subtitle: 'صوّر الورقة فتخرج كأنها مسح ضوئي',
       icon: Icons.document_scanner_rounded,
       color: Color(0xFFEAB308),
       phase: 4,
@@ -147,7 +147,7 @@ const sectionGroups = <SectionGroup>[
   SectionGroup('الربط والأمان', [
     Section(
       title: 'المزامنة والنقل',
-      subtitle: 'هاتف ↔ لابتوب، واي فاي ودرايف',
+      subtitle: 'هاتف ↔ لابتوب، واي فاي وGoogle Drive',
       icon: Icons.sync_rounded,
       color: Color(0xFF06B6D4),
       phase: 7,

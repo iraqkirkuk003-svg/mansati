@@ -88,7 +88,7 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
       }
       return buildXlsx(sheets, highlights: marks, boldHeader: false);
     case SourceKind.image:
-      throw UnsupportedError('ما ينكتب على الصور');
+      throw UnsupportedError('لا يمكن الكتابة على الصور');
   }
 }
 

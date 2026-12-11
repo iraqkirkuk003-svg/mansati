@@ -46,7 +46,7 @@ class TransferScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('النقل بالواي فاي'),
+          title: const Text('النقل عبر الواي فاي'),
           bottom: const TabBar(tabs: [
             Tab(icon: Icon(Icons.download_rounded), text: 'استقبال'),
             Tab(icon: Icon(Icons.upload_rounded), text: 'إرسال'),
@@ -113,14 +113,14 @@ class _ReceiveState extends State<_Receive> {
   @override
   Widget build(BuildContext context) {
     final rx = _rx;
-    if (_error != null) return Center(child: Text('ما گدرنا نشغل الاستقبال: $_error'));
+    if (_error != null) return Center(child: Text('تعذّر تشغيل الاستقبال: $_error'));
     if (rx == null) return const Center(child: CircularProgressIndicator());
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'خلي الجهازين على نفس الواي فاي، أو شغّل نقطة اتصال (هوتسبوت) بالهاتف وخلي اللابتوب يتصل بيها.\n'
-          'بالجهاز الثاني افتح "إرسال" واضغط "دوّر على الأجهزة"، أو اكتب الرقم القصير:',
+          'اجعل الجهازين على الواي فاي نفسه، أو شغّل نقطة اتصال (هوتسبوت) في الهاتف واجعل اللابتوب يتصل بها.\n'
+          'في الجهاز الآخر افتح "إرسال" واضغط "ابحث عن الأجهزة"، أو اكتب الرقم القصير:',
           style: TextStyle(height: 1.7),
         ),
         const SizedBox(height: 12),
@@ -132,7 +132,7 @@ class _ReceiveState extends State<_Receive> {
               if (_ips.isNotEmpty)
                 SelectableText(shortCode(_ips.first, rx.port ?? defaultPort),
                     key: const Key('rx_code'), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
-              if (_ips.isEmpty) const Text('ما لگينا شبكة: شغّل الواي فاي أو نقطة الاتصال'),
+              if (_ips.isEmpty) const Text('لم نجد شبكة: شغّل الواي فاي أو نقطة الاتصال'),
               const SizedBox(height: 12),
               const Text('الرمز'),
               SelectableText(rx.pin, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: 6)),
@@ -146,17 +146,17 @@ class _ReceiveState extends State<_Receive> {
           const Padding(
             padding: EdgeInsets.all(8),
             child: Text(
-              'إذا ويندوز سألك عن جدار الحماية: أشّر على "الشبكات الخاصة" و"الشبكات العامة" سوة واضغط "السماح" '
-              '(نقطة اتصال الهاتف يحسبها ويندوز شبكة عامة).',
+              'إذا سألك ويندوز عن جدار الحماية: أشّر على "الشبكات الخاصة" و"الشبكات العامة" معاً واضغط "السماح" '
+              '(يعدّ ويندوز نقطة اتصال الهاتف شبكة عامة).',
             ),
           ),
         const SizedBox(height: 8),
-        const Text('خلي هاي الشاشة مفتوحة لحد ما توصل الملفات.'),
+        const Text('أبقِ هذه الشاشة مفتوحة حتى تصل الملفات.'),
         if (_dir != null)
           Card(
             child: ListTile(
               leading: const Icon(Icons.folder_rounded),
-              title: const Text('تنحفظ هنا (المجلدات بنفس ترتيبها) وبالقارئ'),
+              title: const Text('تُحفظ هنا (المجلدات بترتيبها نفسه) وفي القارئ'),
               subtitle: SelectableText(_dir!, textDirection: TextDirection.ltr),
               trailing: Platform.isWindows
                   ? TextButton(onPressed: () => launchUrl(Uri.file(_dir!)), child: const Text('فتح'))
@@ -215,11 +215,11 @@ class _SendState extends State<_Send> {
     var ok = 0;
     try {
       if (_addr.text.trim().isEmpty || _pin.text.trim().isEmpty) {
-        throw 'اختار الجهاز (دوّر على الأجهزة) أو اكتب رقمه، واكتب الرمز من شاشة الاستقبال';
+        throw 'اختر الجهاز (ابحث عن الأجهزة) أو اكتب رقمه، واكتب الرمز من شاشة الاستقبال';
       }
       final addr = await _target();
       if (addr == null) {
-        throw 'الجهاز الثاني ما يرد. تأكد إن شاشة الاستقبال مفتوحة، وإن الجهازين على نفس الواي فاي أو نقطة الاتصال';
+        throw 'الجهاز الآخر لا يستجيب. تأكد أن شاشة الاستقبال مفتوحة، وأن الجهازين على الواي فاي نفسه أو نقطة الاتصال';
       }
       for (final (name, path, read) in items) {
         try {
@@ -227,12 +227,12 @@ class _SendState extends State<_Send> {
           ok++;
           if (mounted) setState(() => _log.insert(0, '✅ ${path ?? name}'));
         } catch (e) {
-          if ('$e' == 'الرمز غلط') rethrow;
+          if ('$e' == 'الرمز خاطئ') rethrow;
           if (mounted) setState(() => _log.insert(0, '❌ ${path ?? name}: $e'));
         }
         if (mounted) setState(() => _progress = '$ok من ${items.length}');
       }
-      if (mounted) setState(() => _log.insert(0, '— انرسل $ok من ${items.length} —'));
+      if (mounted) setState(() => _log.insert(0, '— أُرسل $ok من ${items.length} —'));
     } catch (e) {
       if (mounted) setState(() => _log.insert(0, '❌ $e'));
     } finally {
@@ -241,7 +241,7 @@ class _SendState extends State<_Send> {
   }
 
   Future<void> _sendFiles() async {
-    final picked = await FilePicker.pickFiles(dialogTitle: 'اختار ملف أو أكثر');
+    final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملفاً أو أكثر');
     await _sendAll([for (final p in picked) (p.name, null, p.readAsBytes)]);
   }
 
@@ -250,13 +250,13 @@ class _SendState extends State<_Send> {
       final xs = await ImagePicker().pickMultiImage();
       await _sendAll([for (final x in xs) (x.name, null, x.readAsBytes)]);
     } else {
-      final picked = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختار صور');
+      final picked = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختر صوراً');
       await _sendAll([for (final p in picked) (p.name, null, p.readAsBytes)]);
     }
   }
 
   Future<void> _sendFolder() async {
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'اختار المجلد');
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد');
     if (dir == null || !mounted) return;
     List<(String, File)> files;
     try {
@@ -269,11 +269,11 @@ class _SendState extends State<_Send> {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('ما گدرنا نقرا المجلد'),
+          title: const Text('تعذّرت قراءة المجلد'),
           content: Text(Platform.isAndroid
-              ? 'الأندرويد أحياناً ما يسمح نقرا مجلد كامل مباشرة. افتح "ملفات أو مستندات" وحدد كل الملفات من داخل المجلد (تحديد الكل).'
-              : 'المجلد فارغ أو ما عندنا صلاحية نقراه.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تمام'))],
+              ? 'لا يسمح أندرويد أحياناً بقراءة مجلد كامل مباشرة. افتح "ملفات أو مستندات" وحدّد كل الملفات من داخل المجلد (تحديد الكل).'
+              : 'المجلد فارغ أو لا توجد صلاحية لقراءته.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('حسناً'))],
         ),
       );
       return;
@@ -284,7 +284,7 @@ class _SendState extends State<_Send> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('إرسال مجلد "${files.first.$1.split('/').first}"'),
-        content: Text('${files.length} ملف • ${formatSize(total)}\nبالجهاز الثاني ينحفظ بنفس ترتيب المجلدات.'),
+        content: Text('${files.length} ملف • ${formatSize(total)}\nفي الجهاز الآخر يُحفظ بترتيب المجلدات نفسه.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('أرسل')),
@@ -296,7 +296,7 @@ class _SendState extends State<_Send> {
   }
 
   Future<void> _sendStored() async {
-    final files = await pickStoredFiles(context, title: 'اختار من ملفاتي بنيكسا');
+    final files = await pickStoredFiles(context, title: 'اختر من ملفاتي في نيكسا');
     await _sendAll([for (final f in files) (f.name, null, () => File(f.path).readAsBytes())]);
   }
 
@@ -310,13 +310,13 @@ class _SendState extends State<_Send> {
           icon: _searching
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.radar_rounded),
-          label: Text(_searching ? 'جاري البحث...' : 'دوّر على الأجهزة'),
+          label: Text(_searching ? 'جارٍ البحث...' : 'ابحث عن الأجهزة'),
           onPressed: _searching || _busy ? null : _search,
         ),
         if (_peers != null && _peers!.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('ما لگينا جهاز. تأكد إن شاشة "استقبال" مفتوحة بالجهاز الثاني، أو اكتب رقمه.'),
+            child: Text('لم نجد جهازاً. تأكد أن شاشة "استقبال" مفتوحة في الجهاز الآخر، أو اكتب رقمه.'),
           ),
         if (_peers != null && _peers!.isNotEmpty)
           Wrap(spacing: 6, children: [
@@ -340,7 +340,7 @@ class _SendState extends State<_Send> {
           decoration: const InputDecoration(labelText: 'الرمز'),
         ),
         const SizedBox(height: 16),
-        const Text('شنو ترسل؟', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('ماذا ترسل؟', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         GridView(
           shrinkWrap: true,
@@ -365,13 +365,13 @@ class _SendState extends State<_Send> {
             child: Row(children: [
               const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 10),
-              Text('جاري الإرسال: $_progress'),
+              Text('جارٍ الإرسال: $_progress'),
             ]),
           ),
         const Divider(),
         for (final l in _log) Text(l),
         const SizedBox(height: 16),
-        const Text('للمزامنة عن بعد (مو على نفس الواي فاي): النسخ الاحتياطي ← Google Drive.',
+        const Text('للمزامنة عن بُعد (ليس على الواي فاي نفسه): النسخ الاحتياطي ← Google Drive.',
             style: TextStyle(height: 1.6)),
       ],
     );

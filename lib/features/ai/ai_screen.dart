@@ -50,17 +50,17 @@ class AiScreen extends StatelessWidget {
             const Card(
               child: Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('مفتاح Groq مو موجود بهذي النسخة، فأدوات الذكاء مطفية.'),
+                child: Text('مفتاح Groq غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
               ),
             ),
-          tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صور كشف أو جدول، ويطلعلك إكسل ووورد قابل للتعديل', _table),
-          tile('copy', Icons.auto_awesome_rounded, 'يسوي مثله', 'صورة نموذج أو جدول، ويسوي ملف بنفس الشكل والأعمدة', _copy),
-          tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرا كل الكتابة بالصورة (عربي وإنگليزي)', _ocr),
-          tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنگليزي بنفس الشكل', _translate),
+          tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),
+          tile('copy', Icons.auto_awesome_rounded, 'إنشاء مماثل', 'صورة نموذج أو جدول، وينشئ ملفاً بالشكل والأعمدة نفسها', _copy),
+          tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرأ كل الكتابة في الصورة (عربي وإنجليزي)', _ocr),
+          tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنجليزي بالشكل نفسه', _translate),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('⚠️ هذي الأدوات ترسل الصورة/النص لخدمة Groq حتى تقراه. لا تستخدمها للمستمسكات.\n'
-                'بدون نت: استخدم الماسح والمحوّل، يشتغلون على الجهاز.',
+            child: Text('⚠️ هذه الأدوات ترسل الصورة/النص إلى خدمة Groq لقراءتها. لا تستخدمها للمستمسكات.\n'
+                'بدون إنترنت: استخدم الماسح والمحوّل، فهما يعملان على الجهاز.',
                 style: TextStyle(height: 1.7)),
           ),
         ],
@@ -70,7 +70,7 @@ class AiScreen extends StatelessWidget {
 }
 
 Future<Uint8List?> _pickImage(BuildContext context) async {
-  final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختار صورة');
+  final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
   if (f.isEmpty) return null;
   return File(f.first.path).readAsBytes();
 }
@@ -78,7 +78,7 @@ Future<Uint8List?> _pickImage(BuildContext context) async {
 Future<void> _table(BuildContext context) async {
   final img = await _pickImage(context);
   if (img == null || !context.mounted) return;
-  final rows = await runWithProgress(context, 'يقرا الجدول...', () => extractTableFromImage(GroqClient(), img));
+  final rows = await runWithProgress(context, 'جارٍ قراءة الجدول...', () => extractTableFromImage(GroqClient(), img));
   if (rows == null || !context.mounted) return;
   await _confirmAndSave(context, rows, 'جدول من صورة', '');
 }
@@ -86,7 +86,7 @@ Future<void> _table(BuildContext context) async {
 Future<void> _copy(BuildContext context) async {
   final img = await _pickImage(context);
   if (img == null || !context.mounted) return;
-  final r = await runWithProgress(context, 'يفهم الشكل...', () => replicateFromImage(GroqClient(), img));
+  final r = await runWithProgress(context, 'جارٍ فهم الشكل...', () => replicateFromImage(GroqClient(), img));
   if (r == null || !context.mounted) return;
   await _confirmAndSave(context, r.rows, r.title.isEmpty ? 'نموذج' : r.title, r.title);
 }
@@ -100,14 +100,14 @@ Future<void> _confirmAndSave(BuildContext context, List<List<String>> rows, Stri
         body: Column(children: [
           const Padding(
             padding: EdgeInsets.all(10),
-            child: Text('قارنها ويه الصورة. القراءة بالذكاء ممكن تغلط بحرف أو رقم.'),
+            child: Text('قارنها مع الصورة. القراءة بالذكاء قد تخطئ في حرف أو رقم.'),
           ),
           Expanded(child: DataTableView(rows: rows)),
         ]),
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ كإكسل ووورد')),
+            child: FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ بصيغة إكسل ووورد')),
           ),
         ),
       ),
@@ -123,7 +123,7 @@ Future<void> _confirmAndSave(BuildContext context, List<List<String>> rows, Stri
 Future<void> _ocr(BuildContext context) async {
   final img = await _pickImage(context);
   if (img == null || !context.mounted) return;
-  final text = await runWithProgress(context, 'يقرا النص...', () => readTextFromImage(GroqClient(), img));
+  final text = await runWithProgress(context, 'جارٍ قراءة النص...', () => readTextFromImage(GroqClient(), img));
   if (text == null || !context.mounted) return;
   await deliverOutputs(context, [
     ('نص من صورة.txt', Uint8List.fromList(utf8.encode(text))),
@@ -143,20 +143,20 @@ Future<void> _translate(BuildContext context) async {
         content: SizedBox(
           width: 480,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: c, maxLines: 6, decoration: const InputDecoration(hintText: 'الصق النص هنا، أو اختار ملفات')),
+            TextField(controller: c, maxLines: 6, decoration: const InputDecoration(hintText: 'الصق النص هنا، أو اختر ملفات')),
             const SizedBox(height: 8),
             SegmentedButton<bool?>(
               segments: const [
                 ButtonSegment(value: null, label: Text('تلقائي')),
                 ButtonSegment(value: true, label: Text('← عربي')),
-                ButtonSegment(value: false, label: Text('← إنگليزي')),
+                ButtonSegment(value: false, label: Text('← إنجليزي')),
               ],
               selected: {toArabic},
               onSelectionChanged: (s) => setD(() => toArabic = s.first),
             ),
             const SizedBox(height: 8),
             const Text(
-              'الملفات تترجم بنفسها وتحافظ على شكلها: وورد، إكسل (xlsx و xls)، بوربوينت، PDF، صور، CSV ونص.',
+              'تُترجم الملفات نفسها مع الحفاظ على شكلها: وورد، إكسل (xlsx و xls)، بوربوينت، PDF، صور، CSV ونص.',
               style: TextStyle(fontSize: 12),
             ),
           ]),
@@ -177,7 +177,7 @@ Future<void> _translate(BuildContext context) async {
     final text = c.text;
     if (text.trim().isEmpty) return;
     final dir = toArabic ?? guessToArabic([text]);
-    final out = await runWithProgress(context, 'جاري الترجمة...', () async {
+    final out = await runWithProgress(context, 'جارٍ الترجمة...', () async {
       return translatePlain(text, groqTranslator(GroqClient(), toArabic: dir));
     });
     if (out == null || !context.mounted) return;
@@ -190,13 +190,13 @@ Future<void> _translate(BuildContext context) async {
   final files = await pickStoredFiles(
     context,
     kinds: {FileKind.word, FileKind.excel, FileKind.powerpoint, FileKind.pdf, FileKind.image, FileKind.csv, FileKind.text},
-    title: 'الملفات الي تريد تترجمها',
+    title: 'الملفات التي تريد ترجمتها',
   );
   if (files.isEmpty || !context.mounted) return;
   final font = await loadTranslateFont();
   if (!context.mounted) return;
   final notes = <String>[];
-  final out = await runWithProgress(context, 'جاري ترجمة ${files.length} ملف...', () async {
+  final out = await runWithProgress(context, 'جارٍ ترجمة ${files.length} ملف...', () async {
     final results = <(String, Uint8List)>[];
     for (final f in files) {
       final b = await File(f.path).readAsBytes();
@@ -227,7 +227,7 @@ Future<void> _translate(BuildContext context) async {
               paras.addAll((await translateImageText(GroqClient(), pages[i], toArabic: toArabic)).split('\n'));
             }
             results.add(('$name - الصفحات المصورة.docx', buildDocx(paragraphs: paras)));
-            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصورة ترجمتها بملف وورد جنب الـ PDF');
+            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصوّرة تُرجمت في ملف وورد بجانب الـ PDF');
           }
         case FileKind.image:
           final t = await translateImageText(GroqClient(), b, toArabic: toArabic);
@@ -243,7 +243,7 @@ Future<void> _translate(BuildContext context) async {
   if (notes.isNotEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notes.join('\n'))));
   }
-  await deliverOutputs(context, out, title: 'خلصت الترجمة ✅');
+  await deliverOutputs(context, out, title: 'اكتملت الترجمة ✅');
 }
 
 /// عينة نص من الملف حتى نعرف لغته (للاتجاه التلقائي).

@@ -104,7 +104,7 @@ DocxDocument parseDocx(Uint8List bytes) {
   final pkg = OoxmlPackage(bytes);
   const mainPart = 'word/document.xml';
   final doc = pkg.xml(mainPart);
-  if (doc == null) throw const FormatException('ملف وورد غير صالح (ما بيه document.xml)');
+  if (doc == null) throw const FormatException('ملف وورد غير صالح (لا يحتوي على document.xml)');
   final rels = pkg.rels(mainPart);
   final body = descendantsNamed(doc, 'body').firstOrNull;
   if (body == null) return DocxDocument([]);

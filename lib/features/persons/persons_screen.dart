@@ -126,7 +126,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
         ),
         Expanded(
           child: shown.isEmpty
-              ? const Center(child: Text('ماكو أشخاص بعد. هذا القسم اختياري، تسويه إذا تحتاجه.'))
+              ? const Center(child: Text('لا يوجد أشخاص بعد. هذا القسم اختياري، استخدمه إذا احتجت إليه.'))
               : ListView(children: [
                   for (final p in shown)
                     ListTile(
@@ -187,7 +187,7 @@ class _PersonPageState extends State<_PersonPage> {
         },
       ),
       body: _files.isEmpty
-          ? const Center(child: Text('ماكو ملفات بعد'))
+          ? const Center(child: Text('لا توجد ملفات بعد'))
           : ListView(children: [
               if (p.stat.isNotEmpty) ListTile(leading: const Icon(Icons.numbers_rounded), title: Text(p.stat)),
               for (final f in _files)
@@ -197,7 +197,7 @@ class _PersonPageState extends State<_PersonPage> {
                   onTap: () => openStoredFile(context, f),
                   trailing: IconButton(
                     icon: const Icon(Icons.link_off_rounded),
-                    tooltip: 'شيل من ملف الشخص',
+                    tooltip: 'إزالة من ملف الشخص',
                     onPressed: () async {
                       p.files.remove(f.id);
                       await savePersons(widget.all);

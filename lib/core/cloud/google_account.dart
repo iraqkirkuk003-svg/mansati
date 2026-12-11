@@ -64,7 +64,7 @@ class GoogleAccount {
       );
       if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
         await rx.close();
-        throw OAuthError('ما انفتح المتصفح');
+        throw OAuthError('تعذّر فتح المتصفح');
       }
       final code = await rx.waitForCode(state);
       final t = await exchangeCode(_http,
@@ -73,21 +73,21 @@ class GoogleAccount {
           redirectUri: rx.redirectUri,
           clientId: GoogleConfig.desktopClientId,
           clientSecret: GoogleConfig.desktopClientSecret);
-      if (t.refreshToken == null) throw OAuthError('Google ما رجع مفتاح دائم، حاول مرة ثانية');
+      if (t.refreshToken == null) throw OAuthError('لم يُرجع Google مفتاحاً دائماً، حاول مرة أخرى');
       _desktop = t;
       await prefs.setString(_kRefresh, t.refreshToken!);
       final mail = t.email ?? 'حساب Google';
       await prefs.setString(_kEmail, mail);
       return mail;
     }
-    throw OAuthError('تسجيل الدخول متوفر على الأندرويد والويندوز بس');
+    throw OAuthError('تسجيل الدخول متاح على أندرويد وويندوز فقط');
   }
 
   String _androidError(GoogleSignInException e) => switch (e.code) {
-        GoogleSignInExceptionCode.canceled => 'انلغى تسجيل الدخول (إذا ما لغيته إنت: تأكد إن إيميلك مضاف كمستخدم تجريبي)',
+        GoogleSignInExceptionCode.canceled => 'أُلغي تسجيل الدخول (إذا لم تلغِه أنت: تأكد أن بريدك مضاف مستخدماً تجريبياً)',
         GoogleSignInExceptionCode.clientConfigurationError => 'إعدادات Google Cloud ناقصة (الحزمة أو SHA-1)',
-        GoogleSignInExceptionCode.uiUnavailable => 'ما تكدر تنفتح نافذة الحساب هسه',
-        _ => 'خطأ بتسجيل الدخول: ${e.description ?? e.code.name}',
+        GoogleSignInExceptionCode.uiUnavailable => 'لا يمكن فتح نافذة الحساب الآن',
+        _ => 'خطأ في تسجيل الدخول: ${e.description ?? e.code.name}',
       };
 
   /// مفتاح وصول للدرايف. interactive=false للنسخ التلقائي (بدون نوافذ).
@@ -95,7 +95,7 @@ class GoogleAccount {
     if (Platform.isAndroid) {
       await _initAndroid();
       _android ??= await GoogleSignIn.instance.attemptLightweightAuthentication(reportAllExceptions: false);
-      if (_android == null) throw OAuthError('سجل دخول Google أول');
+      if (_android == null) throw OAuthError('سجّل الدخول إلى Google أولاً');
       if (force && _lastAndroidToken != null) {
         await _android!.authorizationClient.clearAuthorizationToken(accessToken: _lastAndroidToken!);
       }
@@ -103,13 +103,13 @@ class GoogleAccount {
       if (authz == null && interactive) {
         authz = await _android!.authorizationClient.authorizeScopes(const [GoogleConfig.driveScope]);
       }
-      if (authz == null) throw OAuthError('يحتاج موافقة على الدرايف، افتح النسخ الاحتياطي وسجل دخول');
+      if (authz == null) throw OAuthError('يلزم السماح بالوصول إلى Google Drive، افتح النسخ الاحتياطي وسجّل الدخول');
       _lastAndroidToken = authz.accessToken;
       return authz.accessToken;
     }
     final prefs = await _prefs;
     final refresh = prefs.getString(_kRefresh);
-    if (refresh == null) throw OAuthError('سجل دخول Google أول');
+    if (refresh == null) throw OAuthError('سجّل الدخول إلى Google أولاً');
     if (_desktop == null || _desktop!.expired || force) {
       _desktop = await refreshTokens(_http,
           refreshToken: refresh,

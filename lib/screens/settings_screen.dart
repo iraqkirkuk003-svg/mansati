@@ -72,9 +72,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             FilledButton(
               onPressed: () {
                 if (c1.text.length < 4) {
-                  setD(() => error = 'الرمز لازم 4 أرقام على الأقل');
+                  setD(() => error = 'يجب أن يكون الرمز 4 أرقام على الأقل');
                 } else if (c1.text != c2.text) {
-                  setD(() => error = 'الرمزين مو متطابقين');
+                  setD(() => error = 'الرمزان غير متطابقين');
                 } else {
                   Navigator.pop(ctx, c1.text);
                 }
@@ -98,7 +98,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } on PlatformException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('ما گدرنا نفعّل البصمة: ${e.message ?? e.code}')));
+          SnackBar(content: Text('تعذّر تفعيل البصمة: ${e.message ?? e.code}')));
     }
   }
 
@@ -170,20 +170,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('البصمة أو الوجه'),
             subtitle: Text(!state.lockEnabled
                 ? 'فعّل الرمز السري أولاً'
-                : (_bioAvailable ? 'افتح بدون ما تكتب الرمز' : 'الجهاز ما يدعمها')),
+                : (_bioAvailable ? 'افتح دون كتابة الرمز' : 'الجهاز لا يدعمها')),
             value: state.biometricEnabled,
             onChanged: (state.lockEnabled && _bioAvailable)
                 ? (v) => _toggleBio(state, v)
                 : null,
           ),
           const Divider(),
-          const _Header('الملفات الي يطلعها البرنامج'),
+          const _Header('الملفات التي يُنشئها البرنامج'),
           SwitchListTile(
             secondary: const Icon(Icons.pin_outlined),
             title: const Text('الأرقام بالملفات ١٢٣ (هندية)'),
             subtitle: Text(OutputStyle.arabicDigits
-                ? 'وورد، PDF، بوربوينت، إكسل وCSV: ٨١١٥٨٨١٣ (بالإكسل تصير نص)'
-                : 'الأرقام تنكتب 123'),
+                ? 'وورد، PDF، بوربوينت، إكسل وCSV: ٨١١٥٨٨١٣ (في الإكسل تصبح نصاً)'
+                : 'تُكتب الأرقام 123'),
             value: OutputStyle.arabicDigits,
             onChanged: (v) async {
               OutputStyle.arabicDigits = v;
@@ -194,14 +194,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const ListTile(
             leading: Icon(Icons.format_textdirection_r_to_l_rounded),
-            title: Text('اتجاه المحتوى: من اليمين لليسار'),
-            subtitle: Text('الجداول والفقرات والشرائح وأوراق الإكسل تبدي من اليمين'),
+            title: Text('اتجاه المحتوى: من اليمين إلى اليسار'),
+            subtitle: Text('تبدأ الجداول والفقرات والشرائح وأوراق الإكسل من اليمين'),
           ),
           const Divider(),
           const _Header('حساب Google'),
           ListTile(
             leading: const Icon(Icons.account_circle_rounded),
-            title: const Text('تسجيل الدخول بكوكل والنسخ للدرايف'),
+            title: const Text('تسجيل الدخول بحساب Google والنسخ إلى Google Drive'),
             subtitle: const Text('دخول/خروج، رفع واسترجاع، نسخ تلقائي يومي'),
             trailing: const Icon(Icons.chevron_left_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
@@ -211,18 +211,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: Icon(GroqClient.hasBuiltInKey ? Icons.check_circle_rounded : Icons.error_outline_rounded,
                 color: GroqClient.hasBuiltInKey ? Colors.green : Theme.of(context).colorScheme.error),
-            title: Text(GroqClient.hasBuiltInKey ? 'مفعّل (Groq)' : 'غير مفعّل (ماكو مفتاح بهذي النسخة)'),
-            subtitle: const Text('اضغط حتى تجرب الاتصال'),
+            title: Text(GroqClient.hasBuiltInKey ? 'مفعّل (Groq)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
+            subtitle: const Text('اضغط لتجربة الاتصال'),
             onTap: !GroqClient.hasBuiltInKey
                 ? null
                 : () async {
                     final messenger = ScaffoldMessenger.of(context);
-                    messenger.showSnackBar(const SnackBar(content: Text('جاري التجربة...')));
+                    messenger.showSnackBar(const SnackBar(content: Text('جارٍ التجربة...')));
                     try {
                       final r = await GroqClient().ask('جاوب بكلمة وحدة: تمام');
-                      messenger.showSnackBar(SnackBar(content: Text('الذكاء يشتغل ✅ ($r)')));
+                      messenger.showSnackBar(SnackBar(content: Text('الذكاء يعمل ✅ ($r)')));
                     } catch (e) {
-                      messenger.showSnackBar(SnackBar(content: Text('ما اشتغل: $e')));
+                      messenger.showSnackBar(SnackBar(content: Text('لم يعمل: $e')));
                     }
                   },
           ),

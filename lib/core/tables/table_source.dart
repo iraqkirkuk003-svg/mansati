@@ -67,7 +67,7 @@ TableFile loadTableFile(String name, Uint8List bytes) {
     case FileKind.word:
       return TableFile(name: name, kind: SourceKind.docx, bytes: bytes, sheets: docxTables(bytes));
     default:
-      throw FormatException('نوع الملف "$name" ما ينفع للجداول (إكسل أو CSV أو وورد بس)');
+      throw FormatException('نوع الملف "$name" لا يصلح للجداول (إكسل أو CSV أو وورد فقط)');
   }
 }
 

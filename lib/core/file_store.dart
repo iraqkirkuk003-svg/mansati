@@ -148,10 +148,10 @@ class FileStore {
   Future<(int, Map<String, dynamic>)> importZip(Uint8List bytes) async {
     final a = ZipDecoder().decodeBytes(bytes);
     final manifest = a.find('manifest.json');
-    if (manifest == null) throw const FormatException('هذا الملف مو نسخة احتياطية من نيكسا');
+    if (manifest == null) throw const FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
     final m = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
     // النسخ القديمة (قبل تغيير الاسم) مقبولة هم
-    if (m['app'] != 'nexa' && m['app'] != 'mansati') throw const FormatException('هذا الملف مو نسخة احتياطية من نيكسا');
+    if (m['app'] != 'nexa' && m['app'] != 'mansati') throw const FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
     final idx = a.find('files/index.json');
     var added = 0;
     if (idx != null) {

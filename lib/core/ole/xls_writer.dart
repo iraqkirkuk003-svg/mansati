@@ -42,7 +42,7 @@ void _p64(List<int> b, int o, int v) {
 class _CfbIn {
   _CfbIn(this.b) {
     if (b.length < 512 || b[0] != 0xD0 || b[1] != 0xCF || b[2] != 0x11 || b[3] != 0xE0) {
-      throw const FormatException('مو ملف إكسل قديم');
+      throw const FormatException('ليس ملف إكسل قديماً');
     }
     ss = 1 << _u16(b, 30);
     mss = 1 << _u16(b, 32);
@@ -101,7 +101,7 @@ class _CfbIn {
     var s = start, seen = 0;
     while (s < 0xFFFFFFFA && seen <= fat.length) {
       final off = (s + 1) * ss;
-      if (off + ss > b.length) throw const FormatException('ملف مركب ناقص');
+      if (off + ss > b.length) throw const FormatException('ملف مركّب ناقص');
       out.add(Uint8List.sublistView(b, off, off + ss));
       if (s >= fat.length) break;
       s = fat[s];
@@ -296,7 +296,7 @@ Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlig
       break;
     }
   }
-  if (wbi < 0) throw const FormatException('ما بيه مجرى Workbook');
+  if (wbi < 0) throw const FormatException('لا يحتوي على مجرى Workbook');
   final wb = cfb.stream(cfb.entries[wbi]);
 
   // السجلات مقسومة على المجاري الفرعية (BOF ... EOF)
@@ -317,7 +317,7 @@ Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlig
   if (subs.isEmpty) throw const FormatException('Workbook فارغ');
   var glob = subs.first;
   if (glob.first.type != 0x0809 || glob.first.data.length < 2 || _u16(glob.first.data, 0) != 0x0600) {
-    throw const FormatException('مو BIFF8');
+    throw const FormatException('ليس بصيغة BIFF8');
   }
   if (glob.any((r) => r.type == 0x002F)) throw const FormatException('الملف مشفّر');
 
@@ -354,7 +354,7 @@ Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlig
   }
 
   final xfIdx = [for (var k = 0; k < glob.length; k++) if (glob[k].type == 0x00E0) k];
-  if (xfIdx.isEmpty) throw const FormatException('ما بيه تنسيقات');
+  if (xfIdx.isEmpty) throw const FormatException('لا يحتوي على تنسيقات');
   final nxf = xfIdx.length;
   final cloned = <int, int>{};
   final newXfs = <Uint8List>[];

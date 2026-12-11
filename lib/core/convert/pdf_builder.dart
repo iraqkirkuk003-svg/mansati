@@ -8,7 +8,7 @@ import '../ooxml/docx_parser.dart';
 import '../ooxml/package.dart' show startsRtl;
 import '../ooxml/pptx_parser.dart';
 
-/// خطوط PDF (نوتو نسخ: فيها كل أشكال الحروف العربية + الإنگليزي والأرقام).
+/// خطوط PDF (نوتو نسخ: فيها كل أشكال الحروف العربية + الإنجليزي والأرقام).
 class PdfFonts {
   PdfFonts(ByteData regular, ByteData bold)
       : regular = pw.Font.ttf(regular),

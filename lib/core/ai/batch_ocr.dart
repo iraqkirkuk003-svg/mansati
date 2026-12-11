@@ -82,7 +82,7 @@ class BatchOcr {
         onProgress?.call(i + 1, images.length, 'صورة ${i + 1} من ${images.length} (مقروءة سابقاً)');
         continue;
       }
-      onProgress?.call(i, images.length, 'يقرا صورة ${i + 1} من ${images.length}...');
+      onProgress?.call(i, images.length, 'جارٍ قراءة الصورة ${i + 1} من ${images.length}...');
       String? err;
       List<List<String>>? rows;
       for (var t = 0; t < maxTries; t++) {
@@ -96,7 +96,7 @@ class BatchOcr {
           final limited = e.status == 429 || e.status == 503 || e.status == 500;
           if (!limited) break;
           final wait = Duration(seconds: [10, 20, 40, 60, 60, 60][t.clamp(0, 5)]);
-          onProgress?.call(i, images.length, 'وصلنا حد الاستخدام، ننتظر ${wait.inSeconds} ثانية ونكمل (صورة ${i + 1})');
+          onProgress?.call(i, images.length, 'بلغنا حد الاستخدام، سننتظر ${wait.inSeconds} ثانية ثم نكمل (الصورة ${i + 1})');
           await _sleep(wait);
         } catch (e) {
           err = '$e';
@@ -109,9 +109,9 @@ class BatchOcr {
         _saveCache();
         out.add(BatchImageResult(name, rows: rows));
       } else {
-        out.add(BatchImageResult(name, error: err ?? (rows == null ? 'انلغى' : 'ما بيها جدول')));
+        out.add(BatchImageResult(name, error: err ?? (rows == null ? 'أُلغي' : 'لا يوجد فيها جدول')));
       }
-      onProgress?.call(i + 1, images.length, 'خلصت ${i + 1} من ${images.length}');
+      onProgress?.call(i + 1, images.length, 'اكتملت ${i + 1} من ${images.length}');
       if (i < images.length - 1) await _sleep(pause);
     }
     return out;

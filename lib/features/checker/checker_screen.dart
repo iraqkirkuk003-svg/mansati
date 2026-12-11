@@ -38,9 +38,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
   String? _key; // null = تلقائي
 
   Future<void> _addFiles(List<TableFile> to) async {
-    final files = await pickStoredFiles(context, kinds: _tableKinds, title: 'اختار ملفات (إكسل، وورد، CSV)');
+    final files = await pickStoredFiles(context, kinds: _tableKinds, title: 'اختر ملفات (إكسل، وورد، CSV)');
     if (files.isEmpty || !mounted) return;
-    final loaded = await runWithProgress(context, 'جاري قراءة الملفات...', () async {
+    final loaded = await runWithProgress(context, 'جارٍ قراءة الملفات...', () async {
       return [for (final f in files) await _load(f)];
     });
     if (loaded != null) setState(() => to.addAll(loaded));
@@ -49,11 +49,11 @@ class _CheckerScreenState extends State<CheckerScreen> {
   Future<void> _addImageRef() async {
     final ai = GroqClient();
     if (!ai.hasKey) {
-      _snack('قراءة الصور تحتاج مفتاح Groq، وهو مو موجود بهذي النسخة');
+      _snack('قراءة الصور تحتاج مفتاح Groq، وهو غير موجود في هذه النسخة');
       return;
     }
     final files = await pickStoredFiles(context,
-        kinds: {FileKind.image}, title: 'صور المرجع (صورة وحدة أو مئات، مثل أوراق الراتب)');
+        kinds: {FileKind.image}, title: 'صور المرجع (صورة واحدة أو مئات، مثل كشوف الرواتب)');
     if (files.isEmpty || !mounted) return;
     final fields = await _askImageFields(files.length);
     if (fields == null || !mounted) return;
@@ -66,7 +66,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final images = <(String, Uint8List)>[for (final f in files) (f.name, await File(f.path).readAsBytes())];
     final before = batch.cachedCount([for (final i in images) i.$2], fields);
     if (!mounted) return;
-    final status = ValueNotifier<(int, int, String)>((before, images.length, 'نبدي...'));
+    final status = ValueNotifier<(int, int, String)>((before, images.length, 'نبدأ...'));
     var stop = false;
     showDialog<void>(
       context: context,
@@ -82,7 +82,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
               const SizedBox(height: 12),
               Text(v.$3),
               const SizedBox(height: 8),
-              Text('الصور المقروءة تنحفظ أول بأول. إذا وقفت أو انقطع النت، ارجع اختار نفس الصور ويكمل من وين وقف.',
+              Text('تُحفظ الصور المقروءة أولاً بأول. إذا توقفت أو انقطع الإنترنت، اختر الصور نفسها مجدداً ويكمل من حيث توقف.',
                   style: Theme.of(ctx).textTheme.bodySmall),
             ]),
           ),
@@ -90,9 +90,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
             TextButton(
               onPressed: () {
                 stop = true;
-                status.value = (status.value.$1, status.value.$2, 'جاري الإيقاف بعد الصورة الحالية...');
+                status.value = (status.value.$1, status.value.$2, 'جارٍ الإيقاف بعد الصورة الحالية...');
               },
-              child: const Text('وقف واعتمد الي انقرا'),
+              child: const Text('أوقف واعتمد ما قُرئ'),
             ),
           ],
         ),
@@ -109,7 +109,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final merged = mergeImageTables(results);
     final failed = results.where((r) => !r.ok).toList();
     if (merged.length < 2) {
-      _snack(failed.isEmpty ? 'ما انقرا أي جدول من الصور' : 'ما انقرا شي: ${failed.first.error}');
+      _snack(failed.isEmpty ? 'لم يُقرأ أي جدول من الصور' : 'لم يُقرأ شيء: ${failed.first.error}');
       return;
     }
     final ok = await Navigator.push<bool>(
@@ -119,11 +119,11 @@ class _CheckerScreenState extends State<CheckerScreen> {
           rows: merged,
           name: '${results.where((r) => r.ok).length} صورة',
           note: [
-            'انقرت ${results.where((r) => r.ok).length} صورة من ${images.length} • ${merged.length - 1} صف.',
+            'قُرئت ${results.where((r) => r.ok).length} صورة من ${images.length} • ${merged.length - 1} صف.',
             if (failed.isNotEmpty)
-              '⚠️ ما انقرت ${failed.length}: ${failed.take(20).map((f) => prettyName(f.name)).join('، ')}${failed.length > 20 ? '...' : ''}\n'
-                  'تكدر تعتمد هذا وتضيف الفاشلة بعدين (المقروءة ما تنعاد).',
-            if (images.length - results.length > 0) 'وقفت قبل ${images.length - results.length} صورة.',
+              '⚠️ لم تُقرأ ${failed.length}: ${failed.take(20).map((f) => prettyName(f.name)).join('، ')}${failed.length > 20 ? '...' : ''}\n'
+                  'يمكنك اعتماد هذا وإضافة الصور الفاشلة لاحقاً (المقروءة لا تُعاد).',
+            if (images.length - results.length > 0) 'توقفت قبل ${images.length - results.length} صورة.',
           ].join('\n'),
         ),
       ),
@@ -147,10 +147,10 @@ class _CheckerScreenState extends State<CheckerScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text('شنو ناخذ من $count صورة؟'),
+          title: Text('ماذا نأخذ من $count صورة؟'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('اختار الأعمدة الي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
+              const Text('اختر الأعمدة التي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final f in ready)
@@ -164,12 +164,12 @@ class _CheckerScreenState extends State<CheckerScreen> {
               TextField(
                 controller: extra,
                 decoration: const InputDecoration(
-                  labelText: 'حقول ثانية (اختياري)',
-                  hintText: 'مثلاً: اسم الأم، التولد',
+                  labelText: 'حقول أخرى (اختياري)',
+                  hintText: 'مثلاً: اسم الأم، المواليد',
                 ),
               ),
               const SizedBox(height: 8),
-              Text(count > 30 ? 'تقريباً ${(count * 6 / 60).ceil()} دقيقة. خلي الشاشة مفتوحة والنت شغال.' : '',
+              Text(count > 30 ? 'تقريباً ${(count * 6 / 60).ceil()} دقيقة. أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
                   style: Theme.of(ctx).textTheme.bodySmall),
             ]),
           ),
@@ -257,11 +257,11 @@ class _CheckerScreenState extends State<CheckerScreen> {
             ),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.photo_camera_rounded),
-              label: const Text('صور مرجع (وحدة أو مئات، بالذكاء)'),
+              label: const Text('صور مرجع (واحدة أو مئات، بالذكاء)'),
               onPressed: _addImageRef,
             ),
           ]),
-          list('٢. الملفات الي تريد تدققها', _targets, [
+          list('٢. الملفات التي تريد تدقيقها', _targets, [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded),
               label: const Text('إضافة ملفات'),
@@ -291,9 +291,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
           ),
           const SizedBox(height: 8),
           BlockedReason(_refs.isEmpty
-              ? 'اختار ملف المرجع أول (الخطوة ١)'
+              ? 'اختر ملف المرجع أولاً (الخطوة ١)'
               : _targets.isEmpty
-                  ? 'اختار الملفات الي تريد تدققها (الخطوة ٢)'
+                  ? 'اختر الملفات التي تريد تدقيقها (الخطوة ٢)'
                   : null),
           FilledButton.icon(
             style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
@@ -303,9 +303,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
           ),
           const SizedBox(height: 12),
           const Text(
-            'الألوان: 🟢 مطابق  🟡 مختلف  🔴 ما موجود بالمرجع  🟠 يحتاج قرارك\n'
+            'الألوان: 🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك\n'
             'يفهم الكتابات المختلفة (حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123).\n'
-            'التصحيح يطلع نسخ جديدة مظللة بالأصفر، والملفات الأصلية تبقى مثل ما هي.\n'
+            'يُنشئ التصحيح نسخاً جديدة مظللة بالأصفر، والملفات الأصلية تبقى كما هي.\n'
             '⚠️ لا ترسل صور مستمسكات للذكاء الاصطناعي.',
             style: TextStyle(height: 1.7),
           ),
@@ -316,7 +316,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
   String _describe(TableFile f) {
     final ok = f.sheets.where((s) => s.frame.headerRow >= 0).toList();
-    if (ok.isEmpty) return 'ما لگينا جدول بعناوين واضحة';
+    if (ok.isEmpty) return 'لم نجد جدولاً بعناوين واضحة';
     final keys = {for (final s in ok) ...s.frame.fields.where(keyPriority.contains)}.map(fieldLabel);
     return '${ok.length} جدول • ${keys.isEmpty ? 'بدون حقول مطابقة معروفة' : keys.join('، ')}';
   }
@@ -336,7 +336,7 @@ class _ConfirmTable extends StatelessWidget {
       body: Column(children: [
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('قارن هذا الجدول ويه الصور. إذا كلشي صح اعتمده كمرجع، وإذا بيه غلط ارجع وصور الورقة أوضح.',
+          child: Text('قارن هذا الجدول مع الصور. إذا كان كل شيء صحيحاً فاعتمده مرجعاً، وإذا كان فيه خطأ فارجع وصوّر الورقة بوضوح أكبر.',
               style: TextStyle(height: 1.6)),
         ),
         if (note.isNotEmpty)
@@ -376,7 +376,7 @@ Color statusColor(RowStatus s) => switch (s) {
 String statusLabel(RowStatus s) => switch (s) {
       RowStatus.match => 'مطابق',
       RowStatus.diff => 'مختلف',
-      RowStatus.missing => 'ما موجود بالمرجع',
+      RowStatus.missing => 'غير موجود في المرجع',
       RowStatus.conflict => 'يحتاج قرارك',
     };
 
@@ -418,7 +418,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     final name = _fieldNames[f] ?? fieldLabel(f); // أول قراءة تحسب العدادات
     final real = _fieldCounts[f] ?? 0, spell = _spellCounts[f] ?? 0;
     if (spell == 0) return '$name ($real)';
-    if (real == 0) return '$name (كتابة بس $spell)';
+    if (real == 0) return '$name (كتابة فقط $spell)';
     return '$name ($real + كتابة $spell)';
   }
   bool _spelling = true;
@@ -447,12 +447,12 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('المطابقة كانت على عدة حقول سوة، فأي شخص اسمه أو رتبته تختلف عن المرجع يطلع "ما موجود" وما ينصحح.',
+          Text('كانت المطابقة على عدة حقول معاً، فأي شخص يختلف اسمه أو رتبته عن المرجع يظهر "غير موجود" ولا يُصحَّح.',
               style: TextStyle(color: cs.onTertiaryContainer, height: 1.5)),
           const SizedBox(height: 8),
           FilledButton.icon(
             icon: const Icon(Icons.auto_fix_high_rounded),
-            label: Text('طابق على ${fieldLabel(k)} بس وصحح الباقي'),
+            label: Text('طابق على ${fieldLabel(k)} فقط وصحّح الباقي'),
             onPressed: () {
               final rep = widget.rerunWith!([k]);
               Navigator.pushReplacement(
@@ -473,7 +473,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   Future<void> _command() async {
     final ai = GroqClient();
     if (!ai.hasKey) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الأوامر بالكلام تحتاج مفتاح Groq')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الأوامر النصية تحتاج مفتاح Groq')));
       return;
     }
     final c = TextEditingController();
@@ -484,7 +484,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
         content: TextField(
           controller: c,
           maxLines: 3,
-          decoration: const InputDecoration(hintText: 'مثال: خذ الرقم الإحصائي والرتبة والاسم من المرجع وطبقها على كل الملفات'),
+          decoration: const InputDecoration(hintText: 'مثال: خذ الرقم الإحصائي والرتبة والاسم من المرجع وطبّقها على كل الملفات'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -493,7 +493,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       ),
     );
     if (cmd == null || cmd.trim().isEmpty || !mounted) return;
-    final res = await runWithProgress(context, 'جاري فهم الأمر...', () => parseCheckerCommand(ai, cmd, _fields.toList()));
+    final res = await runWithProgress(context, 'جارٍ فهم الأمر...', () => parseCheckerCommand(ai, cmd, _fields.toList()));
     if (res == null || !mounted) return;
     setState(() {
       _chosen
@@ -503,8 +503,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(res.fields.isEmpty
-          ? 'ما فهمت حقول تنطبق، اختارها يدوياً'
-          : 'راح أصحح: ${res.fields.map(fieldLabel).join('، ')}. راجعها واضغط "طبّق التصحيحات"'),
+          ? 'لم أفهم حقولاً قابلة للتطبيق، اخترها يدوياً'
+          : 'سأصحّح: ${res.fields.map(fieldLabel).join('، ')}. راجعها واضغط "طبّق التصحيحات"'),
     ));
   }
 
@@ -517,7 +517,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       markOnly: _mode == 2,
     );
     if (edits.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ماكو شي يتصحح بالاختيارات الحالية')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يوجد ما يُصحَّح بالاختيارات الحالية')));
       return;
     }
     final total = edits.values.fold<int>(0, (a, l) => a + l.length);
@@ -526,12 +526,12 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(_mode == 2 ? 'تأكيد التظليل' : 'تأكيد التصحيح'),
         content: Text(switch (_mode) {
-          2 => 'راح تتظلل $total خلية مختلفة بالأصفر بـ ${edits.length} ملف، بدون ما تتغير قيمها.\n'
-              'تطلع نسخ جديدة، والأصلية ما تتغير.',
-          1 => 'راح يتغير $total خلية بـ ${edits.length} ملف، بدون تظليل.\n'
-              'تطلع نسخ جديدة، والأصلية ما تتغير.',
-          _ => 'راح يتغير $total خلية بـ ${edits.length} ملف.\n'
-              'تطلع نسخ جديدة مظللة بالأصفر، والأصلية ما تتغير.',
+          2 => 'ستُظلَّل $total خلية مختلفة بالأصفر في ${edits.length} ملف، دون تغيير قيمها.\n'
+              'تُنشأ نسخ جديدة، والأصلية لا تتغير.',
+          1 => 'ستتغير $total خلية في ${edits.length} ملف، دون تظليل.\n'
+              'تُنشأ نسخ جديدة، والأصلية لا تتغير.',
+          _ => 'ستتغير $total خلية في ${edits.length} ملف.\n'
+              'تُنشأ نسخ جديدة مظللة بالأصفر، والأصلية لا تتغير.',
         }),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -541,7 +541,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     );
     if (ok != true || !mounted) return;
     final suffix = _mode == 2 ? 'مظلل' : 'مصحح';
-    final out = await runWithProgress(context, _mode == 2 ? 'جاري التظليل...' : 'جاري التصحيح...', () async {
+    final out = await runWithProgress(context, _mode == 2 ? 'جارٍ التظليل...' : 'جارٍ التصحيح...', () async {
       return [
         for (final e in edits.entries)
           if (e.key.kind != SourceKind.image)
@@ -550,13 +550,13 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       ];
     });
     if (out != null && mounted) {
-      await deliverOutputs(context, out, title: _mode == 2 ? 'خلص التظليل ✅' : 'خلص التصحيح ✅');
+      await deliverOutputs(context, out, title: _mode == 2 ? 'اكتمل التظليل ✅' : 'اكتمل التصحيح ✅');
     }
   }
 
   Future<void> _exportReport() async {
     final rows = <List<String>>[
-      ['الملف', 'الجدول', 'الصف', 'الحالة', 'المفتاح', 'الحقل', 'القيمة بالملف', 'القيمة بالمرجع', 'ملاحظة'],
+      ['الملف', 'الجدول', 'الصف', 'الحالة', 'المفتاح', 'الحقل', 'القيمة في الملف', 'القيمة في المرجع', 'ملاحظة'],
     ];
     for (final s in widget.report.sheets) {
       for (final r in s.rows) {
@@ -576,7 +576,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       for (final r in widget.report.refNotFound)
         [r.source, r.values.entries.map((e) => '${fieldLabel(e.key)}: ${e.value}').join(' | ')],
     ];
-    final x = buildXlsx([('نتائج التدقيق', rows), ('بالمرجع فقط', missing)]);
+    final x = buildXlsx([('نتائج التدقيق', rows), ('في المرجع فقط', missing)]);
     await deliverOutputs(context, [('تقرير التدقيق.xlsx', x)], title: 'التقرير جاهز ✅');
   }
 
@@ -603,14 +603,14 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                 selected: _filter == st,
                 onSelected: (v) => setState(() => _filter = v ? st : null),
               ),
-            Chip(label: Text('بالمرجع بس: ${rep.refNotFound.length} من ${rep.refCount}')),
+            Chip(label: Text('في المرجع فقط: ${rep.refNotFound.length} من ${rep.refCount}')),
           ]),
           if (_compositeKey != null && widget.rerunWith != null) _compositeBanner(context),
           if (skipped.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'ما تدققت (ما بيها عمود رقم إحصائي أو اسم أو غيره مشترك ويه المرجع):\n'
+                'لم تُدقَّق (لا يوجد فيها عمود رقم إحصائي أو اسم أو غيره مشترك مع المرجع):\n'
                 '${skipped.map((s) => '• ${s.file.name} / ${s.sheet.name}').join('\n')}',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
@@ -627,7 +627,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
           if (rep.refNotFound.isNotEmpty && (_filter == null)) ...[
             const Padding(
               padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
-              child: Text('موجودين بالمرجع بس (ما انلگوا بالملفات)', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: Text('موجودون في المرجع فقط (لم يُعثر عليهم في الملفات)', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
             for (final r in rep.refNotFound.take(300))
               ListTile(
@@ -648,8 +648,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                   padding: const EdgeInsets.all(14),
                   child: Text(
                     _count(RowStatus.match) > 0 && _count(RowStatus.missing) == 0
-                        ? 'كلشي مطابق للمرجع ✅ ماكو شي يتصحح'
-                        : 'ماكو فروقات بالحقول حتى تنطبق من المرجع. التصحيح يشتغل على الأشخاص الي انلگوا بالمرجع وبيهم اختلاف (الأصفر)',
+                        ? 'كل شيء مطابق للمرجع ✅ لا يوجد ما يُصحَّح'
+                        : 'لا توجد فروقات في الحقول لتُطبَّق من المرجع. يعمل التصحيح على الأشخاص الموجودين في المرجع ولديهم اختلاف (الأصفر)',
                     style: const TextStyle(height: 1.5),
                   ),
                 ),
@@ -663,7 +663,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: Text('شنو تريد تاخذ من المرجع وتطبقه ع الملفات؟',
+                      child: Text('ماذا تريد أن تأخذ من المرجع وتطبّقه على الملفات؟',
                           style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                     const SizedBox(height: 6),
@@ -683,7 +683,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           value: _spelling,
                           onChanged: (v) => setState(() => _spelling = v ?? true),
                           controlAffinity: ListTileControlAffinity.leading,
-                          title: const Text('صحح الكتابة حسب المرجع'),
+                          title: const Text('صحّح الكتابة حسب المرجع'),
                         ),
                       ),
                       Expanded(
@@ -700,7 +700,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Wrap(spacing: 6, runSpacing: 4, children: [
-                        for (final (i, t) in const [(0, 'صحح وظلل'), (1, 'صحح بدون تظليل'), (2, 'ظلل بس بدون تصحيح')])
+                        for (final (i, t) in const [(0, 'صحّح وظلّل'), (1, 'صحّح دون تظليل'), (2, 'ظلّل فقط دون تصحيح')])
                           ChoiceChip(
                             key: Key('apply_mode_$i'),
                             label: Text(t),
@@ -711,7 +711,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                     ),
                     Row(children: [
                       IconButton.filledTonal(
-                        tooltip: 'أمر بالكلام',
+                        tooltip: 'أمر نصي',
                         icon: const Icon(Icons.auto_awesome_rounded),
                         onPressed: _command,
                       ),
@@ -719,7 +719,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                       Expanded(
                         child: FilledButton.icon(
                           icon: const Icon(Icons.done_all_rounded),
-                          label: Text(_mode == 2 ? 'ظلل الاختلافات' : 'طبّق التصحيحات'),
+                          label: Text(_mode == 2 ? 'ظلّل الاختلافات' : 'طبّق التصحيحات'),
                           onPressed: _chosen.isEmpty ? null : _apply,
                         ),
                       ),
@@ -756,15 +756,15 @@ class _RowCard extends StatelessWidget {
             '${row.note.isEmpty ? '' : ' • ${row.note}'}'),
         children: [
           if (row.diffs.isEmpty)
-            const Padding(padding: EdgeInsets.all(12), child: Text('ماكو اختلافات')),
+            const Padding(padding: EdgeInsets.all(12), child: Text('لا توجد اختلافات')),
           for (final d in row.diffs)
             ListTile(
               dense: true,
-              title: Text(d.label + (d.spellingOnly ? ' (كتابة بس)' : '')),
+              title: Text(d.label + (d.spellingOnly ? ' (كتابة فقط)' : '')),
               subtitle: Text.rich(TextSpan(children: [
-                const TextSpan(text: 'بالملف: '),
+                const TextSpan(text: 'في الملف: '),
                 TextSpan(text: d.target.isEmpty ? '(فارغ)' : d.target, style: const TextStyle(color: Color(0xFFDC2626))),
-                const TextSpan(text: '\nبالمرجع: '),
+                const TextSpan(text: '\nفي المرجع: '),
                 TextSpan(text: d.reference, style: const TextStyle(color: Color(0xFF16A34A))),
               ])),
             ),
@@ -888,7 +888,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          section('١. أوراق المرجع', 'أي أوراق تعتمدها كمرجع صحيح (الأوراق المخفية بالإكسل ما تنحسب)', [
+          section('١. أوراق المرجع', 'أي الأوراق تعتمدها مرجعاً صحيحاً (الأوراق المخفية في الإكسل لا تُحتسب)', [
             for (final f in widget.refs)
               for (final s in f.sheets.expand(sheetBlocks).where((s) => !s.hidden))
                 CheckboxListTile(
@@ -900,12 +900,12 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                       : (v) => setState(() => v == true ? _sheets.add(sheetId(f, s)) : _sheets.remove(sheetId(f, s))),
                   title: Text('${prettyName(f.name)} • ${s.name}'),
                   subtitle: Text(s.frame.headerRow < 0
-                      ? 'ما بيها جدول بعناوين'
+                      ? 'لا يوجد فيها جدول بعناوين'
                       : '${s.rows.length - s.frame.headerRow - 1} صف • ${s.frame.headers.where((h) => h.isNotEmpty).join('، ')}'),
                 ),
           ]),
           if (unmatched.isNotEmpty)
-            section('٢. ربط الأعمدة', 'أعمدة بملفاتك ما لگينا مثلها بالمرجع. اربطها بإيدك إذا هي نفس المعلومة باسم ثاني', [
+            section('٢. ربط الأعمدة', 'أعمدة في ملفاتك لم نجد مثلها في المرجع. اربطها يدوياً إذا كانت المعلومة نفسها باسم آخر', [
               for (final c in unmatched)
                 Row(children: [
                   Expanded(child: Text(c.$2)),
@@ -929,9 +929,9 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                 ]),
             ]),
           section('٣. المطابقة على',
-              'الحقل الي يميّز الشخص بالملفين (الأفضل الرقم الإحصائي). الحقول الي تريد تصححها مثل الاسم والرتبة لا تختارها هنا، تلگاها بالخطوة ٤', [
+              'الحقل الذي يميّز الشخص في الملفين (الأفضل الرقم الإحصائي). لا تختر هنا الحقول التي تريد تصحيحها مثل الاسم والرتبة، ستجدها في الخطوة ٤', [
             if (common.isEmpty)
-              Text('ماكو أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة بالخطوة ٢.', style: TextStyle(color: theme.colorScheme.error)),
+              Text('لا توجد أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة في الخطوة ٢.', style: TextStyle(color: theme.colorScheme.error)),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in common)
                 FilterChip(
@@ -946,16 +946,16 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
             if (_keys.isEmpty && common.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('⚠️ ما مختار ولا حقل. اضغط على "${labelOf['stat'] ?? labelOf[common.first] ?? 'الرقم الإحصائي'}" حتى يصير ملون ✓',
+                child: Text('⚠️ لم يُختر أي حقل. اضغط على "${labelOf['stat'] ?? labelOf[common.first] ?? 'الرقم الإحصائي'}" حتى يصير ملون ✓',
                     style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700)),
               ),
             if (_keys.length > 1)
-              Text('لازم كل هذني يتطابقون سوة: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}\n'
-                  '⚠️ يعني إذا واحد منهم مختلف، الشخص يطلع "ما موجود" وما ينصحح.',
+              Text('يجب أن تتطابق كل هذه معاً: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}\n'
+                  '⚠️ أي إذا اختلف أحدها، يظهر الشخص "غير موجود" ولا يُصحَّح.',
                   style: TextStyle(color: theme.colorScheme.error, height: 1.5)),
           ]),
-          section('٤. شنو يتقارن ويتصحح', 'أشّر على الحقول الي تريد تدققها وتاخذها من المرجع (الاسم، العنوان، الرتبة...)', [
-            if (compareOptions.isEmpty) const Text('ماكو حقول ثانية مشتركة.'),
+          section('٤. ما الذي يُقارَن ويُصحَّح', 'أشّر على الحقول التي تريد تدقيقها وأخذها من المرجع (الاسم، العنوان، الرتبة...)', [
+            if (compareOptions.isEmpty) const Text('لا توجد حقول أخرى مشتركة.'),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in compareOptions)
                 FilterChip(
@@ -981,10 +981,10 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   _sheets.isEmpty
-                      ? 'اختار ورقة مرجع وحدة على الأقل (الخطوة ١)'
+                      ? 'اختر ورقة مرجع واحدة على الأقل (الخطوة ١)'
                       : _keys.isEmpty
-                          ? 'اختار حقل المطابقة بالخطوة ٣ (مثلاً الرقم الإحصائي)'
-                          : 'اختار حقل واحد على الأقل يتقارن بالخطوة ٤',
+                          ? 'اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'
+                          : 'اختر حقلاً واحداً على الأقل للمقارنة في الخطوة ٤',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700),
                 ),

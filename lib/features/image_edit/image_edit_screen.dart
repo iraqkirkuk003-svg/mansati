@@ -50,7 +50,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   double _b = 1, _c = 1;
 
   Future<void> _pick() async {
-    final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختار صورة');
+    final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
     if (f.isEmpty) return;
     final b = await File(f.first.path).readAsBytes();
     setState(() {
@@ -100,11 +100,11 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
         ],
       ),
       body: im == null
-          ? Center(child: FilledButton.icon(icon: const Icon(Icons.image_rounded), label: const Text('اختار صورة'), onPressed: _pick))
+          ? Center(child: FilledButton.icon(icon: const Icon(Icons.image_rounded), label: const Text('اختر صورة'), onPressed: _pick))
           : Column(children: [
               const Padding(
                 padding: EdgeInsets.all(6),
-                child: Text('لوّن بإصبعك على الكتابة أو الشي الي تريد تمسحه، واضغط "امسح"'),
+                child: Text('لوّن بإصبعك على الكتابة أو الشيء الذي تريد مسحه، واضغط "امسح"'),
               ),
               Expanded(
                 child: _Canvas(
@@ -132,7 +132,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                       label: const Text('امسح'),
                       onPressed: _busy || _strokes.isEmpty ? null : () => _run(() => compute(_erase, _EraseJob(im, _strokes, _brush))),
                     ),
-                    OutlinedButton(onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes = []), child: const Text('شيل التلوين')),
+                    OutlinedButton(onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes = []), child: const Text('إزالة التلوين')),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.crop_rounded),
                       label: const Text('قص'),

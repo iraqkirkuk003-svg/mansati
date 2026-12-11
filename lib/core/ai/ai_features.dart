@@ -40,7 +40,7 @@ List<List<String>> _rowsFromJson(Map<String, dynamic> j) {
 
 const _tableRules = '''
 - انقل النص حرفياً كما مكتوب بالصورة (لا تصحح ولا تترجم الأسماء).
-- الأرقام اكتبها بالأرقام الإنگليزية 0-9 وبدون فواصل آلاف، وبدون تقريب.
+- الأرقام اكتبها بالأرقام الإنجليزية 0-9 وبدون فواصل آلاف، وبدون تقريب.
 - إذا خلية فارغة اكتبها "".
 - إذا كلمة غير واضحة اكتبها كما تبين وحط بعدها (؟).
 - رتب الأعمدة مثل ما بالصورة من اليمين لليسار إذا الجدول عربي (العمود الأول = أقصى اليمين).
@@ -96,11 +96,11 @@ Future<({Set<String> fields, String? key, bool spelling})> parseCheckerCommand(
   return (fields: fields, key: key, spelling: j['spelling'] != false);
 }
 
-/// ترجمة نص (عربي ↔ إنگليزي). [toArabic]=null يعني يكتشف تلقائياً.
+/// ترجمة نص (عربي ↔ إنجليزي). [toArabic]=null يعني يكتشف تلقائياً.
 Future<String> translateText(GroqClient ai, String text, {bool? toArabic}) async {
   final target = toArabic == null
-      ? 'إذا النص عربي ترجمه للإنگليزي، وإذا إنگليزي ترجمه للعربي الفصيح'
-      : (toArabic ? 'ترجمه للعربي الفصيح' : 'ترجمه للإنگليزي');
+      ? 'إذا النص عربي ترجمه للإنجليزي، وإذا إنجليزي ترجمه للعربي الفصيح'
+      : (toArabic ? 'ترجمه للعربي الفصيح' : 'ترجمه للإنجليزي');
   return ai.ask(
     '$target. حافظ على الأسطر والترقيم والأرقام والأسماء العلم كما هي. أرجع الترجمة بس بدون أي شرح.\n\n$text',
     system: 'أنت مترجم محترف دقيق.',
@@ -115,9 +115,9 @@ Future<String> readTextFromImage(GroqClient ai, Uint8List image) => ai.ask(
       system: 'أنت قارئ نصوص دقيق جداً.',
     );
 
-/// يقرا النص من صورة ويترجمه (عربي ↔ إنگليزي) بنفس ترتيب الأسطر.
+/// يقرا النص من صورة ويترجمه (عربي ↔ إنجليزي) بنفس ترتيب الأسطر.
 Future<String> translateImageText(GroqClient ai, Uint8List image, {bool? toArabic}) => ai.ask(
-      '${toArabic == null ? 'اقرأ كل النص بالصورة؛ إذا عربي ترجمه للإنگليزي وإذا إنگليزي ترجمه للعربي الفصيح' : toArabic ? 'اقرأ كل النص بالصورة وترجمه للعربي الفصيح' : 'Read all the text in the image and translate it into English'}. '
+      '${toArabic == null ? 'اقرأ كل النص بالصورة؛ إذا عربي ترجمه للإنجليزي وإذا إنجليزي ترجمه للعربي الفصيح' : toArabic ? 'اقرأ كل النص بالصورة وترجمه للعربي الفصيح' : 'Read all the text in the image and translate it into English'}. '
       'حافظ على ترتيب الأسطر والعناوين والقوائم والأرقام. أرجع الترجمة بس بدون شرح.',
       images: [prepareImage(image)],
       system: 'أنت مترجم دقيق يقرأ الصور.',
