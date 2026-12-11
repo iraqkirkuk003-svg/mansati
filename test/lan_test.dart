@@ -19,6 +19,26 @@ void main() {
     await rx.stop();
   });
 
+  test('الرقم القصير: آخر رقم من العنوان، والمرسل يكمله من شبكته (واي فاي أو نقطة اتصال)', () async {
+    expect(shortCode('192.168.43.57', defaultPort), '57');
+    expect(shortCode('192.168.43.57', 9000), '57:9000');
+    // اللابتوب على هوتسبوت الهاتف (192.168.43.x) والهاتف رقمه 1
+    expect(await resolveTargets('1', mine: ['192.168.43.57']), ['192.168.43.1:8787']);
+    expect(await resolveTargets('٥٧', mine: ['10.0.0.4', '192.168.1.9']), ['10.0.0.57:8787', '192.168.1.57:8787']);
+    expect(await resolveTargets('192.168.1.5:9000', mine: ['10.0.0.4']), ['192.168.1.5:9000']);
+    expect(await resolveTargets('1.20', mine: ['10.5.7.9']), ['10.5.1.20:8787']);
+  });
+
+  test('البحث يلگى جهاز فاتح الاستقبال ويطلع اسمه', () async {
+    final rx = LanReceiver(onFile: (n, b, p) async {});
+    await rx.start(port: 0);
+    final r = await HttpClient().getUrl(Uri.parse('http://127.0.0.1:${rx.port}/ping')).then((q) => q.close());
+    final body = await r.transform(utf8.decoder).join();
+    expect(body, contains('mansati'));
+    expect(body, contains('name'));
+    await rx.stop();
+  });
+
   test('مسار آمن: ما يطلع برا مجلد الاستلام', () {
     expect(safeRelativePath('../../etc/passwd'), 'etc/passwd');
     expect(safeRelativePath('/abs/x.txt'), 'abs/x.txt');

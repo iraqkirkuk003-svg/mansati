@@ -118,26 +118,37 @@ class _ReceiveState extends State<_Receive> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('خلي الجهازين على نفس الواي فاي، وبالجهاز الثاني افتح "إرسال" واكتب:', style: TextStyle(height: 1.7)),
+        const Text(
+          'خلي الجهازين على نفس الواي فاي، أو شغّل نقطة اتصال (هوتسبوت) بالهاتف وخلي اللابتوب يتصل بيها.\n'
+          'بالجهاز الثاني افتح "إرسال" واضغط "دوّر على الأجهزة"، أو اكتب الرقم القصير:',
+          style: TextStyle(height: 1.7),
+        ),
         const SizedBox(height: 12),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(children: [
-              const Text('العنوان'),
-              for (final ip in _ips)
-                SelectableText('$ip:${rx.port}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-              if (_ips.isEmpty) const Text('ما لگينا شبكة واي فاي'),
+              const Text('رقم الجهاز'),
+              if (_ips.isNotEmpty)
+                SelectableText(shortCode(_ips.first, rx.port ?? defaultPort),
+                    key: const Key('rx_code'), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+              if (_ips.isEmpty) const Text('ما لگينا شبكة: شغّل الواي فاي أو نقطة الاتصال'),
               const SizedBox(height: 12),
               const Text('الرمز'),
               SelectableText(rx.pin, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: 6)),
+              const SizedBox(height: 10),
+              Text('العنوان الكامل: ${_ips.map((ip) => '$ip:${rx.port}').join('  ')}',
+                  textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12)),
             ]),
           ),
         ),
         if (Platform.isWindows)
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('إذا ويندوز سألك عن جدار الحماية، اختار "السماح" للشبكات الخاصة.'),
+            child: Text(
+              'إذا ويندوز سألك عن جدار الحماية: أشّر على "الشبكات الخاصة" و"الشبكات العامة" سوة واضغط "السماح" '
+              '(نقطة اتصال الهاتف يحسبها ويندوز شبكة عامة).',
+            ),
           ),
         const SizedBox(height: 8),
         const Text('خلي هاي الشاشة مفتوحة لحد ما توصل الملفات.'),
@@ -168,6 +179,28 @@ class _Send extends StatefulWidget {
 class _SendState extends State<_Send> {
   final _addr = TextEditingController();
   final _pin = TextEditingController();
+  List<LanPeer>? _peers;
+  bool _searching = false;
+
+  Future<void> _search() async {
+    setState(() => _searching = true);
+    try {
+      final p = await discoverPeers();
+      if (!mounted) return;
+      setState(() => _peers = p);
+      if (p.length == 1) _addr.text = p.first.hostPort;
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  /// أول عنوان يرد من الي كتبه (رقم قصير أو عنوان كامل).
+  Future<String?> _target() async {
+    for (final t in await resolveTargets(_addr.text)) {
+      if (await ping(t)) return t;
+    }
+    return null;
+  }
   final _log = <String>[];
   bool _busy = false;
   String _progress = '';
@@ -181,9 +214,13 @@ class _SendState extends State<_Send> {
     });
     var ok = 0;
     try {
-      final addr = _addr.text.trim();
-      if (addr.isEmpty || _pin.text.trim().isEmpty) throw 'اكتب العنوان والرمز من شاشة الاستقبال بالجهاز الثاني';
-      if (!await ping(addr)) throw 'الجهاز الثاني ما يرد. تأكد من العنوان وإن شاشة الاستقبال مفتوحة وعلى نفس الواي فاي';
+      if (_addr.text.trim().isEmpty || _pin.text.trim().isEmpty) {
+        throw 'اختار الجهاز (دوّر على الأجهزة) أو اكتب رقمه، واكتب الرمز من شاشة الاستقبال';
+      }
+      final addr = await _target();
+      if (addr == null) {
+        throw 'الجهاز الثاني ما يرد. تأكد إن شاشة الاستقبال مفتوحة، وإن الجهازين على نفس الواي فاي أو نقطة الاتصال';
+      }
       for (final (name, path, read) in items) {
         try {
           await sendFile(addr, _pin.text.trim(), name, Uint8List.fromList(await read()), folderPath: path);
@@ -268,11 +305,34 @@ class _SendState extends State<_Send> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        FilledButton.tonalIcon(
+          key: const Key('tx_search'),
+          icon: _searching
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.radar_rounded),
+          label: Text(_searching ? 'جاري البحث...' : 'دوّر على الأجهزة'),
+          onPressed: _searching || _busy ? null : _search,
+        ),
+        if (_peers != null && _peers!.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('ما لگينا جهاز. تأكد إن شاشة "استقبال" مفتوحة بالجهاز الثاني، أو اكتب رقمه.'),
+          ),
+        if (_peers != null && _peers!.isNotEmpty)
+          Wrap(spacing: 6, children: [
+            for (final p in _peers!)
+              ChoiceChip(
+                avatar: const Icon(Icons.devices_rounded, size: 18),
+                label: Text(p.name),
+                selected: _addr.text == p.hostPort,
+                onSelected: (_) => setState(() => _addr.text = p.hostPort),
+              ),
+          ]),
         TextField(
           controller: _addr,
           keyboardType: TextInputType.url,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(labelText: 'العنوان (من شاشة الاستقبال)', hintText: '192.168.1.5:8787'),
+          decoration: const InputDecoration(labelText: 'رقم الجهاز (من شاشة الاستقبال)', hintText: '57'),
         ),
         TextField(
           controller: _pin,
