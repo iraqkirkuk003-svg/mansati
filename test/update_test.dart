@@ -41,6 +41,23 @@ void main() {
     expect(await checkForUpdate('0.3.31', client: fake(200, release)), isNull);
   });
 
+  test('واجهة GitHub ما تشتغل: يرجع لصفحة الإصدارات ويطلع الروابط', () async {
+    final c = MockClient((req) async {
+      if (req.url.host == 'api.github.com') return http.Response('rate limited', 403);
+      return http.Response('', 302, headers: {'location': 'https://github.com/x/y/releases/tag/v0.3.40'});
+    });
+    final u = await checkForUpdate('0.3.28', client: c);
+    expect(u!.version, '0.3.40');
+    expect(u.apk, endsWith('/releases/download/v0.3.40/nexa-0.3.40.apk'));
+    expect(u.windowsZip, endsWith('/releases/download/v0.3.40/nexa-windows-0.3.40.zip'));
+    expect(await checkForUpdate('0.3.40', client: c), isNull);
+  });
+
+  test('ماكو إنترنت أبد: رسالة واضحة بيها السبب', () async {
+    final c = MockClient((_) async => throw const SocketException('Failed host lookup'));
+    expect(() => checkForUpdate('0.3.24', client: c), throwsA(isA<UpdateUnavailable>()));
+  });
+
   test('المستودع خاص: رسالة واضحة', () async {
     expect(() => checkForUpdate('0.3.24', client: fake(404, {'message': 'Not Found'})), throwsA(isA<UpdateUnavailable>()));
   });
