@@ -52,8 +52,9 @@ void main() {
   });
 
   test('جرد: يقارن الرتبة الحالية، والكتابة المختلفة ما تنحسب فرق', () {
+    // نقارن الرتبة والاسم بس (المنصب والتواريخ بالملفين مختلفة فعلاً)
     final rep = runCheck([load('blocks_ref.xlsx')], [load('blocks_inv.xlsx')],
-        options: const CheckOptions(keyFields: ['stat']));
+        options: const CheckOptions(keyFields: ['stat'], compareFields: {'rank', 'rank_est', 'name'}));
     final rows = rep.sheets.single.rows;
     expect(rows.map((r) => r.status), [RowStatus.match, RowStatus.match, RowStatus.diff]);
     final d = rows[2].diffs.where((d) => !d.spellingOnly).single;
