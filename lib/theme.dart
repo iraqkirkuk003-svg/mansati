@@ -130,7 +130,9 @@ ThemeData buildTheme(Brightness brightness) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      contentTextStyle: const TextStyle(fontFamily: 'Tajawal', height: 1.5),
+      backgroundColor: scheme.inverseSurface,
+      actionTextColor: scheme.inversePrimary,
+      contentTextStyle: TextStyle(fontFamily: 'Tajawal', height: 1.5, fontSize: 14.5, color: scheme.onInverseSurface),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.4), space: 20),
     expansionTileTheme: ExpansionTileThemeData(
