@@ -62,10 +62,13 @@ class RowResult {
 
 /// سجل من المرجع.
 class RefRecord {
-  RefRecord(this.values, this.source, {this.fromImage = false});
+  RefRecord(this.values, this.source, {this.fromImage = false, this.uncertain = const {}});
 
   /// مقروء من صورة بالذكاء (ممكن بيه غلط قراءة).
   final bool fromImage;
+
+  /// حقول اختلفت بين قراءتين للصورة: أي تصحيح منها مشكوك فيه.
+  final Set<String> uncertain;
 
   /// الحقل الموحد -> القيمة.
   final Map<String, String> values;
@@ -205,6 +208,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
       if (opt.refSheets != null && !opt.refSheets!.contains(sheetId(f, s))) continue;
       final fields = effectiveFields(s, opt.columnMap);
       final srcCol = fr.headers.indexWhere((h) => compareKey(h) == compareKey(sourceColumnHeader));
+      final doubtCol = fr.headers.indexWhere((h) => compareKey(h) == compareKey(doubtColumnHeader));
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
@@ -218,7 +222,15 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
         }
         final src = srcCol >= 0 && srcCol < row.length && row[srcCol].trim().isNotEmpty ? ' / ${row[srcCol].trim()}' : '';
         if (m.isNotEmpty && !_isTotalsRow(m)) {
-          out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src', fromImage: srcCol >= 0));
+          final unsure = <String>{};
+          if (doubtCol >= 0 && doubtCol < row.length) {
+            for (final name in row[doubtCol].split(RegExp(r'[،,]'))) {
+              final i = fr.headers.indexWhere((h) => compareKey(h) == compareKey(name));
+              if (i >= 0 && i < fields.length && fields[i].isNotEmpty) unsure.add(fields[i]);
+            }
+          }
+          out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src',
+              fromImage: srcCol >= 0 || doubtCol >= 0, uncertain: unsure));
         }
       }
     }
@@ -423,7 +435,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         label: fieldLabel(field, fallback: fr.headers[c]),
         target: tv,
         reference: rv.trim(),
-        doubtful: rec.fromImage && tv.isNotEmpty && likelyMisread(tv, rv),
+        doubtful: rec.fromImage && (rec.uncertain.contains(field) || (tv.isNotEmpty && likelyMisread(tv, rv))),
       ));
     } else if (tv != rv.trim() && (_textual.contains(field) || rankSame)) {
       out.add(CellDiff(

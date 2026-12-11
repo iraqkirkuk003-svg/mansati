@@ -99,10 +99,13 @@ const knownFields = <String, String>{
 /// عمود مصدر (مثلاً اسم الصورة الي انقرا منها الصف): ينعرض كمصدر وما يتقارن.
 const sourceColumnHeader = 'المصدر (الصورة)';
 
+/// عمود الحقول غير المؤكدة: صور المرجع تنقرا مرتين، والخلايا الي اختلفت بين القراءتين تنكتب هنا.
+const doubtColumnHeader = 'حقول غير مؤكدة (القراءة)';
+
 /// يحول عنوان عمود لاسم موحد.
 String canonicalField(String header) {
   final h = compareKey(header);
-  if (h.isEmpty || h == compareKey(sourceColumnHeader)) return '';
+  if (h.isEmpty || h == compareKey(sourceColumnHeader) || h == compareKey(doubtColumnHeader)) return '';
   bool has(String k) => h.contains(compareKey(k));
   // التواريخ والقيم السابقة أعمدة بحالها (تاريخ الرتبة ≠ الرتبة، الوحدة السابقة ≠ الوحدة)
   if ((has('تاريخ') || has('date')) && !has('تولد') && !has('ميلاد')) return 'h:$h';

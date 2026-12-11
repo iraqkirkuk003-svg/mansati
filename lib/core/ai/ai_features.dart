@@ -50,15 +50,19 @@ const _tableRules = '''
 
 /// يقرأ جدول من صورة (كشف، ورقة راتب، قائمة...).
 /// [onlyFields] إذا تريد أعمدة معينة بس (مثل الرقم الإحصائي والرتبة والاسم).
+/// [verifyPass] = قراءة ثانية للتحقق (دقة أعلى وطريقة قراءة مختلفة: صف صف وخلية خلية).
 Future<List<List<String>>> extractTableFromImage(GroqClient ai, Uint8List image,
-    {List<String> onlyFields = const []}) async {
+    {List<String> onlyFields = const [], bool verifyPass = false}) async {
   final only = onlyFields.isEmpty
       ? 'استخرج كل الأعمدة.'
       : 'استخرج بس هذي الأعمدة وبهذا الترتيب: ${onlyFields.join('، ')}.';
+  final how = verifyPass
+      ? 'اقرأ الجدول صفاً صفاً من الأعلى للأسفل، وكل صف خلية خلية، وتأكد أن كل قيمة بنفس صف رقمها الإحصائي.'
+      : 'اقرأ الجدول بهذي الصورة بدقة تامة.';
   final j = await ai.askJson(
-    'اقرأ الجدول بهذي الصورة بدقة تامة. $only\n$_tableRules\n'
+    '$how $only\n$_tableRules\n'
     'أرجع JSON بالشكل: {"headers": ["..."], "rows": [["...", "..."]]}',
-    images: [prepareImage(image)],
+    images: [prepareImage(image, maxSide: verifyPass ? 2400 : 1800)],
     system: 'أنت قارئ مستندات دقيق جداً. ترجع JSON فقط.',
   );
   return _rowsFromJson(j);

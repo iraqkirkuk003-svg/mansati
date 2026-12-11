@@ -63,6 +63,8 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final store = await FileStore.instance();
     final batch = BatchOcr(
       (b, f) => extractTableFromImage(ai, b, onlyFields: f),
+      // كل صورة تنقرا مرتين: الي يختلف بين القراءتين ما يتصحح تلقائياً
+      verify: (b, f) => extractTableFromImage(ai, b, onlyFields: f, verifyPass: true),
       cacheFile: File('${store.baseDir}${Platform.pathSeparator}ocr_cache.json'),
     );
     final images = <(String, Uint8List)>[for (final f in files) (f.name, await File(f.path).readAsBytes())];
@@ -171,7 +173,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(count > 30 ? 'تقريباً ${(count * 6 / 60).ceil()} دقيقة. أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
+              Text(count > 30 ? 'تقريباً ${(count * 12 / 60).ceil()} دقيقة (كل صورة تُقرأ مرتين للتأكد). أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
                   style: Theme.of(ctx).textTheme.bodySmall),
             ]),
           ),

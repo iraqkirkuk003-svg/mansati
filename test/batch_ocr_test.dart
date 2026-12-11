@@ -8,6 +8,42 @@ import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/tables/table_source.dart';
 
 void main() {
+  test('قراءتين لكل صورة: الي يختلف ينعلم غير مؤكد، وما يتصحح تلقائياً', () async {
+    Future<List<List<String>>> first(Uint8List b, List<String> f) async => [
+          ['الرقم الإحصائي', 'الاسم', 'المحافظة'],
+          ['111111', 'كاطم جعفر', 'الديوانية'], // قراءة غلط بالاسم والمحافظة
+          ['222222', 'علي حسين', 'بغداد'],
+        ];
+    Future<List<List<String>>> second(Uint8List b, List<String> f) async => [
+          ['الرقم الإحصائي', 'الاسم', 'المحافظة'],
+          ['222222', 'علي حسين', 'بغداد'], // ترتيب مختلف: المطابقة بالرقم
+          ['111111', 'كاظم جعفر', 'البصرة'],
+        ];
+    final res = await BatchOcr(first, verify: second, sleep: (_) async {}, pause: Duration.zero)
+        .run([('ص.jpg', Uint8List.fromList([1]))], ['الرقم الإحصائي', 'الاسم', 'المحافظة']);
+    final merged = mergeImageTables(res);
+    expect(merged.first, contains('حقول غير مؤكدة (القراءة)'));
+    final row1 = merged.firstWhere((r) => r.first == '111111');
+    expect(row1[3], 'الاسم، المحافظة');
+    expect(merged.firstWhere((r) => r.first == '222222')[3], '');
+    // الملف: الاسم والمحافظة صح والرقم الثاني مختلف حقيقي
+    final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [TableSheet(name: 'صور', rows: merged, index: 0)]);
+    final target = TableFile(name: 'ملف', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'ملف', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم', 'المحافظة'],
+        ['111111', 'كاظم جعفر', 'البصرة'],
+        ['222222', 'علي حسين', 'كركوك'],
+      ]),
+    ]);
+    final rep = runCheck([ref], [target]);
+    final d1 = rep.sheets.single.rows.firstWhere((r) => r.key.contains('111111')).diffs;
+    expect(d1.every((d) => d.doubtful), isTrue, reason: 'قراءة الصورة مو مؤكدة');
+    final d2 = rep.sheets.single.rows.firstWhere((r) => r.key.contains('222222')).diffs;
+    expect(d2.single.doubtful, isFalse, reason: 'القراءتين اتفقت: كركوك ← بغداد حقيقي');
+    final edits = buildCorrections(rep)[target]!;
+    expect(edits.map((e) => e.value), ['بغداد']);
+  });
+
   test('500 صورة: قراءة، انتظار عند الحد، حفظ وإكمال، دمج', () async {
     final dir = Directory.systemTemp.createTempSync('ocr');
     final cache = File('${dir.path}/c.json');

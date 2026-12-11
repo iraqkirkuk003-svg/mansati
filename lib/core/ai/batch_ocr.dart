@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../normalize.dart';
+import '../output_style.dart' show westernDigits;
 import 'groq_client.dart';
 
 /// يقرأ جدول من صورة وحدة (بالذكاء الاصطناعي) ويرجع الصفوف (الصف الأول عناوين).
@@ -25,6 +26,7 @@ class BatchImageResult {
 class BatchOcr {
   BatchOcr(
     this.read, {
+    this.verify,
     this.cacheFile,
     this.pause = const Duration(milliseconds: 1500),
     this.maxTries = 6,
@@ -32,14 +34,17 @@ class BatchOcr {
   }) : _sleep = sleep ?? Future<void>.delayed;
 
   final ImageTableReader read;
+
+  /// قراءة ثانية للتحقق (اختيارية): الخلايا الي تختلف بين القراءتين تنعلم "غير مؤكدة".
+  final ImageTableReader? verify;
   final File? cacheFile;
   final Duration pause;
   final int maxTries;
   final Future<void> Function(Duration) _sleep;
   Map<String, dynamic>? _cache;
 
-  static String keyOf(Uint8List bytes, List<String> fields) =>
-      '${sha1.convert(bytes)}|${fields.map(compareKey).join(',')}';
+  String keyOf(Uint8List bytes, List<String> fields) =>
+      '${sha1.convert(bytes)}|${fields.map(compareKey).join(',')}${verify != null ? '|v2' : ''}';
 
   Map<String, dynamic> _loadCache() {
     if (_cache != null) return _cache!;
@@ -83,26 +88,34 @@ class BatchOcr {
         continue;
       }
       onProgress?.call(i, images.length, 'جارٍ قراءة الصورة ${i + 1} من ${images.length}...');
-      String? err;
-      List<List<String>>? rows;
-      for (var t = 0; t < maxTries; t++) {
-        if (cancelled?.call() == true) break;
-        try {
-          rows = await read(bytes, fields);
-          err = null;
-          break;
-        } on GroqException catch (e) {
-          err = e.message;
-          final limited = e.status == 429 || e.status == 503 || e.status == 500;
-          if (!limited) break;
-          final wait = Duration(seconds: [10, 20, 40, 60, 60, 60][t.clamp(0, 5)]);
-          onProgress?.call(i, images.length, 'بلغنا حد الاستخدام، سننتظر ${wait.inSeconds} ثانية ثم نكمل (الصورة ${i + 1})');
-          await _sleep(wait);
-        } catch (e) {
-          err = '$e';
-          if (t >= 1) break; // خطأ قراءة: محاولة ثانية بس
-          await _sleep(const Duration(seconds: 3));
+      Future<(List<List<String>>?, String?)> attempt(ImageTableReader reader, String label) async {
+        String? err;
+        for (var t = 0; t < maxTries; t++) {
+          if (cancelled?.call() == true) return (null, err);
+          try {
+            return (await reader(bytes, fields), null);
+          } on GroqException catch (e) {
+            err = e.message;
+            final limited = e.status == 429 || e.status == 503 || e.status == 500;
+            if (!limited) break;
+            final wait = Duration(seconds: [10, 20, 40, 60, 60, 60][t.clamp(0, 5)]);
+            onProgress?.call(i, images.length, 'بلغنا حد الاستخدام، سننتظر ${wait.inSeconds} ثانية ثم نكمل ($label ${i + 1})');
+            await _sleep(wait);
+          } catch (e) {
+            err = '$e';
+            if (t >= 1) break; // خطأ قراءة: محاولة ثانية بس
+            await _sleep(const Duration(seconds: 3));
+          }
         }
+        return (null, err);
+      }
+
+      var (rows, err) = await attempt(read, 'الصورة');
+      if (rows != null && rows.isNotEmpty && verify != null && cancelled?.call() != true) {
+        onProgress?.call(i, images.length, 'جارٍ التحقق من قراءة الصورة ${i + 1} (قراءة ثانية)...');
+        await _sleep(pause);
+        final (rows2, _) = await attempt(verify!, 'التحقق من الصورة');
+        rows = crossCheckTables(rows, rows2);
       }
       if (rows != null && rows.isNotEmpty) {
         cache[key] = rows;
@@ -116,6 +129,52 @@ class BatchOcr {
     }
     return out;
   }
+}
+
+/// يقارن قراءتين لنفس الصورة: الصفوف تتطابق بالرقم الإحصائي (أو أول عمود أرقام)،
+/// وكل خلية تختلف بين القراءتين ينكتب اسم عمودها بعمود [doubtColumnHeader].
+/// إذا القراءة الثانية فشلت، كل الحقول تبقى مؤكدة كالسابق (ما نعلم شي).
+List<List<String>> crossCheckTables(List<List<String>> a, List<List<String>>? b) {
+  if (a.isEmpty || b == null || b.length < 2) return a;
+  final ha = a.first, hb = b.first;
+  final colB = [for (final h in ha) hb.indexWhere((x) => compareKey(x) == compareKey(h))];
+  int keyCol(List<List<String>> t) {
+    final h = t.first;
+    final byName = h.indexWhere((x) => compareKey(x).contains('احصا'));
+    if (byName >= 0) return byName;
+    for (var c = 0; c < h.length; c++) {
+      final digits = t.skip(1).where((r) => c < r.length && RegExp(r'^\d{6,}$').hasMatch(westernDigits(r[c]).trim())).length;
+      if (digits >= (t.length - 1) / 2) return c;
+    }
+    return -1;
+  }
+
+  final ka = keyCol(a), kb = keyCol(b);
+  String k(List<String> r, int c) => c >= 0 && c < r.length ? westernDigits(r[c]).replaceAll(RegExp(r'\D'), '') : '';
+  final byKey = <String, List<String>>{};
+  if (kb >= 0) {
+    for (final r in b.skip(1)) {
+      final key = k(r, kb);
+      if (key.isNotEmpty) byKey[key] = r;
+    }
+  }
+  final out = <List<String>>[
+    [...ha, doubtColumnHeader],
+  ];
+  for (var i = 1; i < a.length; i++) {
+    final r = a[i];
+    final other = ka >= 0 && kb >= 0 ? byKey[k(r, ka)] : (i < b.length ? b[i] : null);
+    final doubt = <String>[];
+    for (var c = 0; c < ha.length; c++) {
+      if (c == ka) continue;
+      final va = c < r.length ? r[c] : '';
+      final j = colB[c];
+      final vb = other == null || j < 0 || j >= other.length ? null : other[j];
+      if (vb == null || compareKey(va) != compareKey(vb)) doubt.add(ha[c].trim());
+    }
+    out.add([...r, ...List.filled(ha.length - r.length > 0 ? ha.length - r.length : 0, ''), doubt.join('، ')]);
+  }
+  return out;
 }
 
 /// يجمع جداول كل الصور بجدول واحد: الأعمدة تتوحد بالاسم، وعمود المصدر يبين من يا صورة.
