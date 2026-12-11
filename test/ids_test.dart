@@ -96,6 +96,18 @@ void main() {
       });
     }
 
+    test('بطاقة بيها شريط ملون غامق فوك (مثل الهوية): الإطار يشمل الشريط', () {
+      final im = img.Image(width: 600, height: 450);
+      img.fill(im, color: img.ColorRgb8(110, 90, 70)); // ميز خشب
+      // جسم البطاقة فاتح، والربع الأعلى أزرق غامق
+      img.fillRect(im, x1: 150, y1: 100, x2: 450, y2: 340, color: img.ColorRgb8(235, 240, 250));
+      img.fillRect(im, x1: 150, y1: 100, x2: 450, y2: 150, color: img.ColorRgb8(30, 90, 160));
+      final q = detectDocument(im)!;
+      expect(q[0].y, closeTo(100 / 450, 0.03), reason: 'الحافة العليا فوك الشريط الأزرق');
+      expect(q[2].y, closeTo(340 / 450, 0.03));
+      expect(q[0].x, closeTo(150 / 600, 0.03));
+    });
+
     test('ما يخترع إطار لصورة فارغة', () {
       final im = img.Image(width: 300, height: 200);
       img.fill(im, color: img.ColorRgb8(128, 128, 128));

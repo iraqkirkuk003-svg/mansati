@@ -33,12 +33,47 @@ Quad? detectDocument(img.Image src) {
   }
   final t = _otsu(lum);
 
+  // لون الخلفية (الميز أو الأرضية) من أطراف الصورة: كلشي يختلف عنه = البطاقة،
+  // حتى لو بيها أجزاء ملونة أو غامقة (مثل شريط أزرق فوك البطاقة).
+  final col = img.gaussianBlur(img.Image.from(small), radius: 2);
+  final rs = <int>[], gs = <int>[], bs = <int>[];
+  void edge(int x, int y) {
+    final p = col.getPixel(x, y);
+    rs.add(p.r.toInt());
+    gs.add(p.g.toInt());
+    bs.add(p.b.toInt());
+  }
+
+  for (var x = 0; x < w; x++) {
+    edge(x, 0);
+    edge(x, h - 1);
+  }
+  for (var y = 0; y < h; y++) {
+    edge(0, y);
+    edge(w - 1, y);
+  }
+  int med(List<int> v) => (List<int>.of(v)..sort())[v.length ~/ 2];
+  final bg = (med(rs), med(gs), med(bs));
+  final edgeDist = [for (var i = 0; i < rs.length; i++) (rs[i] - bg.$1).abs() + (gs[i] - bg.$2).abs() + (bs[i] - bg.$3).abs()]
+    ..sort();
+  final tol = math.max(40, (edgeDist[(edgeDist.length * 0.95).floor().clamp(0, edgeDist.length - 1)] * 1.5).round());
+  final notBg = Uint8List(w * h);
+  for (final p in col) {
+    final d = (p.r.toInt() - bg.$1).abs() + (p.g.toInt() - bg.$2).abs() + (p.b.toInt() - bg.$3).abs();
+    notBg[p.y * w + p.x] = d > tol ? 1 : 0;
+  }
+
   Quad? best;
   var bestScore = 0.0;
-  for (final bright in [true, false]) {
+  for (final mode in [0, 1, 2]) {
     final mask = Uint8List(w * h);
-    for (var i = 0; i < lum.length; i++) {
-      mask[i] = ((lum[i] > t) == bright) ? 1 : 0;
+    if (mode == 2) {
+      mask.setAll(0, notBg);
+    } else {
+      final bright = mode == 0;
+      for (var i = 0; i < lum.length; i++) {
+        mask[i] = ((lum[i] > t) == bright) ? 1 : 0;
+      }
     }
     final comp = _largestComponent(mask, w, h);
     if (comp == null) continue;
