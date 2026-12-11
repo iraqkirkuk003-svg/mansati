@@ -67,6 +67,30 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
   }
   if (known == 0) return out; // الصورة كلها ممسوحة: ماكو خلفية ناخذ منها
 
+  // ورق/خلفية سادة (مثل المستندات): الكتابة والخطوط الغامقة الي حول المكان ما ناخذ منها لون،
+  // وإلا يطلع ظل رمادي مكان الممسوح. (بالصور العادية ما نسوي هذا حتى ما نضيّع ألوان حقيقية)
+  final hist = List<int>.filled(256, 0);
+  for (var i = 0; i < base.a.length; i++) {
+    if (base.a[i] > 0) hist[_luma(base, i).round().clamp(0, 255)]++;
+  }
+  var acc = 0, med = 0;
+  for (var v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc * 2 >= known) {
+      med = v;
+      break;
+    }
+  }
+  var near = 0;
+  for (var v = math.max(0, med - 25); v <= math.min(255, med + 25); v++) {
+    near += hist[v];
+  }
+  if (near >= known * 0.7) {
+    for (var i = 0; i < base.a.length; i++) {
+      if (base.a[i] > 0 && _luma(base, i) < med - 40) base.a[i] = 0;
+    }
+  }
+
   // خشونة الخلفية (حبيبات الورق): من الفرق بين كل بكسل معروف والي جنبه
   var sumSq = 0.0, pairs = 0;
   for (var y = 0; y < ch; y++) {
@@ -108,6 +132,9 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
     }
   }
 
+  // خطوط الجداول والتسطير الي تعبر المكان الممسوح: نوصلها من الجهتين (أفقي وعمودي)
+  final lineFixed = _reconnectLines(src, hole, cw, ch, bx0, by0, out);
+
   final rnd = math.Random(seed);
   double gauss() {
     final u = math.max(1e-9, rnd.nextDouble()), v = rnd.nextDouble();
@@ -115,6 +142,7 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
   }
 
   for (final i in holes) {
+    if (lineFixed.contains(i)) continue;
     final n = grain == 0 ? 0.0 : gauss() * grain;
     out.setPixelRgb(
       i % cw + bx0,
@@ -125,6 +153,88 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
     );
   }
   return out;
+}
+
+double _px(img.Image im, int x, int y) {
+  final p = im.getPixel(x, y);
+  return 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+}
+
+/// هل البكسلات من (x,y) باتجاه (dx,dy) جزء من خط رفيع غامق (أغمق من الي فوگه وجوه بوضوح)؟
+bool _lineSide(img.Image im, int x, int y, int dx, int dy, {int n = 12}) {
+  var dark = 0;
+  for (var k = 0; k < n; k++) {
+    final xx = x + dx * k, yy = y + dy * k;
+    if (xx < 0 || yy < 0 || xx >= im.width || yy >= im.height) return false;
+    final v = _px(im, xx, yy);
+    final nb = <double>[];
+    for (final o in const [-5, -4, 4, 5]) {
+      // الجيران بالاتجاه العمودي على الخط
+      final nx = xx + (dy != 0 ? o : 0), ny = yy + (dx != 0 ? o : 0);
+      if (nx >= 0 && ny >= 0 && nx < im.width && ny < im.height) nb.add(_px(im, nx, ny));
+    }
+    if (nb.length < 2) return false;
+    nb.sort();
+    final m = (nb[(nb.length - 1) ~/ 2] + nb[nb.length ~/ 2]) / 2;
+    if (m - v > 25) dark++;
+  }
+  return dark >= n - 2;
+}
+
+/// يوصل الخطوط المقطوعة بالمكان الممسوح: إذا خط غامق يدخل من جهة ويطلع من الجهة الثانية
+/// بنفس الصف (أو العمود)، نرسمه بين الجهتين بتدرّج لون الطرفين. يرجع البكسلات الي انرسمت.
+Set<int> _reconnectLines(img.Image src, Uint8List hole, int cw, int ch, int bx0, int by0, img.Image out) {
+  final done = <int>{};
+  void fill(int i0, int len, int step, int ax, int ay, int bx, int by) {
+    final a = src.getPixel(ax, ay), b = src.getPixel(bx, by);
+    for (var k = 0; k < len; k++) {
+      final t = (k + 1) / (len + 1);
+      final i = i0 + k * step;
+      out.setPixelRgb(i % cw + bx0, i ~/ cw + by0, (a.r * (1 - t) + b.r * t).round(), (a.g * (1 - t) + b.g * t).round(),
+          (a.b * (1 - t) + b.b * t).round());
+      done.add(i);
+    }
+  }
+
+  // أفقي
+  for (var y = 0; y < ch; y++) {
+    var x = 0;
+    while (x < cw) {
+      if (hole[y * cw + x] == 0) {
+        x++;
+        continue;
+      }
+      final s = x;
+      while (x < cw && hole[y * cw + x] != 0) {
+        x++;
+      }
+      final e = x - 1;
+      final gx0 = s + bx0 - 1, gx1 = e + bx0 + 1, gy = y + by0;
+      if (gx0 >= 0 && gx1 < src.width && _lineSide(src, gx0, gy, -1, 0) && _lineSide(src, gx1, gy, 1, 0)) {
+        fill(y * cw + s, e - s + 1, 1, gx0, gy, gx1, gy);
+      }
+    }
+  }
+  // عمودي
+  for (var x = 0; x < cw; x++) {
+    var y = 0;
+    while (y < ch) {
+      if (hole[y * cw + x] == 0) {
+        y++;
+        continue;
+      }
+      final s = y;
+      while (y < ch && hole[y * cw + x] != 0) {
+        y++;
+      }
+      final e = y - 1;
+      final gy0 = s + by0 - 1, gy1 = e + by0 + 1, gx = x + bx0;
+      if (gy0 >= 0 && gy1 < src.height && _lineSide(src, gx, gy0, 0, -1) && _lineSide(src, gx, gy1, 0, 1)) {
+        fill(s * cw + x, e - s + 1, cw, gx, gy0, gx, gy1);
+      }
+    }
+  }
+  return done;
 }
 
 double _luma(_Level l, int i) => 0.299 * l.r[i] + 0.587 * l.g[i] + 0.114 * l.b[i];

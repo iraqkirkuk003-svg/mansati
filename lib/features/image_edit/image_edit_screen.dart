@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 
 import '../../core/edit/inpaint.dart';
 import '../../core/file_kind.dart';
+import '../common/hint.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../ids/scan_editor.dart';
@@ -181,7 +182,15 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
         ],
       ),
       body: im == null
-          ? Center(child: FilledButton.icon(icon: const Icon(Icons.image_rounded), label: const Text('اختر صورة'), onPressed: _pick))
+          ? EmptyState(
+              icon: Icons.auto_fix_high_rounded,
+              title: 'امسح أي كتابة أو شيء من الصورة',
+              hint: 'اختر صورة، ثم لوّن بالفرشاة على ما تريد إزالته واضغط "امسح". '
+                  'يمتلئ المكان بلون الخلفية، وخطوط الجداول تبقى متصلة.\n'
+                  'وفيها أيضاً: قص وتعديل الميلان، تدوير، إضاءة وتباين.',
+              action: 'اختر صورة',
+              onAction: _pick,
+            )
           : Column(children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),

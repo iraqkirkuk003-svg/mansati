@@ -91,4 +91,24 @@ void main() {
     expect(res.width, 4000);
     expect(res.getPixel(1300, 1050).r.toInt(), closeTo(200, 3));
   });
+
+  test('مسح كتابة فوق خط جدول: الخط يرجع متصل، وما يطلع ظل رمادي من الخطوط القريبة', () {
+    final im = img.Image(width: 600, height: 300);
+    img.fill(im, color: img.ColorRgb8(235, 232, 225));
+    img.fillRect(im, x1: 0, y1: 150, x2: 599, y2: 151, color: img.ColorRgb8(70, 70, 70)); // خط الجدول
+    img.fillRect(im, x1: 0, y1: 110, x2: 599, y2: 111, color: img.ColorRgb8(70, 70, 70)); // خط قريب فوق
+    img.fillRect(im, x1: 200, y1: 125, x2: 400, y2: 160, color: img.ColorRgb8(15, 15, 20)); // كتابة على الخط
+    final mask = maskFromStrokes(600, 300, [
+      [(190 / 600, 143 / 300), (410 / 600, 143 / 300)],
+    ], 46 / 600);
+    final res = inpaint(im, mask);
+    // الخط موصول وسط المكان الممسوح
+    expect(res.getPixel(300, 150).r.toInt(), lessThan(110));
+    expect(res.getPixel(300, 151).r.toInt(), lessThan(110));
+    // فوق وجوه الخط: لون الورق مو رمادي
+    expect(res.getPixel(300, 135).r.toInt(), greaterThan(215));
+    expect(res.getPixel(300, 158).r.toInt(), greaterThan(215));
+    // الخط الي فوق برا القناع ما تغير
+    expect(res.getPixel(300, 110).r.toInt(), 70);
+  });
 }
