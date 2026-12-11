@@ -16,9 +16,9 @@ const _lightBg = Color(0xFFF5F6FB);
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
-    // اللون الأساسي حيوي بالوضعين (مو باهت بالغامق)، والكتابة فوقه بيضة واضحة
-    primary: dark ? const Color(0xFF5850EC) : const Color(0xFF4F46E5),
-    onPrimary: Colors.white,
+    // اللون الأساسي للكتابة والأيقونات: فاتح وواضح على الخلفية الغامقة
+    primary: dark ? const Color(0xFFA5A3FF) : const Color(0xFF4F46E5),
+    onPrimary: dark ? const Color(0xFF14123F) : Colors.white,
     primaryContainer: dark ? const Color(0xFF2B2A6B) : const Color(0xFFE6E5FF),
     onPrimaryContainer: dark ? const Color(0xFFE3E2FF) : const Color(0xFF1E1B6B),
     secondary: dark ? const Color(0xFFB794F6) : const Color(0xFF7C3AED),
@@ -31,6 +31,8 @@ ThemeData buildTheme(Brightness brightness) {
     surfaceContainerHighest: dark ? const Color(0xFF242C46) : const Color(0xFFE5E7F3),
     outlineVariant: dark ? const Color(0xFF2E3654) : const Color(0xFFD9DCEC),
   );
+  // لون التحديد والأزرار المعبّأة: نيلي حيوي والكتابة فوقه بيضة (بالوضعين)
+  const vivid = Color(0xFF5850EC);
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -42,7 +44,7 @@ ThemeData buildTheme(Brightness brightness) {
   final radius = BorderRadius.circular(16);
   final border = BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.35 : 0.6));
   final selectedLabel = WidgetStateColor.resolveWith(
-      (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : scheme.onSurface);
+      (s) => s.contains(WidgetState.selected) ? Colors.white : scheme.onSurface);
 
   return base.copyWith(
     scaffoldBackgroundColor: scheme.surface,
@@ -67,13 +69,13 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     // الخيارات المختارة تبين بوضوح (لون أساسي + علامة ✓ + كتابة غامقة فوق الفاتح والعكس)
     chipTheme: base.chipTheme.copyWith(
-      selectedColor: scheme.primary,
-      checkmarkColor: scheme.onPrimary,
+      selectedColor: vivid,
+      checkmarkColor: Colors.white,
       showCheckmark: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       side: border,
       labelStyle: TextStyle(fontFamily: 'Tajawal', color: selectedLabel, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700),
+      secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
@@ -84,6 +86,8 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: vivid,
+        foregroundColor: Colors.white,
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: radius),
@@ -107,8 +111,8 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: scheme.primary,
-        selectedForegroundColor: scheme.onPrimary,
+        selectedBackgroundColor: vivid,
+        selectedForegroundColor: Colors.white,
         side: BorderSide(color: scheme.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600),
@@ -153,6 +157,14 @@ ThemeData buildTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? vivid : null),
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : null),
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: vivid, foregroundColor: Colors.white),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: scheme.primary,
       linearTrackColor: scheme.primary.withValues(alpha: 0.15),

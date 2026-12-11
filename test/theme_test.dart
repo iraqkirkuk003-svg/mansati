@@ -21,7 +21,8 @@ void main() {
           .text
           .style!
           .color!;
-      expect(colorOf('مختار'), theme.colorScheme.onPrimary);
+      expect(colorOf('مختار'), Colors.white);
+      expect(theme.chipTheme.selectedColor, isNot(theme.colorScheme.surface));
       expect(colorOf('عادي'), theme.colorScheme.onSurface);
     });
   }
