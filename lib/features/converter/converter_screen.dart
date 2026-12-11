@@ -268,7 +268,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
               child: ListTile(
                 leading: Icon(o.icon),
                 title: Text(o.label),
-                trailing: const Icon(Icons.chevron_left_rounded),
+                trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
                 onTap: () => _run(o),
               ),
             ),

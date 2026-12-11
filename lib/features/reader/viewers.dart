@@ -393,15 +393,18 @@ class _PowerPointFileViewState extends State<PowerPointFileView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  // الأيقونات تنرسم مثل ما هي (بدون قلب تلقائي): السابق على اليمين ←، والتالي على اليسار
                   IconButton(
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    tooltip: 'الشريحة السابقة',
+                    icon: const Icon(Icons.chevron_right_rounded, textDirection: TextDirection.ltr),
                     onPressed: _index > 0
                         ? () => _pages.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)
                         : null,
                   ),
                   Text('${_index + 1} / ${pres.slides.length}'),
                   IconButton(
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    tooltip: 'الشريحة التالية',
+                    icon: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
                     onPressed: _index < pres.slides.length - 1
                         ? () => _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)
                         : null,

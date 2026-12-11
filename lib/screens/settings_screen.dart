@@ -9,6 +9,7 @@ import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
 import '../core/errors.dart';
 import '../features/history/history_screen.dart';
+import '../features/common/update_ui.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -206,7 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.history_rounded),
             title: const Text('سجل العمليات'),
             subtitle: const Text('كل تصحيح وتحويل وتعديل: متى حدث، وما الذي تغيّر، مع زر للتراجع'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
           ),
           const Divider(),
@@ -215,7 +216,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.account_circle_rounded),
             title: const Text('تسجيل الدخول بحساب Google والنسخ إلى Google Drive'),
             subtitle: const Text('دخول/خروج، رفع واسترجاع، نسخ تلقائي يومي'),
-            trailing: const Icon(Icons.chevron_left_rounded),
+            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
           ),
           const Divider(),
@@ -254,6 +255,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.info_outline_rounded),
             title: Text('NEXA نيكسا'),
             subtitle: Text('الإصدار $appVersion'),
+          ),
+          ListTile(
+            key: const Key('check_update'),
+            leading: const Icon(Icons.system_update_rounded),
+            title: const Text('التحقق من وجود تحديث'),
+            subtitle: const Text('يقارن إصدارك بآخر إصدار منشور، ويفتح رابط التنزيل المناسب لجهازك'),
+            onTap: () => checkUpdateInteractive(context, appVersion),
           ),
         ],
       ),

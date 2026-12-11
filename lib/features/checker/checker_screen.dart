@@ -145,7 +145,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
   /// يختار شنو ياخذ من الصور: حقول جاهزة + أي حقل يكتبه.
   Future<List<String>?> _askImageFields(int count) {
-    const ready = ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الرقم الوظيفي', 'رقم الهوية', 'العنوان', 'الوحدة', 'المنصب', 'الراتب'];
+    const ready = ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الرقم الوظيفي', 'رقم الهوية', 'العنوان', 'المحافظة', 'الوحدة', 'المنصب', 'الراتب', 'الشهادة'];
     final chosen = <String>{'الرقم الإحصائي', 'الاسم', 'الرتبة'};
     final extra = TextEditingController();
     return showDialog<List<String>>(
