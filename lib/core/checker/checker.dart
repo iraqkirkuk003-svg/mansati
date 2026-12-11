@@ -428,22 +428,27 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
 
 /// تعديل خلية واحدة.
 class CellEdit {
-  CellEdit({required this.sheetIndex, required this.row, required this.col, required this.value});
+  CellEdit({required this.sheetIndex, required this.row, required this.col, required this.value, this.keepValue = false});
   final int sheetIndex;
   final int row;
   final int col;
   final String value;
+
+  /// تظليل بس: الخلية تبقى بقيمتها الأصلية وتتلون.
+  final bool keepValue;
 }
 
 /// يبني التصحيحات من التقرير: يغير الحقول المختارة بقيم المرجع.
 /// [fields] = الحقول الي تريد تصححها (فارغة = كلها).
 /// [includeSpelling] = يصحح الكتابة حتى لو المعنى نفسه.
 /// [includeConflicts] = يطبق حتى على الحالات المتعارضة (افتراضياً لا).
+/// [markOnly] = يظلل الخلايا المختلفة بس، بدون ما يغير قيمها.
 Map<TableFile, List<CellEdit>> buildCorrections(
   CheckReport report, {
   Set<String> fields = const {},
   bool includeSpelling = true,
   bool includeConflicts = false,
+  bool markOnly = false,
 }) {
   final out = <TableFile, List<CellEdit>>{};
   for (final s in report.sheets) {
@@ -453,7 +458,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
         if (d.spellingOnly && !includeSpelling) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;
         (out[s.file] ??= []).add(
-          CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: d.reference),
+          CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: markOnly ? d.target : d.reference, keepValue: markOnly),
         );
       }
     }

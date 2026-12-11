@@ -17,7 +17,13 @@ const highlightRgb = 'FFFF00';
 /// يطبّق التعديلات على نسخة من الملف ويحافظ على باقي محتواه وتنسيقه كما هو.
 Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true}) {
   // القيم الي يكتبها نيكسا تنكتب بشكل الأرقام المختار بالإعدادات
-  edits = [for (final e in edits) CellEdit(sheetIndex: e.sheetIndex, row: e.row, col: e.col, value: outDigits(e.value))];
+  edits = [
+    for (final e in edits)
+      if (e.keepValue)
+        e
+      else
+        CellEdit(sheetIndex: e.sheetIndex, row: e.row, col: e.col, value: outDigits(e.value))
+  ];
   switch (f.kind) {
     case SourceKind.xlsx:
       return editXlsx(f.bytes, edits, highlight: highlight);
@@ -27,6 +33,7 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
       final s = f.sheets.first;
       final rows = [for (final r in s.rows) [...r]];
       for (final e in edits) {
+        if (e.keepValue) continue; // CSV ما بيه ألوان
         while (rows.length <= e.row) {
           rows.add(List.filled(rows.isEmpty ? 0 : rows.first.length, ''));
         }
@@ -48,7 +55,7 @@ Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true})
         while (rows[e.row].length <= e.col) {
           rows[e.row].add('');
         }
-        rows[e.row][e.col] = e.value;
+        if (!e.keepValue) rows[e.row][e.col] = e.value;
         if (highlight) (marks[e.sheetIndex] ??= {}).add(e.row * 100000 + e.col);
       }
       return buildXlsx(sheets, highlights: marks, boldHeader: false);
@@ -142,6 +149,11 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
       final cell = _findOrCreateCell(row, e.row + 1, e.col);
       if (childNamed(cell, 'f') != null) removedFormula = true;
       final base = int.tryParse(attr(cell, 's') ?? '') ?? 0;
+      if (e.keepValue) {
+        // تظليل بس: القيمة والمعادلة تبقى مثل ما هي
+        if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
+        continue;
+      }
       cell.children.clear();
       _setAttr(cell, 't', 'inlineStr');
       if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
@@ -243,7 +255,11 @@ Uint8List editDocx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
     if (e.row >= rows.length) continue;
     final cells = childrenNamed(rows[e.row], 'tc').toList();
     if (e.col >= cells.length) continue;
-    setDocxCellText(cells[e.col], e.value, highlight: highlight);
+    if (e.keepValue) {
+      if (highlight) shadeDocxCell(cells[e.col]);
+    } else {
+      setDocxCellText(cells[e.col], e.value, highlight: highlight);
+    }
   }
   return _rezip(archive, {path: Uint8List.fromList(utf8.encode(doc.toXmlString()))}, const {});
 }
@@ -258,7 +274,6 @@ const _tcPrOrder = [
 void setDocxCellText(XmlElement tc, String value, {bool highlight = true}) {
   final prefix = tc.name.prefix;
   XmlElement w(String local) => XmlElement(_qn(local, prefix));
-  XmlAttribute wa(String local, String v) => XmlAttribute(_qn(local, prefix), v);
 
   final paras = childrenNamed(tc, 'p').toList();
   final first = paras.isNotEmpty ? paras.first : null;
@@ -285,7 +300,15 @@ void setDocxCellText(XmlElement tc, String value, {bool highlight = true}) {
     tc.children.add(p);
   }
 
-  if (highlight) {
+  if (highlight) shadeDocxCell(tc);
+}
+
+/// يلون خلية جدول وورد بالأصفر بدون ما يمس كلامها.
+void shadeDocxCell(XmlElement tc) {
+  final prefix = tc.name.prefix;
+  XmlElement w(String local) => XmlElement(_qn(local, prefix));
+  XmlAttribute wa(String local, String v) => XmlAttribute(_qn(local, prefix), v);
+  {
     var tcPr = childNamed(tc, 'tcPr');
     if (tcPr == null) {
       tcPr = w('tcPr');

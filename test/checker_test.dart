@@ -109,6 +109,39 @@ void main() {
       expect(descendantsNamed(tc, 'shd').isNotEmpty, isTrue); // مظلل
     });
 
+    test('ظلل بس بدون تصحيح: القيم تبقى والخلايا المختلفة تتلون (إكسل ووورد والإكسل القديم)', () {
+      final target = load('target.xlsx');
+      final report = runCheck([load('ref.xlsx')], [target]);
+      final edits = buildCorrections(report, markOnly: true)[target]!;
+      expect(edits.every((e) => e.keepValue), isTrue);
+      final out = applyEdits(target, edits);
+      File('${outDir.path}/marked.xlsx').writeAsBytesSync(out);
+      final before = target.sheets.first.rows, after = loadTableFile('m.xlsx', out).sheets.first.rows;
+      for (var r = 0; r < before.length; r++) {
+        expect(after[r], before[r], reason: 'الصف ${r + 1} لازم يبقى مثل ما هو');
+      }
+      expect(OoxmlPackage(out).xml('xl/styles.xml')!.toXmlString().contains('FFFFFF00'), isTrue);
+      // بدون تظليل وبدون تصحيح = ماكو تغيير
+      final docx = load('target.docx');
+      final dr = runCheck([load('ref.xlsx')], [docx]);
+      final dout = applyEdits(docx, buildCorrections(dr, markOnly: true)[docx]!);
+      expect(docxTables(dout).single.rows, docxTables(docx.bytes).single.rows);
+      expect(descendantsNamed(OoxmlPackage(dout).xml('word/document.xml')!, 'shd').isNotEmpty, isTrue);
+      final x = load('legacy.xls');
+      final xr = runCheck([load('ref.xlsx')], [x]);
+      final xout = applyEdits(x, buildCorrections(xr, markOnly: true)[x]!);
+      final xs = loadTableFile('x.xlsx', xout).sheets.firstWhere((s) => s.name == 'الموقف').rows;
+      expect(xs[2][3], x.sheets.firstWhere((s) => s.name == 'الموقف').rows[2][3]);
+    });
+
+    test('صحح بدون تظليل', () {
+      final target = load('target.xlsx');
+      final report = runCheck([load('ref.xlsx')], [target]);
+      final out = applyEdits(target, buildCorrections(report)[target]!, highlight: false);
+      expect(loadTableFile('c.xlsx', out).sheets.first.rows[2][3], 'ملازم');
+      expect(OoxmlPackage(out).xml('xl/styles.xml')!.toXmlString().contains('FFFFFF00'), isFalse);
+    });
+
     test('CSV مطابق تماماً', () {
       final report = runCheck([load('ref.xlsx')], [load('target.csv')]);
       final s = report.sheets.single;

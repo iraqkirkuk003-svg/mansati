@@ -424,6 +424,9 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   bool _spelling = true;
   bool _conflicts = false;
 
+  /// شنو يسوي زر التطبيق: 0 صحح وظلل، 1 صحح بدون تظليل، 2 ظلل بس بدون تصحيح
+  int _mode = 0;
+
   /// إذا المطابقة كانت على عدة حقول سوة: يرجع الحقل المقترح للمطابقة لوحده (الرقم الإحصائي أول).
   String? get _compositeKey {
     final multi = widget.report.sheets.map((s) => s.keyField).where((k) => k.contains('+')).toList();
@@ -511,6 +514,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       fields: _chosen,
       includeSpelling: _spelling,
       includeConflicts: _conflicts,
+      markOnly: _mode == 2,
     );
     if (edits.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ماكو شي يتصحح بالاختيارات الحالية')));
@@ -520,9 +524,15 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('تأكيد التصحيح'),
-        content: Text('راح يتغير $total خلية بـ ${edits.length} ملف.\n'
-            'تطلع نسخ جديدة مظللة بالأصفر، والأصلية ما تتغير.'),
+        title: Text(_mode == 2 ? 'تأكيد التظليل' : 'تأكيد التصحيح'),
+        content: Text(switch (_mode) {
+          2 => 'راح تتظلل $total خلية مختلفة بالأصفر بـ ${edits.length} ملف، بدون ما تتغير قيمها.\n'
+              'تطلع نسخ جديدة، والأصلية ما تتغير.',
+          1 => 'راح يتغير $total خلية بـ ${edits.length} ملف، بدون تظليل.\n'
+              'تطلع نسخ جديدة، والأصلية ما تتغير.',
+          _ => 'راح يتغير $total خلية بـ ${edits.length} ملف.\n'
+              'تطلع نسخ جديدة مظللة بالأصفر، والأصلية ما تتغير.',
+        }),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('طبّق')),
@@ -530,15 +540,18 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final out = await runWithProgress(context, 'جاري التصحيح...', () async {
+    final suffix = _mode == 2 ? 'مظلل' : 'مصحح';
+    final out = await runWithProgress(context, _mode == 2 ? 'جاري التظليل...' : 'جاري التصحيح...', () async {
       return [
         for (final e in edits.entries)
           if (e.key.kind != SourceKind.image)
-            ('${baseName(e.key.name)} (مصحح).${outputExtension(e.key)}',
-                applyEdits(e.key, e.value)),
+            ('${baseName(e.key.name)} ($suffix).${outputExtension(e.key)}',
+                applyEdits(e.key, e.value, highlight: _mode != 1)),
       ];
     });
-    if (out != null && mounted) await deliverOutputs(context, out, title: 'خلص التصحيح ✅');
+    if (out != null && mounted) {
+      await deliverOutputs(context, out, title: _mode == 2 ? 'خلص التظليل ✅' : 'خلص التصحيح ✅');
+    }
   }
 
   Future<void> _exportReport() async {
@@ -684,6 +697,18 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         ),
                       ),
                     ]),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Wrap(spacing: 6, runSpacing: 4, children: [
+                        for (final (i, t) in const [(0, 'صحح وظلل'), (1, 'صحح بدون تظليل'), (2, 'ظلل بس بدون تصحيح')])
+                          ChoiceChip(
+                            key: Key('apply_mode_$i'),
+                            label: Text(t),
+                            selected: _mode == i,
+                            onSelected: (_) => setState(() => _mode = i),
+                          ),
+                      ]),
+                    ),
                     Row(children: [
                       IconButton.filledTonal(
                         tooltip: 'أمر بالكلام',
@@ -694,7 +719,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                       Expanded(
                         child: FilledButton.icon(
                           icon: const Icon(Icons.done_all_rounded),
-                          label: const Text('طبّق التصحيحات'),
+                          label: Text(_mode == 2 ? 'ظلل الاختلافات' : 'طبّق التصحيحات'),
                           onPressed: _chosen.isEmpty ? null : _apply,
                         ),
                       ),
