@@ -110,7 +110,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
           ]),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
             child: SizedBox(
               width: double.infinity,
               child: FilledButton(
@@ -122,6 +122,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: Text(last ? 'ابدأ' : 'التالي'),
               ),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('تطوير Abbas', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ),
         ]),
       ),

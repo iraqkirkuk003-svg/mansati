@@ -263,6 +263,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('يقارن إصدارك بآخر إصدار منشور، ويفتح رابط التنزيل المناسب لجهازك'),
             onTap: () => checkUpdateInteractive(context, appVersion),
           ),
+          const ListTile(
+            key: Key('developer'),
+            leading: Icon(Icons.code_rounded),
+            title: Text('تطوير: Abbas'),
+            subtitle: Text('© 2026 Abbas • جميع الحقوق محفوظة'),
+          ),
         ],
       ),
     );

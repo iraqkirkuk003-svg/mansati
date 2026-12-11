@@ -93,6 +93,9 @@ if [ -d windows ]; then
   sed -i 's/ShowWindow(window_handle_, SW_SHOWNORMAL)/ShowWindow(window_handle_, SW_SHOWMAXIMIZED)/' windows/runner/win32_window.cpp
   grep -q SW_SHOWMAXIMIZED windows/runner/win32_window.cpp || { echo "تعذّر تعديل فتح النافذة مكبّرة"; exit 1; }
   sed -i 's/set(BINARY_NAME "[^"]*")/set(BINARY_NAME "NEXA")/' windows/CMakeLists.txt
+  # خصائص الملف (كلك يمين ← خصائص): اسم المطور والحقوق
+  sed -i 's/VALUE "CompanyName", "[^"]*"/VALUE "CompanyName", "Abbas"/; s/VALUE "LegalCopyright", "[^"]*"/VALUE "LegalCopyright", "Copyright (C) 2026 Abbas"/; s/VALUE "FileDescription", "[^"]*"/VALUE "FileDescription", "NEXA"/; s/VALUE "ProductName", "[^"]*"/VALUE "ProductName", "NEXA"/' windows/runner/Runner.rc
+  grep -q '"CompanyName", "Abbas"' windows/runner/Runner.rc || echo "تنبيه: ما تغيّر اسم المطور بخصائص الملف"
   # إصلاح توافق إضافة البصمة (local_auth_windows) مع Visual Studio الجديد
   if ! grep -q _SILENCE_EXPERIMENTAL_COROUTINE windows/CMakeLists.txt; then
     sed -i '0,/^project(/s//add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)\nproject(/' windows/CMakeLists.txt
