@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexa/core/convert/pdf_builder.dart' show orderForRtl;
 import 'package:nexa/core/convert/office_convert.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
 import 'package:nexa/core/ooxml/pptx_parser.dart';
@@ -21,6 +22,16 @@ final out = Directory('build/test_out')..createSync(recursive: true);
 void save(String n, Uint8List b) => File('${out.path}/$n').writeAsBytesSync(b);
 
 void main() {
+  test('جدول PDF عربي: أول عمود يطلع باليمين، والصفوف تتساوى', () {
+    final r = orderForRtl([
+      ['ت', 'الرتبة', 'الاسم'],
+      ['1', 'نقيب'],
+    ]);
+    expect(r[0], ['الاسم', 'الرتبة', 'ت']);
+    expect(r[1], ['', 'نقيب', '1']);
+    expect(orderForRtl([['a', 'b']])[0], ['a', 'b']);
+  });
+
   test('بوربوينت: بناء + قراءة بقارئ نيكسا (نص وجداول عربية)', () {
     final rows = [
       ['ت', 'الاسم', 'الرتبة'],

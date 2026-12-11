@@ -139,7 +139,7 @@ pw.Widget _pdfTable(DocTable t) {
 Future<Uint8List> tablesToPdf(List<(String, List<List<String>>)> sheets, PdfFonts fonts) async {
   final doc = pw.Document();
   for (final (title, rows) in sheets) {
-    final nonEmpty = rows.where((r) => r.any((c) => c.trim().isNotEmpty)).toList();
+    final nonEmpty = orderForRtl(rows.where((r) => r.any((c) => c.trim().isNotEmpty)).toList());
     if (nonEmpty.isEmpty) continue;
     final cols = nonEmpty.first.length;
     final landscape = cols > 6;
@@ -222,7 +222,7 @@ Future<Uint8List> pptxToPdf(PptxPresentation p, PdfFonts fonts) async {
             SlideTable tb when tb.rows.isNotEmpty && tb.rows.first.isNotEmpty => pw.Table(
                 border: pw.TableBorder.all(width: 0.5),
                 children: [
-                  for (final r in tb.rows)
+                  for (final r in orderForRtl(tb.rows))
                     pw.TableRow(children: [
                       for (final c in r)
                         pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(outDigits(c), textDirection: _dir(c))),
@@ -262,4 +262,19 @@ Future<Uint8List> imagesToPdf(List<Uint8List> images, {ImageFit fit = ImageFit.a
     }
   }
   return doc.save();
+}
+
+/// جدول PDF ما يقلب الأعمدة وحده: إذا الجدول عربي نعكس ترتيب الأعمدة
+/// حتى أول عمود (ت) يطلع باليمين مثل الإكسل والوورد. كل الصفوف تتساوى بالطول أول.
+List<List<String>> orderForRtl(List<List<String>> rows) {
+  if (rows.isEmpty) return rows;
+  final width = rows.fold<int>(0, (m, r) => r.length > m ? r.length : m);
+  final rtl = rows.take(12).expand((r) => r).any(startsRtl);
+  return [
+    for (final r in rows)
+      () {
+        final full = [...r, for (var i = r.length; i < width; i++) ''];
+        return rtl ? full.reversed.toList() : full;
+      }(),
+  ];
 }
