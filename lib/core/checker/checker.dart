@@ -423,7 +423,8 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     final rv = rec.values[field];
     if (rv == null || isBlankValue(rv)) continue;
     compared.add(field);
-    final tv = row[c].trim();
+    final raw = row[c];
+    final tv = raw.trim();
     // الرتب: "ن ض/ممتازة" = "نائب ضابط / د ممتازة" (اختلاف كتابة بس)
     // والمحافظات: "الديوانية" = "القادسية"، "كربلاء المقدسة" = "كربلاء"، "محافظة بغداد" = "بغداد"
     final rankSame = ((field == 'rank' || field == 'rank_est') && rankKey(tv) == rankKey(rv)) ||
@@ -435,9 +436,13 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         label: fieldLabel(field, fallback: fr.headers[c]),
         target: tv,
         reference: rv.trim(),
-        doubtful: rec.fromImage && (rec.uncertain.contains(field) || (tv.isNotEmpty && likelyMisread(tv, rv))),
+        doubtful: rec.fromImage &&
+            (rec.uncertain.contains(field) ||
+                (tv.isNotEmpty && likelyMisread(tv, rv)) ||
+                // قراءة صورة طلعت بعمود المحافظة شي مو محافظة (لقب، اسم…) = صف مزحوم
+                (field == 'gov' && !isKnownGov(rv))),
       ));
-    } else if (tv != rv.trim() && (_textual.contains(field) || rankSame)) {
+    } else if (raw != rv.trim() && (_textual.contains(field) || rankSame)) {
       out.add(CellDiff(
         col: c,
         field: field,
@@ -445,6 +450,10 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         target: tv,
         reference: rv.trim(),
         spellingOnly: true,
+        // من صورة: الفرق بالهمزات أو ة/ه أو ى/ي ممكن يكون من القراءة مو من الملف
+        doubtful: rec.fromImage &&
+            !rankSame &&
+            raw.replaceAll(RegExp(r'\s+'), ' ').trim() != rv.replaceAll(RegExp(r'\s+'), ' ').trim(),
       ));
     }
   }

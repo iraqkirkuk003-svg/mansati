@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:nexa/core/ai/batch_ocr.dart';
 import 'package:nexa/core/ai/groq_client.dart';
 import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/table_writer.dart';
 
 void main() {
   test('قراءتين لكل صورة: الي يختلف ينعلم غير مؤكد، وما يتصحح تلقائياً', () async {
@@ -42,6 +44,47 @@ void main() {
     expect(d2.single.doubtful, isFalse, reason: 'القراءتين اتفقت: كركوك ← بغداد حقيقي');
     final edits = buildCorrections(rep)[target]!;
     expect(edits.map((e) => e.value), ['بغداد']);
+  });
+
+  test('محاكاة اللابتوب: همزة/ة/لقب بعمود المحافظة من صورة = مشكوك، والفرق الحقيقي يتصحح', () {
+    final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'صور', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم', 'المحافظة', 'المصدر (الصورة)'],
+        ['94998698', 'احمد عطية نوري فالح الحسني', 'ذي قار', 'ص1.jpg'],
+        ['11111111', 'وليد كامل منصور إبراهيم', 'التميمي', 'ص1.jpg'],
+        ['76797309', 'علي حسين', 'كربلاء', 'ص2.jpg'],
+      ]),
+    ]);
+    final target = TableFile(name: 'ملف', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'ملف', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم', 'المحافظة'],
+        ['94998698', 'احمد عطيه نوري فالح الحسني', 'ذي قار'],
+        ['11111111', 'وليد كامل منصور ابراهيم', 'المثنى'],
+        ['76797309', 'علي حسين', 'بابل'],
+      ]),
+    ]);
+    final rep = runCheck([ref], [target]);
+    final rows = rep.sheets.single.rows;
+    final spell = rows.expand((r) => r.diffs).where((d) => d.spellingOnly).toList();
+    expect(spell.length, 2);
+    expect(spell.every((d) => d.doubtful), isTrue, reason: 'ة/ه والهمزة من الصورة مو أكيدة');
+    final gov = rows.firstWhere((r) => r.key.contains('11111111')).diffs.firstWhere((d) => d.field == 'gov');
+    expect(gov.doubtful, isTrue, reason: 'التميمي مو محافظة: الصف مزحوم بالقراءة');
+    final edits = buildCorrections(rep, includeSpelling: true)[target]!;
+    expect(edits.map((e) => e.value), ['كربلاء']);
+  });
+
+  test('الخلية بلا أرقام تاخذ شكل أرقام عمودها (عريف ← ن ض/6 مو ٦)', () {
+    final f = TableFile(name: 'م.csv', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'م', index: 0, rows: [
+        ['الرتبة'],
+        ['ن ض/5'],
+        ['عريف'],
+      ]),
+    ]);
+    final out = utf8.decode(applyEdits(f, [CellEdit(sheetIndex: 0, row: 2, col: 0, value: 'ن ض/٦')]), allowMalformed: true);
+    expect(out, contains('ن ض/6'));
+    expect(out, isNot(contains('٦')));
   });
 
   test('500 صورة: قراءة، انتظار عند الحد، حفظ وإكمال، دمج', () async {

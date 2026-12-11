@@ -19,10 +19,22 @@ const highlightRgb = 'FFFF00';
 Uint8List applyEdits(TableFile f, List<CellEdit> edits, {bool highlight = true}) {
   // القيم الي يكتبها نيكسا تنكتب بشكل الأرقام المختار بالإعدادات
   // القيمة الجديدة تمشي ويه شكل الأرقام الي بالخلية الأصلية (حتى ما يصير عمود نصه ١٢٣ ونصه 123)
+  // وإذا الخلية بلا أرقام (مثل "عريف" أو فارغة) تمشي ويه باقي العمود
   String original(CellEdit e) {
     for (final s in f.sheets) {
       if (s.index != e.sheetIndex || s.colOffset != 0) continue;
-      if (e.row < s.rows.length && e.col < s.rows[e.row].length) return s.rows[e.row][e.col];
+      final own = e.row < s.rows.length && e.col < s.rows[e.row].length ? s.rows[e.row][e.col] : '';
+      if (RegExp(r'[0-9\u0660-\u0669]').hasMatch(own)) return own;
+      var ar = 0, en = 0;
+      for (final r in s.rows) {
+        if (e.col >= r.length) continue;
+        final v = r[e.col];
+        if (RegExp(r'[\u0660-\u0669]').hasMatch(v)) ar++;
+        if (RegExp(r'[0-9]').hasMatch(v)) en++;
+      }
+      if (ar > en) return '٠';
+      if (en > ar) return '0';
+      return own;
     }
     return '';
   }
