@@ -26,7 +26,7 @@ Quad? detectDocument(img.Image src) {
       ? img.copyResize(src, width: (src.width * scale).round(), height: (src.height * scale).round())
       : img.Image.from(src);
   final w = small.width, h = small.height;
-  final gray = img.gaussianBlur(img.grayscale(small), radius: 2);
+  final gray = img.gaussianBlur(img.grayscale(img.Image.from(small)), radius: 2);
   final lum = Uint8List(w * h);
   for (final p in gray) {
     lum[p.y * w + p.x] = p.r.toInt();
