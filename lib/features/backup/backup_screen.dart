@@ -10,6 +10,7 @@ import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/cloud/google_config.dart';
 import '../../core/file_kind.dart';
+import '../../core/errors.dart';
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
@@ -49,7 +50,7 @@ class _BackupScreenState extends State<BackupScreen> {
     try {
       await job();
     } catch (e) {
-      _msg('حدث خطأ: $e');
+      _msg(friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
       await _load();

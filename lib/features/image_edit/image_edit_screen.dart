@@ -9,6 +9,7 @@ import '../../core/file_kind.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../ids/scan_editor.dart';
+import '../../core/errors.dart';
 
 class _EraseJob {
   _EraseJob(this.bytes, this.strokes, this.brush);
@@ -101,7 +102,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('تعذّر تنفيذ العملية على الصورة. جرّب صورة أصغر أو أعد المحاولة.\n($e)'),
+          content: Text('تعذّر تنفيذ العملية على الصورة: ${friendlyError(e)}'),
         ));
       }
     } finally {

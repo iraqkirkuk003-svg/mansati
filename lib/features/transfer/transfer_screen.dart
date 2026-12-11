@@ -11,6 +11,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/transfer/lan.dart';
 import '../common/pick.dart';
+import '../../core/errors.dart';
 
 /// مجلد الاستلام بالجهاز: التنزيلات/نيكسا - المستلمة (وإذا ما يسمح الجهاز، مجلد نيكسا الخاص).
 Future<Directory> receiveFolder() async {
@@ -100,7 +101,7 @@ class _ReceiveState extends State<_Receive> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
@@ -228,13 +229,13 @@ class _SendState extends State<_Send> {
           if (mounted) setState(() => _log.insert(0, '✅ ${path ?? name}'));
         } catch (e) {
           if ('$e' == 'الرمز خاطئ') rethrow;
-          if (mounted) setState(() => _log.insert(0, '❌ ${path ?? name}: $e'));
+          if (mounted) setState(() => _log.insert(0, '❌ ${path ?? name}: ${friendlyError(e)}'));
         }
         if (mounted) setState(() => _progress = '$ok من ${items.length}');
       }
       if (mounted) setState(() => _log.insert(0, '— أُرسل $ok من ${items.length} —'));
     } catch (e) {
-      if (mounted) setState(() => _log.insert(0, '❌ $e'));
+      if (mounted) setState(() => _log.insert(0, '❌ ${friendlyError(e)}'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -8,6 +8,7 @@ import '../../core/convert/pdf_builder.dart';
 import '../../core/file_store.dart';
 import '../common/output.dart';
 import 'scan_editor.dart';
+import '../../core/errors.dart';
 
 /// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
 class ScannerScreen extends StatefulWidget {
@@ -97,7 +98,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       ));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: ${friendlyError(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

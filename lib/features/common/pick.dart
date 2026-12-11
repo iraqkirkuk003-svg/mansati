@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../../core/errors.dart';
 
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
@@ -73,7 +74,7 @@ Future<List<StoredFile>> pickStoredFiles(
       return [for (final x in xs) await store.add(x.name, await x.readAsBytes())];
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: ${friendlyError(e)}')));
       }
       return [];
     }
@@ -171,7 +172,7 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('حدث خطأ'),
-          content: Text('$e'),
+          content: Text(friendlyError(e)),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
@@ -186,4 +187,119 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
       }
     }
   }
+}
+
+/// المستخدم ضغط "إلغاء" بنافذة التقدّم.
+class TaskCancelled implements Exception {
+  @override
+  String toString() => 'أُلغيت العملية';
+}
+
+/// تقدّم عملية طويلة: النسبة والنص، وطلب الإلغاء.
+class ProgressTask {
+  final value = ValueNotifier<double?>(null);
+  final text = ValueNotifier<String>('');
+  bool _cancelled = false;
+  bool get cancelled => _cancelled;
+
+  /// [done] من [total] + سطر يوضح شنو يصير هسه.
+  void update(int done, int total, [String? what]) {
+    value.value = total <= 0 ? null : (done / total).clamp(0.0, 1.0);
+    if (what != null) text.value = what;
+  }
+
+  /// نسبة مباشرة (0..1).
+  void fraction(double f, [String? what]) {
+    value.value = f.clamp(0.0, 1.0);
+    if (what != null) text.value = what;
+  }
+
+  /// ينادى بين الخطوات: إذا المستخدم ألغى يوقف الشغل هنا.
+  void check() {
+    if (_cancelled) throw TaskCancelled();
+  }
+}
+
+/// مثل [runWithProgress] بس بشريط تقدّم ونسبة وزر إلغاء.
+/// الشغل يحدّث التقدم بـ task.update وينادي task.check بين الخطوات.
+/// إذا انلغى يرجع null بدون رسالة خطأ.
+Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(ProgressTask task) job) async {
+  final task = ProgressTask();
+  final nav = Navigator.of(context, rootNavigator: true);
+  var open = true;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: Text(message),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ValueListenableBuilder<double?>(
+            valueListenable: task.value,
+            builder: (_, v, __) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LinearProgressIndicator(value: v, minHeight: 6, borderRadius: BorderRadius.circular(4)),
+              const SizedBox(height: 6),
+              Text(v == null ? 'جارٍ العمل...' : '${(v * 100).round()}٪', textAlign: TextAlign.center),
+            ]),
+          ),
+          ValueListenableBuilder<String>(
+            valueListenable: task.text,
+            builder: (_, t, __) => t.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(t, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
+          ),
+        ]),
+        actions: [
+          StatefulBuilder(
+            builder: (ctx, setB) => TextButton(
+              key: const Key('task_cancel'),
+              onPressed: task.cancelled
+                  ? null
+                  : () => setB(() {
+                        task._cancelled = true;
+                        task.text.value = 'جارٍ الإيقاف بعد الخطوة الحالية...';
+                      }),
+              child: const Text('إلغاء'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ).whenComplete(() => open = false);
+  void close() {
+    if (open) {
+      open = false;
+      nav.pop();
+    }
+  }
+
+  try {
+    final r = await job(task);
+    close();
+    return r;
+  } on TaskCancelled {
+    close();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أُلغيت العملية، ولم يتغيّر شيء.')));
+    }
+    return null;
+  } catch (e) {
+    close();
+    if (context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('حدث خطأ'),
+          content: Text(friendlyError(e)),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+        ),
+      );
+    }
+    return null;
+  }
+  // ملاحظة: ما نسوي dispose للـ ValueNotifier لأن النافذة ممكن بعدها تتسكر (أنيميشن) وتسمعهم.
 }

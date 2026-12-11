@@ -12,6 +12,7 @@ import 'core/output_style.dart';
 import 'features/common/incoming.dart';
 import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -124,6 +125,7 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     if (state.lockEnabled && state.locked) return const LockScreen();
+    if (!state.onboarded) return const OnboardingScreen();
     return const HomeScreen();
   }
 }

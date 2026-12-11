@@ -10,6 +10,7 @@ import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../../core/errors.dart';
 
 class PdfToolsScreen extends StatelessWidget {
   const PdfToolsScreen({super.key});
@@ -246,7 +247,7 @@ class _PagesScreenState extends State<_PagesScreen> {
       final thumbs = n <= 80 ? await pdfToPngs(widget.file.path, dpi: 28) : <Uint8List>[];
       setState(() => _pages = [for (var i = 0; i < n; i++) _Page(i, i < thumbs.length ? thumbs[i] : null)]);
     } catch (e) {
-      setState(() => _error = '$e');
+      setState(() => _error = friendlyError(e));
     }
   }
 

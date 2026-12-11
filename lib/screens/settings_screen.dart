@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
+import '../core/errors.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -222,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final r = await GroqClient().ask('جاوب بكلمة وحدة: تمام');
                       messenger.showSnackBar(SnackBar(content: Text('الذكاء يعمل ✅ ($r)')));
                     } catch (e) {
-                      messenger.showSnackBar(SnackBar(content: Text('لم يعمل: $e')));
+                      messenger.showSnackBar(SnackBar(content: Text('لم يعمل: ${friendlyError(e)}')));
                     }
                   },
           ),

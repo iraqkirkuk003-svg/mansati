@@ -67,11 +67,11 @@ void main() {
     testWidgets('الرئيسية ($tag)', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
-      SharedPreferences.setMockInitialValues({'theme_mode': ThemeMode.dark.index});
+      SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index});
       final prefs = await SharedPreferences.getInstance();
       await tester.pumpWidget(boxed(MansatiApp(state: AppState(prefs))));
       await shot(tester, 'home_dark_$tag');
-      SharedPreferences.setMockInitialValues({'theme_mode': ThemeMode.light.index});
+      SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.light.index});
       final prefs2 = await SharedPreferences.getInstance();
       await tester.pumpWidget(boxed(MansatiApp(state: AppState(prefs2))));
       await shot(tester, 'home_light_$tag');

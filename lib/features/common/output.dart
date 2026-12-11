@@ -9,6 +9,7 @@ import '../../core/convert/pdf_builder.dart' show imagesToPdf;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart';
+import '../../core/errors.dart';
 
 /// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
 Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
@@ -110,7 +111,7 @@ Future<void> saveToDevice(BuildContext context, String name, String path) async 
     ));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
     }
   }
 }
@@ -128,7 +129,7 @@ Future<void> printStoredFile(BuildContext context, StoredFile f) async {
     await printPdfBytes(pdf, f.name);
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
     }
   }
 }

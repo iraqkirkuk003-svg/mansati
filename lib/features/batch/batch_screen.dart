@@ -88,12 +88,18 @@ class _BatchScreenState extends State<BatchScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final out = await runWithProgress(context, 'جارٍ التعديل...', () async {
-      return [
-        for (final e in prev.entries)
-          if (applyEdits(e.key, hitsToEdits(e.value)) case final bytes)
-            ('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes),
-      ];
+    final out = await runTask(context, 'جارٍ التعديل', (task) async {
+      final res = <(String, Uint8List)>[];
+      var i = 0;
+      for (final e in prev.entries) {
+        task.check();
+        task.update(i++, prev.length, e.key.name);
+        // نعطي الواجهة فرصة ترسم التقدّم بين الملفات
+        await Future<void>.delayed(Duration.zero);
+        final bytes = applyEdits(e.key, hitsToEdits(e.value));
+        res.add(('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes));
+      }
+      return res;
     });
     if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتمل التعديل ✅');
   }

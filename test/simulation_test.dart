@@ -81,7 +81,7 @@ void main() {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        SharedPreferences.setMockInitialValues({'theme_mode': mode.index});
+        SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': mode.index});
         final prefs = await SharedPreferences.getInstance();
         await tester.pumpWidget(RepaintBoundary(key: _key, child: MansatiApp(state: AppState(prefs))));
         await tester.pump(const Duration(milliseconds: 300));
@@ -240,7 +240,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(bottom: 48);
     tester.view.viewPadding = const FakeViewPadding(bottom: 48);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'onboarded': true});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MansatiApp(state: AppState(prefs)));
     await tester.pump(const Duration(milliseconds: 300));

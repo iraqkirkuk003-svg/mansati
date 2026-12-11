@@ -13,6 +13,7 @@ import '../../core/ooxml/pptx_parser.dart';
 import '../../core/ooxml/spreadsheet.dart';
 import '../../core/text_decode.dart';
 import '../reader/reader_screen.dart';
+import '../common/hint.dart';
 
 String _extract((FileKind, Uint8List) a) {
   final (k, b) = a;
@@ -133,7 +134,11 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 )
               : hits.isEmpty && !_busy
-                  ? const Center(child: Text('لم نجد شيئاً'))
+                  ? const EmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'لم نجد شيئاً',
+                      hint: 'جرّب كلمة أقصر أو جزءاً من الاسم أو الرقم. البحث يتجاهل اختلاف الكتابة (حمزة = حمزه).',
+                    )
                   : ListView(children: [
                       for (final h in hits)
                         Card(

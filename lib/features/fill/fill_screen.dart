@@ -63,12 +63,14 @@ class _FillScreenState extends State<FillScreen> {
       for (var r = fr.headerRow + 1; r < s.rows.length; r++)
         if (s.rows[r].any((c) => c.trim().isNotEmpty)) s.rows[r],
     ];
-    final out = await runWithProgress(context, 'جارٍ تعبئة ${rows.length} ملف...', () async {
+    final out = await runTask(context, 'جارٍ تعبئة ${rows.length} ملف', (task) async {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');
       final fonts = _pdf ? await loadPdfFonts() : null;
       for (var i = 0; i < rows.length; i++) {
+        task.check();
+        task.update(i, rows.length, 'ملف ${i + 1} من ${rows.length}');
         final row = rows[i];
         final values = {
           for (final e in map.entries) e.key: e.value >= 0 && e.value < row.length ? row[e.value] : '',
@@ -85,6 +87,7 @@ class _FillScreenState extends State<FillScreen> {
         }
       }
       if (pdfPaths.isNotEmpty) {
+        task.fraction(1, 'جارٍ دمج ملفات PDF...');
         files.add(('${baseName(_tplFile!.name)} - الكل (${rows.length}).pdf', await mergePdfs(pdfPaths)));
       }
       return files;

@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import 'viewers.dart';
+import '../../core/errors.dart';
 
 /// قسم القارئ: فتح الملفات + قائمة الملفات الأخيرة.
 class ReaderScreen extends StatefulWidget {
@@ -52,7 +53,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('تعذّر فتح الملف: $e')));
+            .showSnackBar(SnackBar(content: Text('تعذّر فتح الملف: ${friendlyError(e)}')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -207,7 +208,7 @@ Future<void> shareStoredFile(BuildContext context, StoredFile f) async {
     ));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: ${friendlyError(e)}')));
     }
   }
 }

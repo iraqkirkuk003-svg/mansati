@@ -7,6 +7,7 @@ import '../../core/file_store.dart';
 import '../../core/normalize.dart';
 import '../common/pick.dart';
 import '../reader/reader_screen.dart';
+import '../common/hint.dart';
 
 /// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
 class Person {
@@ -126,7 +127,11 @@ class _PersonsScreenState extends State<PersonsScreen> {
         ),
         Expanded(
           child: shown.isEmpty
-              ? const Center(child: Text('لا يوجد أشخاص بعد. هذا القسم اختياري، استخدمه إذا احتجت إليه.'))
+              ? EmptyState(
+                  icon: Icons.people_alt_rounded,
+                  title: q.isEmpty ? 'لا يوجد أشخاص بعد' : 'لا نتائج لهذا البحث',
+                  hint: q.isEmpty ? 'أضف شخصاً لتجمع ملفاته ومستمسكاته في مكان واحد. هذا القسم اختياري.' : 'جرّب جزءاً من الاسم أو الرقم الإحصائي.',
+                )
               : ListView(children: [
                   for (final p in shown)
                     ListTile(
@@ -187,7 +192,7 @@ class _PersonPageState extends State<_PersonPage> {
         },
       ),
       body: _files.isEmpty
-          ? const Center(child: Text('لا توجد ملفات بعد'))
+          ? const EmptyState(icon: Icons.folder_open_rounded, title: 'لا توجد ملفات لهذا الشخص بعد', hint: 'اضغط + لإضافة ملف أو مستمسك.')
           : ListView(children: [
               if (p.stat.isNotEmpty) ListTile(leading: const Icon(Icons.numbers_rounded), title: Text(p.stat)),
               for (final f in _files)

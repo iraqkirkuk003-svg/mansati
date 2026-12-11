@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/ids/scan.dart';
+import '../../core/errors.dart';
 
 /// مصدر الصورة.
 enum ImageSourceKind { scanner, camera, gallery }
@@ -78,7 +79,7 @@ Future<(Uint8List, bool)?> acquireImage(BuildContext context, {bool allowScanner
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: ${friendlyError(e)}')));
     }
     return null;
   }
@@ -104,7 +105,7 @@ Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) as
     return out;
   } catch (e) {
     if (context.mounted && !'$e'.toLowerCase().contains('cancel')) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر تشغيل الماسح: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر تشغيل الماسح: ${friendlyError(e)}')));
     }
     return const [];
   } finally {
@@ -123,7 +124,7 @@ Future<List<Uint8List>> pickImagesMulti(BuildContext context) async {
     return [for (final f in files) await f.readAsBytes()];
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصور: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصور: ${friendlyError(e)}')));
     }
     return const [];
   }

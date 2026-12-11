@@ -177,8 +177,11 @@ Future<void> _translate(BuildContext context) async {
     final text = c.text;
     if (text.trim().isEmpty) return;
     final dir = toArabic ?? guessToArabic([text]);
-    final out = await runWithProgress(context, 'جارٍ الترجمة...', () async {
-      return translatePlain(text, groqTranslator(GroqClient(), toArabic: dir));
+    final out = await runTask(context, 'جارٍ الترجمة', (task) async {
+      return translatePlain(text, groqTranslator(GroqClient(), toArabic: dir, onProgress: (d, t) {
+        task.check();
+        task.update(d, t);
+      }));
     });
     if (out == null || !context.mounted) return;
     await deliverOutputs(context, [
@@ -196,14 +199,21 @@ Future<void> _translate(BuildContext context) async {
   final font = await loadTranslateFont();
   if (!context.mounted) return;
   final notes = <String>[];
-  final out = await runWithProgress(context, 'جارٍ ترجمة ${files.length} ملف...', () async {
+  final out = await runTask(context, 'جارٍ ترجمة ${files.length} ملف', (task) async {
     final results = <(String, Uint8List)>[];
-    for (final f in files) {
+    for (var fi = 0; fi < files.length; fi++) {
+      final f = files[fi];
+      task.check();
+      final label = 'ملف ${fi + 1} من ${files.length}: ${f.name}';
+      task.fraction(fi / files.length, label);
       final b = await File(f.path).readAsBytes();
       final name = '${baseName(f.name)} (مترجم)';
       final ext = f.name.contains('.') ? f.name.substring(f.name.lastIndexOf('.') + 1).toLowerCase() : '';
       final dir = toArabic ?? guessToArabic([await _sampleText(f, b)]);
-      final tr = groqTranslator(GroqClient(), toArabic: dir);
+      final tr = groqTranslator(GroqClient(), toArabic: dir, onProgress: (done, total) {
+        task.check();
+        task.fraction((fi + (total == 0 ? 1 : done / total)) / files.length, label);
+      });
       switch (f.kind) {
         case FileKind.word:
           results.add(('$name.docx', await translateDocx(b, tr, toArabic: dir)));
@@ -223,6 +233,7 @@ Future<void> _translate(BuildContext context) async {
             final pages = await pdfToPngs(f.path, pages: r.scannedPages, dpi: 130);
             final paras = <String>[];
             for (var i = 0; i < pages.length; i++) {
+              task.check();
               paras.add('— صفحة ${r.scannedPages[i] + 1} —');
               paras.addAll((await translateImageText(GroqClient(), pages[i], toArabic: toArabic)).split('\n'));
             }

@@ -10,17 +10,29 @@ class AppState extends ChangeNotifier {
     _themeMode = ThemeMode.values[_prefs.getInt(_kTheme) ?? ThemeMode.system.index];
     _pinHash = _prefs.getString(_kPin);
     _biometricEnabled = _prefs.getBool(_kBio) ?? false;
+    _onboarded = _prefs.getBool(_kOnboarded) ?? false;
   }
 
   static const _kTheme = 'theme_mode';
   static const _kPin = 'pin_hash';
   static const _kBio = 'biometric_enabled';
+  static const _kOnboarded = 'onboarded';
 
   final SharedPreferences _prefs;
 
   late ThemeMode _themeMode;
   String? _pinHash;
   late bool _biometricEnabled;
+  late bool _onboarded;
+
+  /// هل شاف المستخدم شاشة الترحيب (أول تشغيل).
+  bool get onboarded => _onboarded;
+
+  Future<void> finishOnboarding() async {
+    _onboarded = true;
+    await _prefs.setBool(_kOnboarded, true);
+    notifyListeners();
+  }
 
   /// هل التطبيق مقفول حالياً (يحتاج فتح).
   bool locked = true;

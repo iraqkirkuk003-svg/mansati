@@ -18,3 +18,42 @@ class BlockedReason extends StatelessWidget {
     );
   }
 }
+
+/// شاشة فارغة واضحة: أيقونة + عنوان + شرح قصير + زر اختياري.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.hint, this.action, this.onAction});
+  final IconData icon;
+  final String title;
+  final String? hint;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: cs.primaryContainer, shape: BoxShape.circle),
+            child: Icon(icon, size: 40, color: cs.onPrimaryContainer),
+          ),
+          const SizedBox(height: 14),
+          Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          if (hint != null) ...[
+            const SizedBox(height: 6),
+            Text(hint!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: cs.onSurfaceVariant, height: 1.6)),
+          ],
+          if (action != null && onAction != null) ...[
+            const SizedBox(height: 14),
+            FilledButton.tonal(onPressed: onAction, child: Text(action!)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
