@@ -1,0 +1,23 @@
+name: حذف الإصدارات القديمة
+
+# يحذف كل الإصدارات وعلاماتها (tags). يشتغل يدوياً، أو تلقائياً أول ما يصير المستودع عام.
+on:
+  workflow_dispatch:
+  public:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: حذف الإصدارات
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          for tag in $(gh release list -R "$REPO" --limit 200 --json tagName -q '.[].tagName'); do
+            gh release delete "$tag" -R "$REPO" --yes --cleanup-tag
+            echo "انحذف $tag"
+          done

@@ -44,10 +44,14 @@ jobs:
           name: test-output
           path: build/test_out
       - name: بناء APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           flutter create --org com.nexa --project-name nexa --platforms android .
           bash ci/patch_platforms.sh
-          mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
+          mkdir -p ~/.android
+          test -n "$KEYSTORE_B64" || { echo "::error::سر ANDROID_KEYSTORE_B64 غير موجود بإعدادات المستودع"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
           flutter build apk --release
 
   windows:

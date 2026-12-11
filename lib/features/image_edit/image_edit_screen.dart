@@ -17,20 +17,32 @@ class _EraseJob {
   final double brush;
 }
 
-Uint8List _erase(_EraseJob j) {
-  final src = img.bakeOrientation(img.decodeImage(j.bytes)!);
-  // نشتغل على نسخة معقولة الحجم حتى يكون سريع
-  final work = src.width > 1800 ? img.copyResize(src, width: 1800) : src;
-  final mask = maskFromStrokes(work.width, work.height, j.strokes, j.brush);
-  final out = inpaint(work, mask);
+/// المسح بالدقة الأصلية للصورة (الخوارزمية تشتغل بس على مكان التلوين فتبقى سريعة).
+Uint8List eraseStrokes(_EraseJob j) {
+  final decoded = img.decodeImage(j.bytes);
+  if (decoded == null) throw const FormatException('تعذّرت قراءة الصورة');
+  final src = img.bakeOrientation(decoded);
+  final mask = maskFromStrokes(src.width, src.height, j.strokes, j.brush);
+  final out = inpaint(src, mask);
   return Uint8List.fromList(img.encodePng(out));
 }
+
+/// للاختبار: نفس الدالة مع وسائط عادية.
+Uint8List eraseForTest(Uint8List bytes, List<List<(double, double)>> strokes, double brush) =>
+    eraseStrokes(_EraseJob(bytes, strokes, brush));
 
 Uint8List _adjust((Uint8List, double, double, int) a) {
   var im = img.bakeOrientation(img.decodeImage(a.$1)!);
   if (a.$4 % 4 != 0) im = img.copyRotate(im, angle: 90 * (a.$4 % 4));
   if (a.$2 != 1 || a.$3 != 1) im = img.adjustColor(im, brightness: a.$2, contrast: a.$3);
   return Uint8List.fromList(img.encodePng(im));
+}
+
+/// الحفظ بنفس نوع الصورة الأصلية (JPG يبقى JPG بجودة عالية حتى ما يكبر حجمه).
+Uint8List _encodeAs((Uint8List, bool) a) {
+  if (!a.$2) return a.$1;
+  final im = img.decodeImage(a.$1)!;
+  return Uint8List.fromList(img.encodeJpg(im, quality: 93));
 }
 
 /// تعديل الصور: مسح كتابة أو أي شي بالفرشاة، قص وتعديل ميلان، تدوير، إضاءة وتباين.
@@ -45,9 +57,19 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   String _name = 'صورة';
   final _history = <Uint8List>[];
   List<List<(double, double)>> _strokes = [];
-  double _brush = 0.04;
+  double _brush = 0.05;
   bool _busy = false;
+  bool _move = false; // وضع التكبير والتحريك بدل التلوين
+  bool _dirty = false; // تغييرات ما انحفظت
+  bool _jpg = false;
   double _b = 1, _c = 1;
+  final _zoom = TransformationController();
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
 
   Future<void> _pick() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
@@ -56,8 +78,10 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
     setState(() {
       _img = b;
       _name = baseName(f.first.name);
+      _jpg = RegExp(r'\.(jpe?g)$', caseSensitive: false).hasMatch(f.first.name);
       _history.clear();
       _strokes = [];
+      _dirty = false;
     });
   }
 
@@ -66,6 +90,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
       _history.add(_img!);
       _img = next;
       _strokes = [];
+      _dirty = true;
     });
   }
 
@@ -73,15 +98,64 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
     setState(() => _busy = true);
     try {
       _push(await job());
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('تعذّر تنفيذ العملية على الصورة. جرّب صورة أصغر أو أعد المحاولة.\n($e)'),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<void> _save() async {
+    final im = _img;
+    if (im == null) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await compute(_encodeAs, (im, _jpg));
+      if (!mounted) return;
+      await deliverOutputs(context, [('$_name (معدّلة).${_jpg ? 'jpg' : 'png'}', bytes)]);
+      if (mounted) setState(() => _dirty = false);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _confirmLeave() async {
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تغييرات غير محفوظة'),
+        content: const Text('عدّلتَ الصورة ولم تحفظها. ماذا تريد أن تفعل؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'stay'), child: const Text('البقاء')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'leave'), child: const Text('الخروج دون حفظ')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (r == 'save') {
+      await _save();
+      return !_dirty;
+    }
+    return r == 'leave';
+  }
+
   @override
   Widget build(BuildContext context) {
     final im = _img;
-    return Scaffold(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmLeave() && context.mounted) {
+          setState(() => _dirty = false);
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('تعديل الصور'),
         actions: [
@@ -89,12 +163,18 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
             IconButton(
               tooltip: 'تراجع',
               icon: const Icon(Icons.undo_rounded),
-              onPressed: _history.isEmpty ? null : () => setState(() => _img = _history.removeLast()),
+              onPressed: _history.isEmpty
+                  ? null
+                  : () => setState(() {
+                        _img = _history.removeLast();
+                        _strokes = [];
+                        _dirty = _history.isNotEmpty;
+                      }),
             ),
             IconButton(
               tooltip: 'حفظ',
               icon: const Icon(Icons.save_rounded),
-              onPressed: () => deliverOutputs(context, [('$_name (معدّلة).png', im)]),
+              onPressed: _busy ? null : _save,
             ),
           ],
         ],
@@ -102,15 +182,35 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
       body: im == null
           ? Center(child: FilledButton.icon(icon: const Icon(Icons.image_rounded), label: const Text('اختر صورة'), onPressed: _pick))
           : Column(children: [
-              const Padding(
-                padding: EdgeInsets.all(6),
-                child: Text('لوّن بإصبعك على الكتابة أو الشيء الذي تريد مسحه، واضغط "امسح"'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      _move
+                          ? 'وضع التكبير: كبّر بإصبعين وحرّك الصورة، ثم ارجع إلى التلوين.'
+                          : 'لوّن على الكتابة أو الشيء الذي تريد إزالته (غطِّه كاملاً)، ثم اضغط "امسح".',
+                    ),
+                  ),
+                  SegmentedButton<bool>(
+                    key: const Key('erase_mode'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: false, icon: Icon(Icons.brush_rounded), label: Text('تلوين')),
+                      ButtonSegment(value: true, icon: Icon(Icons.zoom_in_rounded), label: Text('تكبير')),
+                    ],
+                    selected: {_move},
+                    onSelectionChanged: (v) => setState(() => _move = v.first),
+                  ),
+                ]),
               ),
               Expanded(
                 child: _Canvas(
                   image: im,
                   strokes: _strokes,
                   brush: _brush,
+                  move: _move,
+                  zoom: _zoom,
                   onChanged: (s) => setState(() => _strokes = s),
                 ),
               ),
@@ -123,14 +223,24 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   if (_busy) const LinearProgressIndicator(),
                   Row(children: [
-                    const Text('الفرشاة'),
-                    Expanded(child: Slider(min: 0.01, max: 0.15, value: _brush, onChanged: (v) => setState(() => _brush = v))),
+                    const Text('حجم الفرشاة'),
+                    Expanded(
+                      child: Slider(
+                        key: const Key('brush_size'),
+                        min: 0.01,
+                        max: 0.25,
+                        value: _brush,
+                        onChanged: (v) => setState(() => _brush = v),
+                      ),
+                    ),
                   ]),
                   Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
                     FilledButton.icon(
                       icon: const Icon(Icons.auto_fix_normal_rounded),
                       label: const Text('امسح'),
-                      onPressed: _busy || _strokes.isEmpty ? null : () => _run(() => compute(_erase, _EraseJob(im, _strokes, _brush))),
+                      onPressed: _busy || _strokes.isEmpty
+                          ? null
+                          : () => _run(() => compute(eraseStrokes, _EraseJob(im, _strokes, _brush))),
                     ),
                     OutlinedButton(onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes = []), child: const Text('إزالة التلوين')),
                     FilledButton.tonalIcon(
@@ -177,15 +287,19 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                 ]),
               ),
             ),
+      ),
     );
   }
 }
 
 class _Canvas extends StatelessWidget {
-  const _Canvas({required this.image, required this.strokes, required this.brush, required this.onChanged});
+  const _Canvas(
+      {required this.image, required this.strokes, required this.brush, required this.move, required this.zoom, required this.onChanged});
   final Uint8List image;
   final List<List<(double, double)>> strokes;
   final double brush;
+  final bool move;
+  final TransformationController zoom;
   final ValueChanged<List<List<(double, double)>>> onChanged;
 
   @override
@@ -199,15 +313,20 @@ class _Canvas extends StatelessWidget {
           final s = [c.maxWidth / isz.width, c.maxHeight / isz.height].reduce((a, b) => a < b ? a : b);
           final w = isz.width * s, h = isz.height * s;
           (double, double) norm(Offset p) => ((p.dx / w).clamp(0.0, 1.0), (p.dy / h).clamp(0.0, 1.0));
-          return Center(
+          // التكبير يشتغل بس بوضع "تكبير"؛ بوضع التلوين الإصبع يرسم.
+          // إحداثيات الرسم داخل الصورة نفسها، فتبقى صحيحة حتى لو الصورة مكبّرة.
+          final picture = Center(
             child: SizedBox(
               width: w,
               height: h,
               child: Directionality(
                 textDirection: TextDirection.ltr,
                 child: GestureDetector(
-                  onPanStart: (d) => onChanged([...strokes, [norm(d.localPosition)]]),
-                  onPanUpdate: (d) => onChanged([...strokes.sublist(0, strokes.length - 1), [...strokes.last, norm(d.localPosition)]]),
+                  onPanStart: move ? null : (d) => onChanged([...strokes, [norm(d.localPosition)]]),
+                  onPanUpdate: move || strokes.isEmpty
+                      ? null
+                      : (d) => onChanged(
+                          [...strokes.sublist(0, strokes.length - 1), [...strokes.last, norm(d.localPosition)]]),
                   child: Stack(fit: StackFit.expand, children: [
                     Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true),
                     CustomPaint(painter: _StrokePainter(strokes, brush * w)),
@@ -216,6 +335,12 @@ class _Canvas extends StatelessWidget {
               ),
             ),
           );
+          // بوضع "تكبير" الإصبعين يكبّرون ويحرّكون. بوضع التلوين نفس التكبير يبقى ثابت والإصبع يرسم،
+          // وإحداثيات الرسم داخل الصورة نفسها فتبقى صحيحة حتى لو الصورة مكبّرة.
+          if (move) {
+            return InteractiveViewer(transformationController: zoom, minScale: 1, maxScale: 8, child: picture);
+          }
+          return ClipRect(child: Transform(transform: zoom.value, child: picture));
         });
       },
     );

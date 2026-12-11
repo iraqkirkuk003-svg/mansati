@@ -1,60 +1,210 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
-/// مسح كتابة أو أي شي من الصورة: البكسلات المحددة (القناع) تنملي من الي حولها
-/// طبقة طبقة من الحافة للداخل، فتختفي الكتابة وتصير الخلفية مكانها بشكل طبيعي.
-/// [mask]: 1 = امسح، بنفس أبعاد الصورة (عرض × ارتفاع).
-img.Image inpaint(img.Image src, Uint8List mask) {
+/// مسح كتابة أو أي شي من الصورة: البكسلات المحددة (القناع) تنملي من الخلفية الي حولها.
+///
+/// الطريقة (سريعة حتى على صور كبيرة، وتشتغل بالدقة الأصلية):
+/// 1. نشتغل بس على المربع الي بيه القناع (مع هامش)، مو على الصورة كلها.
+/// 2. القناع يتوسع بكسلين حتى ياخذ أطراف الحروف الناعمة.
+/// 3. "دفع وسحب" (push-pull): نصغّر الصورة طبقات ونملي الفراغ من الطبقة الأصغر،
+///    فالفراغ الكبير ياخذ لون الخلفية المحيطة كلها مو بس الحافة.
+/// 4. تنعيم داخل الفراغ حتى ما يبين تقطيع، وحبيبات خفيفة بنفس خشونة الورق/الخلفية.
+/// [mask]: غير صفر = امسح، بنفس أبعاد الصورة (عرض × ارتفاع). البكسلات برا القناع ما تتغير.
+img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
   final w = src.width, h = src.height;
   final out = img.Image.from(src);
-  final m = Uint8List.fromList(mask);
-  var remaining = 0;
-  for (final v in m) {
-    if (v != 0) remaining++;
+  var x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (var y = 0; y < h; y++) {
+    final row = y * w;
+    for (var x = 0; x < w; x++) {
+      if (mask[row + x] == 0) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
   }
-  var guard = 0;
-  while (remaining > 0 && guard < 4000) {
-    guard++;
-    final fill = <(int, double, double, double)>[];
-    for (var y = 0; y < h; y++) {
-      for (var x = 0; x < w; x++) {
-        final i = y * w + x;
-        if (m[i] == 0) continue;
-        var n = 0.0, r = 0.0, g = 0.0, b = 0.0;
-        for (var dy = -2; dy <= 2; dy++) {
-          final yy = y + dy;
-          if (yy < 0 || yy >= h) continue;
-          for (var dx = -2; dx <= 2; dx++) {
-            final xx = x + dx;
-            if (xx < 0 || xx >= w || (dx == 0 && dy == 0)) continue;
-            if (m[yy * w + xx] != 0) continue;
-            // الأقرب وزنه أكبر
-            final wt = 1.0 / (dx * dx + dy * dy);
-            final p = out.getPixel(xx, yy);
-            r += p.r * wt;
-            g += p.g * wt;
-            b += p.b * wt;
-            n += wt;
-          }
+  if (x1 < 0) return out;
+
+  // المربع الي نشتغل بيه: القناع + التوسيع + هامش من الخلفية
+  final pad = 24 + grow;
+  final bx0 = math.max(0, x0 - pad), by0 = math.max(0, y0 - pad);
+  final bx1 = math.min(w - 1, x1 + pad), by1 = math.min(h - 1, y1 + pad);
+  final cw = bx1 - bx0 + 1, ch = by1 - by0 + 1;
+
+  // القناع داخل المربع، متوسّع
+  final hole = Uint8List(cw * ch);
+  for (var y = 0; y < ch; y++) {
+    for (var x = 0; x < cw; x++) {
+      if (mask[(y + by0) * w + (x + bx0)] == 0) continue;
+      for (var dy = -grow; dy <= grow; dy++) {
+        final yy = y + dy;
+        if (yy < 0 || yy >= ch) continue;
+        for (var dx = -grow; dx <= grow; dx++) {
+          final xx = x + dx;
+          if (xx < 0 || xx >= cw || dx * dx + dy * dy > grow * grow) continue;
+          hole[yy * cw + xx] = 1;
         }
-        if (n > 0) fill.add((i, r / n, g / n, b / n));
       }
     }
-    if (fill.isEmpty) break;
-    for (final (i, r, g, b) in fill) {
-      out.setPixelRgb(i % w, i ~/ w, r.round(), g.round(), b.round());
-      m[i] = 0;
-      remaining--;
+  }
+
+  final base = _Level(cw, ch);
+  var known = 0;
+  for (var y = 0; y < ch; y++) {
+    for (var x = 0; x < cw; x++) {
+      final i = y * cw + x;
+      if (hole[i] != 0) continue;
+      final p = src.getPixel(x + bx0, y + by0);
+      base.r[i] = p.r.toDouble();
+      base.g[i] = p.g.toDouble();
+      base.b[i] = p.b.toDouble();
+      base.a[i] = 1;
+      known++;
     }
   }
+  if (known == 0) return out; // الصورة كلها ممسوحة: ماكو خلفية ناخذ منها
+
+  // خشونة الخلفية (حبيبات الورق): من الفرق بين كل بكسل معروف والي جنبه
+  var sumSq = 0.0, pairs = 0;
+  for (var y = 0; y < ch; y++) {
+    for (var x = 0; x + 1 < cw; x++) {
+      final i = y * cw + x;
+      if (base.a[i] == 0 || base.a[i + 1] == 0) continue;
+      final d = _luma(base, i) - _luma(base, i + 1);
+      // نتجاهل الحواف الحادة (خطوط، كتابة ثانية) حتى ما تتحسب خشونة
+      if (d.abs() > 40) continue;
+      sumSq += d * d;
+      pairs++;
+    }
+  }
+  final grain = pairs == 0 ? 0.0 : math.min(10.0, math.sqrt(sumSq / pairs / 2));
+
+  _pushPull(base);
+
+  // تنعيم داخل الفراغ (الحافة ثابتة من الخلفية الحقيقية)
+  final holes = <int>[for (var i = 0; i < hole.length; i++) if (hole[i] != 0) i];
+  final iters = holes.length > 2000000 ? 8 : (holes.length > 400000 ? 15 : 30);
+  for (var it = 0; it < iters; it++) {
+    for (final i in holes) {
+      final x = i % cw, y = i ~/ cw;
+      var n = 0, r = 0.0, g = 0.0, b = 0.0;
+      void add(int j) {
+        r += base.r[j];
+        g += base.g[j];
+        b += base.b[j];
+        n++;
+      }
+
+      if (x > 0) add(i - 1);
+      if (x + 1 < cw) add(i + 1);
+      if (y > 0) add(i - cw);
+      if (y + 1 < ch) add(i + cw);
+      base.r[i] = r / n;
+      base.g[i] = g / n;
+      base.b[i] = b / n;
+    }
+  }
+
+  final rnd = math.Random(seed);
+  double gauss() {
+    final u = math.max(1e-9, rnd.nextDouble()), v = rnd.nextDouble();
+    return math.sqrt(-2 * math.log(u)) * math.cos(2 * math.pi * v);
+  }
+
+  for (final i in holes) {
+    final n = grain == 0 ? 0.0 : gauss() * grain;
+    out.setPixelRgb(
+      i % cw + bx0,
+      i ~/ cw + by0,
+      (base.r[i] + n).round().clamp(0, 255),
+      (base.g[i] + n).round().clamp(0, 255),
+      (base.b[i] + n).round().clamp(0, 255),
+    );
+  }
   return out;
+}
+
+double _luma(_Level l, int i) => 0.299 * l.r[i] + 0.587 * l.g[i] + 0.114 * l.b[i];
+
+class _Level {
+  _Level(this.w, this.h)
+      : r = Float32List(w * h),
+        g = Float32List(w * h),
+        b = Float32List(w * h),
+        a = Float32List(w * h);
+  final int w, h;
+  final Float32List r, g, b, a;
+}
+
+/// يملي البكسلات الي وزنها أقل من 1 من الطبقات الأصغر (سحب ثم دفع).
+void _pushPull(_Level base) {
+  final levels = <_Level>[base];
+  while (levels.last.w > 1 || levels.last.h > 1) {
+    final p = levels.last;
+    final q = _Level((p.w + 1) >> 1, (p.h + 1) >> 1);
+    for (var y = 0; y < q.h; y++) {
+      for (var x = 0; x < q.w; x++) {
+        var sa = 0.0, sr = 0.0, sg = 0.0, sb = 0.0;
+        for (var dy = 0; dy < 2; dy++) {
+          final yy = 2 * y + dy;
+          if (yy >= p.h) continue;
+          for (var dx = 0; dx < 2; dx++) {
+            final xx = 2 * x + dx;
+            if (xx >= p.w) continue;
+            final i = yy * p.w + xx;
+            final a = p.a[i];
+            if (a == 0) continue;
+            sa += a;
+            sr += p.r[i] * a;
+            sg += p.g[i] * a;
+            sb += p.b[i] * a;
+          }
+        }
+        if (sa == 0) continue;
+        final j = y * q.w + x;
+        q.r[j] = sr / sa;
+        q.g[j] = sg / sa;
+        q.b[j] = sb / sa;
+        q.a[j] = math.min(1.0, sa);
+      }
+    }
+    levels.add(q);
+  }
+  for (var k = levels.length - 2; k >= 0; k--) {
+    final p = levels[k], q = levels[k + 1];
+    for (var y = 0; y < p.h; y++) {
+      for (var x = 0; x < p.w; x++) {
+        final i = y * p.w + x;
+        final a = p.a[i];
+        if (a >= 1) continue;
+        // قيمة الطبقة الأصغر بنفس المكان (تقريب خطي بين 4 بكسلات)
+        final fx = ((x + 0.5) / 2 - 0.5).clamp(0.0, (q.w - 1).toDouble());
+        final fy = ((y + 0.5) / 2 - 0.5).clamp(0.0, (q.h - 1).toDouble());
+        final ix = fx.floor(), iy = fy.floor();
+        final ix1 = math.min(ix + 1, q.w - 1), iy1 = math.min(iy + 1, q.h - 1);
+        final tx = fx - ix, ty = fy - iy;
+        double lerp(Float32List c) {
+          final top = c[iy * q.w + ix] * (1 - tx) + c[iy * q.w + ix1] * tx;
+          final bot = c[iy1 * q.w + ix] * (1 - tx) + c[iy1 * q.w + ix1] * tx;
+          return top * (1 - ty) + bot * ty;
+        }
+
+        p.r[i] = p.r[i] * a + lerp(q.r) * (1 - a);
+        p.g[i] = p.g[i] * a + lerp(q.g) * (1 - a);
+        p.b[i] = p.b[i] * a + lerp(q.b) * (1 - a);
+        p.a[i] = 1;
+      }
+    }
+  }
 }
 
 /// قناع من خطوط فرشاة (نقاط بنسبة 0..1 وعرض بنسبة من عرض الصورة).
 Uint8List maskFromStrokes(int w, int h, List<List<(double, double)>> strokes, double brush) {
   final m = Uint8List(w * h);
-  final r = (brush * w / 2).clamp(1, 400).toDouble();
+  final r = (brush * w / 2).clamp(1, 1200).toDouble();
   void dot(double cx, double cy) {
     final x0 = (cx - r).floor().clamp(0, w - 1), x1 = (cx + r).ceil().clamp(0, w - 1);
     final y0 = (cy - r).floor().clamp(0, h - 1), y1 = (cy + r).ceil().clamp(0, h - 1);
@@ -73,7 +223,7 @@ Uint8List maskFromStrokes(int w, int h, List<List<(double, double)>> strokes, do
       if (i > 0) {
         final (px, py) = (s[i - 1].$1 * w, s[i - 1].$2 * h);
         final dist = ((x - px).abs() + (y - py).abs());
-        final steps = (dist / (r / 2)).ceil();
+        final steps = (dist / math.max(1.0, r / 2)).ceil();
         for (var k = 1; k < steps; k++) {
           dot(px + (x - px) * k / steps, py + (y - py) * k / steps);
         }

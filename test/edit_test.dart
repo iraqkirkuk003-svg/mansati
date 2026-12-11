@@ -41,4 +41,54 @@ void main() {
     // خارج القناع ما يتغير
     expect(res.getPixel(5, 5).r, 220);
   });
+
+  test('مسح كتابة من ورقة بحبيبات وتدرّج: ما يبقى أثر غامق، واللون مثل الورق، والخط القريب يبقى', () {
+    const w = 1400, h = 900;
+    final im = img.Image(width: w, height: h);
+    var seed = 1;
+    int rnd() => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % 9 - 4;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final v = 235 - 20 * x ~/ w + rnd();
+        im.setPixelRgb(x, y, v, v - 5, v - 15);
+      }
+    }
+    img.fillRect(im, x1: 220, y1: 300, x2: 860, y2: 360, color: img.ColorRgb8(20, 20, 30)); // كتابة
+    img.fillRect(im, x1: 0, y1: 499, x2: w - 1, y2: 501, color: img.ColorRgb8(60, 60, 60)); // خط جدول
+    final mask = maskFromStrokes(w, h, [
+      [(190 / w, 330 / h), (880 / w, 330 / h)],
+    ], 95 / w);
+    final sw = Stopwatch()..start();
+    final res = inpaint(im, mask);
+    sw.stop();
+    var minL = 255, sum = 0, n = 0;
+    for (var y = 305; y < 356; y++) {
+      for (var x = 225; x < 856; x++) {
+        final p = res.getPixel(x, y);
+        final l = p.r.toInt();
+        if (l < minL) minL = l;
+        sum += l;
+        n++;
+      }
+    }
+    expect(minL, greaterThan(190), reason: 'ما يبقى أثر من الكتابة');
+    expect((sum / n - 226).abs(), lessThan(8), reason: 'لون الورق حول المكان');
+    expect(res.getPixel(500, 500).r, 60, reason: 'الخط برا القناع يبقى');
+    expect(sw.elapsedMilliseconds, lessThan(5000));
+    File('${out.path}/erased_doc.png').writeAsBytesSync(img.encodePng(res));
+  });
+
+  test('مسح على صورة كبيرة (12 ميگابكسل) يخلص بسرعة وبنفس الدقة', () {
+    final im = img.Image(width: 4000, height: 3000);
+    img.fill(im, color: img.ColorRgb8(200, 210, 220));
+    img.fillRect(im, x1: 1000, y1: 1000, x2: 1600, y2: 1100, color: img.ColorRgb8(0, 0, 0));
+    final mask = maskFromStrokes(4000, 3000, [
+      [(0.24, 0.35), (0.41, 0.35)],
+    ], 0.05);
+    final sw = Stopwatch()..start();
+    final res = inpaint(im, mask);
+    expect(sw.elapsedMilliseconds, lessThan(15000));
+    expect(res.width, 4000);
+    expect(res.getPixel(1300, 1050).r.toInt(), closeTo(200, 3));
+  });
 }

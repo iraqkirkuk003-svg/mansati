@@ -17,3 +17,4 @@ pubspec.lock
 /linux/
 /macos/
 /web/
+ci/*.keystore
