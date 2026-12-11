@@ -20,6 +20,7 @@ import '../features/reader/reader_screen.dart';
 import '../sections.dart';
 import 'section_screen.dart';
 import 'settings_screen.dart';
+import '../theme.dart';
 
 /// الرئيسية مثل ملف إكسل: كل مجموعة أقسام بورقة، وأسماء الأوراق تحت (تسحب أو تضغط).
 class HomeScreen extends StatefulWidget {
@@ -214,9 +215,7 @@ class _Hero extends StatelessWidget {
           gradient: LinearGradient(
             begin: AlignmentDirectional.topStart,
             end: AlignmentDirectional.bottomEnd,
-            colors: dark
-                ? [const Color(0xFF134E57), const Color(0xFF1B2F55)]
-                : [const Color(0xFF1E6F78), const Color(0xFF2F5FA8)],
+            colors: brandGradient(dark),
           ),
           boxShadow: [
             BoxShadow(color: cs.primary.withValues(alpha: dark ? 0.12 : 0.22), blurRadius: 22, offset: const Offset(0, 8)),

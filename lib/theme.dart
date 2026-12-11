@@ -1,21 +1,35 @@
 import 'package:flutter/material.dart';
 
-const _seed = Color(0xFF1E6F78); // أخضر مزرق هادئ (لون نيكسا)
+/// ألوان نيكسا: نيلي-بنفسجي مثل شعار الـ N، مع أسطح نظيفة.
+const brand = Color(0xFF5B5BF0); // نيلي حيوي
+const brandViolet = Color(0xFF8B5CF6); // بنفسجي
+const brandCyan = Color(0xFF22B5E8); // لمسة سماوية
 
-/// ألوان أسطح مدروسة: الغامق أزرق فحمي عميق، والفاتح رمادي مزرق ناعم.
-const _darkBg = Color(0xFF0D1117);
-const _darkCard = Color(0xFF161C24);
-const _lightBg = Color(0xFFF3F6F8);
+/// تدرّج الواجهة (اللوحة العلوية وغيرها).
+List<Color> brandGradient(bool dark) =>
+    dark ? const [Color(0xFF3730A3), Color(0xFF6D28D9)] : const [Color(0xFF4F46E5), Color(0xFF8B5CF6)];
+
+const _darkBg = Color(0xFF0B0F1E); // كحلي عميق
+const _darkCard = Color(0xFF141A2E);
+const _lightBg = Color(0xFFF5F6FB);
 
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: _seed, brightness: brightness).copyWith(
+  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
+    // اللون الأساسي حيوي بالوضعين (مو باهت بالغامق)، والكتابة فوقه بيضة واضحة
+    primary: dark ? const Color(0xFF5850EC) : const Color(0xFF4F46E5),
+    onPrimary: Colors.white,
+    primaryContainer: dark ? const Color(0xFF2B2A6B) : const Color(0xFFE6E5FF),
+    onPrimaryContainer: dark ? const Color(0xFFE3E2FF) : const Color(0xFF1E1B6B),
+    secondary: dark ? const Color(0xFFB794F6) : const Color(0xFF7C3AED),
+    tertiary: dark ? const Color(0xFF67D3F5) : const Color(0xFF0E8FC4),
     surface: dark ? _darkBg : _lightBg,
-    surfaceContainerLowest: dark ? const Color(0xFF0A0E13) : Colors.white,
-    surfaceContainerLow: dark ? const Color(0xFF131922) : const Color(0xFFF9FBFC),
+    surfaceContainerLowest: dark ? const Color(0xFF080B16) : Colors.white,
+    surfaceContainerLow: dark ? const Color(0xFF10152A) : const Color(0xFFFAFAFE),
     surfaceContainer: dark ? _darkCard : Colors.white,
-    surfaceContainerHigh: dark ? const Color(0xFF1C2430) : const Color(0xFFEDF1F4),
-    surfaceContainerHighest: dark ? const Color(0xFF232C38) : const Color(0xFFE4EAEE),
+    surfaceContainerHigh: dark ? const Color(0xFF1B2238) : const Color(0xFFEEEFF8),
+    surfaceContainerHighest: dark ? const Color(0xFF242C46) : const Color(0xFFE5E7F3),
+    outlineVariant: dark ? const Color(0xFF2E3654) : const Color(0xFFD9DCEC),
   );
   final base = ThemeData(
     useMaterial3: true,

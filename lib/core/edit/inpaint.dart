@@ -208,9 +208,9 @@ bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, in
   if (ringPts.isEmpty) return false;
 
   // نافذة البحث (حتى ضعف حجم المكان)
-  final reach = math.min(2 * math.max(hw, hh), 1600);
-  final wx0 = math.max(0, bx0 - reach), wy0 = math.max(0, by0 - reach);
-  final wx1 = math.min(w - 1, bx0 + cw - 1 + reach), wy1 = math.min(h - 1, by0 + ch - 1 + reach);
+  final int reach = math.min(2 * math.max<int>(hw, hh), 1600);
+  final int wx0 = math.max(0, bx0 - reach), wy0 = math.max(0, by0 - reach);
+  final int wx1 = math.min(w - 1, bx0 + cw - 1 + reach), wy1 = math.min(h - 1, by0 + ch - 1 + reach);
   final ww = wx1 - wx0 + 1, wh = wy1 - wy0 + 1;
   final rgb = Uint8List(ww * wh * 3);
   for (var y = 0; y < wh; y++) {
@@ -247,7 +247,7 @@ bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, in
   }
 
   // بحث خشن (حد أقصى ~50×50 احتمال) ثم تدقيق حول الأفضل بخطوات تتصغر
-  var step = math.max(2, math.max(math.min(hw, hh) ~/ 8, (2 * reach) ~/ 50));
+  int step = math.max(2, math.max(math.min(hw, hh) ~/ 8, (2 * reach) ~/ 50));
   var best = double.infinity, bdx = 0, bdy = 0;
   void tryAt(int dx, int dy) {
     if ((dx == 0 && dy == 0) || !inside(dx, dy) || overlaps(dx, dy)) return;
