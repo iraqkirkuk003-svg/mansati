@@ -29,6 +29,13 @@ ThemeData buildTheme(Brightness brightness) {
       selectedColor: scheme.primary,
       checkmarkColor: scheme.onPrimary,
       showCheckmark: true,
+      // الكتابة على الخيار المختار غامقة حتى تبين فوق اللون الفاتح
+      labelStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        color: WidgetStateColor.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? scheme.onPrimary : scheme.onSurface),
+        fontWeight: FontWeight.w600,
+      ),
       secondaryLabelStyle: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
