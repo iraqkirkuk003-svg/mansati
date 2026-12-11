@@ -285,7 +285,8 @@ const _rkMulti = 0x00BD, _blankMulti = 0x00BE;
 const _defaultYellow = 13;
 
 /// يعدل ملف xls بمكانه. يرمي خطأ إذا الملف مو BIFF8 أو مشفّر (وقتها نطلع xlsx بداله).
-Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlight = true}) {
+/// [rightToLeft] (اختياري) يقلب اتجاه كل الأوراق.
+Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlight = true, bool? rightToLeft}) {
   final cfb = _CfbIn(bytes);
   var wbi = -1;
   for (var i = 0; i < cfb.entries.length; i++) {
@@ -397,6 +398,14 @@ Uint8List editXlsInPlace(Uint8List bytes, List<XlsCellEdit> edits, {bool highlig
   // INDEX و DBCELL مجرد مواقع مساعدة: نشيلها والإكسل يرجع يحسبها
   for (var k = 1; k < newSubs.length; k++) {
     newSubs[k] = [for (final r in newSubs[k]) if (r.type != 0x020B && r.type != 0x00D7) r];
+    if (rightToLeft != null) {
+      for (final r in newSubs[k]) {
+        if (r.type == 0x023E && r.data.length >= 2) {
+          final g = _u16(r.data, 0);
+          _p16(r.data, 0, rightToLeft ? g | 0x0040 : g & ~0x0040);
+        }
+      }
+    }
   }
   int size(List<_Rec> s) => s.fold(0, (a, r) => a + r.size);
   int? oldSst;

@@ -114,3 +114,12 @@ Future<String> readTextFromImage(GroqClient ai, Uint8List image) => ai.ask(
       images: [prepareImage(image)],
       system: 'أنت قارئ نصوص دقيق جداً.',
     );
+
+/// يقرا النص من صورة ويترجمه (عربي ↔ إنگليزي) بنفس ترتيب الأسطر.
+Future<String> translateImageText(GroqClient ai, Uint8List image, {bool? toArabic}) => ai.ask(
+      '${toArabic == null ? 'اقرأ كل النص بالصورة؛ إذا عربي ترجمه للإنگليزي وإذا إنگليزي ترجمه للعربي الفصيح' : toArabic ? 'اقرأ كل النص بالصورة وترجمه للعربي الفصيح' : 'Read all the text in the image and translate it into English'}. '
+      'حافظ على ترتيب الأسطر والعناوين والقوائم والأرقام. أرجع الترجمة بس بدون شرح.',
+      images: [prepareImage(image)],
+      system: 'أنت مترجم دقيق يقرأ الصور.',
+      temperature: 0.2,
+    );

@@ -6,11 +6,18 @@ import 'package:flutter/material.dart';
 
 import '../../core/ai/ai_features.dart';
 import '../../core/ai/groq_client.dart';
+import '../../core/convert/fonts.dart';
+import '../../core/convert/pdf_tools.dart';
 import '../../core/file_kind.dart';
+import '../../core/file_store.dart';
 import '../../core/ooxml/docx_parser.dart';
+import '../../core/ooxml/pptx_parser.dart';
+import '../../core/ooxml/spreadsheet.dart';
 import '../../core/tables/docx_builder.dart';
 import '../../core/tables/xlsx_builder.dart';
 import '../../core/text_decode.dart';
+import '../../core/translate/doc_translate.dart';
+import '../../core/translate/pdf_translate.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../reader/table_view.dart';
@@ -124,7 +131,6 @@ Future<void> _ocr(BuildContext context) async {
   ]);
 }
 
-String _docxText(Uint8List b) => parseDocx(b).plainText;
 
 Future<void> _translate(BuildContext context) async {
   final c = TextEditingController();
@@ -135,9 +141,9 @@ Future<void> _translate(BuildContext context) async {
       builder: (ctx, setD) => AlertDialog(
         title: const Text('ترجمة'),
         content: SizedBox(
-          width: 460,
+          width: 480,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: c, maxLines: 6, decoration: const InputDecoration(hintText: 'الصق النص هنا، أو اختار ملف')),
+            TextField(controller: c, maxLines: 6, decoration: const InputDecoration(hintText: 'الصق النص هنا، أو اختار ملفات')),
             const SizedBox(height: 8),
             SegmentedButton<bool?>(
               segments: const [
@@ -148,47 +154,116 @@ Future<void> _translate(BuildContext context) async {
               selected: {toArabic},
               onSelectionChanged: (s) => setD(() => toArabic = s.first),
             ),
+            const SizedBox(height: 8),
+            const Text(
+              'الملفات تترجم بنفسها وتحافظ على شكلها: وورد، إكسل (xlsx و xls)، بوربوينت، PDF، صور، CSV ونص.',
+              style: TextStyle(fontSize: 12),
+            ),
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, 'file'), child: const Text('ملف')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, 'text'), child: const Text('ترجم')),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'file'),
+            icon: const Icon(Icons.attach_file_rounded),
+            label: const Text('ملفات'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'text'), child: const Text('ترجم النص')),
         ],
       ),
     ),
   );
   if (source == null || !context.mounted) return;
-  var text = c.text;
-  var name = 'ترجمة';
-  if (source == 'file') {
-    final f = await pickStoredFiles(context, kinds: {FileKind.word, FileKind.text}, multiple: false, title: 'ملف وورد أو نص');
-    if (f.isEmpty || !context.mounted) return;
-    final b = await File(f.first.path).readAsBytes();
-    text = f.first.kind == FileKind.word ? await compute(_docxText, b) : decodeText(b);
-    name = '${baseName(f.first.name)} (مترجم)';
+  if (source == 'text') {
+    final text = c.text;
+    if (text.trim().isEmpty) return;
+    final dir = toArabic ?? guessToArabic([text]);
+    final out = await runWithProgress(context, 'جاري الترجمة...', () async {
+      return translatePlain(text, groqTranslator(GroqClient(), toArabic: dir));
+    });
+    if (out == null || !context.mounted) return;
+    await deliverOutputs(context, [
+      ('ترجمة.docx', buildDocx(paragraphs: out.split('\n'))),
+      ('ترجمة.txt', Uint8List.fromList(utf8.encode(out))),
+    ]);
+    return;
   }
-  if (text.trim().isEmpty || !context.mounted) return;
-  // نقسم النصوص الطويلة لقطع حتى ما تتجاوز حد الخدمة
-  final chunks = <String>[];
-  final buf = StringBuffer();
-  for (final line in text.split('\n')) {
-    if (buf.length + line.length > 6000) {
-      chunks.add(buf.toString());
-      buf.clear();
+  final files = await pickStoredFiles(
+    context,
+    kinds: {FileKind.word, FileKind.excel, FileKind.powerpoint, FileKind.pdf, FileKind.image, FileKind.csv, FileKind.text},
+    title: 'الملفات الي تريد تترجمها',
+  );
+  if (files.isEmpty || !context.mounted) return;
+  final font = await loadTranslateFont();
+  if (!context.mounted) return;
+  final notes = <String>[];
+  final out = await runWithProgress(context, 'جاري ترجمة ${files.length} ملف...', () async {
+    final results = <(String, Uint8List)>[];
+    for (final f in files) {
+      final b = await File(f.path).readAsBytes();
+      final name = '${baseName(f.name)} (مترجم)';
+      final ext = f.name.contains('.') ? f.name.substring(f.name.lastIndexOf('.') + 1).toLowerCase() : '';
+      final dir = toArabic ?? guessToArabic([await _sampleText(f, b)]);
+      final tr = groqTranslator(GroqClient(), toArabic: dir);
+      switch (f.kind) {
+        case FileKind.word:
+          results.add(('$name.docx', await translateDocx(b, tr, toArabic: dir)));
+        case FileKind.excel:
+          if (isLegacyXls(b)) {
+            results.add(('$name.xls', await translateXls(b, tr, toArabic: dir)));
+          } else {
+            results.add(('$name.xlsx', await translateXlsx(b, tr, toArabic: dir)));
+          }
+        case FileKind.powerpoint:
+          results.add(('$name.pptx', await translatePptx(b, tr, toArabic: dir)));
+        case FileKind.pdf:
+          final r = await translatePdf(f.path, tr, toArabic: dir, font: font);
+          results.add(('$name.pdf', r.pdf));
+          if (r.scannedPages.isNotEmpty) {
+            // صفحات مصورة: نقراها ونترجمها بالذكاء بملف وورد
+            final pages = await pdfToPngs(f.path, pages: r.scannedPages, dpi: 130);
+            final paras = <String>[];
+            for (var i = 0; i < pages.length; i++) {
+              paras.add('— صفحة ${r.scannedPages[i] + 1} —');
+              paras.addAll((await translateImageText(GroqClient(), pages[i], toArabic: toArabic)).split('\n'));
+            }
+            results.add(('$name - الصفحات المصورة.docx', buildDocx(paragraphs: paras)));
+            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصورة ترجمتها بملف وورد جنب الـ PDF');
+          }
+        case FileKind.image:
+          final t = await translateImageText(GroqClient(), b, toArabic: toArabic);
+          results.add(('$name.docx', buildDocx(paragraphs: t.split('\n'))));
+        default:
+          final t = await translatePlain(decodeText(b), tr);
+          results.add(('$name.${ext.isEmpty ? 'txt' : ext}', Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(t)])));
+      }
     }
-    buf.writeln(line);
-  }
-  if (buf.isNotEmpty) chunks.add(buf.toString());
-  final out = await runWithProgress(context, 'جاري الترجمة...', () async {
-    final parts = <String>[];
-    for (final ch in chunks) {
-      parts.add(await translateText(GroqClient(), ch, toArabic: toArabic));
-    }
-    return parts.join('\n');
+    return results;
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [
-    ('$name.docx', buildDocx(paragraphs: out.split('\n'))),
-    ('$name.txt', Uint8List.fromList(utf8.encode(out))),
-  ]);
+  if (notes.isNotEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notes.join('\n'))));
+  }
+  await deliverOutputs(context, out, title: 'خلصت الترجمة ✅');
+}
+
+/// عينة نص من الملف حتى نعرف لغته (للاتجاه التلقائي).
+Future<String> _sampleText(StoredFile f, Uint8List b) async {
+  try {
+    switch (f.kind) {
+      case FileKind.word:
+        return parseDocx(b).plainText;
+      case FileKind.excel:
+        return parseSpreadsheet(b).sheets.expand((s) => s.rows.take(60)).expand((r) => r).join(' ');
+      case FileKind.powerpoint:
+        return parsePptx(b).slides.map((s) => s.plainText).join(' ');
+      case FileKind.pdf:
+        return (await pdfToText(f.path)).take(3).join(' ');
+      case FileKind.csv || FileKind.text:
+        return decodeText(b);
+      default:
+        return '';
+    }
+  } catch (_) {
+    return '';
+  }
 }

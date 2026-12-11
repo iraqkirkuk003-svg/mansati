@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:pdf/widgets.dart' as pw;
 
 import 'pdf_builder.dart';
 
@@ -11,3 +12,9 @@ Future<PdfFonts> loadPdfFonts() async {
     await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
   );
 }
+
+pw.Font? _tajawal;
+
+/// خط الترجمة بالـ PDF: تجوال يغطي العربي والإنگليزي سوة.
+Future<pw.Font> loadTranslateFont() async =>
+    _tajawal ??= pw.Font.ttf(await rootBundle.load('assets/fonts/Tajawal-Regular.ttf'));
