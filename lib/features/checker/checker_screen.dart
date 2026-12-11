@@ -2,11 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/ai/ai_features.dart';
 import '../../core/ai/batch_ocr.dart';
 import '../../core/ai/groq_client.dart';
 import '../../core/checker/checker.dart';
+import '../../core/checker/instructions.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/normalize.dart';
@@ -470,42 +472,174 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
 
   int _count(RowStatus st) => widget.report.sheets.fold(0, (a, s) => a + s.count(st));
 
+  /// تعليمات المستخدم (ملاحظاته بكلامه) بعد ما فهمها الذكاء.
+  CheckInstructions? _ins;
+  String _insText = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // آخر ملاحظات كتبتها تنعرض جاهزة للتعديل
+    SharedPreferences.getInstance().then((p) {
+      final t = p.getString('checker_notes');
+      if (t != null && mounted) _insText = t;
+    }).catchError((_) {});
+  }
+
+  /// عينة من المرجع والملفات (العناوين + أول صفوف + بعض الاختلافات) حتى الذكاء يفهم المحتوى.
+  String _sample() {
+    final b = StringBuffer();
+    final rep = widget.report;
+    final refs = rep.sheets.isEmpty ? <RefRecord>[] : [for (final s in rep.sheets) for (final r in s.rows) if (r.refRecord != null) r.refRecord!];
+    if (refs.isNotEmpty) {
+      b.writeln('المرجع (أمثلة):');
+      for (final r in refs.take(4)) {
+        b.writeln('  ${r.values.entries.where((e) => e.value.trim().isNotEmpty).take(10).map((e) => '${_fieldNames[e.key] ?? fieldLabel(e.key)}: ${e.value}').join(' | ')}');
+      }
+    }
+    for (final s in rep.sheets.take(6)) {
+      b.writeln('ملف "${s.file.name}" ورقة "${s.sheet.name}": الأعمدة ${s.sheet.frame.headers.where((h) => h.isNotEmpty).join('، ')}');
+      var n = 0;
+      for (final r in s.rows) {
+        for (final d in r.diffs) {
+          if (n++ >= 5) break;
+          b.writeln('  اختلاف ${d.label}: بالملف "${d.target}" / بالمرجع "${d.reference}"${d.spellingOnly ? ' (كتابة فقط)' : ''}');
+        }
+      }
+    }
+    final t = b.toString();
+    return t.length > 5000 ? t.substring(0, 5000) : t;
+  }
+
   Future<void> _command() async {
     final ai = GroqClient();
     if (!ai.hasKey) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الأوامر النصية تحتاج مفتاح Groq')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('التعليمات النصية تحتاج مفتاح Groq')));
       return;
     }
-    final c = TextEditingController();
-    final cmd = await showDialog<String>(
+    final c = TextEditingController(text: _insText);
+    final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('اكتب أمرك'),
-        content: TextField(
-          controller: c,
-          maxLines: 3,
-          decoration: const InputDecoration(hintText: 'مثال: خذ الرقم الإحصائي والرتبة والاسم من المرجع وطبّقها على كل الملفات'),
+        title: const Text('ملاحظاتك وتعليماتك للتدقيق'),
+        content: SizedBox(
+          width: 520,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+              'اكتب بكلامك ما الذي تريد تصحيحه وما الذي تتركه، وبأي شروط. مثلاً:\n'
+              '• لا تغيّر الأسماء إذا كان الفرق لقباً فقط\n'
+              '• المحافظة: املأ الفارغ فقط\n'
+              '• لا تلمس المنصب في ملف الجرد\n'
+              '• صحّح الرتب، وظلّل الأسماء المختلفة دون تغييرها',
+              style: TextStyle(fontSize: 13, height: 1.6),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('ins_text'),
+              controller: c,
+              maxLines: 6,
+              minLines: 3,
+              decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'اكتب ملاحظاتك هنا...'),
+            ),
+          ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('نفّذ')),
+          if (_ins != null)
+            TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('إلغاء التعليمات')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('افهم التعليمات')),
         ],
       ),
     );
-    if (cmd == null || cmd.trim().isEmpty || !mounted) return;
-    final res = await runWithProgress(context, 'جارٍ فهم الأمر...', () => parseCheckerCommand(ai, cmd, _fields.toList()));
-    if (res == null || !mounted) return;
+    if (text == null || !mounted) return;
+    if (text.trim().isEmpty) {
+      setState(() {
+        _ins = null;
+        _insText = '';
+      });
+      return;
+    }
+    final rep = widget.report;
+    final ins = await runWithProgress(
+      context,
+      'جارٍ فهم التعليمات...',
+      () => parseCheckInstructions(
+        ai,
+        text,
+        fields: _fields.toList(),
+        files: {for (final s in rep.sheets) s.file.name}.toList(),
+        sheets: {for (final s in rep.sheets) s.sheet.name}.toList(),
+        names: _fieldNames,
+        sample: _sample(),
+      ),
+    );
+    if (ins == null || !mounted) return;
+    // نعرض شنو فهم، وكم خلية تتأثر، قبل الاعتماد
+    final fields = ins.fields ?? _chosen;
+    int countWith(CheckInstructions? x) => buildCorrections(
+          rep,
+          fields: fields,
+          includeSpelling: ins.spelling ?? _spelling,
+          includeConflicts: ins.conflicts ?? _conflicts,
+          allow: x?.allow,
+        ).values.fold(0, (a, l) => a + l.length);
+    final withRules = countWith(ins), without = countWith(null);
+    String lbl(String f) => _fieldNames[f] ?? fieldLabel(f);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('هذا ما فهمته من تعليماتك'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              if (ins.fields != null) Text('• الحقول التي تُصحَّح: ${ins.fields!.map(lbl).join('، ')}'),
+              if (ins.spelling != null) Text(ins.spelling! ? '• تصحيح الكتابة حسب المرجع: نعم' : '• تصحيح الكتابة حسب المرجع: لا'),
+              if (ins.conflicts != null) Text(ins.conflicts! ? '• يشمل الحالات البرتقالية: نعم' : '• يشمل الحالات البرتقالية: لا'),
+              if (ins.mode != null) Text('• الطريقة: ${const ['صحّح وظلّل', 'صحّح دون تظليل', 'ظلّل فقط دون تصحيح'][ins.mode!]}'),
+              for (final r in ins.rules)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('${r.skip ? '⛔ اترك' : '✅ صحّح'}: ${r.explain.isNotEmpty ? r.explain : (r.fields.isEmpty ? 'كل الحقول' : r.fields.map(lbl).join('، '))}'),
+                ),
+              if (ins.isEmpty) const Text('لم أستخرج أي قاعدة قابلة للتطبيق.'),
+              if (ins.unclear.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('⚠️ لم أفهم: ${ins.unclear}', style: const TextStyle(color: Colors.orange)),
+                ),
+              const Divider(),
+              Text('ستتغيّر $withRules خلية (بدون التعليمات: $without).', style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('عدّل التعليمات')),
+          FilledButton(onPressed: ins.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('اعتمد')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (ok != true) {
+      _insText = text;
+      return _command();
+    }
     setState(() {
-      _chosen
-        ..clear()
-        ..addAll(res.fields);
-      _spelling = res.spelling;
+      _ins = ins;
+      _insText = text;
+      if (ins.fields != null) {
+        _chosen
+          ..clear()
+          ..addAll(ins.fields!);
+      }
+      if (ins.spelling != null) _spelling = ins.spelling!;
+      if (ins.conflicts != null) _conflicts = ins.conflicts!;
+      if (ins.mode != null) _mode = ins.mode!;
     });
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(res.fields.isEmpty
-          ? 'لم أفهم حقولاً قابلة للتطبيق، اخترها يدوياً'
-          : 'سأصحّح: ${res.fields.map(fieldLabel).join('، ')}. راجعها واضغط "طبّق التصحيحات"'),
-    ));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('checker_notes', text);
+    } catch (_) {}
   }
 
   Future<void> _apply() async {
@@ -515,6 +649,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       includeSpelling: _spelling,
       includeConflicts: _conflicts,
       markOnly: _mode == 2,
+      allow: _ins?.allow,
     );
     if (edits.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يوجد ما يُصحَّح بالاختيارات الحالية')));
@@ -697,6 +832,17 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         ),
                       ),
                     ]),
+                    if (_ins != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: InputChip(
+                          key: const Key('ins_chip'),
+                          avatar: const Icon(Icons.rule_rounded, size: 18),
+                          label: Text('تعليماتك مفعّلة (${_ins!.rules.length} قاعدة) — اضغط للتعديل'),
+                          onPressed: _command,
+                          onDeleted: () => setState(() => _ins = null),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Wrap(spacing: 6, runSpacing: 4, children: [
@@ -711,8 +857,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                     ),
                     Row(children: [
                       IconButton.filledTonal(
-                        tooltip: 'أمر نصي',
-                        icon: const Icon(Icons.auto_awesome_rounded),
+                        tooltip: 'ملاحظاتك وتعليماتك',
+                        icon: Icon(_ins == null ? Icons.edit_note_rounded : Icons.rule_rounded),
                         onPressed: _command,
                       ),
                       const SizedBox(width: 8),

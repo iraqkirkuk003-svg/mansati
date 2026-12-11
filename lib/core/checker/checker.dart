@@ -445,12 +445,14 @@ class CellEdit {
 /// [includeSpelling] = يصحح الكتابة حتى لو المعنى نفسه.
 /// [includeConflicts] = يطبق حتى على الحالات المتعارضة (افتراضياً لا).
 /// [markOnly] = يظلل الخلايا المختلفة بس، بدون ما يغير قيمها.
+/// [allow] = تعليمات المستخدم: ترجع false للخلية الي لازم تبقى مثل ما هي.
 Map<TableFile, List<CellEdit>> buildCorrections(
   CheckReport report, {
   Set<String> fields = const {},
   bool includeSpelling = true,
   bool includeConflicts = false,
   bool markOnly = false,
+  bool Function(SheetResult s, RowResult r, CellDiff d)? allow,
 }) {
   final out = <TableFile, List<CellEdit>>{};
   for (final s in report.sheets) {
@@ -459,6 +461,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
       for (final d in r.diffs) {
         if (d.spellingOnly && !includeSpelling) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;
+        if (allow != null && !allow(s, r, d)) continue;
         (out[s.file] ??= []).add(
           CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: markOnly ? d.target : d.reference, keepValue: markOnly),
         );
