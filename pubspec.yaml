@@ -30,6 +30,7 @@ dependencies:
   url_launcher: ^6.3.3
   http: ^1.6.0
   google_mlkit_document_scanner: ^0.7.2
+  open_filex: ^4.7.0
 
 dev_dependencies:
   flutter_test:

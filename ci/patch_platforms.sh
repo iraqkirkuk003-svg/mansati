@@ -13,6 +13,7 @@ s = re.sub(r'android:label="[^"]*"', 'android:label="نيكسا"', s, count=1)
 perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 '''
 if 'android.permission.INTERNET' not in s:
     s = s.replace('<application', perms + '    <application', 1)

@@ -51,15 +51,16 @@ class _HomeScreenState extends State<HomeScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 64,
         title: Row(mainAxisSize: MainAxisSize.min, children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.asset('assets/brand/icon.png', width: 34, height: 34),
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset('assets/brand/icon.png', width: 36, height: 36),
           ),
           const SizedBox(width: 10),
-          const Column(mainAxisSize: MainAxisSize.min, children: [
+          const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('NEXA نيكسا'),
-            Text('الإصدار $appVersion', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400)),
+            Text('الإصدار $appVersion', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
           ]),
         ]),
         leading: IconButton(
@@ -80,41 +81,42 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: LayoutBuilder(
         builder: (context, c) {
           // عدد الأعمدة حسب عرض الشاشة: هاتف 2، تابلت 3، لابتوب 4-5
-          final raw = (c.maxWidth / 220).floor();
+          final raw = (c.maxWidth / 230).floor();
           final int cols = raw < 2 ? 2 : (raw > 5 ? 5 : raw);
+          final wide = c.maxWidth > 900;
           return PageView(
             controller: _pages,
             onPageChanged: (i) => setState(() => _sheet = _lastSheet = i),
             children: [
-              for (final g in sectionGroups)
-                CustomScrollView(
-                  key: PageStorageKey('sheet_${g.title}'),
-                  slivers: [
-                    const SliverToBoxAdapter(child: _SearchBar()),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                      sliver: SliverToBoxAdapter(
-                        child: Text(g.title,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                      ),
+              for (var gi = 0; gi < sectionGroups.length; gi++)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: wide ? 1200 : double.infinity),
+                    child: CustomScrollView(
+                      key: PageStorageKey('sheet_${sectionGroups[gi].title}'),
+                      slivers: [
+                        SliverToBoxAdapter(child: _Hero(group: sectionGroups[gi], icon: _SheetTabs._icons[gi % _SheetTabs._icons.length])),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                          sliver: SliverGrid.count(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: wide ? 1.35 : 1.08,
+                            children: [for (final s in sectionGroups[gi].sections) _SectionCard(section: s)],
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 28)),
+                      ],
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      sliver: SliverGrid.count(
-                        crossAxisCount: cols,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 1.15,
-                        children: [for (final s in g.sections) _SectionCard(section: s)],
-                      ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
+                  ),
                 ),
             ],
           );
@@ -125,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// أوراق تحت مثل الإكسل: الورقة المفتوحة مرفوعة وبخط ملون.
+/// أوراق تحت مثل الإكسل، بشكل حديث: الورقة المفتوحة بحبّة ملونة خلف أيقونتها.
 class _SheetTabs extends StatelessWidget {
   const _SheetTabs({required this.current, required this.onTap});
   final int current;
@@ -141,12 +143,15 @@ class _SheetTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.surfaceContainer,
+    return Container(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35))),
+      ),
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 62,
+          height: 70,
           // كل الأوراق تبين بعرض الشاشة (حتى بالهاتف ما تختفي ورقة)
           child: Row(children: [
             for (var i = 0; i < sectionGroups.length; i++)
@@ -154,35 +159,32 @@ class _SheetTabs extends StatelessWidget {
                 child: InkWell(
                   key: Key('sheet_$i'),
                   onTap: () => onTap(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: i == current ? Theme.of(context).scaffoldBackgroundColor : Colors.transparent,
-                      border: Border(
-                        top: BorderSide(color: i == current ? cs.primary : Colors.transparent, width: 3),
-                        left: i == sectionGroups.length - 1
-                            ? BorderSide.none
-                            : BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      padding: EdgeInsets.symmetric(horizontal: i == current ? 20 : 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: i == current ? cs.primaryContainer : Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
                       ),
+                      child: Icon(_icons[i % _icons.length],
+                          size: 22, color: i == current ? cs.onPrimaryContainer : cs.onSurfaceVariant),
                     ),
-                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(_icons[i % _icons.length], size: 20, color: i == current ? cs.primary : cs.onSurfaceVariant),
-                      const SizedBox(height: 2),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          sectionGroups[i].title,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: i == current ? FontWeight.w700 : FontWeight.w400,
-                            color: i == current ? cs.primary : cs.onSurfaceVariant,
-                          ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        sectionGroups[i].title,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: i == current ? FontWeight.w800 : FontWeight.w500,
+                          color: i == current ? cs.onSurface : cs.onSurfaceVariant,
                         ),
                       ),
-                    ]),
-                  ),
+                    ),
+                  ]),
                 ),
               ),
           ]),
@@ -192,33 +194,72 @@ class _SheetTabs extends StatelessWidget {
   }
 }
 
-class _SearchBar extends StatelessWidget {
-  const _SearchBar();
+/// رأس كل ورقة: لوحة بتدرّج لون نيكسا، اسم المجموعة وعدد أقسامها، وشريط البحث.
+class _Hero extends StatelessWidget {
+  const _Hero({required this.group, required this.icon});
+  final SectionGroup group;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
-    final search = sectionGroups
-        .expand((g) => g.sections)
-        .firstWhere((s) => s.title == 'البحث الشامل');
+    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final search = sectionGroups.expand((g) => g.sections).firstWhere((s) => s.title == 'البحث الشامل');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => openSection(context, search),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Icon(Icons.search_rounded),
-                SizedBox(width: 10),
-                Text('ابحث باسم أو رقم إحصائي...'),
-              ],
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
+            begin: AlignmentDirectional.topStart,
+            end: AlignmentDirectional.bottomEnd,
+            colors: dark
+                ? [const Color(0xFF134E57), const Color(0xFF1B2F55)]
+                : [const Color(0xFF1E6F78), const Color(0xFF2F5FA8)],
+          ),
+          boxShadow: [
+            BoxShadow(color: cs.primary.withValues(alpha: dark ? 0.12 : 0.22), blurRadius: 22, offset: const Offset(0, 8)),
+          ],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(14)),
+              child: Icon(icon, color: Colors.white, size: 26),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(group.title,
+                    style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+                Text('${group.sections.length} أقسام',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          Material(
+            color: Colors.white.withValues(alpha: dark ? 0.10 : 0.18),
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => openSection(context, search),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                child: Row(children: [
+                  Icon(Icons.search_rounded, color: Colors.white),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('ابحث باسم أو رقم إحصائي في كل ملفاتك...',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white)),
+                  ),
+                ]),
+              ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }
@@ -231,35 +272,51 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final c = section.color;
     return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => openSection(context, section),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: section.color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [c.withValues(alpha: theme.brightness == Brightness.dark ? 0.10 : 0.07), Colors.transparent],
+              stops: const [0, 0.7],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [c, Color.lerp(c, Colors.black, 0.18)!]),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
+                    ),
+                    child: Icon(section.icon, color: Colors.white, size: 24),
+                  ),
+                  const Spacer(),
+                  Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+                ]),
+                const Spacer(),
+                Text(section.title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  section.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
                 ),
-                child: Icon(section.icon, color: section.color, size: 28),
-              ),
-              const Spacer(),
-              Text(section.title,
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text(
-                section.subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
