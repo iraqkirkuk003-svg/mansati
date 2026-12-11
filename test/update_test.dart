@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nexa/core/update/installer.dart';
 import 'package:nexa/core/update/update_check.dart';
 
 void main() {
@@ -39,5 +43,57 @@ void main() {
 
   test('المستودع خاص: رسالة واضحة', () async {
     expect(() => checkForUpdate('0.3.24', client: fake(404, {'message': 'Not Found'})), throwsA(isA<UpdateUnavailable>()));
+  });
+
+  test('تنزيل التحديث: تقدّم، اكتمال، وإلغاء يمسح الملف', () async {
+    final data = List<int>.generate(300000, (i) => i % 251);
+    http.Client streaming() => MockClient.streaming((req, _) async {
+          final chunks = [for (var i = 0; i < data.length; i += 50000) data.sublist(i, (i + 50000).clamp(0, data.length))];
+          return http.StreamedResponse(Stream.fromIterable(chunks), 200, contentLength: data.length);
+        });
+    final dir = Directory.systemTemp.createTempSync('upd');
+    final seen = <int>[];
+    final f = await downloadUpdate('https://x/a.apk', File('${dir.path}/a.apk'),
+        client: streaming(), onProgress: (got, total) {
+      expect(total, data.length);
+      seen.add(got);
+    });
+    expect(f.lengthSync(), data.length);
+    expect(seen.last, data.length);
+    var n = 0;
+    final t2 = File('${dir.path}/b.apk');
+    await expectLater(
+      downloadUpdate('https://x/b.apk', t2, client: streaming(), cancelled: () => ++n > 2),
+      throwsA(predicate(isDownloadCancelled)),
+    );
+    expect(t2.existsSync(), isFalse);
+    await expectLater(
+      downloadUpdate('https://x/c.apk', File('${dir.path}/c.apk'),
+          client: MockClient((_) async => http.Response('no', 404))),
+      throwsA(isA<HttpException>()),
+    );
+  });
+
+  test('فك zip التحديث حتى لو داخل zip ثاني، ومسار خارج المجلد يتجاهل', () async {
+    final inner = Archive()
+      ..add(ArchiveFile.bytes('NEXA.exe', [1, 2, 3]))
+      ..add(ArchiveFile.bytes('data/app.so', [4]))
+      ..add(ArchiveFile.bytes('../evil.txt', [9]));
+    final innerZip = ZipEncoder().encodeBytes(inner);
+    final outer = Archive()..add(ArchiveFile.bytes('nexa-windows-0.3.30.zip', innerZip));
+    final dir = Directory.systemTemp.createTempSync('unz');
+    final z = File('${dir.path}/w.zip')..writeAsBytesSync(ZipEncoder().encodeBytes(outer));
+    final out = await extractUpdateZip(z, Directory('${dir.path}/x'));
+    expect(File('${out.path}/NEXA.exe').readAsBytesSync(), [1, 2, 3]);
+    expect(File('${out.path}/data/app.so').existsSync(), isTrue);
+    expect(File('${dir.path}/evil.txt').existsSync(), isFalse);
+  });
+
+  test('سكربت تحديث الويندوز: ينتظر، ينسخ، ويفتح من جديد', () {
+    final s = windowsUpdaterScript(pid: 4242, from: r'C:\T\new', to: r'C:\Users\dell\Desktop\NEXA');
+    expect(s, contains('PID eq 4242'));
+    expect(s, contains(r'robocopy "C:\T\new" "C:\Users\dell\Desktop\NEXA" /E'));
+    expect(s, contains(r'start "" "C:\Users\dell\Desktop\NEXA\NEXA.exe"'));
+    expect(s.split('\r\n').first, '@echo off');
   });
 }

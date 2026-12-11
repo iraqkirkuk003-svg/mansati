@@ -1,32 +1,90 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/errors.dart';
+import '../../core/update/installer.dart';
 import '../../core/update/update_check.dart';
+import 'pick.dart';
 
 Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
-/// نافذة "يتوفر تحديث" مع زر تنزيل للجهاز الحالي.
-Future<void> showUpdateAvailable(BuildContext context, UpdateInfo u, String current) => showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('يتوفر إصدار جديد ${u.version}'),
-        content: Text('إصدارك الحالي: $current.\n'
-            'اضغط "تنزيل" فيُفتح المتصفح وينزل الملف (قد يطلب تسجيل الدخول إلى GitHub إن كان المستودع خاصاً).\n'
-            'الهاتف: افتح ملف APK واختر "تحديث". اللابتوب: فك الضغط وانسخ الملفات فوق مجلد NEXA.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('لاحقاً')),
-          FilledButton.icon(
-            icon: const Icon(Icons.download_rounded),
-            label: const Text('تنزيل'),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _open(u.download);
-            },
-          ),
-        ],
-      ),
-    );
+/// نافذة "يتوفر تحديث": تنزيل وتثبيت من داخل البرنامج بضغطة وحدة.
+Future<void> showUpdateAvailable(BuildContext context, UpdateInfo u, String current) async {
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.system_update_rounded, size: 36),
+      title: Text('يتوفر إصدار جديد ${u.version}'),
+      content: Text('إصدارك الحالي: $current.\n'
+          '${Platform.isWindows ? 'يُنزَّل التحديث ويُثبَّت تلقائياً، ثم يُعاد فتح نيكسا.' : 'يُنزَّل التحديث ثم تظهر شاشة التثبيت، فاضغط "تحديث".'}\n'
+          'ملفاتك وإعداداتك تبقى كما هي.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
+        FilledButton.icon(
+          key: const Key('update_install'),
+          icon: const Icon(Icons.download_rounded),
+          label: const Text('تنزيل وتثبيت'),
+          onPressed: () => Navigator.pop(ctx, true),
+        ),
+      ],
+    ),
+  );
+  if (go == true && context.mounted) await installUpdate(context, u);
+}
+
+/// ينزّل التحديث مع شريط تقدّم، وبعدها:
+/// - الأندرويد: يفتح شاشة تثبيت الـ APK.
+/// - الويندوز: يفك الملفات، يسكر نيكسا، ينسخها فوق القديمة ويرجع يفتحها.
+Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
+  final url = Platform.isWindows ? u.windowsZip : u.apk;
+  if (url == null) {
+    await _open(u.page);
+    return;
+  }
+  final dir = await getTemporaryDirectory();
+  if (!context.mounted) return;
+  final file = await runTask(context, 'جارٍ تنزيل التحديث ${u.version}', (task) async {
+    final target = File('${dir.path}${Platform.pathSeparator}nexa-update-${u.version}.${Platform.isWindows ? 'zip' : 'apk'}');
+    try {
+      return await downloadUpdate(url, target, cancelled: () => task.cancelled, onProgress: (got, total) {
+        final mb = (got / 1048576).toStringAsFixed(1);
+        task.update(got, total, total > 0 ? '$mb من ${(total / 1048576).toStringAsFixed(1)} ميگابايت' : '$mb ميگابايت');
+      });
+    } catch (e) {
+      if (isDownloadCancelled(e)) throw TaskCancelled();
+      rethrow;
+    }
+  });
+  if (file == null || !context.mounted) return;
+  try {
+    if (Platform.isWindows) {
+      final src = await extractUpdateZip(file, Directory('${dir.path}${Platform.pathSeparator}nexa-update'));
+      if (!File('${src.path}${Platform.pathSeparator}NEXA.exe').existsSync()) {
+        throw const FileSystemException('ملف التحديث لا يحتوي على NEXA.exe');
+      }
+      final appDir = File(Platform.resolvedExecutable).parent.path;
+      final bat = File('${dir.path}${Platform.pathSeparator}nexa-update.bat');
+      await bat.writeAsString(windowsUpdaterScript(pid: pid, from: src.path, to: appDir));
+      await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
+      exit(0);
+    } else {
+      final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
+      if (r.type != ResultType.done && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('تعذّر فتح شاشة التثبيت (${r.message}). اسمح لنيكسا بتثبيت التطبيقات من الإعدادات ثم أعد المحاولة.'),
+        ));
+      }
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر تثبيت التحديث: ${friendlyError(e)}')));
+    }
+  }
+}
 
 /// فحص يدوي من الإعدادات.
 Future<void> checkUpdateInteractive(BuildContext context, String current) async {
