@@ -25,6 +25,15 @@ void main() {
       expect(govKey('محافظـــــة بغداد'), govKey('بغداد'));
       expect(govKey('البصره'), govKey('بصرة'));
       expect(govKey('موصل'), govKey('نينوى'));
+      expect(govKey('الرمادي'), govKey('الانبار'));
+      expect(govKey('الأنبار'), govKey('رمادي'));
+      expect(govKey('الحلة'), govKey('بابل'));
+      expect(govKey('الكوت'), govKey('واسط'));
+      expect(govKey('العمارة'), govKey('ميسان'));
+      expect(govKey('السماوة'), govKey('المثنى'));
+      expect(govKey('الناصرية'), govKey('ذي قار'));
+      expect(govKey('بعقوبة'), govKey('ديالى'));
+      expect(govKey('تكريت'), govKey('صلاح الدين'));
       expect(govKey('بابل') == govKey('بغداد'), isFalse);
       expect(isBlankValue(' null '), isTrue);
     });
