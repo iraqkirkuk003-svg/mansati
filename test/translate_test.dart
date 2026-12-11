@@ -104,6 +104,12 @@ void main() {
     expect(visualToLogical('بتارم 315'), '315 مراتب');
   });
 
+  test('حقول القوالب والروابط ما تترجم', () {
+    final (t, kept) = maskPlaceholders('الاسم: {{الاسم الكامل}} راجع https://x.com/a');
+    expect(t, 'الاسم: [[0]] راجع [[1]]');
+    expect(unmaskPlaceholders('Name: [[0]] see [[ 1 ]]', kept), 'Name: {{الاسم الكامل}} see https://x.com/a');
+  });
+
   test('الاتجاه التلقائي', () {
     expect(guessToArabic(['Monthly report']), isTrue);
     expect(guessToArabic(['تقرير شهري']), isFalse);

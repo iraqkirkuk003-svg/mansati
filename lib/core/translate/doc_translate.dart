@@ -59,9 +59,11 @@ LineTranslator groqTranslator(GroqClient ai, {required bool toArabic, void Funct
         chars += todo[i].length;
         i++;
       }
-      final out = await _translateBatch(ai, batch, toArabic);
+      // حقول القوالب {{الاسم}} والروابط تبقى مثل ما هي: نبدلها برموز قبل الترجمة ونرجعها
+      final masks = [for (final b in batch) maskPlaceholders(b)];
+      final out = await _translateBatch(ai, [for (final m in masks) m.$1], toArabic);
       for (var k = 0; k < batch.length; k++) {
-        cache[batch[k]] = out[k];
+        cache[batch[k]] = unmaskPlaceholders(out[k], masks[k].$2);
       }
       done += batch.length;
       onProgress?.call(done, todo.length);
@@ -69,6 +71,24 @@ LineTranslator groqTranslator(GroqClient ai, {required bool toArabic, void Funct
     return [for (final l in lines) cache[l] ?? l];
   };
 }
+
+final _placeholder = RegExp(r'\{\{[^{}]*\}\}|\{[A-Za-z_][A-Za-z0-9_]*\}|https?://\S+|[\w.+-]+@[\w-]+\.[\w.]+');
+
+/// يبدل حقول القوالب ({{الاسم}})، والروابط والإيميلات، برموز [[0]] [[1]]...
+(String, List<String>) maskPlaceholders(String s) {
+  final kept = <String>[];
+  final t = s.replaceAllMapped(_placeholder, (m) {
+    kept.add(m[0]!);
+    return '[[${kept.length - 1}]]';
+  });
+  return (t, kept);
+}
+
+String unmaskPlaceholders(String s, List<String> kept) =>
+    s.replaceAllMapped(RegExp(r'\[\[\s*(\d+)\s*\]\]'), (m) {
+      final i = int.parse(m[1]!);
+      return i < kept.length ? kept[i] : m[0]!;
+    });
 
 Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) async {
   final target = toArabic ? 'العربية الفصحى' : 'English';
