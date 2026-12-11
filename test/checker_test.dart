@@ -16,6 +16,18 @@ void main() {
   final outDir = Directory('build/test_out')..createSync(recursive: true);
 
   group('توحيد الكتابة', () {
+    test('المحافظات: الاسم القديم والجديد و"محافظة" والألقاب', () {
+      expect(govKey('الديوانية'), govKey('القادسية'));
+      expect(govKey('قادسية'), govKey('الديوانية'));
+      expect(govKey('كربلاء المقدسة'), govKey('كربلاء'));
+      expect(govKey('النجف الاشرف'), govKey('نجف'));
+      expect(govKey('كركوك'), govKey('التأميم'));
+      expect(govKey('محافظـــــة بغداد'), govKey('بغداد'));
+      expect(govKey('البصره'), govKey('بصرة'));
+      expect(govKey('موصل'), govKey('نينوى'));
+      expect(govKey('بابل') == govKey('بغداد'), isFalse);
+      expect(isBlankValue(' null '), isTrue);
+    });
     test('الهمزات والتاء المربوطة والياء والمسافات والأرقام', () {
       expect(compareKey('حمزة'), compareKey('حمزه'));
       expect(compareKey('عطية'), compareKey('عطيه'));

@@ -160,3 +160,29 @@ String rankKey(String v) {
   t = t.replaceAll('ممتازه', 'ممتاز');
   return compareKey(t);
 }
+
+/// مفتاح موحد للمحافظة: يشيل كلمة "محافظة" والألقاب (المقدسة، الاشرف) و"ال"،
+/// ويوحد الأسماء القديمة والجديدة: القادسية = الديوانية، التأميم = كركوك، الموصل = نينوى.
+String govKey(String v) {
+  var t = compareKey(v).replaceAll(RegExp(r'\s+'), ' ').trim();
+  t = t.replaceAll(RegExp(r'^محافظه\s*'), '');
+  t = t.replaceAll(RegExp(r'\s*(المقدسه|الاشرف|المنوره)$'), '');
+  t = t.replaceAll(' ', '');
+  if (t.startsWith('ال') && t.length > 3) t = t.substring(2);
+  const same = {
+    'قادسيه': 'ديوانيه',
+    'تاميم': 'كركوك',
+    'موصل': 'نينوي',
+    'ذيقار': 'ناصريه',
+    'ناصريه': 'ناصريه',
+    'بصره': 'بصره',
+    'سليمانيه': 'سليمانيه',
+  };
+  return same[t] ?? t;
+}
+
+/// قيمة فارغة فعلياً بالمرجع (null أو None أو شرطة) ما تنطبق ع الملفات.
+bool isBlankValue(String v) {
+  final t = v.trim().toLowerCase();
+  return t.isEmpty || t == 'null' || t == 'none' || t == '-' || t == '—' || t == 'nan';
+}

@@ -399,11 +399,13 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     if (field.isEmpty || field == 'seq') continue;
     if (only != null && !only.contains(field) && !forceInclude.contains(field)) continue;
     final rv = rec.values[field];
-    if (rv == null || rv.trim().isEmpty) continue;
+    if (rv == null || isBlankValue(rv)) continue;
     compared.add(field);
     final tv = row[c].trim();
     // الرتب: "ن ض/ممتازة" = "نائب ضابط / د ممتازة" (اختلاف كتابة بس)
-    final rankSame = (field == 'rank' || field == 'rank_est') && rankKey(tv) == rankKey(rv);
+    // والمحافظات: "الديوانية" = "القادسية"، "كربلاء المقدسة" = "كربلاء"، "محافظة بغداد" = "بغداد"
+    final rankSame = ((field == 'rank' || field == 'rank_est') && rankKey(tv) == rankKey(rv)) ||
+        (field == 'gov' && tv.isNotEmpty && govKey(tv) == govKey(rv));
     if (!sameValue(tv, rv) && !rankSame) {
       out.add(CellDiff(
         col: c,
