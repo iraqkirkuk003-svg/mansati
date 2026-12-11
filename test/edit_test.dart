@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -110,5 +112,51 @@ void main() {
     expect(res.getPixel(300, 158).r.toInt(), greaterThan(215));
     // الخط الي فوق برا القناع ما تغير
     expect(res.getPixel(300, 110).r.toInt(), 70);
+  });
+
+  test('إزالة شي من صورة عادية (سماء وعشب): الملمس يبقى والأفق ما ينمسح', () {
+    const w = 1200, h = 800;
+    final im = img.Image(width: w, height: h);
+    var seed = 7;
+    int rnd(int a) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % (2 * a + 1) - a;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        if (y < 500) {
+          im.setPixelRgb(x, y, 120 + y ~/ 8 + rnd(4), 170 + y ~/ 12 + rnd(4), 230 + rnd(4));
+        } else {
+          im.setPixelRgb(x, y, 60 + rnd(12), 140 + rnd(12), 60 + rnd(12));
+        }
+      }
+    }
+    img.fillCircle(im, x: 600, y: 500, radius: 80, color: img.ColorRgb8(220, 30, 30));
+    final mask = Uint8List(w * h);
+    for (var y = 410; y <= 590; y++) {
+      for (var x = 510; x <= 690; x++) {
+        if ((x - 600) * (x - 600) + (y - 500) * (y - 500) <= 88 * 88) mask[y * w + x] = 1;
+      }
+    }
+    final sw = Stopwatch()..start();
+    final res = inpaint(im, mask);
+    expect(sw.elapsedMilliseconds, lessThan(8000));
+    // ما يبقى أحمر
+    for (var y = 430; y < 580; y += 10) {
+      for (var x = 530; x < 680; x += 10) {
+        final p = res.getPixel(x, y);
+        expect(p.r < 180 || p.g > 120, isTrue, reason: 'بقايا لون الكائن عند $x,$y');
+      }
+    }
+    // فوق الأفق سماء وتحته عشب (مو خليط ممسوح)
+    expect(res.getPixel(600, 470).b.toInt(), greaterThan(200));
+    expect(res.getPixel(600, 530).g.toInt(), greaterThan(res.getPixel(600, 530).b.toInt() + 40));
+    // حبيبات العشب باقية (مو لون واحد ناعم)
+    var sum = 0.0, sq = 0.0, n = 0;
+    for (var x = 560; x < 640; x++) {
+      final v = res.getPixel(x, 560).g.toDouble();
+      sum += v;
+      sq += v * v;
+      n++;
+    }
+    final sd = math.sqrt(sq / n - (sum / n) * (sum / n));
+    expect(sd, greaterThan(3), reason: 'ملمس العشب');
   });
 }

@@ -364,8 +364,10 @@ class _StrokePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // نرسم الخطوط بطبقة وحدة شفافة، حتى الخطوط المتداخلة تبقى بنفس اللون (مو أغمق)
+    canvas.saveLayer(Offset.zero & size, Paint()..color = Colors.white.withValues(alpha: 0.5));
     final paint = Paint()
-      ..color = Colors.red.withValues(alpha: 0.45)
+      ..color = const Color(0xFFFF3B3B)
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
@@ -379,6 +381,7 @@ class _StrokePainter extends CustomPainter {
       if (s.length == 1) path.lineTo(s[0].$1 * size.width + 0.1, s[0].$2 * size.height);
       canvas.drawPath(path, paint);
     }
+    canvas.restore();
   }
 
   @override

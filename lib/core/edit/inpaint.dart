@@ -85,12 +85,6 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
   for (var v = math.max(0, med - 25); v <= math.min(255, med + 25); v++) {
     near += hist[v];
   }
-  if (near >= known * 0.7) {
-    for (var i = 0; i < base.a.length; i++) {
-      if (base.a[i] > 0 && _luma(base, i) < med - 40) base.a[i] = 0;
-    }
-  }
-
   // خشونة الخلفية (حبيبات الورق): من الفرق بين كل بكسل معروف والي جنبه
   var sumSq = 0.0, pairs = 0;
   for (var y = 0; y < ch; y++) {
@@ -105,6 +99,19 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
     }
   }
   final grain = pairs == 0 ? 0.0 : math.min(10.0, math.sqrt(sumSq / pairs / 2));
+
+  // سادة = أغلب المحيط بنفس الإضاءة وبدون ملمس واضح (ورق، جدار أملس)
+  final plain = near >= known * 0.7 && grain < 5.5;
+  // صورة عادية (سماء، عشب، جدار، قماش...): نملي بقطعة حقيقية من نفس الصورة تشبه المحيط،
+  // وندمج حوافها بدون فرق لون، فيبقى الملمس (حبيبات العشب، الأفق...) طبيعي مو ممسوح.
+  if (!plain && _shiftFill(src, out, hole, cw, ch, bx0, by0)) return out;
+  if (plain) {
+    for (var i = 0; i < base.a.length; i++) {
+      if (base.a[i] > 0 && _luma(base, i) < med - 40) base.a[i] = 0;
+    }
+  }
+
+
 
   _pushPull(base);
 
@@ -153,6 +160,154 @@ img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
     );
   }
   return out;
+}
+
+/// تعبئة بالنقل: ندوّر بالصورة على إزاحة (dx,dy) تكون المنطقة الي هناك تشبه محيط المكان الممسوح
+/// (مقارنة حلقة 8 بكسل حوله)، ننسخها، ونصحح فرق اللون بالحواف بتدرج ناعم (دمج سلس).
+/// يرجع false إذا ماكو مكان مناسب (مثلاً المكان الممسوح كبير جداً أو عند كل الحواف).
+bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, int bx0, int by0) {
+  final w = src.width, h = src.height;
+  var hx0 = cw, hy0 = ch, hx1 = -1, hy1 = -1;
+  for (var y = 0; y < ch; y++) {
+    for (var x = 0; x < cw; x++) {
+      if (hole[y * cw + x] == 0) continue;
+      if (x < hx0) hx0 = x;
+      if (x > hx1) hx1 = x;
+      if (y < hy0) hy0 = y;
+      if (y > hy1) hy1 = y;
+    }
+  }
+  if (hx1 < 0) return false;
+  final hw = hx1 - hx0 + 1, hh = hy1 - hy0 + 1;
+  // حلقة 8 بكسل حول المكان (داخل المربع المقصوص)
+  var ring = Uint8List.fromList(hole);
+  for (var it = 0; it < 8; it++) {
+    final next = Uint8List.fromList(ring);
+    for (var y = 0; y < ch; y++) {
+      for (var x = 0; x < cw; x++) {
+        if (ring[y * cw + x] != 0) continue;
+        if ((x > 0 && ring[y * cw + x - 1] != 0) ||
+            (x + 1 < cw && ring[y * cw + x + 1] != 0) ||
+            (y > 0 && ring[(y - 1) * cw + x] != 0) ||
+            (y + 1 < ch && ring[(y + 1) * cw + x] != 0)) {
+          next[y * cw + x] = 1;
+        }
+      }
+    }
+    ring = next;
+  }
+  final ringPts = <int>[], holePts = <int>[];
+  var k = 0;
+  for (var i = 0; i < hole.length; i++) {
+    if (hole[i] != 0) {
+      if (k++ % 7 == 0) holePts.add(i);
+    } else if (ring[i] != 0 && (i % cw + i ~/ cw) % 2 == 0) {
+      ringPts.add(i);
+    }
+  }
+  if (ringPts.isEmpty) return false;
+
+  // نافذة البحث (حتى ضعف حجم المكان)
+  final reach = math.min(2 * math.max(hw, hh), 1600);
+  final wx0 = math.max(0, bx0 - reach), wy0 = math.max(0, by0 - reach);
+  final wx1 = math.min(w - 1, bx0 + cw - 1 + reach), wy1 = math.min(h - 1, by0 + ch - 1 + reach);
+  final ww = wx1 - wx0 + 1, wh = wy1 - wy0 + 1;
+  final rgb = Uint8List(ww * wh * 3);
+  for (var y = 0; y < wh; y++) {
+    for (var x = 0; x < ww; x++) {
+      final p = src.getPixel(x + wx0, y + wy0);
+      final j = (y * ww + x) * 3;
+      rgb[j] = p.r.toInt();
+      rgb[j + 1] = p.g.toInt();
+      rgb[j + 2] = p.b.toInt();
+    }
+  }
+  // موقع بكسل من المربع المقصوص داخل النافذة
+  int at(int i, int dx, int dy) => (((i ~/ cw) + by0 - wy0 + dy) * ww + (i % cw) + bx0 - wx0 + dx) * 3;
+  bool inside(int dx, int dy) =>
+      bx0 + dx >= wx0 && by0 + dy >= wy0 && bx0 + cw - 1 + dx <= wx1 && by0 + ch - 1 + dy <= wy1;
+  bool overlaps(int dx, int dy) {
+    for (final i in holePts) {
+      final x = i % cw + dx, y = i ~/ cw + dy;
+      if (x >= 0 && y >= 0 && x < cw && y < ch && hole[y * cw + x] != 0) return true;
+    }
+    return false;
+  }
+
+  double score(int dx, int dy, double limit) {
+    var sum = 0.0;
+    for (var n = 0; n < ringPts.length; n++) {
+      final i = ringPts[n];
+      final a = at(i, 0, 0), b = at(i, dx, dy);
+      final dr = rgb[a] - rgb[b], dg = rgb[a + 1] - rgb[b + 1], db = rgb[a + 2] - rgb[b + 2];
+      sum += dr * dr + dg * dg + db * db;
+      if (sum > limit) return double.infinity; // أسوأ من الأفضل: نوقف بكير
+    }
+    return sum;
+  }
+
+  // بحث خشن (حد أقصى ~50×50 احتمال) ثم تدقيق حول الأفضل بخطوات تتصغر
+  var step = math.max(2, math.max(math.min(hw, hh) ~/ 8, (2 * reach) ~/ 50));
+  var best = double.infinity, bdx = 0, bdy = 0;
+  void tryAt(int dx, int dy) {
+    if ((dx == 0 && dy == 0) || !inside(dx, dy) || overlaps(dx, dy)) return;
+    final sc = score(dx, dy, best);
+    if (sc < best) {
+      best = sc;
+      bdx = dx;
+      bdy = dy;
+    }
+  }
+
+  for (var dy = -reach; dy <= reach; dy += step) {
+    for (var dx = -reach; dx <= reach; dx += step) {
+      tryAt(dx, dy);
+    }
+  }
+  if (best == double.infinity) return false;
+  while (step > 1) {
+    step = (step + 1) ~/ 2;
+    final cx = bdx, cy = bdy;
+    for (var dy = cy - step; dy <= cy + step; dy += step) {
+      for (var dx = cx - step; dx <= cx + step; dx += step) {
+        tryAt(dx, dy);
+      }
+    }
+  }
+
+  // دمج سلس: فرق اللون بين الأصل والمنسوخ بالحواف ينتشر بنعومة لداخل المكان
+  final d = _Level(cw, ch);
+  for (var i = 0; i < hole.length; i++) {
+    if (hole[i] != 0) continue;
+    final a = at(i, 0, 0), b = at(i, bdx, bdy);
+    d.r[i] = (rgb[a] - rgb[b]).toDouble();
+    d.g[i] = (rgb[a + 1] - rgb[b + 1]).toDouble();
+    d.b[i] = (rgb[a + 2] - rgb[b + 2]).toDouble();
+    d.a[i] = 1;
+  }
+  _pushPull(d);
+  final holes = <int>[for (var i = 0; i < hole.length; i++) if (hole[i] != 0) i];
+  for (var it = 0; it < 30; it++) {
+    for (final i in holes) {
+      final x = i % cw, y = i ~/ cw;
+      var n = 0, r = 0.0, g = 0.0, b = 0.0;
+      for (final j in [if (x > 0) i - 1, if (x + 1 < cw) i + 1, if (y > 0) i - cw, if (y + 1 < ch) i + cw]) {
+        r += d.r[j];
+        g += d.g[j];
+        b += d.b[j];
+        n++;
+      }
+      d.r[i] = r / n;
+      d.g[i] = g / n;
+      d.b[i] = b / n;
+    }
+  }
+  for (final i in holes) {
+    final b = at(i, bdx, bdy);
+    out.setPixelRgb(i % cw + bx0, i ~/ cw + by0, (rgb[b] + d.r[i]).round().clamp(0, 255),
+        (rgb[b + 1] + d.g[i]).round().clamp(0, 255), (rgb[b + 2] + d.b[i]).round().clamp(0, 255));
+  }
+  return true;
 }
 
 double _px(img.Image im, int x, int y) {
