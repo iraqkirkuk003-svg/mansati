@@ -342,13 +342,16 @@ class _SendState extends State<_Send> {
         const SizedBox(height: 16),
         const Text('شنو ترسل؟', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 2,
+        GridView(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 2.4,
+          // باللابتوب الأزرار تبقى بحجم معقول (مو تملي الشاشة)
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 260,
+            mainAxisExtent: 76,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+          ),
           children: [
             _SendButton(icon: Icons.insert_drive_file_rounded, label: 'ملفات أو مستندات', onTap: _busy ? null : _sendFiles),
             _SendButton(icon: Icons.photo_library_rounded, label: 'صور', onTap: _busy ? null : _sendImages),

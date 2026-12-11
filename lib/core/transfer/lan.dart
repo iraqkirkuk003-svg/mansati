@@ -128,7 +128,16 @@ class LanPeer {
 }
 
 /// يدور على أجهزة نيكسا الي فاتحة "استقبال" بنفس الشبكة (كل عنوان بالشبكة يتجرب بسرعة).
-Future<List<LanPeer>> discoverPeers({int port = defaultPort, Duration timeout = const Duration(milliseconds: 700)}) async {
+Future<List<LanPeer>> discoverPeers({int port = defaultPort}) async {
+  // أول مرة بسرعة؛ إذا ما لگينا شي نعيد بوقت أطول (ويندوز على نقطة اتصال الهاتف يتأخر أول اتصال)
+  for (final ms in [1200, 3500]) {
+    final found = await _scan(port, Duration(milliseconds: ms));
+    if (found.isNotEmpty) return found;
+  }
+  return const [];
+}
+
+Future<List<LanPeer>> _scan(int port, Duration timeout) async {
   final own = await localAddresses();
   final targets = <String>[];
   for (final ip in own) {
@@ -141,9 +150,9 @@ Future<List<LanPeer>> discoverPeers({int port = defaultPort, Duration timeout = 
   final found = <LanPeer>[];
   final client = http.Client();
   try {
-    for (var i = 0; i < targets.length; i += 64) {
+    for (var i = 0; i < targets.length; i += 48) {
       await Future.wait([
-        for (final t in targets.skip(i).take(64))
+        for (final t in targets.skip(i).take(48))
           () async {
             try {
               final r = await client.get(Uri.parse('http://$t:$port/ping')).timeout(timeout);
