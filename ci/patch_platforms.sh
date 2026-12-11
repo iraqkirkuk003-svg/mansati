@@ -88,6 +88,9 @@ if [ -d windows ]; then
   sed -i 's/window.Create(L"[^"]*"/window.Create(L"NEXA \\u0646\\u064a\\u0643\\u0633\\u0627"/' windows/runner/main.cpp
   # أيقونة نيكسا واسم البرنامج NEXA.exe
   cp ci/brand/windows/app_icon.ico windows/runner/resources/app_icon.ico
+  # البرنامج ينفتح مكبّر بكل الشاشة (حتى أوراق الأقسام الي جوه ما تنخفي ورا شريط المهام)
+  sed -i 's/ShowWindow(window_handle_, SW_SHOWNORMAL)/ShowWindow(window_handle_, SW_SHOWMAXIMIZED)/' windows/runner/win32_window.cpp
+  grep -q SW_SHOWMAXIMIZED windows/runner/win32_window.cpp || { echo "تعذّر تعديل فتح النافذة مكبّرة"; exit 1; }
   sed -i 's/set(BINARY_NAME "[^"]*")/set(BINARY_NAME "NEXA")/' windows/CMakeLists.txt
   # إصلاح توافق إضافة البصمة (local_auth_windows) مع Visual Studio الجديد
   if ! grep -q _SILENCE_EXPERIMENTAL_COROUTINE windows/CMakeLists.txt; then
