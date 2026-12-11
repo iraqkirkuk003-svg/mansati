@@ -23,7 +23,12 @@ class CellDiff {
     required this.target,
     required this.reference,
     this.spellingOnly = false,
+    this.doubtful = false,
   });
+
+  /// المرجع مقروء من صورة والفرق صغير (حرف أو حرفين): ممكن غلط بقراءة الصورة مو بالملف،
+  /// فما يتصحح تلقائياً إلا إذا المستخدم اختار.
+  final bool doubtful;
 
   /// رقم العمود بالملف المدقق.
   final int col;
@@ -57,7 +62,10 @@ class RowResult {
 
 /// سجل من المرجع.
 class RefRecord {
-  RefRecord(this.values, this.source);
+  RefRecord(this.values, this.source, {this.fromImage = false});
+
+  /// مقروء من صورة بالذكاء (ممكن بيه غلط قراءة).
+  final bool fromImage;
 
   /// الحقل الموحد -> القيمة.
   final Map<String, String> values;
@@ -209,7 +217,9 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
           m.putIfAbsent(f2, () => v);
         }
         final src = srcCol >= 0 && srcCol < row.length && row[srcCol].trim().isNotEmpty ? ' / ${row[srcCol].trim()}' : '';
-        if (m.isNotEmpty && !_isTotalsRow(m)) out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src'));
+        if (m.isNotEmpty && !_isTotalsRow(m)) {
+          out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src', fromImage: srcCol >= 0));
+        }
       }
     }
   }
@@ -413,6 +423,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         label: fieldLabel(field, fallback: fr.headers[c]),
         target: tv,
         reference: rv.trim(),
+        doubtful: rec.fromImage && tv.isNotEmpty && likelyMisread(tv, rv),
       ));
     } else if (tv != rv.trim() && (_textual.contains(field) || rankSame)) {
       out.add(CellDiff(
@@ -440,6 +451,29 @@ class CellEdit {
   final bool keepValue;
 }
 
+/// فرق صغير بين قيمتين (حرف أو حرفين، أو نفس الأرقام) = يشبه غلط قراءة صورة.
+bool likelyMisread(String a, String b) {
+  final x = compareKey(a), y = compareKey(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  final d = _lev(x, y);
+  final len = x.length > y.length ? x.length : y.length;
+  return d <= 2 || d / len <= 0.25;
+}
+
+int _lev(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      final del = prev[j] + 1, ins = cur[j - 1] + 1, sub = prev[j - 1] + cost;
+      cur[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
 /// يبني التصحيحات من التقرير: يغير الحقول المختارة بقيم المرجع.
 /// [fields] = الحقول الي تريد تصححها (فارغة = كلها).
 /// [includeSpelling] = يصحح الكتابة حتى لو المعنى نفسه.
@@ -452,6 +486,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   bool includeSpelling = true,
   bool includeConflicts = false,
   bool markOnly = false,
+  bool includeDoubtful = false,
   bool Function(SheetResult s, RowResult r, CellDiff d)? allow,
 }) {
   final out = <TableFile, List<CellEdit>>{};
@@ -460,6 +495,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
       if (r.status == RowStatus.conflict && !includeConflicts) continue;
       for (final d in r.diffs) {
         if (d.spellingOnly && !includeSpelling) continue;
+        if (d.doubtful && !includeDoubtful) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;
         if (allow != null && !allow(s, r, d)) continue;
         (out[s.file] ??= []).add(

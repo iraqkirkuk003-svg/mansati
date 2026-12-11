@@ -16,6 +16,13 @@ void main() {
   final outDir = Directory('build/test_out')..createSync(recursive: true);
 
   group('توحيد الكتابة', () {
+    test('غلط قراءة الصور: فرق حرف أو حرفين مشكوك فيه، والفرق الكبير حقيقي', () {
+      expect(likelyMisread('كاظم ناصر حميد سالم', 'كاطم ناصر حميد سالم'), isTrue);
+      expect(likelyMisread('صلاح الدين', 'ملاح الدين'), isTrue);
+      expect(likelyMisread('نائب عريف', 'ناخب عريف'), isTrue);
+      expect(likelyMisread('عريف', 'ن ض/6'), isFalse);
+      expect(likelyMisread('بابل', 'كربلاء'), isFalse);
+    });
     test('المحافظات: الاسم القديم والجديد و"محافظة" والألقاب', () {
       expect(govKey('الديوانية'), govKey('القادسية'));
       expect(govKey('قادسية'), govKey('الديوانية'));

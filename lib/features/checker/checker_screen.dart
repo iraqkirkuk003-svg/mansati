@@ -426,6 +426,12 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   bool _spelling = true;
   bool _conflicts = false;
 
+  /// القراءات المشكوك بيها من صور المرجع (فرق حرف أو حرفين): ما تتصحح إلا إذا اختارها.
+  bool _doubtful = false;
+  late final int _doubtCount = [
+    for (final s in widget.report.sheets) for (final r in s.rows) ...r.diffs.where((d) => d.doubtful),
+  ].length;
+
   /// شنو يسوي زر التطبيق: 0 صحح وظلل، 1 صحح بدون تظليل، 2 ظلل بس بدون تصحيح
   int _mode = 0;
 
@@ -581,6 +587,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
           fields: fields,
           includeSpelling: ins.spelling ?? _spelling,
           includeConflicts: ins.conflicts ?? _conflicts,
+          includeDoubtful: _doubtful,
           allow: x?.allow,
         ).values.fold(0, (a, l) => a + l.length);
     final withRules = countWith(ins), without = countWith(null);
@@ -649,6 +656,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       includeSpelling: _spelling,
       includeConflicts: _conflicts,
       markOnly: _mode == 2,
+      includeDoubtful: _doubtful,
       allow: _ins?.allow,
     );
     if (edits.isEmpty) {
@@ -843,6 +851,17 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           onDeleted: () => setState(() => _ins = null),
                         ),
                       ),
+                    if (_doubtCount > 0)
+                      CheckboxListTile(
+                        key: const Key('doubtful'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _doubtful,
+                        onChanged: (v) => setState(() => _doubtful = v ?? false),
+                        title: Text('حتى القراءات المشكوك فيها من صور المرجع ($_doubtCount)'),
+                        subtitle: const Text('فرق حرف أو حرفين قد يكون خطأ في قراءة الصورة وليس في ملفك؛ راجعها قبل تفعيلها'),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Wrap(spacing: 6, runSpacing: 4, children: [
@@ -906,7 +925,7 @@ class _RowCard extends StatelessWidget {
           for (final d in row.diffs)
             ListTile(
               dense: true,
-              title: Text(d.label + (d.spellingOnly ? ' (كتابة فقط)' : '')),
+              title: Text(d.label + (d.spellingOnly ? ' (كتابة فقط)' : (d.doubtful ? ' (قراءة مشكوك فيها من الصورة)' : ''))),
               subtitle: Text.rich(TextSpan(children: [
                 const TextSpan(text: 'في الملف: '),
                 TextSpan(text: d.target.isEmpty ? '(فارغ)' : d.target, style: const TextStyle(color: Color(0xFFDC2626))),
