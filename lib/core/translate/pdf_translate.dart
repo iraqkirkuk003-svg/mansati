@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
-import 'package:pdf/pdf.dart';
+import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
