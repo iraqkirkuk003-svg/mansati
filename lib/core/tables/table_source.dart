@@ -7,6 +7,7 @@ import '../file_kind.dart';
 import '../normalize.dart';
 import '../ooxml/package.dart';
 import '../ooxml/spreadsheet.dart';
+import '../ooxml/xlsx_parser.dart' show colIndexOfRef;
 import '../text_decode.dart';
 
 /// xls = إكسل قديم (يُقرأ، والتصحيح يطلع بملف xlsx جديد).
@@ -14,8 +15,17 @@ enum SourceKind { xlsx, xls, csv, docx, image }
 
 /// جدول واحد: ورقة إكسل، أو جدول داخل وورد، أو ملف CSV.
 class TableSheet {
-  TableSheet({required this.name, required this.rows, required this.index, this.hidden = false});
+  TableSheet({
+    required this.name,
+    required this.rows,
+    required this.index,
+    this.hidden = false,
+    this.colOffset = 0,
+  });
   final String name;
+
+  /// إذا هذا جزء من ورقة بيها جداول جنب بعض: أول عمود له بالورقة الأصلية.
+  final int colOffset;
 
   /// ورقة مخفية بالإكسل (حسابات داخلية عادةً): ما تدخل بالتدقيق.
   final bool hidden;
@@ -43,7 +53,12 @@ TableFile loadTableFile(String name, Uint8List bytes) {
       final wb = parseSpreadsheet(bytes);
       return TableFile(name: name, kind: isLegacyXls(bytes) ? SourceKind.xls : SourceKind.xlsx, bytes: bytes, sheets: [
         for (var i = 0; i < wb.sheets.length; i++)
-          TableSheet(name: wb.sheets[i].name, rows: wb.sheets[i].rows, index: i, hidden: wb.sheets[i].hidden),
+          TableSheet(
+            name: wb.sheets[i].name,
+            rows: fillNarrowMerges(wb.sheets[i].rows, wb.sheets[i].merged),
+            index: i,
+            hidden: wb.sheets[i].hidden,
+          ),
       ]);
     case FileKind.csv || FileKind.text:
       return TableFile(name: name, kind: SourceKind.csv, bytes: bytes, sheets: [
@@ -54,6 +69,69 @@ TableFile loadTableFile(String name, Uint8List bytes) {
     default:
       throw FormatException('نوع الملف "$name" ما ينفع للجداول (إكسل أو CSV أو وورد بس)');
   }
+}
+
+/// عنوان عمود مدموج على خليتين أو ثلاث (مثل "المنصب" فوك عمودين): نكرره بالخلايا المدموجة
+/// حتى العمود الي بيه البيانات ياخذ اسمه. العناوين العريضة (عنوان الكشف) ما تتكرر.
+List<List<String>> fillNarrowMerges(List<List<String>> rows, List<String> merged) {
+  if (merged.isEmpty) return rows;
+  final out = [for (final r in rows) [...r]];
+  final re = RegExp(r'^([A-Z]+)(\d+):([A-Z]+)(\d+)$');
+  for (final m in merged) {
+    final g = re.firstMatch(m.toUpperCase());
+    if (g == null) continue;
+    final c1 = colIndexOfRef('${g[1]}1'), c2 = colIndexOfRef('${g[3]}1');
+    final r1 = int.parse(g[2]!) - 1, r2 = int.parse(g[4]!) - 1;
+    if (r1 != r2 || r1 >= 15 || r1 >= out.length || c2 - c1 < 1 || c2 - c1 > 2) continue;
+    final v = c1 < out[r1].length ? out[r1][c1] : '';
+    if (v.trim().isEmpty) continue;
+    for (var c = c1 + 1; c <= c2 && c < out[r1].length; c++) {
+      if (out[r1][c].trim().isEmpty) out[r1][c] = v;
+    }
+  }
+  return out;
+}
+
+/// ورقة بيها جداول جنب بعض بنفس العناوين (مثل الوجبة الأولى | الوجبة الثانية):
+/// نقسمها لأجزاء، كل جزء يتدقق لوحده وأعمدته تنحسب من مكانها بالورقة الأصلية.
+List<TableSheet> sheetBlocks(TableSheet s) {
+  final fr = s.frame;
+  if (fr.headerRow < 0) return [s];
+  final raw = [for (final h in fr.headers) canonicalField(h)];
+  final strong = ['stat', 'name', 'jobno', 'idno'];
+  final repeated = strong.firstWhere((f) => raw.where((x) => x == f).length >= 2, orElse: () => '');
+  if (repeated.isEmpty) return [s];
+  // بداية كل جزء: أول عمود بعنوان (عادة "ت") يتكرر بنفس النمط
+  final firstCol = raw.indexWhere((x) => x.isNotEmpty);
+  final firstField = raw[firstCol];
+  var starts = [for (var c = 0; c < raw.length; c++) if (raw[c] == firstField) c];
+  if (starts.length < 2) {
+    final rep = [for (var c = 0; c < raw.length; c++) if (raw[c] == repeated) c];
+    final shift = rep.first - firstCol;
+    starts = [for (final c in rep) c - shift];
+  }
+  final out = <TableSheet>[];
+  for (var i = 0; i < starts.length; i++) {
+    final a = starts[i];
+    final b = i + 1 < starts.length ? starts[i + 1] : raw.length;
+    if (b <= a) continue;
+    // اسم الجزء من السطر الي فوك العناوين (مثل "الوجبة الثانية")
+    var label = '';
+    for (var r = fr.headerRow - 1; r >= 0 && label.isEmpty; r--) {
+      for (var c = a; c < b && c < s.rows[r].length && label.isEmpty; c++) {
+        final v = s.rows[r][c].trim();
+        if (v.isNotEmpty && v.length <= 40) label = v;
+      }
+    }
+    out.add(TableSheet(
+      name: '${s.name} - ${label.isEmpty ? 'جدول ${i + 1}' : label}',
+      rows: [for (final r in s.rows) [for (var c = a; c < b; c++) c < r.length ? r[c] : '']],
+      index: s.index,
+      hidden: s.hidden,
+      colOffset: s.colOffset + a,
+    ));
+  }
+  return out.isEmpty ? [s] : out;
 }
 
 /// كل جداول ملف وورد بترتيب ظهورها (نفس الترتيب الي يستخدمه المحرر عند الكتابة).
@@ -136,13 +214,28 @@ TableFrame detectFrame(List<List<String>> rows) {
   }
   if (best < 0 || bestScore < 2) return TableFrame(-1, const [], const []);
   final headers = rows[best].map((h) => h.trim()).toList();
-  final fields = <String>[];
-  for (final h in headers) {
-    var f = canonicalField(h);
-    // إذا نفس الحقل تكرر (مثلاً عمودين اسم) نخلي الثاني باسمه الأصلي
-    if (f.isNotEmpty && fields.contains(f)) f = 'h:${compareKey(h)}#${fields.length}';
-    fields.add(f);
+  final raw = [for (final h in headers) canonicalField(h)];
+  // عدد الخلايا المليانة بكل عمود (أول 300 صف)
+  int filled(int c) {
+    var n = 0;
+    for (var r = best + 1; r < rows.length && r < best + 300; r++) {
+      if (c < rows[r].length && rows[r][c].trim().isNotEmpty) n++;
+    }
+    return n;
   }
+
+  // إذا نفس الحقل تكرر (مثلاً عنوان مدموج فوك عمودين) الحقل ياخذه العمود الي بيه بيانات أكثر
+  final owner = <String, int>{};
+  for (var c = 0; c < raw.length; c++) {
+    final f = raw[c];
+    if (f.isEmpty) continue;
+    final prev = owner[f];
+    if (prev == null || filled(c) > filled(prev)) owner[f] = c;
+  }
+  final fields = [
+    for (var c = 0; c < raw.length; c++)
+      raw[c].isEmpty || owner[raw[c]] == c ? raw[c] : 'h:${compareKey(headers[c])}#$c',
+  ];
   return TableFrame(best, headers, fields);
 }
 

@@ -241,7 +241,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
     final allFields = <String>{
       for (final f in [..._refs, ..._targets])
-        for (final s in f.sheets) ...s.frame.fields.where((x) => keyPriority.contains(x)),
+        for (final s in f.sheets.expand(sheetBlocks)) ...s.frame.fields.where((x) => keyPriority.contains(x)),
     };
 
     return Scaffold(
@@ -760,7 +760,7 @@ class CheckSetupScreen extends StatefulWidget {
 class _CheckSetupScreenState extends State<CheckSetupScreen> {
   late final Set<String> _sheets = {
     for (final f in widget.refs)
-      for (final s in f.sheets)
+      for (final s in f.sheets.expand(sheetBlocks))
         if (s.frame.headerRow >= 0 && !s.hidden) sheetId(f, s),
   };
   final _map = <String, String>{}; // عمود الملف ← حقل المرجع
@@ -771,7 +771,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
   List<_Field> get _refFields {
     final out = <String, String>{};
     for (final f in widget.refs) {
-      for (final s in f.sheets) {
+      for (final s in f.sheets.expand(sheetBlocks)) {
         if (!_sheets.contains(sheetId(f, s))) continue;
         final fr = s.frame;
         for (var i = 0; i < fr.fields.length; i++) {
@@ -788,7 +788,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
   List<(String key, String header, String field)> get _targetCols {
     final out = <String, (String, String, String)>{};
     for (final f in widget.targets) {
-      for (final s in f.sheets) {
+      for (final s in f.sheets.expand(sheetBlocks)) {
         final fr = s.frame;
         if (fr.headerRow < 0) continue;
         for (var i = 0; i < fr.headers.length; i++) {
@@ -851,7 +851,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
         children: [
           section('١. أوراق المرجع', 'أي أوراق تعتمدها كمرجع صحيح (الأوراق المخفية بالإكسل ما تنحسب)', [
             for (final f in widget.refs)
-              for (final s in f.sheets.where((s) => !s.hidden))
+              for (final s in f.sheets.expand(sheetBlocks).where((s) => !s.hidden))
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,

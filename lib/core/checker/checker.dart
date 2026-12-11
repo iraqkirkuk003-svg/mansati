@@ -117,7 +117,7 @@ class CheckOptions {
   final Map<String, String> columnMap;
 }
 
-String sheetId(TableFile f, TableSheet s) => '${f.name}#${s.index}';
+String sheetId(TableFile f, TableSheet s) => '${f.name}#${s.index}@${s.colOffset}';
 
 /// حقول ورقة بعد تطبيق الربط اليدوي.
 List<String> effectiveFields(TableSheet s, Map<String, String> columnMap) {
@@ -191,7 +191,7 @@ const keyPriority = ['stat', 'jobno', 'idno', 'chassis', 'plate', 'weapon', 'nam
 List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const CheckOptions()]) {
   final out = <RefRecord>[];
   for (final f in refs) {
-    for (final s in f.sheets) {
+    for (final s in [for (final sh in f.sheets) ...sheetBlocks(sh)]) {
       final fr = s.frame;
       if (fr.headerRow < 0 || s.hidden) continue;
       if (opt.refSheets != null && !opt.refSheets!.contains(sheetId(f, s))) continue;
@@ -225,7 +225,8 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
   final results = <SheetResult>[];
 
   for (final f in targets) {
-    for (final s in f.sheets) {
+    // جداول جنب بعض بنفس الورقة تتدقق كل وحدة لوحدها
+    for (final s in [for (final sh in f.sheets) ...sheetBlocks(sh)]) {
       if (s.hidden) continue;
       final fr = s.frame;
       if (fr.headerRow < 0) {
@@ -401,7 +402,9 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     if (rv == null || rv.trim().isEmpty) continue;
     compared.add(field);
     final tv = row[c].trim();
-    if (!sameValue(tv, rv)) {
+    // الرتب: "ن ض/ممتازة" = "نائب ضابط / د ممتازة" (اختلاف كتابة بس)
+    final rankSame = (field == 'rank' || field == 'rank_est') && rankKey(tv) == rankKey(rv);
+    if (!sameValue(tv, rv) && !rankSame) {
       out.add(CellDiff(
         col: c,
         field: field,
@@ -409,7 +412,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         target: tv,
         reference: rv.trim(),
       ));
-    } else if (tv != rv.trim() && _textual.contains(field)) {
+    } else if (tv != rv.trim() && (_textual.contains(field) || rankSame)) {
       out.add(CellDiff(
         col: c,
         field: field,
@@ -450,7 +453,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
         if (d.spellingOnly && !includeSpelling) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;
         (out[s.file] ??= []).add(
-          CellEdit(sheetIndex: s.sheet.index, row: r.row, col: d.col, value: d.reference),
+          CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: d.reference),
         );
       }
     }

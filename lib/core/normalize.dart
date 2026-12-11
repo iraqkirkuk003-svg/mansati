@@ -79,6 +79,7 @@ const knownFields = <String, String>{
   'jobno': 'الرقم الوظيفي',
   'name': 'الاسم',
   'rank': 'الرتبة',
+  'rank_est': 'رتبة الملاك',
   'unit': 'الوحدة',
   'class': 'الصنف',
   'gov': 'المحافظة',
@@ -103,12 +104,16 @@ String canonicalField(String header) {
   final h = compareKey(header);
   if (h.isEmpty || h == compareKey(sourceColumnHeader)) return '';
   bool has(String k) => h.contains(compareKey(k));
+  // التواريخ والقيم السابقة أعمدة بحالها (تاريخ الرتبة ≠ الرتبة، الوحدة السابقة ≠ الوحدة)
+  if ((has('تاريخ') || has('date')) && !has('تولد') && !has('ميلاد')) return 'h:$h';
+  if (has('سابق')) return 'h:$h';
   if (has('احصائ')) return 'stat';
   if (has('وظيف')) return 'jobno';
   if (has('هيكل') || has('شاصي') || has('chassis') || has('vin')) return 'chassis';
   if (has('لوحه') || has('رقمالعجله') || has('plate')) return 'plate';
   if (has('سلاح') || has('بندقيه') || has('مسدس')) return 'weapon';
   if (has('اسمالام') || h == 'الام' || h == 'ام') return 'mother';
+  if (has('رتب') && has('ملاك')) return 'rank_est';
   if (has('رتب') || has('rank')) return 'rank';
   if (has('محافظ')) return 'gov';
   if (has('شهاد') || has('تحصيل')) return 'cert';
@@ -128,4 +133,30 @@ String canonicalField(String header) {
 String fieldLabel(String canonical, {String? fallback}) {
   if (canonical.startsWith('h:')) return fallback ?? canonical.substring(2);
   return knownFields[canonical] ?? fallback ?? canonical;
+}
+
+/// مفتاح موحد للرتبة: يفك الاختصارات (ن ض = نائب ضابط، ر ع = رئيس عرفاء، ن ع = نائب عريف)
+/// ويشيل "د" (درجة) والفواصل، فـ "ن ض/ممتازة" = "نائب ضابط / د ممتازة" = "نائب ضابط/ دممتازة".
+String rankKey(String v) {
+  var t = normalizeText(v).replaceAll(RegExp(r'[\\/\-_.,،()]'), ' ');
+  t = ' ${t.replaceAll(RegExp(r'\s+'), ' ')} ';
+  const abbr = {
+    ' ن ض ': ' نائب ضابط ',
+    ' نض ': ' نائب ضابط ',
+    ' ر ع ': ' رئيس عرفاء ',
+    ' رع ': ' رئيس عرفاء ',
+    ' ن ع ': ' نائب عريف ',
+    ' نع ': ' نائب عريف ',
+    ' م ا ': ' ملازم اول ',
+    ' ج ': ' جندي ',
+  };
+  for (final e in abbr.entries) {
+    while (t.contains(e.key)) {
+      t = t.replaceAll(e.key, e.value);
+    }
+  }
+  // "د" أو "درجه" قبل رقم الدرجة أو ممتازه
+  t = t.replaceAll(RegExp(r' (درجه|د) ?(?=(\d|ممتاز))'), ' ').replaceAll(RegExp(r' د(?=ممتاز)'), ' ');
+  t = t.replaceAll('ممتازه', 'ممتاز');
+  return compareKey(t);
 }
