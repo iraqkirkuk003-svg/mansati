@@ -271,16 +271,21 @@ void main() {
     await tester.pump();
     expect(find.text('مسح صفحة'), findsOneWidget);
     expect(find.text('إضافة صورة'), findsOneWidget);
-    expect(find.text('مشاركة'), findsNothing);
+    expect(find.byKey(const Key('scan_share')), findsNothing);
     final png = Uint8List.fromList(img.encodePng(img.Image(width: 20, height: 28)));
     await tester.pumpWidget(app([png, png]));
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('مسح جديد'), findsOneWidget);
     expect(find.text('إضافة صورة'), findsOneWidget);
-    expect(find.text('مشاركة'), findsOneWidget);
-    expect(find.byTooltip('مشاركة PDF'), findsOneWidget);
+    expect(find.text('مشاركة PDF'), findsOneWidget);
+    expect(find.byTooltip('مشاركة'), findsOneWidget);
     expect(find.text('حفظ PDF'), findsOneWidget);
+    // نختار صورة عادية: الأزرار تتغير
+    await tester.tap(find.text('صورة عادية'));
+    await tester.pump();
+    expect(find.text('مشاركة الصور'), findsOneWidget);
+    expect(find.text('حفظ الصور'), findsOneWidget);
     expect(find.text('صفحة 2'), findsOneWidget);
     await _shot(tester, 'scanner_pages');
   }, semanticsEnabled: false); // خطأ معروف بإطار فلاتر (شجرة القراءة الصوتية) وقت فك صور الذاكرة بالاختبار

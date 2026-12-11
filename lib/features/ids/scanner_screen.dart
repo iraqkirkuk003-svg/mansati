@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/convert/pdf_builder.dart';
 import '../../core/file_store.dart';
 import '../common/output.dart';
-import '../reader/reader_screen.dart' show shareStoredFile;
 import 'scan_editor.dart';
 
 /// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
@@ -30,6 +30,9 @@ class _Page {
 class _ScannerScreenState extends State<ScannerScreen> {
   late final _pages = <_Page>[for (final b in widget.initialPages) _Page(b)];
   bool _busy = false;
+
+  /// شكل الناتج للمشاركة والحفظ: PDF واحد، أو صور عادية (صورة لكل صفحة).
+  bool _asPdf = true;
 
   bool get _android => !kIsWeb && Platform.isAndroid;
 
@@ -75,18 +78,34 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
   Future<Uint8List> _pdf() => imagesToPdf([for (final p in _pages) p.bytes], fit: ImageFit.a4Contain);
 
-  /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، وتنحفظ نسخة بنيكسا.
+  List<(String, Uint8List)> get _images => [
+        for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i].bytes),
+      ];
+
+  /// مشاركة مباشرة (واتساب، تلغرام...) بدون خطوات، بالشكل المختار، وتنحفظ نسخة بنيكسا.
   Future<void> _share() async {
     setState(() => _busy = true);
     try {
       final store = await FileStore.instance();
-      final f = await store.add(_pdfName, await _pdf());
-      if (mounted) await shareStoredFile(context, f);
+      final box = context.findRenderObject() as RenderBox?;
+      final files = _asPdf
+          ? [await store.add(_pdfName, await _pdf())]
+          : [for (final (n, b) in _images) await store.add(n, b)];
+      await SharePlus.instance.share(ShareParams(
+        files: [for (final f in files) XFile(f.path)],
+        fileNameOverrides: [for (final f in files) f.name],
+        sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      ));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما گدرنا نشارك: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _save() async {
+    final out = _asPdf ? [(_pdfName, await _pdf())] : _images;
+    if (mounted) await deliverOutputs(context, out);
   }
 
   @override
@@ -98,7 +117,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         actions: [
           if (has)
             IconButton(
-              tooltip: 'مشاركة PDF',
+              tooltip: 'مشاركة',
               icon: const Icon(Icons.share_rounded),
               onPressed: _busy ? null : _share,
             ),
@@ -169,37 +188,31 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ]),
               if (has) ...[
                 const SizedBox(height: 8),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, icon: Icon(Icons.picture_as_pdf_rounded), label: Text('PDF')),
+                    ButtonSegment(value: false, icon: Icon(Icons.image_rounded), label: Text('صورة عادية')),
+                  ],
+                  selected: {_asPdf},
+                  onSelectionChanged: (v) => setState(() => _asPdf = v.first),
+                ),
+                const SizedBox(height: 8),
                 Row(children: [
                   Expanded(
                     child: FilledButton.icon(
+                      key: const Key('scan_share'),
                       icon: const Icon(Icons.share_rounded),
-                      label: const Text('مشاركة'),
+                      label: Text(_asPdf ? 'مشاركة PDF' : 'مشاركة الصور'),
                       onPressed: _busy ? null : _share,
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.picture_as_pdf_rounded),
-                      label: const Text('حفظ PDF'),
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final pdf = await _pdf();
-                              if (context.mounted) await deliverOutputs(context, [(_pdfName, pdf)]);
-                            },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.image_rounded),
-                      label: const Text('صور'),
-                      onPressed: _busy
-                          ? null
-                          : () => deliverOutputs(context, [
-                                for (var i = 0; i < _pages.length; i++) ('مسح ضوئي ${i + 1}.jpg', _pages[i].bytes),
-                              ]),
+                      key: const Key('scan_save'),
+                      icon: Icon(_asPdf ? Icons.picture_as_pdf_rounded : Icons.image_rounded),
+                      label: Text(_asPdf ? 'حفظ PDF' : 'حفظ الصور'),
+                      onPressed: _busy ? null : _save,
                     ),
                   ),
                 ]),
