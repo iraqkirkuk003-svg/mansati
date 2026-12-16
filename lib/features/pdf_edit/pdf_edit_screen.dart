@@ -60,10 +60,12 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
 
   Future<void> _open() async {
     try {
+      pdfTrace('screen: open ${widget.name} ${_bytes.length}');
       await pdfrxFlutterInitialize();
       final old = _doc;
       _doc = await PdfDocument.openData(_bytes, sourceName: widget.name);
       await old?.dispose();
+      pdfTrace('screen: opened ${_doc!.pages.length} pages');
       if (_page >= _doc!.pages.length) _page = 0;
       await _loadPage();
     } catch (e) {
@@ -77,7 +79,9 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   Future<void> _loadPage() async {
     setState(() => _loading = true);
     final doc = _doc!;
+    pdfTrace('screen: load page $_page');
     final r = await loadTextBlocks(doc, _page);
+    pdfTrace('screen: blocks ok');
     final g = r.geom;
     // دقة العرض: حوالي 2 بكسل لكل نقطة، بس أطول ضلع ما يتجاوز 2400 بكسل
     // (ملفات الماسحات تكون صفحاتها ضخمة، وصورة 5000×7000 تخلّص ذاكرة الهاتف ويتسكر البرنامج)
@@ -85,6 +89,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     final scale = (2400 / longest).clamp(0.05, 2.0);
     final page = doc.pages[_page];
     final pw = (g.displayWidth * scale).round(), ph = (g.displayHeight * scale).round();
+    pdfTrace('screen: render ${pw}x$ph');
     final pi = await page.render(
       width: pw,
       height: ph,
@@ -92,7 +97,9 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       fullHeight: ph.toDouble(),
       backgroundColor: 0xFFFFFFFF,
     );
+    pdfTrace('screen: rendered ${pi != null}');
     final image = pi == null ? null : await pi.createImage();
+    pdfTrace('screen: image ok');
     pi?.dispose();
     if (!mounted) {
       image?.dispose();

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ffi' as ffi;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -101,6 +102,17 @@ class PdfEditResult {
   final Uint8List bytes;
   final int removedObjects;
   final int coveredAreas;
+}
+
+/// سجل تشخيص مؤقت (ويندوز): كل خطوة بالمحرر تنكتب فوراً بملف جنب البرنامج،
+/// حتى لو البرنامج انهار نعرف آخر خطوة وصلها.
+String? _traceFile;
+void pdfTrace(String s) {
+  try {
+    if (!Platform.isWindows) return;
+    _traceFile ??= '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}pdf_trace.log';
+    File(_traceFile!).writeAsStringSync('${DateTime.now().toIso8601String()} $s\n', mode: FileMode.append, flush: true);
+  } catch (_) {}
 }
 
 pb.PDFium? _pdfium;
@@ -267,9 +279,12 @@ String lineText(List<({int code, double left, double right, double size})> chars
 Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument doc, int pageIndex) {
   return doc.useNativeDocumentHandle((h) {
     final p = _p;
+    pdfTrace('blocks: load page $pageIndex');
     final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
     if (page == ffi.nullptr) throw StateError('ما انفتحت الصفحة ${pageIndex + 1}');
+    pdfTrace('blocks: text page');
     final tp = p.FPDFText_LoadPage(page);
+    pdfTrace('blocks: text page ok');
     try {
       final g = _geom(p, page);
       // كل حرف ينحسب بإطار تكون بيه كتابته أفقية (حسب اتجاه سطره الحقيقي بالملف):
@@ -306,22 +321,27 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         objIndex[o.address] = i;
         if (p.FPDFPageObj_GetType(o) == pb.FPDF_PAGEOBJ_FORM) mapForm(o, i, 0);
       }
+      pdfTrace('blocks: objects $n mapped');
       final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
       final fr = calloc<pb.FS_RECTF>();
       final mx = calloc<pb.FS_MATRIX>();
       final allChars = <_Ch>[];
       try {
         final count = p.FPDFText_CountChars(tp);
+        pdfTrace('blocks: chars $count');
         for (var i = 0; i < count; i++) {
+          pdfTrace('char $i');
           if (p.FPDFText_IsGenerated(tp, i) == 1) continue;
           final c = p.FPDFText_GetUnicode(tp, i);
           if (c < 0x20 || c == 0xFFFE || c == 0xFFFF) continue;
           if (p.FPDFText_GetCharBox(tp, i, l, r, b, t) == 0) continue;
+          pdfTrace('char $i u=${c.toRadixString(16)} obj');
           final o = p.FPDFText_GetTextObject(tp, i);
           final oi = objIndex[o.address];
           if (oi == null) continue;
           // اتجاه السطر الحقيقي: ربع دورة (0، 90، 180، 270)
           var q = 0;
+          pdfTrace('char $i matrix');
           if (p.FPDFText_GetMatrix(tp, i, mx) != 0) {
             final ang = math.atan2(mx.ref.b, mx.ref.a);
             q = ((ang / (math.pi / 2)).round() % 4 + 4) % 4;
@@ -347,6 +367,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
             }
             continue;
           }
+          pdfTrace('char $i loose');
           final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
               ? gq.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
               : rect;
@@ -377,6 +398,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       }
 
       final blocks = <PdfTextBlock>[];
+      pdfTrace('blocks: grouping ${allChars.length}');
       for (final q in [0, 1, 2, 3]) {
       final chars = [for (final c in allChars) if (c.frame == q) c];
       if (chars.isEmpty) continue;
@@ -489,6 +511,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         ));
       }
       }
+      pdfTrace('blocks: done ${blocks.length}');
       blocks.sort((a, b) => a.rect.top != b.rect.top ? a.rect.top.compareTo(b.rect.top) : b.rect.right.compareTo(a.rect.right));
       return (geom: g, blocks: blocks);
     } finally {
