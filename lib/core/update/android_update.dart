@@ -77,8 +77,12 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     displayName: 'NEXA $version',
   );
   final result = Completer<TaskStatusUpdate>();
+  Completer<void>? pausedSeen;
+  var lastUpdate = DateTime.now();
   final sub = _updatesOf(fd).listen((up) {
     if (up.task.taskId != task.taskId) return;
+    lastUpdate = DateTime.now();
+    if (up is TaskStatusUpdate && up.status == TaskStatus.paused) pausedSeen?.complete();
     switch (up) {
       case TaskProgressUpdate():
         if (up.progress >= 0 && up.hasExpectedFileSize && up.expectedFileSize > 0) {
@@ -99,10 +103,23 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     }
     while (!result.isCompleted) {
       if (cancelled?.call() == true) {
+        // نستنى لحد ما يتوقف فعلاً، حتى "استئناف" بعدها يلگاه متوقف ويكمل منه
+        pausedSeen = Completer<void>();
         await fd.pause(task);
+        await Future.any([pausedSeen!.future, result.future, Future<void>.delayed(const Duration(seconds: 15))]);
         return null;
       }
       await Future.any([result.future, Future<void>.delayed(const Duration(milliseconds: 300))]);
+      // مراقبة: إذا ما وصل أي خبر عن التنزيل دقيقة كاملة، نفحص حالته ونحركه
+      if (!result.isCompleted && DateTime.now().difference(lastUpdate) > const Duration(seconds: 60)) {
+        lastUpdate = DateTime.now();
+        final rec = await fd.database.recordForId(task.taskId);
+        if (rec?.status == TaskStatus.paused) {
+          await fd.resume(rec!.task);
+        } else if (await fd.taskForId(task.taskId) == null && (rec == null || !rec.status.isFinalState)) {
+          await fd.enqueue(task);
+        }
+      }
     }
     final r = await result.future;
     if (r.status != TaskStatus.complete) {

@@ -47,7 +47,8 @@ class _MansatiAppState extends State<MansatiApp> {
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
       Timer(const Duration(seconds: 8), () => unawaited(autoBackupIfDue()));
       // فحص هادئ للتحديث: إذا ما گدر يوصل (مستودع خاص أو بلا نت) ما يطلع شي
-      Timer(const Duration(seconds: 15), () async {
+      // (نسخة التطوير "تجريبي" ما بيها رقم إصدار، فما نزعجها بنافذة تحديث)
+      if (RegExp(r'^\d').hasMatch(appVersion)) Timer(const Duration(seconds: 15), () async {
         try {
           final u = await checkForUpdate(appVersion);
           final ctx = navigatorKey.currentContext;
