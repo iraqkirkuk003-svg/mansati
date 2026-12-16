@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -292,6 +293,20 @@ void main() {
     final to = Directory('${base.path}\\app')..createSync();
     File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "%~dp0started.txt"\r\n');
     final other = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 120']);
+    // تشخيص: نفس السكربت بس متزامن، ونطبع أي خطأ يطلعه
+    final diag = File('${base.path}\\diag.ps1');
+    final body = windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd')
+        .replaceFirst(r"$ErrorActionPreference = 'SilentlyContinue'", r"$ErrorActionPreference = 'Continue'")
+        .replaceAll('| Out-Null', '');
+    await diag.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(body)]);
+    final r = await Process.run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', diag.path])
+        .timeout(const Duration(seconds: 40));
+    for (final l in '${r.stdout}\n${r.stderr}'.split('\n').take(40)) {
+      if (l.trim().isNotEmpty) step('PS> ${l.trimRight()}');
+    }
+    step('PS exit ${r.exitCode}; marker=${File('${to.path}\\started.txt').existsSync()}');
+    final mk = File('${to.path}\\started.txt');
+    if (mk.existsSync()) mk.deleteSync();
     await startWindowsUpdater(File('${base.path}\\a.ps1'), windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd'));
     final (ok, took) = await waitStarted(File('${to.path}\\started.txt'), const Duration(seconds: 30));
     step('updater reused pid ${took.inSeconds}s ok=$ok');
