@@ -265,7 +265,7 @@ void main() {
     // برنامج "عالق" ما يتسكر بروحه
     final hung = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 600']);
     final bat = File('${base.path}\\upd.bat')
-      ..writeAsStringSync(windowsUpdaterScript(pid: hung.pid, from: from.path, to: to.path, exe: 'start.cmd', waitSeconds: 4));
+      ..writeAsStringSync(windowsUpdaterScript(pid: hung.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4));
     final sw = Stopwatch()..start();
     await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
     var ok = false;
@@ -281,4 +281,30 @@ void main() {
     expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2', reason: 'الملفات الجديدة انسخت');
     expect(await hung.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  testWidgets('ويندوز: السكربت ما ينتظر برنامج ثاني أخذ نفس الرقم', (tester) async {
+    if (!Platform.isWindows) return;
+    final base = await Directory.systemTemp.createTemp('nexa_upd2');
+    final from = Directory('${base.path}\\new')..createSync();
+    final to = Directory('${base.path}\\app')..createSync();
+    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "${to.path}\\started.txt"\r\n');
+    // رقم برنامج شغال بس اسمه مو نيكسا (مثل لما ويندوز يعيد استخدام الرقم)
+    final other = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 120']);
+    final bat = File('${base.path}\\upd.bat')
+      ..writeAsStringSync(windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd'));
+    final sw = Stopwatch()..start();
+    await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
+    var ok = false;
+    while (sw.elapsed < const Duration(seconds: 30)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (File('${to.path}\\started.txt').existsSync()) {
+        ok = true;
+        break;
+      }
+    }
+    step('updater reused pid ${sw.elapsed.inSeconds}s ok=$ok');
+    expect(ok, isTrue);
+    expect(sw.elapsed.inSeconds, lessThan(10), reason: 'ما ينتظر البرنامج الثاني');
+    other.kill();
+  });
 }
