@@ -12,6 +12,11 @@ import 'package:path_provider/path_provider.dart';
 
 var _started = false;
 
+/// تحديثات التنزيل: المكتبة تعطي مجرى يُسمع مرة وحدة بس، فنحوله لمجرى مشترك
+/// (حتى "استئناف" والمحاولة الثانية تشتغل بدون خطأ "Stream has already been listened to").
+Stream<TaskUpdate>? _updates;
+Stream<TaskUpdate> _updatesOf(FileDownloader fd) => _updates ??= fd.updates.asBroadcastStream();
+
 String _taskId(String version) => 'nexa-update-$version';
 
 Future<File> _target(String version) async {
@@ -72,7 +77,7 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     displayName: 'NEXA $version',
   );
   final result = Completer<TaskStatusUpdate>();
-  final sub = fd.updates.listen((up) {
+  final sub = _updatesOf(fd).listen((up) {
     if (up.task.taskId != task.taskId) return;
     switch (up) {
       case TaskProgressUpdate():

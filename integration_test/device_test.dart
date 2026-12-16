@@ -72,7 +72,16 @@ void main() {
               if (e.target is RenderObject) '${(e.target as RenderObject).debugCreator}'.split('←').first.trim(),
           ];
           final reachable = hit.path.any((e) => e.target == tester.renderObject(tab));
-          if (!reachable) step('BLOCKED tab $j at $center by: ${owners.take(12).join(' | ')}');
+          if (!reachable) {
+            step('BLOCKED tab $j at $center by: ${owners.take(12).join(' | ')}');
+            for (final t in [BottomSheet, AlertDialog, Dialog, SimpleDialog, SnackBar]) {
+              final f = find.byType(t);
+              if (f.evaluate().isNotEmpty) {
+                final texts = find.descendant(of: f.first, matching: find.byType(Text)).evaluate().map((e) => (e.widget as Text).data).toList();
+                step('OPEN $t: $texts');
+              }
+            }
+          }
           expect(reachable, isTrue, reason: 'زر التبويب ${s.tabs[j]} مغطّى بشي ثاني: ${owners.take(6).join(' | ')}');
           await tester.tap(tab);
           for (var i = 0; i < 4; i++) {
@@ -81,6 +90,15 @@ void main() {
           expect(tester.takeException(), isNull, reason: '${s.title} / ${s.tabs[j]}');
           expect(find.byType(pageFor(s.tabs[j]).runtimeType), findsWidgets);
         }
+        for (final t in [BottomSheet, AlertDialog, Dialog, SimpleDialog]) {
+          final f = find.byType(t);
+          if (f.evaluate().isNotEmpty) {
+            final texts = find.descendant(of: f.first, matching: find.byType(Text)).evaluate().map((e) => (e.widget as Text).data).toList();
+            step('OPEN after ${s.title}: $t $texts');
+          }
+        }
+        expect(find.byType(BottomSheet), findsNothing, reason: 'نافذة مفتوحة بروحها بقسم ${s.title}');
+        expect(find.byType(AlertDialog), findsNothing, reason: 'نافذة مفتوحة بروحها بقسم ${s.title}');
         tester.state<NavigatorState>(find.byType(Navigator).first).pop();
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 200));
