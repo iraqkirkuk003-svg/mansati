@@ -282,6 +282,8 @@ void main() {
       if (line.trim().isNotEmpty) step('BAT1> ${line.trimRight()}');
     }
     // الحقيقي (مثل البرنامج): برنامج عالق جديد، والسكربت يشتغل منفصل بدون نافذة
+    // ننتظر start.cmd مال التشخيص يخلص (يشتغل منفصل) قبل ما نمسح علامته
+    await Future<void>.delayed(const Duration(seconds: 3));
     final st1 = File('${to.path}\\started.txt');
     if (st1.existsSync()) st1.deleteSync();
     File('${to.path}\\data.txt').writeAsStringSync('v1');
@@ -308,6 +310,7 @@ void main() {
       }
     }
     expect(ok, isTrue, reason: 'التحديث ما كمل (بقى ينتظر البرنامج)');
+    expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(3), reason: 'لازم ينتظر البرنامج العالق شوية قبل ما يسكره');
     expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2', reason: 'الملفات الجديدة انسخت');
     expect(await hung2.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
   }, timeout: const Timeout(Duration(minutes: 3)));
