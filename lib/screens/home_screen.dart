@@ -105,12 +105,16 @@ class _HomeScreenState extends State<HomeScreen> {
                         SliverToBoxAdapter(child: _Hero(group: sectionGroups[gi], icon: _SheetTabs._icons[gi % _SheetTabs._icons.length])),
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                          sliver: SliverGrid.count(
-                            crossAxisCount: cols,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: wide ? 1.35 : 1.08,
-                            children: [for (final s in sectionGroups[gi].sections) _SectionCard(section: s)],
+                          // ارتفاع البطاقة حسب حجم الخط بالجهاز (ما يقص النص بأي هاتف أو تكبير خط)
+                          sliver: SliverGrid(
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              mainAxisSpacing: 12,
+                              crossAxisSpacing: 12,
+                              mainAxisExtent: 104 + 64 * MediaQuery.textScalerOf(context).scale(1),
+                            ),
+                            delegate: SliverChildListDelegate(
+                                [for (final s in sectionGroups[gi].sections) _SectionCard(section: s)]),
                           ),
                         ),
                         const SliverToBoxAdapter(child: SizedBox(height: 28)),

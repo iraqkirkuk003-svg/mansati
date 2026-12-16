@@ -150,6 +150,9 @@ bool _isAlef(int c) =>
 /// الحركات (ضمة، فتحة، شدة...) تنرسم فوك/تحت حرفها وما إلها مكان منفصل.
 bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE70 && c <= 0xFE7F && c != 0xFE73);
 
+/// الحركات والمسافات تتبع السطر الي حواليها وما تكوّن سطر لحالها.
+bool _follower(int c) => _isMark(c) || c == 0x20 || c == 0xA0;
+
 class _Ch {
   _Ch(this.code, this.rect, this.obj, this.size, this.raw, this.loose);
   final int code;
@@ -345,8 +348,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       // والياء النازلة كلها تبقى بسطرها). الحزمة = ارتفاع الحروف الاعتيادية بالسطر.
       // الحروف أولاً (حتى تتكون السطور)، وبعدين الحركات تروح لأقرب سطر
       chars.sort((a, b) {
-        final ma = _isMark(a.code) ? 1 : 0, mb = _isMark(b.code) ? 1 : 0;
-        return ma != mb ? ma - mb : a.loose.cy.compareTo(b.loose.cy);
+        final ma = _follower(a.code) ? 1 : 0, mb = _follower(b.code) ? 1 : 0;
+        return ma != mb ? ma - mb : a.rect.cy.compareTo(b.rect.cy);
       });
       final lines = <({List<_Ch> chars, double top, double bottom})>[];
       final work = <List<_Ch>>[];
@@ -356,9 +359,9 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         var bestD = double.infinity;
         for (var i = 0; i < bands.length; i++) {
           final t = bands[i][0], b = bands[i][1];
-          final pad = (b - t) * (_isMark(c.code) ? 0.9 : 0.25);
-          if (c.loose.cy >= t - pad && c.loose.cy <= b + pad) {
-            final d = (c.loose.cy - (t + b) / 2).abs();
+          final pad = (b - t) * (_follower(c.code) ? 0.9 : 0.25);
+          if (c.rect.cy >= t - pad && c.rect.cy <= b + pad) {
+            final d = (c.rect.cy - (t + b) / 2).abs();
             if (d < bestD) {
               bestD = d;
               best = i;
@@ -367,13 +370,13 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         }
         if (best < 0) {
           work.add([c]);
-          final h = math.max(c.loose.height, c.size * 0.6);
-          bands.add([c.loose.cy - h / 2, c.loose.cy + h / 2]);
+          final h = math.max(c.rect.height, c.size * 0.5);
+          bands.add([c.rect.cy - h / 2, c.rect.cy + h / 2]);
         } else {
           work[best].add(c);
-          if (!_isMark(c.code)) {
-            bands[best][0] = math.min(bands[best][0], c.loose.top);
-            bands[best][1] = math.max(bands[best][1], c.loose.bottom);
+          if (!_follower(c.code)) {
+            bands[best][0] = math.min(bands[best][0], c.rect.top);
+            bands[best][1] = math.max(bands[best][1], c.rect.bottom);
           }
         }
       }

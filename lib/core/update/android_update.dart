@@ -39,12 +39,18 @@ Future<FileDownloader> _downloader(String version) async {
     error: TaskNotification('تحديث نيكسا', 'توقف التنزيل، افتح نيكسا للاستئناف'),
     progressBar: true,
   );
+  return fd;
+}
+
+/// إذن الإشعارات (أندرويد 13+): حتى يظهر تقدّم التنزيل ويبقى شغال بالخلفية.
+/// تنطلب من الواجهة قبل التنزيل، وإذا رفضها المستخدم التنزيل يشتغل عادي.
+Future<void> requestUpdateNotificationPermission() async {
   try {
+    final fd = FileDownloader();
     if (await fd.permissions.status(PermissionType.notifications) != PermissionStatus.granted) {
       await fd.permissions.request(PermissionType.notifications);
     }
   } catch (_) {}
-  return fd;
 }
 
 /// ينزّل ويرجع الملف، أو null إذا انوگف بـ [cancelled] (يتوقف مؤقتاً ويكمل بعدين).

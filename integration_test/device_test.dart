@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nexa/app_state.dart';
@@ -63,7 +64,17 @@ void main() {
         expect(tester.takeException(), isNull, reason: s.title);
         for (var j = 0; j < s.tabs.length; j++) {
           step('tab ${s.title} / ${s.tabs[j]}');
-          await tester.tap(find.byKey(Key('hub_tab_$j')));
+          final tab = find.byKey(Key('hub_tab_$j'));
+          final center = tester.getCenter(tab);
+          final hit = tester.hitTestOnBinding(center);
+          final owners = [
+            for (final e in hit.path)
+              if (e.target is RenderObject) '${(e.target as RenderObject).debugCreator}'.split('←').first.trim(),
+          ];
+          final reachable = hit.path.any((e) => e.target == tester.renderObject(tab));
+          if (!reachable) step('BLOCKED tab $j at $center by: ${owners.take(12).join(' | ')}');
+          expect(reachable, isTrue, reason: 'زر التبويب ${s.tabs[j]} مغطّى بشي ثاني: ${owners.take(6).join(' | ')}');
+          await tester.tap(tab);
           for (var i = 0; i < 4; i++) {
             await tester.pump(const Duration(milliseconds: 200));
           }
@@ -93,7 +104,7 @@ void main() {
     step('pdf apply');
     final title = r.blocks.firstWhere((b) => b.text == 'تقرير الجرد الشهري');
     final res = await applyPdfEdits(
-        bytes, [ReplaceTextEdit(title, 'تقرير الجرد السنوي'), const AddTextEdit(0, 100, 100, 'Device note')], await loadPdfFonts());
+        bytes, [ReplaceTextEdit(title, 'تقرير الجرد السنوي'), const AddTextEdit(0, 100, 400, 'Device note')], await loadPdfFonts());
     final d2 = await PdfDocument.openData(res.bytes, sourceName: 'b');
     final after = (await loadTextBlocks(d2, 0)).blocks.map((b) => b.text).toList();
     step('pdf after $after');
@@ -136,7 +147,12 @@ void main() {
     var lastGot = 0;
     var total = 0;
     var stop = false;
+    var shown = 0;
     final first = await fetchAndroidUpdate(u.version, u.apk!, cancelled: () => stop, onProgress: (g, t) {
+      if (g * 20 ~/ t > shown) {
+        shown = g * 20 ~/ t;
+        step('update progress $g / $t');
+      }
       lastGot = g;
       total = t;
       if (g > t * 0.15) stop = true; // نوقف بعد 15% مثل ضغط "إيقاف"
@@ -162,5 +178,5 @@ void main() {
     expect(again?.path, file.path);
     expect(sw.elapsedMilliseconds, lessThan(3000), reason: 'ما ينزل مرة ثانية');
     step('update all ok');
-  }, timeout: const Timeout(Duration(minutes: 15)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }

@@ -24,6 +24,8 @@ sleep 2
 kill $LOGPID 2>/dev/null || true
 echo "===== NEXA steps ====="
 grep -a "NEXA-STEP" build/logcat.txt | tail -80
+echo "===== downloader ====="
+grep -a -i -E "bbflight|BackgroundDownloader|TaskWorker|WM-|WorkManager|UIDT" build/logcat.txt | tail -60
 echo "===== crashes ====="
 grep -a -E "FATAL|SIGSEGV|SIGABRT|Abort message|backtrace|AndroidRuntime" -A25 build/logcat.txt | head -200
 exit $RC

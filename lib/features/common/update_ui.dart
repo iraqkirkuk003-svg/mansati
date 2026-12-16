@@ -155,6 +155,7 @@ Future<void> checkUpdateInteractive(BuildContext context, String current) async 
 Future<File?> _androidDownload(BuildContext context, UpdateInfo u, String url) async {
   final cached = await completedAndroidUpdate(u.version);
   if (cached != null) return cached;
+  await requestUpdateNotificationPermission();
   if (!context.mounted) return null;
   final file = await runTask<File?>(context, 'جارٍ تنزيل التحديث ${u.version}', cancelLabel: 'إيقاف', quietCancel: true, (t) async {
     final f = await fetchAndroidUpdate(u.version, url, cancelled: () => t.cancelled, onProgress: (got, total) {
