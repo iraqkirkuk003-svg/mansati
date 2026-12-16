@@ -221,6 +221,10 @@ void main() {
 
   test('ملف PDF حقيقي من ليبر أوفيس (مسافات مكتوبة، جدول): قراءة دقيقة وتعديل خلية', () async {
     final src = File('test/fixtures/libreoffice_letter.pdf').readAsBytesSync();
+    final dd = await PdfDocument.openData(src, sourceName: 'dbg');
+    // ignore: avoid_print
+    print('chars:\n${(await debugPageChars(dd, 0, limit: 40)).join('\n')}');
+    await dd.dispose();
     final blocks = await blocksOf(src);
     final texts = blocks.map((b) => b.text).toList();
     // ignore: avoid_print

@@ -651,3 +651,35 @@ Future<Uint8List> singlePage(Uint8List source, int pageIndex) async {
     await src.dispose();
   }
 }
+
+/// للفحص: كل حرف بالصفحة مثل ما يقراه المحرك (الرمز، مولّد؟، الحدود، الكائن).
+Future<List<String>> debugPageChars(PdfDocument doc, int pageIndex, {int limit = 60}) {
+  return doc.useNativeDocumentHandle((h) {
+    final p = _p;
+    final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
+    final tp = p.FPDFText_LoadPage(page);
+    final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
+    final fr = calloc<pb.FS_RECTF>();
+    try {
+      final out = <String>[];
+      final n = math.min(p.FPDFText_CountChars(tp), limit);
+      for (var i = 0; i < n; i++) {
+        final c = p.FPDFText_GetUnicode(tp, i);
+        p.FPDFText_GetCharBox(tp, i, l, r, b, t);
+        p.FPDFText_GetLooseCharBox(tp, i, fr);
+        out.add('$i U+${c.toRadixString(16)} gen=${p.FPDFText_IsGenerated(tp, i)} '
+            'tight=${l.value.toStringAsFixed(2)}..${r.value.toStringAsFixed(2)} '
+            'loose=${fr.ref.left.toStringAsFixed(2)}..${fr.ref.right.toStringAsFixed(2)} obj=${p.FPDFText_GetTextObject(tp, i).address}');
+      }
+      return out;
+    } finally {
+      calloc.free(l);
+      calloc.free(r);
+      calloc.free(b);
+      calloc.free(t);
+      calloc.free(fr);
+      p.FPDFText_ClosePage(tp);
+      p.FPDF_ClosePage(page);
+    }
+  });
+}
