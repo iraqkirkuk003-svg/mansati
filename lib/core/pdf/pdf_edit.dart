@@ -24,6 +24,7 @@ class PdfTextBlock {
     required this.color,
     required this.rtl,
     required this.objects,
+    this.removable = true,
   });
 
   /// رقم الصفحة يبدأ من 0.
@@ -40,6 +41,10 @@ class PdfTextBlock {
 
   /// أرقام كائنات النص بالصفحة الي ينرسم منها (تنحذف كلها لما يتعدل).
   final List<int> objects;
+
+  /// false = النص جوه مجموعة بيها رسوم ثانية (خلفية، خطوط)، فحذفها يمسح غيره:
+  /// هنا القديم يتغطى بالأبيض بدل ما ينحذف.
+  final bool removable;
 }
 
 /// تعديل على ملف PDF.
@@ -231,8 +236,27 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       final g = _geom(p, page);
       final objIndex = <int, int>{};
       final n = p.FPDFPage_CountObjects(page);
+      // الكتابة جوه مجموعة (مثل الي يضيفها نيكسا) تنحسب على المجموعة كلها
+      final locked = <int>{};
+      void mapForm(pb.FPDF_PAGEOBJECT form, int top, int depth) {
+        if (depth > 8) return;
+        final k = p.FPDFFormObj_CountObjects(form);
+        for (var j = 0; j < k; j++) {
+          final child = p.FPDFFormObj_GetObject(form, j);
+          objIndex[child.address] = top;
+          final t = p.FPDFPageObj_GetType(child);
+          if (t == pb.FPDF_PAGEOBJ_FORM) {
+            mapForm(child, top, depth + 1);
+          } else if (t != pb.FPDF_PAGEOBJ_TEXT) {
+            locked.add(top);
+          }
+        }
+      }
+
       for (var i = 0; i < n; i++) {
-        objIndex[p.FPDFPage_GetObject(page, i).address] = i;
+        final o = p.FPDFPage_GetObject(page, i);
+        objIndex[o.address] = i;
+        if (p.FPDFPageObj_GetType(o) == pb.FPDF_PAGEOBJ_FORM) mapForm(o, i, 0);
       }
       final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
       final chars = <_Ch>[];
@@ -245,7 +269,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           if (p.FPDFText_GetCharBox(tp, i, l, r, b, t) == 0) continue;
           final o = p.FPDFText_GetTextObject(tp, i);
           final oi = objIndex[o.address];
-          if (oi == null) continue; // جوه كائن مجموعة (Form): ما ينعدل منفرد
+          if (oi == null) continue;
           final rect = g.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
           chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i)));
@@ -317,6 +341,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       final byObj = <int, int>{};
       for (var i = 0; i < runs.length; i++) {
         for (final c in runs[i]) {
+          if (locked.contains(c.obj)) continue;
           final prev = byObj[c.obj];
           if (prev == null) {
             byObj[c.obj] = i;
@@ -348,15 +373,17 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           rect = rect.union(c.rect);
         }
         final sizes = [for (final c in all) c.size]..sort();
-        final objs = {for (final r in parts) for (final c in r) c.obj}.toList()..sort();
+        final objs = {for (final r in parts) for (final c in r) if (!locked.contains(c.obj)) c.obj}.toList()..sort();
+        final removable = parts.every((r) => r.every((c) => !locked.contains(c.obj)));
         blocks.add(PdfTextBlock(
           page: pageIndex,
           rect: rect,
           text: text,
           fontSize: sizes[sizes.length ~/ 2],
-          color: _fillColor(p, p.FPDFPage_GetObject(page, objs.first)),
+          color: _fillColor(p, p.FPDFPage_GetObject(page, all.first.obj)),
           rtl: rtl,
-          objects: objs,
+          objects: removable ? objs : const [],
+          removable: removable,
         ));
       }
       blocks.sort((a, b) => a.rect.top != b.rect.top ? a.rect.top.compareTo(b.rect.top) : b.rect.right.compareTo(a.rect.right));
@@ -370,8 +397,10 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
 
 bool _rtlText(String s) => s.runes.any(_isArabic);
 
-/// الطبقة الجديدة لصفحة (نصوص، صور، تغطية) مرسومة بإحداثيات العرض.
-Future<Uint8List> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
+/// الإضافات الجديدة لصفحة، كل وحدة (نص، صورة، تغطية) بصفحة مستقلة بالطبقة
+/// حتى تنضاف ككائن منفصل وتنعدل أو تنحذف بعدين لحالها.
+/// ترجع الملف وعدد الوحدات.
+Future<(Uint8List, int)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
   final doc = pw.Document();
   final w = g.displayWidth, h = g.displayHeight;
   final children = <pw.Widget>[
@@ -422,12 +451,14 @@ Future<Uint8List> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, 
         break;
     }
   }
-  doc.addPage(pw.Page(
-    pageFormat: PdfPageFormat(w, h, marginAll: 0),
-    margin: pw.EdgeInsets.zero,
-    build: (_) => pw.SizedBox(width: w, height: h, child: pw.Stack(overflow: pw.Overflow.visible, children: children)),
-  ));
-  return doc.save();
+  for (final child in children) {
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat(w, h, marginAll: 0),
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.SizedBox(width: w, height: h, child: pw.Stack(overflow: pw.Overflow.visible, children: [child])),
+    ));
+  }
+  return (await doc.save(), children.length);
 }
 
 /// يطبق التعديلات على الملف ويرجع ملف PDF جديد. الأصل ما يتغير.
@@ -456,7 +487,14 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
             final remove = <int>{};
             final covers = <DRect>[];
             for (final e in list) {
-              if (e is ReplaceTextEdit) remove.addAll(e.block.objects.where((i) => i < n));
+              if (e is ReplaceTextEdit) {
+                if (e.block.removable) {
+                  remove.addAll(e.block.objects.where((i) => i < n));
+                } else {
+                  final r = e.block.rect;
+                  covers.add(DRect(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1));
+                }
+              }
               if (e is EraseEdit) {
                 final er = e.rect.normalized();
                 var partial = false;
@@ -500,21 +538,24 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
               }
             }
             if (overlay != null) {
-              final buf = malloc<ffi.Uint8>(overlay.length);
-              buf.asTypedList(overlay.length).setAll(0, overlay);
-              final src = p.FPDF_LoadMemDocument64(buf.cast(), overlay.length, ffi.nullptr);
+              final data = overlay.$1;
+              final buf = malloc<ffi.Uint8>(data.length);
+              buf.asTypedList(data.length).setAll(0, data);
+              final src = p.FPDF_LoadMemDocument64(buf.cast(), data.length, ffi.nullptr);
               if (src == ffi.nullptr) {
                 malloc.free(buf);
                 throw StateError('ما انبنت طبقة التعديل');
               }
               keep.add((buf: buf, doc: src.address));
-              final xo = p.FPDF_NewXObjectFromPage(dest, src, 0);
-              if (xo == ffi.nullptr) throw StateError('ما انضافت طبقة التعديل');
-              final form = p.FPDF_NewFormObjectFromXObject(xo);
               final m = plan.geom.overlayMatrix();
-              p.FPDFPageObj_Transform(form, m[0], m[1], m[2], m[3], m[4], m[5]);
-              p.FPDFPage_InsertObject(page, form);
-              p.FPDF_CloseXObject(xo);
+              for (var k = 0; k < overlay.$2; k++) {
+                final xo = p.FPDF_NewXObjectFromPage(dest, src, k);
+                if (xo == ffi.nullptr) throw StateError('ما انضافت طبقة التعديل');
+                final form = p.FPDF_NewFormObjectFromXObject(xo);
+                p.FPDFPageObj_Transform(form, m[0], m[1], m[2], m[3], m[4], m[5]);
+                p.FPDFPage_InsertObject(page, form);
+                p.FPDF_CloseXObject(xo);
+              }
             }
             if (p.FPDFPage_GenerateContent(page) == 0) throw StateError('ما انحفظت الصفحة ${pageIndex + 1}');
           } finally {
