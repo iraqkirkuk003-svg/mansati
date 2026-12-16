@@ -143,9 +143,20 @@ def output_text(f):
     if ext in ('.csv', '.txt'):
         return f.read_bytes().decode('utf-8-sig'), True
     if ext == '.pdf':
-        from pypdf import PdfReader
-        r = PdfReader(str(f))
-        return ' '.join(pg.extract_text() or '' for pg in r.pages), True
+        # مو استخراج النص (يلخبط ترتيب العربي)، بل مكان كل حرف مرسوم فعلاً بالصفحة:
+        # حروف كل سطر من اليمين لليسار = نفس ترتيب القراءة العربية
+        import pdfplumber
+        lines = []
+        with pdfplumber.open(str(f)) as pdf:
+            for pg in pdf.pages:
+                rows = {}
+                for ch in pg.chars:
+                    key = round(ch['top'] / 3)
+                    rows.setdefault(key, []).append(ch)
+                for key in sorted(rows):
+                    chars = sorted(rows[key], key=lambda c: -c['x0'])
+                    lines.append(''.join(c['text'] for c in chars))
+        return '\n'.join(lines), True
     return '', True
 
 mdir = out / 'matrix'
@@ -184,17 +195,23 @@ if mf.exists():
                         part = part.strip()
                         if not part:
                             continue
-                        # الفقرة الطويلة ممكن تنقسم على سطرين بالـ PDF: كلمة كلمة
-                        words += part.split() if len(part) > 40 else [part]
+                        words.append(part)
+                def found(w):
+                    return any(v in hay or v[::-1] in hay for v in num_variants(w) if v)
                 for w in words:
-                    vs = num_variants(w)
-                    if not any(v in hay or v[::-1] in hay or v in rev for v in vs if v):
-                        missing.append(w)
+                    if found(w):
+                        continue
+                    # PDF: الخلية الطويلة تنلف على أكثر من سطر، فكل كلمة لازم تكون مرسومة كاملة
+                    # (نقبلها كلمة كلمة بس إذا كل كلماتها حرفين أو أكثر)
+                    ws = w.split()
+                    if f.suffix == '.pdf' and len(ws) > 1 and all(len(x) >= 2 for x in ws) and all(found(x) for x in ws):
+                        continue
+                    missing.append(w)
             arabic = any(re.search('[\u0600-\u06FF]', c) for c in source_cells(src))
             rtl_ok = rtl or not arabic or f.suffix in ('.csv', '.txt', '.pdf')
             good = not missing and rtl_ok
             failures += 0 if good else 1
-            print('matrix', 'OK' if good else 'FAIL', name, '' if good else f'missing={missing[:6]} rtl={rtl} text={text[:300]!r}')
+            print('matrix', 'OK' if good else 'FAIL', name, '' if good else f'missing={missing[:6]} rtl={rtl} text={text[:600]!r}')
         except Exception as e:  # noqa
             failures += 1
             print('matrix FAIL', name, 'لا ينفتح:', e)

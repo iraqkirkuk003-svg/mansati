@@ -18,7 +18,6 @@ import '../features/ids/scanner_screen.dart';
 import '../features/pdf_tools/pdf_tools_screen.dart';
 import '../features/reader/reader_screen.dart';
 import '../sections.dart';
-import 'section_screen.dart';
 import 'settings_screen.dart';
 import '../theme.dart';
 
@@ -205,7 +204,6 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final search = sectionGroups.expand((g) => g.sections).firstWhere((s) => s.title == 'البحث الشامل');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
       child: Container(
@@ -243,8 +241,9 @@ class _Hero extends StatelessWidget {
             color: Colors.white.withValues(alpha: dark ? 0.10 : 0.18),
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
+              key: const Key('hero_search'),
               borderRadius: BorderRadius.circular(16),
-              onTap: () => openSection(context, search),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                 child: Row(children: [
@@ -323,28 +322,111 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// شاشة القسم القديم بالاسم (الأقسام المدموجة تفتحها كتبويبات).
+Widget pageFor(String title) => switch (title) {
+      'القارئ' => const ReaderScreen(),
+      'المحوّل' => const ConverterScreen(),
+      'أدوات PDF' => const PdfToolsScreen(),
+      'المدقق الذكي' => const CheckerScreen(),
+      'المستمسكات' => const IdsScreen(),
+      'الماسح' => const ScannerScreen(),
+      'الصور الشخصية' => const IdsScreen(start: 1),
+      'التعديل الجماعي' => const BatchScreen(),
+      'مستخرج الجداول' => const AiScreen(focus: 'table'),
+      'الذكاء الاصطناعي' => const AiScreen(),
+      'الترجمة' => const AiScreen(focus: 'translate'),
+      'الطباعة' => const PrintScreen(),
+      'التعبئة' => const FillScreen(),
+      'البحث الشامل' => const SearchScreen(),
+      'النسخ الاحتياطي' => const BackupScreen(),
+      'المزامنة والنقل' => const TransferScreen(),
+      'المحرر' => const EditorScreen(),
+      'تعديل الصور' => const ImageEditScreen(),
+      'ملفات الأشخاص' => const PersonsScreen(),
+      _ => throw ArgumentError('قسم غير معروف: $title'),
+    };
+
+const _tabIcons = <String, IconData>{
+  'القارئ': Icons.menu_book_rounded,
+  'المحرر': Icons.edit_note_rounded,
+  'الطباعة': Icons.print_rounded,
+  'المحوّل': Icons.swap_horiz_rounded,
+  'مستخرج الجداول': Icons.table_chart_rounded,
+  'تعديل الصور': Icons.auto_fix_normal_rounded,
+  'الماسح': Icons.document_scanner_rounded,
+  'التعديل الجماعي': Icons.auto_fix_high_rounded,
+  'التعبئة': Icons.dynamic_feed_rounded,
+  'الذكاء الاصطناعي': Icons.auto_awesome_rounded,
+  'الترجمة': Icons.translate_rounded,
+  'المستمسكات': Icons.badge_rounded,
+  'الصور الشخصية': Icons.portrait_rounded,
+  'ملفات الأشخاص': Icons.folder_shared_rounded,
+  'المزامنة والنقل': Icons.sync_rounded,
+  'النسخ الاحتياطي': Icons.backup_rounded,
+};
+
+const _tabLabels = <String, String>{
+  'مستخرج الجداول': 'جداول الصور',
+  'الذكاء الاصطناعي': 'الذكاء',
+  'التعديل الجماعي': 'تعديل جماعي',
+  'المستمسكات': 'الطباعة',
+  'الصور الشخصية': 'صور شخصية',
+  'المزامنة والنقل': 'النقل',
+  'النسخ الاحتياطي': 'النسخ',
+};
+
 void openSection(BuildContext context, Section s) {
-  final Widget page = switch (s.title) {
-    'القارئ' => const ReaderScreen(),
-    'المحوّل' => const ConverterScreen(),
-    'أدوات PDF' => const PdfToolsScreen(),
-    'المدقق الذكي' => const CheckerScreen(),
-    'المستمسكات' => const IdsScreen(),
-    'الماسح' => const ScannerScreen(),
-    'الصور الشخصية' => const IdsScreen(start: 1),
-    'التعديل الجماعي' => const BatchScreen(),
-    'مستخرج الجداول' => const AiScreen(focus: 'table'),
-    'الذكاء الاصطناعي' => const AiScreen(),
-    'الترجمة' => const AiScreen(focus: 'translate'),
-    'الطباعة' => const PrintScreen(),
-    'التعبئة' => const FillScreen(),
-    'البحث الشامل' => const SearchScreen(),
-    'النسخ الاحتياطي' => const BackupScreen(),
-    'المزامنة والنقل' => const TransferScreen(),
-    'المحرر' => const EditorScreen(),
-    'تعديل الصور' => const ImageEditScreen(),
-    'ملفات الأشخاص' => const PersonsScreen(),
-    _ => SectionScreen(section: s),
-  };
+  final Widget page;
+  if (s.tabs.isEmpty) {
+    page = pageFor(s.title);
+  } else {
+    page = SectionHub(
+      tabs: [
+        for (final t in s.tabs) (label: _tabLabels[t] ?? t, icon: _tabIcons[t] ?? s.icon, build: () => pageFor(t)),
+      ],
+    );
+  }
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+}
+
+typedef HubTab = ({String label, IconData icon, Widget Function() build});
+
+/// قسم مدموج: كل قسم قديم تبويب تحت. التبويب ينبني أول ما ينفتح ويبقى محفوظ
+/// (الشغل الي بيه ما يضيع لما تتنقل بين التبويبات).
+class SectionHub extends StatefulWidget {
+  const SectionHub({super.key, required this.tabs});
+  final List<HubTab> tabs;
+
+  @override
+  State<SectionHub> createState() => _SectionHubState();
+}
+
+class _SectionHubState extends State<SectionHub> {
+  var _i = 0;
+  late final List<Widget?> _built = List.filled(widget.tabs.length, null);
+
+  @override
+  Widget build(BuildContext context) {
+    _built[_i] ??= widget.tabs[_i].build();
+    return Scaffold(
+      body: IndexedStack(
+        index: _i,
+        children: [for (final w in _built) w ?? const SizedBox.shrink()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _i,
+        height: 64,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        onDestinationSelected: (i) => setState(() => _i = i),
+        destinations: [
+          for (var i = 0; i < widget.tabs.length; i++)
+            NavigationDestination(
+              key: Key('hub_tab_$i'),
+              icon: Icon(widget.tabs[i].icon),
+              label: widget.tabs[i].label,
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -12,6 +12,8 @@ import 'package:image/image.dart' as img;
 import 'package:nexa/features/checker/checker_screen.dart';
 import 'package:nexa/features/ids/scanner_screen.dart';
 import 'package:nexa/main.dart';
+import 'package:nexa/features/search/search_screen.dart';
+import 'package:nexa/screens/home_screen.dart';
 import 'package:nexa/screens/settings_screen.dart';
 import 'package:nexa/sections.dart';
 import 'package:nexa/theme.dart';
@@ -112,6 +114,22 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           expect(tester.takeException(), isNull, reason: 'خطأ بقسم $t');
           await _shot(tester, '${tag}_${titles.indexWhere((x) => x.$2 == t).toString().padLeft(2, '0')}');
+          // القسم المدموج: نفتح كل تبويب بيه ونتأكد ينبني بدون خطأ وبشاشته الصح
+          final sec = sectionGroups[si].sections.firstWhere((x) => x.title == t);
+          if (sec.tabs.isNotEmpty) {
+            expect(find.byType(SectionHub), findsOneWidget, reason: '$t لازم ينفتح كتبويبات');
+            for (var j = 0; j < sec.tabs.length; j++) {
+              await tester.tap(find.byKey(Key('hub_tab_$j')));
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 400));
+              expect(tester.takeException(), isNull, reason: 'خطأ بتبويب ${sec.tabs[j]} داخل $t');
+              expect(find.byType(pageFor(sec.tabs[j]).runtimeType, skipOffstage: true), findsWidgets,
+                  reason: 'تبويب ${sec.tabs[j]} ما ظهر');
+              await _shot(tester, '${tag}_${titles.indexWhere((x) => x.$2 == t).toString().padLeft(2, '0')}_tab$j');
+            }
+          } else {
+            expect(find.byType(SectionHub), findsNothing);
+          }
           // رجوع للرئيسية
           final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
           expect(nav.canPop(), isTrue, reason: 'قسم $t ما انفتح');
@@ -119,6 +137,17 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           await tester.pump(const Duration(milliseconds: 500));
         }
+        // البحث الشامل من شريط البحث بالرئيسية
+        await tester.tap(find.byKey(const Key('sheet_0')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byKey(const Key('hero_search')).hitTestable().first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SearchScreen), findsOneWidget, reason: 'البحث الشامل ما انفتح من الرئيسية');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await tester.pump(const Duration(milliseconds: 600));
         // الإعدادات
         await tester.tap(find.byTooltip('الإعدادات'));
         await tester.pump();

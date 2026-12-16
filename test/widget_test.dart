@@ -11,7 +11,7 @@ void main() {
     await tester.pumpWidget(MansatiApp(state: AppState(prefs)));
     await tester.pumpAndSettle();
     expect(find.text('NEXA نيكسا'), findsWidgets);
-    expect(find.text('القارئ'), findsOneWidget);
+    expect(find.text('ملفاتي'), findsOneWidget);
   });
 
   testWidgets('شاشة الترحيب أول مرة: 4 صفحات ثم الرئيسية، وما ترجع بعدها', (tester) async {
@@ -29,7 +29,7 @@ void main() {
     expect(find.text('ابدأ'), findsOneWidget);
     await tester.tap(find.byKey(const Key('onb_next')));
     await tester.pumpAndSettle();
-    expect(find.text('القارئ'), findsOneWidget);
+    expect(find.text('ملفاتي'), findsOneWidget);
     expect(prefs.getBool('onboarded'), isTrue);
     expect(AppState(prefs).onboarded, isTrue);
   });
@@ -41,6 +41,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onb_skip')));
     await tester.pumpAndSettle();
-    expect(find.text('القارئ'), findsOneWidget);
+    expect(find.text('ملفاتي'), findsOneWidget);
   });
 }

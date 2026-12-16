@@ -8,6 +8,7 @@ class Section {
     required this.icon,
     required this.color,
     required this.phase,
+    this.tabs = const [],
   });
 
   final String title;
@@ -17,6 +18,9 @@ class Section {
 
   /// المرحلة الي ينبني بيها القسم (حسب ملف المطور).
   final int phase;
+
+  /// الأقسام القديمة المدموجة بهذا القسم (تنفتح كتبويبات تحت).
+  final List<String> tabs;
 }
 
 class SectionGroup {
@@ -28,25 +32,20 @@ class SectionGroup {
 const sectionGroups = <SectionGroup>[
   SectionGroup('الملفات', [
     Section(
-      title: 'القارئ',
-      subtitle: 'PDF، وورد، إكسل، بوربوينت، صور',
-      icon: Icons.menu_book_rounded,
+      title: 'ملفاتي',
+      subtitle: 'قراءة، تعديل وطباعة كل الملفات',
+      icon: Icons.folder_open_rounded,
       color: Color(0xFF3B82F6),
       phase: 3,
+      tabs: ['القارئ', 'المحرر', 'الطباعة'],
     ),
     Section(
-      title: 'المحوّل',
-      subtitle: 'من أي صيغة لأي صيغة',
+      title: 'التحويل',
+      subtitle: 'من أي صيغة لأي صيغة، وجداول الصور',
       icon: Icons.swap_horiz_rounded,
       color: Color(0xFF8B5CF6),
       phase: 3,
-    ),
-    Section(
-      title: 'المحرر',
-      subtitle: 'تعديل، حفظ، تراجع، نسخ ولصق',
-      icon: Icons.edit_note_rounded,
-      color: Color(0xFF0EA5E9),
-      phase: 3,
+      tabs: ['المحوّل', 'مستخرج الجداول'],
     ),
     Section(
       title: 'أدوات PDF',
@@ -56,25 +55,12 @@ const sectionGroups = <SectionGroup>[
       phase: 6,
     ),
     Section(
-      title: 'التعبئة',
-      subtitle: 'قالب + جدول = ملفات جاهزة',
-      icon: Icons.dynamic_feed_rounded,
-      color: Color(0xFFF59E0B),
-      phase: 6,
-    ),
-    Section(
-      title: 'تعديل الصور',
-      subtitle: 'مسح كتابة أو إزالة أي شيء، قص وإضاءة',
+      title: 'الصور',
+      subtitle: 'مسح كتابة أو كائن، ومسح ضوئي للورق',
       icon: Icons.auto_fix_normal_rounded,
       color: Color(0xFFE11D48),
       phase: 6,
-    ),
-    Section(
-      title: 'الطباعة',
-      subtitle: 'كل الصفحات أو صفحات محددة',
-      icon: Icons.print_rounded,
-      color: Color(0xFF64748B),
-      phase: 4,
+      tabs: ['تعديل الصور', 'الماسح'],
     ),
   ]),
   SectionGroup('التدقيق والذكاء', [
@@ -86,85 +72,38 @@ const sectionGroups = <SectionGroup>[
       phase: 5,
     ),
     Section(
-      title: 'التعديل الجماعي',
-      subtitle: 'غيّر معلومة في عدة ملفات معاً',
-      icon: Icons.auto_fix_high_rounded,
+      title: 'العمليات الجماعية',
+      subtitle: 'تعديل عدة ملفات معاً، وتعبئة القوالب',
+      icon: Icons.dynamic_feed_rounded,
       color: Color(0xFF2563EB),
       phase: 5,
+      tabs: ['التعديل الجماعي', 'التعبئة'],
     ),
     Section(
-      title: 'مستخرج الجداول',
-      subtitle: 'من صورة إلى ملف قابل للتعديل',
-      icon: Icons.table_chart_rounded,
-      color: Color(0xFF9333EA),
-      phase: 6,
-    ),
-    Section(
-      title: 'الذكاء الاصطناعي',
-      subtitle: 'يفهم الصورة وينشئ مثلها',
+      title: 'الذكاء والترجمة',
+      subtitle: 'يفهم الصورة وينشئ مثلها، وترجمة',
       icon: Icons.auto_awesome_rounded,
       color: Color(0xFFD946EF),
       phase: 6,
-    ),
-    Section(
-      title: 'الترجمة',
-      subtitle: 'إنجليزي ↔ عربي',
-      icon: Icons.translate_rounded,
-      color: Color(0xFF6366F1),
-      phase: 6,
+      tabs: ['الذكاء الاصطناعي', 'الترجمة'],
     ),
   ]),
-  SectionGroup('المستمسكات', [
+  SectionGroup('المستمسكات والربط', [
     Section(
       title: 'المستمسكات',
-      subtitle: 'قوالب جاهزة وقياسات دقيقة',
+      subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
       icon: Icons.badge_rounded,
       color: Color(0xFFF97316),
       phase: 4,
+      tabs: ['المستمسكات', 'الصور الشخصية', 'ملفات الأشخاص'],
     ),
     Section(
-      title: 'الماسح',
-      subtitle: 'صوّر الورقة فتخرج كأنها مسح ضوئي',
-      icon: Icons.document_scanner_rounded,
-      color: Color(0xFFEAB308),
-      phase: 4,
-    ),
-    Section(
-      title: 'الصور الشخصية',
-      subtitle: 'خلفية، قص، قياس، نسخ',
-      icon: Icons.portrait_rounded,
-      color: Color(0xFFEC4899),
-      phase: 4,
-    ),
-    Section(
-      title: 'ملفات الأشخاص',
-      subtitle: 'كل مستمسكات الشخص بمكان واحد',
-      icon: Icons.folder_shared_rounded,
-      color: Color(0xFFA16207),
-      phase: 4,
-    ),
-  ]),
-  SectionGroup('الربط والأمان', [
-    Section(
-      title: 'المزامنة والنقل',
-      subtitle: 'هاتف ↔ لابتوب، واي فاي وGoogle Drive',
+      title: 'المزامنة والنسخ',
+      subtitle: 'هاتف ↔ لابتوب، Google Drive، ونسخ احتياطي',
       icon: Icons.sync_rounded,
       color: Color(0xFF06B6D4),
       phase: 7,
-    ),
-    Section(
-      title: 'البحث الشامل',
-      subtitle: 'بالاسم أو الرقم حتى داخل الصور',
-      icon: Icons.manage_search_rounded,
-      color: Color(0xFF0284C7),
-      phase: 7,
-    ),
-    Section(
-      title: 'النسخ الاحتياطي',
-      subtitle: 'حفظ تلقائي لكل البيانات',
-      icon: Icons.backup_rounded,
-      color: Color(0xFF475569),
-      phase: 7,
+      tabs: ['المزامنة والنقل', 'النسخ الاحتياطي'],
     ),
   ]),
 ];
