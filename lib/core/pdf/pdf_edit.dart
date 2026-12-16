@@ -25,13 +25,17 @@ class PdfTextBlock {
     required this.rtl,
     required this.objects,
     this.removable = true,
-  });
+    DRect? rect0,
+  }) : rect0 = rect0 ?? rect;
 
   /// رقم الصفحة يبدأ من 0.
   final int page;
 
   /// مكانه بإحداثيات العرض.
   final DRect rect;
+
+  /// مكانه على الصفحة بدون تدوير (اتجاه الكتابة الأصلي)، للكتابة البديلة.
+  final DRect rect0;
   final String text;
   final double fontSize;
 
@@ -261,6 +265,15 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
     final tp = p.FPDFText_LoadPage(page);
     try {
       final g = _geom(p, page);
+      // الترتيب والسطور تنحسب على الصفحة بدون تدوير (هناك الكتابة أفقية مثل ما انكتبت)،
+      // وبالآخر الحدود تتحول لمكانها بالعرض المدوّر
+      final g0 = PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height);
+      DRect toShown(DRect r0) {
+        final (x1, y1) = g0.toPage(r0.left, r0.top);
+        final (x2, y2) = g0.toPage(r0.right, r0.bottom);
+        return g.rectToDisplay(math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2));
+      }
+
       final objIndex = <int, int>{};
       final n = p.FPDFPage_CountObjects(page);
       // الكتابة جوه مجموعة (مثل الي يضيفها نيكسا) تنحسب على المجموعة كلها
@@ -298,7 +311,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           final o = p.FPDFText_GetTextObject(tp, i);
           final oi = objIndex[o.address];
           if (oi == null) continue;
-          final rect = g.rectToDisplay(l.value, b.value, r.value, t.value);
+          final rect = g0.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
           final prev = chars.isEmpty ? null : chars.last;
           if (prev != null &&
@@ -318,7 +331,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
             continue;
           }
           final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
-              ? g.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
+              ? g0.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
               : rect;
           final loose = lr.width > 0 && lr.height > 0 ? lr : rect;
           // شكل "لا/لأ/لإ" المدموج: بعض البرامج (ليبر أوفيس) تقسمه حرفين ويحط اللام يسار الألف،
@@ -441,7 +454,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         final removable = parts.every((r) => r.every((c) => !locked.contains(c.obj)));
         blocks.add(PdfTextBlock(
           page: pageIndex,
-          rect: rect,
+          rect: toShown(rect),
+          rect0: rect,
           text: text,
           fontSize: sizes[sizes.length ~/ 2],
           color: _fillColor(p, pb.FPDF_PAGEOBJECT.fromAddress(all.first.raw)),
@@ -464,13 +478,15 @@ bool _rtlText(String s) => s.runes.any(_isArabic);
 /// الإضافات الجديدة لصفحة، كل وحدة (نص، صورة، تغطية) بصفحة مستقلة بالطبقة
 /// حتى تنضاف ككائن منفصل وتنعدل أو تنحذف بعدين لحالها.
 /// ترجع الملف وعدد الوحدات.
-Future<(Uint8List, int)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
+Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
   final doc = pw.Document();
-  final w = g.displayWidth, h = g.displayHeight;
-  final children = <pw.Widget>[
+  // الصفحة بدون تدوير: الكتابة البديلة تنكتب باتجاه النص الأصلي حتى لو الصفحة مدوّرة
+  final g0 = PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height);
+  final children = <(pw.Widget, PageGeom)>[
     for (final c in covers)
-      pw.Positioned(left: c.left, top: c.top, child: pw.Container(width: c.width, height: c.height, color: PdfColors.white)),
+      (pw.Positioned(left: c.left, top: c.top, child: pw.Container(width: c.width, height: c.height, color: PdfColors.white)), g),
   ];
+  final w = g.displayWidth;
   pw.Widget text(String s, double size, int color) => pw.Text(
         s,
         style: pw.TextStyle(font: fonts.regular, fontSize: size, color: PdfColor.fromInt(color), lineSpacing: 0, wordSpacing: 1.7),
@@ -480,49 +496,60 @@ Future<(Uint8List, int)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> c
   for (final e in edits) {
     switch (e) {
       case ReplaceTextEdit():
-        final r = e.block.rect;
+        final r = e.block.rect0;
         final lines = '\n'.allMatches(e.text).length + 1;
         final lineH = e.fontSize * 1.75;
         final boxH = math.max(r.height, lineH * lines);
         final top = r.cy - boxH / 2;
         final rtl = _rtlText(e.text);
+        final w0 = g0.displayWidth;
         // العربي يبدأ من نفس الحافة اليمنى للقديم، والإنجليزي من نفس الحافة اليسرى
-        children.add(rtl
-            ? pw.Positioned(
-                right: w - r.right,
-                top: top,
-                child: pw.Container(height: boxH, alignment: pw.Alignment.centerRight, child: text(e.text, e.fontSize, e.color)))
-            : pw.Positioned(
-                left: r.left,
-                top: top,
-                child: pw.Container(height: boxH, alignment: pw.Alignment.centerLeft, child: text(e.text, e.fontSize, e.color))));
+        children.add((
+          rtl
+              ? pw.Positioned(
+                  right: w0 - r.right,
+                  top: top,
+                  child: pw.Container(height: boxH, alignment: pw.Alignment.centerRight, child: text(e.text, e.fontSize, e.color)))
+              : pw.Positioned(
+                  left: r.left,
+                  top: top,
+                  child: pw.Container(height: boxH, alignment: pw.Alignment.centerLeft, child: text(e.text, e.fontSize, e.color))),
+          g0
+        ));
       case AddTextEdit():
         final rtl = _rtlText(e.text);
-        children.add(rtl
-            ? pw.Positioned(right: w - e.x, top: e.y, child: text(e.text, e.fontSize, e.color))
-            : pw.Positioned(left: e.x, top: e.y, child: text(e.text, e.fontSize, e.color)));
+        children.add((
+          rtl
+              ? pw.Positioned(right: w - e.x, top: e.y, child: text(e.text, e.fontSize, e.color))
+              : pw.Positioned(left: e.x, top: e.y, child: text(e.text, e.fontSize, e.color)),
+          g
+        ));
       case AddImageEdit():
-        children.add(pw.Positioned(
-          left: e.rect.left,
-          top: e.rect.top,
-          child: pw.SizedBox(
-            width: e.rect.width,
-            height: e.rect.height,
-            child: pw.Image(pw.MemoryImage(e.bytes), fit: pw.BoxFit.fill),
+        children.add((
+          pw.Positioned(
+            left: e.rect.left,
+            top: e.rect.top,
+            child: pw.SizedBox(
+              width: e.rect.width,
+              height: e.rect.height,
+              child: pw.Image(pw.MemoryImage(e.bytes), fit: pw.BoxFit.fill),
+            ),
           ),
+          g
         ));
       case EraseEdit():
         break;
     }
   }
-  for (final child in children) {
+  for (final (child, pg) in children) {
+    final pw0 = pg.displayWidth, ph0 = pg.displayHeight;
     doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat(w, h, marginAll: 0),
+      pageFormat: PdfPageFormat(pw0, ph0, marginAll: 0),
       margin: pw.EdgeInsets.zero,
-      build: (_) => pw.SizedBox(width: w, height: h, child: pw.Stack(overflow: pw.Overflow.visible, children: [child])),
+      build: (_) => pw.SizedBox(width: pw0, height: ph0, child: pw.Stack(overflow: pw.Overflow.visible, children: [child])),
     ));
   }
-  return (await doc.save(), children.length);
+  return (await doc.save(), [for (final (_, pg) in children) pg.overlayMatrix()]);
 }
 
 /// يطبق التعديلات على الملف ويرجع ملف PDF جديد. الأصل ما يتغير.
@@ -611,8 +638,8 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
                 throw StateError('ما انبنت طبقة التعديل');
               }
               keep.add((buf: buf, doc: src.address));
-              final m = plan.geom.overlayMatrix();
-              for (var k = 0; k < overlay.$2; k++) {
+              for (var k = 0; k < overlay.$2.length; k++) {
+                final m = overlay.$2[k];
                 final xo = p.FPDF_NewXObjectFromPage(dest, src, k);
                 if (xo == ffi.nullptr) throw StateError('ما انضافت طبقة التعديل');
                 final form = p.FPDF_NewFormObjectFromXObject(xo);

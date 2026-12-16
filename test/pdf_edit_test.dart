@@ -254,4 +254,24 @@ void main() {
       expect(after, contains(t), reason: 'ما لازم يتأثر: $t');
     }
   });
+
+  test('صفحة مدوّرة 90 (ملف حقيقي): النص ينقرا بنفس الدقة، والتعديل بنفس اتجاه الكتابة', () async {
+    final src = File('test/fixtures/libreoffice_letter_rotated.pdf').readAsBytesSync();
+    final blocks = await blocksOf(src);
+    final texts = blocks.map((b) => b.text).toList();
+    // ignore: avoid_print
+    print('rotated real: $texts');
+    for (final t in ['كتاب رسمي - مديرية الشؤون الإدارية', 'Reference No. 2026/417', 'سامر عطية نوري', 'عريف', '94512077']) {
+      expect(texts, contains(t), reason: t);
+    }
+    final rank = blocks.firstWhere((b) => b.text == 'عريف');
+    // بالعرض المدوّر الكلمة عمودية (أطول من عرضها)
+    expect(rank.rect.height, greaterThan(rank.rect.width));
+    final res = await applyPdfEdits(src, [ReplaceTextEdit(rank, 'رئيس عرفاء')], fonts);
+    File('${out.path}/rotated_real_edited.pdf').writeAsBytesSync(res.bytes);
+    final after = (await blocksOf(res.bytes)).map((b) => b.text).toList();
+    expect(after, contains('رئيس عرفاء'));
+    expect(after, isNot(contains('عريف')));
+    expect(after, contains('سامر عطية نوري'));
+  });
 }
