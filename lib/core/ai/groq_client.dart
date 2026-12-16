@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// المفتاح ينضاف وقت البناء من سر GitHub (GROQ_API_KEY)، وما ينكتب بالكود.
 const _builtInKey = String.fromEnvironment('GROQ_API_KEY');
 
@@ -18,7 +20,7 @@ class GroqException implements Exception {
 class GroqClient {
   GroqClient({String? apiKey, http.Client? client})
       : _key = (apiKey == null || apiKey.isEmpty) ? _builtInKey : apiKey,
-        _http = client ?? http.Client();
+        _http = client ?? NexaHttpClient();
 
   final String _key;
   final http.Client _http;

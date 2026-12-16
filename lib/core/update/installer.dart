@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// ينزّل ملف التحديث مع التقدّم وإمكانية الإلغاء.
 /// إذا انقطع الاتصال (مثلاً طلعت من البرنامج والهاتف وگّف الشبكة عنه، أو النت ضعيف)
 /// يعيد المحاولة بروحه ويكمل من حيث وقف (بدون ما يبدي من الصفر).
@@ -16,7 +18,7 @@ Future<File> downloadUpdate(
   Duration retryDelay = const Duration(seconds: 2),
   Duration stallTimeout = const Duration(seconds: 30),
 }) async {
-  final c = client ?? http.Client();
+  final c = client ?? NexaHttpClient();
   await target.parent.create(recursive: true);
   // جزء نازل من قبل (انقطع أو وگّفه المستخدم): نكمل منه بدل ما نبدي من الصفر
   var got = await target.exists() ? await target.length() : 0, total = 0;

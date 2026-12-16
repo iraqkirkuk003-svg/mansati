@@ -47,6 +47,7 @@ flutter:
     - assets/brand/banner.jpg
     - assets/fonts/NotoNaskhArabic-Regular.ttf
     - assets/fonts/NotoNaskhArabic-Bold.ttf
+    - assets/certs/cacert.pem
   fonts:
     - family: Tajawal
       fonts:

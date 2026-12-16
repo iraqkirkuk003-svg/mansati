@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// مكان الإصدارات على GitHub.
 const updateRepo = 'iraqkirkuk003-svg/mansati';
 const releasesPage = 'https://github.com/$updateRepo/releases/latest';
@@ -60,7 +62,7 @@ Future<UpdateInfo?> checkForUpdate(String current, {http.Client? client}) async 
 
 /// بدون واجهة GitHub: صفحة "آخر إصدار" تحوّل لرابط بيه رقم الإصدار، وروابط الملفات معروفة.
 Future<UpdateInfo?> _checkWeb(String current, http.Client? client) async {
-  final c = client ?? http.Client();
+  final c = client ?? NexaHttpClient();
   try {
     final req = http.Request('GET', Uri.parse(releasesPage))..followRedirects = false;
     final res = await c.send(req).timeout(const Duration(seconds: 20));
@@ -83,7 +85,7 @@ Future<UpdateInfo?> _checkWeb(String current, http.Client? client) async {
 }
 
 Future<UpdateInfo?> _checkApi(String current, http.Client? client) async {
-  final c = client ?? http.Client();
+  final c = client ?? NexaHttpClient();
   try {
     final r = await c.get(
       Uri.parse('https://api.github.com/repos/$updateRepo/releases/latest'),

@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// ملف بالدرايف.
 class DriveFile {
   DriveFile({required this.id, required this.name, this.size, this.modified});
@@ -32,7 +34,7 @@ typedef TokenProvider = Future<String> Function({bool force});
 
 /// تعامل مباشر ويه Google Drive API v3 (رفع، قائمة، تنزيل، حذف) داخل مجلد نيكسا.
 class DriveClient {
-  DriveClient(this._token, {http.Client? client}) : _http = client ?? http.Client();
+  DriveClient(this._token, {http.Client? client}) : _http = client ?? NexaHttpClient();
   final TokenProvider _token;
   final http.Client _http;
 

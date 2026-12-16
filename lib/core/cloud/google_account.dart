@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+
+import '../net/http_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -17,7 +19,7 @@ class GoogleAccount {
   static const _kEmail = 'google_email';
   static const _kRefresh = 'google_refresh_token';
 
-  final _http = http.Client();
+  final _http = NexaHttpClient();
   bool _inited = false;
   GoogleSignInAccount? _android;
   OAuthTokens? _desktop;

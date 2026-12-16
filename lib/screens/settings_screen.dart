@@ -260,7 +260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             key: const Key('check_update'),
             leading: const Icon(Icons.system_update_rounded),
             title: const Text('التحقق من وجود تحديث'),
-            subtitle: const Text('يقارن إصدارك بآخر إصدار منشور، ويفتح رابط التنزيل المناسب لجهازك'),
+            subtitle: const Text('يقارن إصدارك بآخر إصدار منشور، وينزّل التحديث ويثبّته من داخل البرنامج'),
             onTap: () => checkUpdateInteractive(context, appVersion),
           ),
           const ListTile(
