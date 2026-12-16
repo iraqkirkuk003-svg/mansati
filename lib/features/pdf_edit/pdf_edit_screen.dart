@@ -79,8 +79,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     final doc = _doc!;
     final r = await loadTextBlocks(doc, _page);
     final g = r.geom;
-    // دقة العرض: حوالي 2 بكسل لكل نقطة
-    const scale = 2.0;
+    // دقة العرض: حوالي 2 بكسل لكل نقطة، بس أطول ضلع ما يتجاوز 2400 بكسل
+    // (ملفات الماسحات تكون صفحاتها ضخمة، وصورة 5000×7000 تخلّص ذاكرة الهاتف ويتسكر البرنامج)
+    final longest = g.displayWidth > g.displayHeight ? g.displayWidth : g.displayHeight;
+    final scale = (2400 / longest).clamp(0.05, 2.0);
     final page = doc.pages[_page];
     final pw = (g.displayWidth * scale).round(), ph = (g.displayHeight * scale).round();
     final pi = await page.render(

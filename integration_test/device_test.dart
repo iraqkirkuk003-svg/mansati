@@ -156,7 +156,13 @@ void main() {
           pageFormat: PdfPageFormat.a4,
           margin: pw.EdgeInsets.zero,
           build: (_) => pw.Image(pw.MemoryImage(img.encodeJpg(big, quality: 85)), fit: pw.BoxFit.fill)));
+    // صفحة ضخمة مثل ملفات الماسحات (مقاسها بالبكسل: 2480×3508 نقطة)
+    final huge = pw.Document()
+      ..addPage(pw.Page(
+          pageFormat: const PdfPageFormat(2480, 3508),
+          build: (_) => pw.Center(child: pw.Text('Huge scanned page', style: const pw.TextStyle(fontSize: 90)))));
     final files = <String, Uint8List>{
+      'huge': await huge.save(),
       'libreoffice': libreLetter,
       'form': formPdf,
       'rotated': rotatedLetter,
