@@ -147,11 +147,14 @@ bool _isLtrStrong(int c) =>
 bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE70 && c <= 0xFE7F && c != 0xFE73);
 
 class _Ch {
-  _Ch(this.code, this.rect, this.obj, this.size);
+  _Ch(this.code, this.rect, this.obj, this.size, this.raw);
   final int code;
   final DRect rect;
   final int obj;
   final double size;
+
+  /// عنوان كائن النص نفسه (حتى لو جوه مجموعة)، للون.
+  final int raw;
 }
 
 /// يرتب حروف سطر واحد (مرسومة بأي ترتيب) لنص منطقي يُقرأ ويتعدل.
@@ -272,7 +275,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           if (oi == null) continue;
           final rect = g.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
-          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i)));
+          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address));
         }
       } finally {
         calloc.free(l);
@@ -380,7 +383,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           rect: rect,
           text: text,
           fontSize: sizes[sizes.length ~/ 2],
-          color: _fillColor(p, p.FPDFPage_GetObject(page, all.first.obj)),
+          color: _fillColor(p, pb.FPDF_PAGEOBJECT.fromAddress(all.first.raw)),
           rtl: rtl,
           objects: removable ? objs : const [],
           removable: removable,
