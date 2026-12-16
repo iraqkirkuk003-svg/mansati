@@ -234,4 +234,97 @@ if (cs / 'corrected_synth.docx').exists():
     good = t.cell(3, 4).text == 'رئيس عرفاء' and t.cell(5, 5).text == 'نينوى' and d.paragraphs[0].text == 'قائمة الأفراد للتدقيق'
     print('checker_synth docx', 'OK' if good else 'FAIL', t.cell(3, 4).text, t.cell(5, 5).text)
     ok &= good
+
+# ───────── فحص ثاني بطريقة مختلفة: مو "موجود بأي مكان"، بل كل خلية بنفس صفها وعمودها ─────────
+def cellnorm(v):
+    if v is None:
+        return ''
+    if isinstance(v, float) and v == int(v):
+        v = int(v)
+    t = norm(v)
+    try:
+        f = float(t)
+        t = f'{f:g}' if f != int(f) else str(int(f))
+    except ValueError:
+        pass
+    return t
+
+def trim(grid):
+    g = [[cellnorm(c) for c in r] for r in grid]
+    g = [r for r in g if any(r)]
+    w = max((max((i + 1 for i, c in enumerate(r) if c), default=0) for r in g), default=0)
+    return [r[:w] + [''] * (w - len(r[:w])) for r in g]
+
+def grids(path):
+    path = pathlib.Path(path)
+    ext = path.suffix.lower()
+    if ext == '.xlsx':
+        return [trim(ws.iter_rows(values_only=True)) for ws in openpyxl.load_workbook(path).worksheets]
+    if ext == '.xls':
+        wb = xlrd.open_workbook(str(path))
+        return [trim(sh.row_values(r) for r in range(sh.nrows)) for sh in wb.sheets() if sh.visibility == 0]
+    if ext == '.csv':
+        return [trim(csv.reader(io.StringIO(path.read_bytes().decode('utf-8-sig'))))]
+    if ext == '.docx':
+        return [trim([c.text for c in r.cells] for r in t.rows) for t in docx.Document(path).tables]
+    if ext == '.pptx':
+        out = []
+        for sl in pptx.Presentation(path).slides:
+            for sh in sl.shapes:
+                if sh.has_table:
+                    out.append(trim([c.text for c in r.cells] for r in sh.table.rows))
+        return out
+    return []
+
+if mf.exists():
+    sfail = 0
+    checked = 0
+    for name, info in sorted(manifest.items()):
+        src = info['source']
+        f = mdir / name
+        if src == 'images.png' or src.endswith('.txt'):
+            continue
+        sg = [g for g in grids(pathlib.Path('test/fixtures') / src) if g]
+        if f.suffix == '.pdf':
+            # كل صف من الجدول لازم كل خلاياه مرسومة على نفس السطر بالصفحة (ترتيب الصف ما انكسر)
+            text, _ = output_text(f)
+            lines = [norm(l) for l in text.split('\n')]
+            bad = []
+            for g in sg:
+                for row in g:
+                    cells = [c for c in row if c and len(c) <= 30 and re.fullmatch(r'[\w]+', c)]
+                    if len(cells) < 2:
+                        continue
+                    if not any(all(c in l or c[::-1] in l for c in cells) for l in lines):
+                        bad.append(row)
+            checked += 1
+            sfail += bool(bad)
+            print('structure', 'OK' if not bad else 'FAIL', name, '' if not bad else f'rows split={bad[:2]}')
+            continue
+        if f.suffix not in ('.xlsx', '.csv', '.docx', '.pptx'):
+            continue
+        og = [g for g in grids(f) if g]
+        # الشرائح بالمصدر: ورقة النص مالتها مو جدول، ونقارن الجداول بس
+        if info['conversion'].startswith('xlsx_csv') and src.endswith('.xlsx'):
+            idx = int(name.rsplit('__', 1)[1].split('.')[0])
+            sg = [sg[idx]]
+        if src.endswith('.docx') and f.suffix in ('.pptx',) :
+            pass
+        missing = []
+        for g in sg:
+            if not any(o == g or (len(o) >= len(g) and any(o[i:i + len(g)] == g for i in range(len(o) - len(g) + 1))) for o in og):
+                # أول خلية مختلفة بأقرب جدول، حتى نعرف وين بالضبط
+                best = max(og, key=lambda o: sum(a == b for ra, rb in zip(o, g) for a, b in zip(ra, rb)), default=[])
+                diff = next(((r, c, best[r][c] if r < len(best) and c < len(best[r]) else None, g[r][c])
+                             for r in range(len(g)) for c in range(len(g[r]))
+                             if not (r < len(best) and c < len(best[r]) and best[r][c] == g[r][c])), None)
+                missing.append(diff)
+        # ملفات بلا جداول (مثلاً وورد ← بوربوينت بنص بس) ما تنطبق
+        if not og and f.suffix in ('.docx', '.pptx') and not any(len(g[0]) > 1 for g in sg):
+            continue
+        checked += 1
+        sfail += bool(missing)
+        print('structure', 'OK' if not missing else 'FAIL', name, '' if not missing else f'first diff (row, col, got, want)={missing[:3]}')
+    print('structure summary:', checked, 'outputs,', sfail, 'failures')
+    ok &= sfail == 0
 sys.exit(0 if ok else 1)
