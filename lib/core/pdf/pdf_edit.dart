@@ -26,6 +26,7 @@ class PdfTextBlock {
     required this.objects,
     this.removable = true,
     DRect? rect0,
+    this.frame = 0,
   }) : rect0 = rect0 ?? rect;
 
   /// رقم الصفحة يبدأ من 0.
@@ -34,8 +35,11 @@ class PdfTextBlock {
   /// مكانه بإحداثيات العرض.
   final DRect rect;
 
-  /// مكانه على الصفحة بدون تدوير (اتجاه الكتابة الأصلي)، للكتابة البديلة.
+  /// مكانه بإطار تكون بيه كتابته أفقية ([frame])، للكتابة البديلة بنفس الاتجاه.
   final DRect rect0;
+
+  /// اتجاه سطره (0..3 ربع دورة) بالنسبة للصفحة.
+  final int frame;
   final String text;
   final double fontSize;
 
@@ -158,7 +162,10 @@ bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE
 bool _follower(int c) => _isMark(c) || c == 0x20 || c == 0xA0;
 
 class _Ch {
-  _Ch(this.code, this.rect, this.obj, this.size, this.raw, this.loose);
+  _Ch(this.code, this.rect, this.obj, this.size, this.raw, this.loose, this.frame);
+
+  /// إطار اتجاه الكتابة (0..3 ربع دورة).
+  final int frame;
   final int code;
 
   /// حدود الحبر (شكل الحرف نفسه).
@@ -265,12 +272,13 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
     final tp = p.FPDFText_LoadPage(page);
     try {
       final g = _geom(p, page);
-      // الترتيب والسطور تنحسب على الصفحة بدون تدوير (هناك الكتابة أفقية مثل ما انكتبت)،
-      // وبالآخر الحدود تتحول لمكانها بالعرض المدوّر
-      final g0 = PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height);
-      DRect toShown(DRect r0) {
-        final (x1, y1) = g0.toPage(r0.left, r0.top);
-        final (x2, y2) = g0.toPage(r0.right, r0.bottom);
+      // كل حرف ينحسب بإطار تكون بيه كتابته أفقية (حسب اتجاه سطره الحقيقي بالملف):
+      // نص الملف الأصلي بصفحة مدوّرة، ونص مضاف بالعرض، كلهم ينقرون صح.
+      // وبالآخر الحدود تتحول لمكانها بالعرض.
+      final frames = [for (var q = 0; q < 4; q++) PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height, rotation: q)];
+      DRect toShown(DRect r0, int q) {
+        final (x1, y1) = frames[q].toPage(r0.left, r0.top);
+        final (x2, y2) = frames[q].toPage(r0.right, r0.bottom);
         return g.rectToDisplay(math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2));
       }
 
@@ -300,7 +308,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       }
       final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
       final fr = calloc<pb.FS_RECTF>();
-      final chars = <_Ch>[];
+      final mx = calloc<pb.FS_MATRIX>();
+      final allChars = <_Ch>[];
       try {
         final count = p.FPDFText_CountChars(tp);
         for (var i = 0; i < count; i++) {
@@ -311,43 +320,52 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           final o = p.FPDFText_GetTextObject(tp, i);
           final oi = objIndex[o.address];
           if (oi == null) continue;
-          final rect = g0.rectToDisplay(l.value, b.value, r.value, t.value);
+          // اتجاه السطر الحقيقي: ربع دورة (0، 90، 180، 270)
+          var q = 0;
+          if (p.FPDFText_GetMatrix(tp, i, mx) != 0) {
+            final ang = math.atan2(mx.ref.b, mx.ref.a);
+            q = ((ang / (math.pi / 2)).round() % 4 + 4) % 4;
+          }
+          final gq = frames[q];
+          final rect = gq.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
-          final prev = chars.isEmpty ? null : chars.last;
+          final prev = allChars.isEmpty ? null : allChars.last;
           if (prev != null &&
               prev.raw == o.address &&
+              prev.frame == q &&
               (prev.rect.left - rect.left).abs() < 0.01 &&
               (prev.rect.right - rect.right).abs() < 0.01 &&
               (prev.rect.top - rect.top).abs() < 0.01 &&
               (prev.rect.bottom - rect.bottom).abs() < 0.01) {
             // شكل واحد بحرفين. بشكل "لا" اللام دائماً أول (المحرك أحياناً يطلعهم بالعكس: إ ثم ل)
             if (prev.extra.isEmpty && _isAlef(prev.code) && _isLam(c)) {
-              final swapped = _Ch(c, prev.rect, prev.obj, prev.size, prev.raw, prev.loose);
+              final swapped = _Ch(c, prev.rect, prev.obj, prev.size, prev.raw, prev.loose, q);
               swapped.extra.add(prev.code);
-              chars[chars.length - 1] = swapped;
+              allChars[allChars.length - 1] = swapped;
             } else {
               prev.extra.add(c);
             }
             continue;
           }
           final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
-              ? g0.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
+              ? gq.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
               : rect;
           final loose = lr.width > 0 && lr.height > 0 ? lr : rect;
           // شكل "لا/لأ/لإ" المدموج: بعض البرامج (ليبر أوفيس) تقسمه حرفين ويحط اللام يسار الألف،
           // وهذا مستحيل بالكتابة العربية (اللام قبل الألف = يمينها). فنرجعهم وحدة وحدة بالترتيب الصح.
           if (prev != null &&
               prev.raw == o.address &&
+              prev.frame == q &&
               _isLam(prev.code) &&
               _isAlef(c) &&
               prev.extra.isEmpty &&
               prev.loose.cx < loose.cx) {
-            final merged = _Ch(prev.code, prev.rect.union(rect), prev.obj, prev.size, prev.raw, prev.loose.union(loose));
+            final merged = _Ch(prev.code, prev.rect.union(rect), prev.obj, prev.size, prev.raw, prev.loose.union(loose), q);
             merged.extra.add(c);
-            chars[chars.length - 1] = merged;
+            allChars[allChars.length - 1] = merged;
             continue;
           }
-          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address, loose));
+          allChars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address, loose, q));
         }
       } finally {
         calloc.free(l);
@@ -355,7 +373,13 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         calloc.free(b);
         calloc.free(t);
         calloc.free(fr);
+        calloc.free(mx);
       }
+
+      final blocks = <PdfTextBlock>[];
+      for (final q in [0, 1, 2, 3]) {
+      final chars = [for (final c in allChars) if (c.frame == q) c];
+      if (chars.isEmpty) continue;
 
       // سطور: الحرف ينضم للسطر إذا مركزه داخل حزمة السطر (الهمزة فوك الألف، الحركات،
       // والياء النازلة كلها تبقى بسطرها). الحزمة = ارتفاع الحروف الاعتيادية بالسطر.
@@ -430,7 +454,6 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       for (var i = 0; i < runs.length; i++) {
         (groups[find(i)] ??= []).add(i);
       }
-      final blocks = <PdfTextBlock>[];
       for (final idx in groups.values) {
         bool ink(_Ch c) => c.code != 0x20 && c.code != 0xA0;
         final parts = [for (final i in idx) if (runs[i].any(ink)) runs[i]]
@@ -454,8 +477,9 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         final removable = parts.every((r) => r.every((c) => !locked.contains(c.obj)));
         blocks.add(PdfTextBlock(
           page: pageIndex,
-          rect: toShown(rect),
+          rect: toShown(rect, q),
           rect0: rect,
+          frame: q,
           text: text,
           fontSize: sizes[sizes.length ~/ 2],
           color: _fillColor(p, pb.FPDF_PAGEOBJECT.fromAddress(all.first.raw)),
@@ -463,6 +487,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           objects: removable ? objs : const [],
           removable: removable,
         ));
+      }
       }
       blocks.sort((a, b) => a.rect.top != b.rect.top ? a.rect.top.compareTo(b.rect.top) : b.rect.right.compareTo(a.rect.right));
       return (geom: g, blocks: blocks);
@@ -480,8 +505,7 @@ bool _rtlText(String s) => s.runes.any(_isArabic);
 /// ترجع الملف وعدد الوحدات.
 Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
   final doc = pw.Document();
-  // الصفحة بدون تدوير: الكتابة البديلة تنكتب باتجاه النص الأصلي حتى لو الصفحة مدوّرة
-  final g0 = PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height);
+  // الكتابة البديلة تنكتب باتجاه سطر النص الأصلي (إطار الكتلة)، حتى لو الصفحة مدوّرة
   final children = <(pw.Widget, PageGeom)>[
     for (final c in covers)
       (pw.Positioned(left: c.left, top: c.top, child: pw.Container(width: c.width, height: c.height, color: PdfColors.white)), g),
@@ -497,12 +521,13 @@ Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits
     switch (e) {
       case ReplaceTextEdit():
         final r = e.block.rect0;
+        final gb = PageGeom(left: g.left, bottom: g.bottom, width: g.width, height: g.height, rotation: e.block.frame);
         final lines = '\n'.allMatches(e.text).length + 1;
         final lineH = e.fontSize * 1.75;
         final boxH = math.max(r.height, lineH * lines);
         final top = r.cy - boxH / 2;
         final rtl = _rtlText(e.text);
-        final w0 = g0.displayWidth;
+        final w0 = gb.displayWidth;
         // العربي يبدأ من نفس الحافة اليمنى للقديم، والإنجليزي من نفس الحافة اليسرى
         children.add((
           rtl
@@ -514,7 +539,7 @@ Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits
                   left: r.left,
                   top: top,
                   child: pw.Container(height: boxH, alignment: pw.Alignment.centerLeft, child: text(e.text, e.fontSize, e.color))),
-          g0
+          gb
         ));
       case AddTextEdit():
         final rtl = _rtlText(e.text);
