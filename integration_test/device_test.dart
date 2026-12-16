@@ -292,6 +292,22 @@ void main() {
     final other = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 120']);
     final bat = File('${base.path}\\upd.bat')
       ..writeAsStringSync(windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd'));
+    // تشخيص: نفس السكربت بس يطبع كل خطوة
+    final dbg = File('${base.path}\\dbg.bat')
+      ..writeAsStringSync(bat.readAsStringSync().replaceFirst('@echo off', '@echo on').replaceAll(' >nul', '').replaceAll('(goto) 2>nul & del "%~f0"', 'echo END'));
+    final pr = await Process.start('cmd', ['/c', dbg.path]);
+    final outBuf = StringBuffer();
+    pr.stdout.transform(const SystemEncoding().decoder).listen(outBuf.write);
+    pr.stderr.transform(const SystemEncoding().decoder).listen(outBuf.write);
+    await pr.exitCode.timeout(const Duration(seconds: 25), onTimeout: () {
+      pr.kill();
+      return -1;
+    });
+    for (final line in outBuf.toString().split('\n').take(60)) {
+      step('BAT> ${line.trimRight()}');
+    }
+    final st = File('${to.path}\\started.txt');
+    if (st.existsSync()) st.deleteSync();
     final sw = Stopwatch()..start();
     await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
     var ok = false;
