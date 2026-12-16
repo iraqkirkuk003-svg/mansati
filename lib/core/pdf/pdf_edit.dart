@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:pdf/pdf.dart' show PdfColor, PdfColors, PdfPageFormat;
+import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfium_dart/pdfium_dart.dart' as pb;
 import 'package:pdfrx/pdfrx.dart';
@@ -521,12 +521,12 @@ bool _rtlText(String s) => s.runes.any(_isArabic);
 /// الإضافات الجديدة لصفحة، كل وحدة (نص، صورة، تغطية) بصفحة مستقلة بالطبقة
 /// حتى تنضاف ككائن منفصل وتنعدل أو تنحذف بعدين لحالها.
 /// ترجع الملف وعدد الوحدات.
-Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> covers, PdfFonts fonts) async {
+Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits, List<({DRect rect, int color})> covers, PdfFonts fonts) async {
   final doc = pw.Document();
   // الكتابة البديلة تنكتب باتجاه سطر النص الأصلي (إطار الكتلة)، حتى لو الصفحة مدوّرة
   final children = <(pw.Widget, PageGeom)>[
     for (final c in covers)
-      (pw.Positioned(left: c.left, top: c.top, child: pw.Container(width: c.width, height: c.height, color: PdfColors.white)), g),
+      (pw.Positioned(left: c.rect.left, top: c.rect.top, child: pw.Container(width: c.rect.width, height: c.rect.height, color: PdfColor.fromInt(c.color))), g),
   ];
   final w = g.displayWidth;
   pw.Widget text(String s, double size, int color) => pw.Text(
@@ -597,7 +597,8 @@ Future<(Uint8List, List<List<double>>)> _overlay(PageGeom g, List<PdfEdit> edits
 
 /// يطبق التعديلات على الملف ويرجع ملف PDF جديد. الأصل ما يتغير.
 /// المحتوى الأصلي يبقى مثل ما هو (نص حقيقي قابل للبحث والنسخ)، والي ينحذف ينحذف فعلاً من الملف.
-Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFonts fonts) async {
+/// [forceCover] للفحص بس: يتصرف كأن الحذف مو آمن (يغطي بلون الخلفية بدل الحذف).
+Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFonts fonts, {bool forceCover = false}) async {
   final doc = await PdfDocument.openData(source, sourceName: 'nexa-edit');
   try {
     final pages = <int, List<PdfEdit>>{};
@@ -611,7 +612,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
         final pageIndex = entry.key;
         final list = entry.value;
         // 1) نحسب شنو ينحذف وشنو يتغطى
-        final plan = await _inWorker(doc, _planIn, (page: pageIndex, edits: list));
+        final plan = await _inWorker(doc, _planIn, (page: pageIndex, edits: list, source: source, forceCover: forceCover));
 
         // 2) الطبقة الجديدة
         final needsOverlay = plan.covers.isNotEmpty || list.any((e) => e is! EraseEdit);
@@ -637,7 +638,8 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
 }
 
 
-({PageGeom geom, Set<int> remove, List<DRect> covers}) _planIn(({int doc, ({int page, List<PdfEdit> edits}) arg}) m) {
+({PageGeom geom, Set<int> remove, List<({DRect rect, int color})> covers}) _planIn(
+    ({int doc, ({int page, List<PdfEdit> edits, Uint8List source, bool forceCover}) arg}) m) {
           final h = m.doc, pageIndex = m.arg.page, list = m.arg.edits;
           final p = _p;
           final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
@@ -647,10 +649,14 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
             final n = p.FPDFPage_CountObjects(page);
             final remove = <int>{};
             final covers = <DRect>[];
+            // إذا الحذف طلع مو آمن نغطي بدله هذني المناطق
+            final fallback = <DRect>[];
             for (final e in list) {
               if (e is ReplaceTextEdit) {
+                final r0 = e.block.rect;
                 if (e.block.removable) {
                   remove.addAll(e.block.objects.where((i) => i < n));
+                  fallback.add(DRect(r0.left - 1, r0.top - 1, r0.right + 1, r0.bottom + 1));
                 } else {
                   final r = e.block.rect;
                   covers.add(DRect(r.left - 1, r.top - 1, r.right + 1, r.bottom + 1));
@@ -665,6 +671,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
                   if (rr == null || rr.overlapArea(er) <= 0) continue;
                   if (er.containsRect(rr)) {
                     remove.add(i);
+                    fallback.add(rr);
                   } else {
                     final type = p.FPDFPageObj_GetType(o);
                     // خلفية كاملة الصفحة ما تحتاج تغطية، بس الكتابة والصور والخطوط الي طالعة من المنطقة
@@ -675,10 +682,120 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
                 if (partial) covers.add(er);
               }
             }
-            return (geom: g, remove: remove, covers: covers);
+            final removedRects = <DRect>[
+              for (final i in remove)
+                if (_objRect(p, p.FPDFPage_GetObject(page, i), g) case final r?) r,
+            ];
+            final check = (remove.isEmpty && covers.isEmpty)
+                ? null
+                : _trialRemoval(p, m.arg.source, pageIndex, g, remove, removedRects);
+            int colorOf(DRect r) => check == null ? 0xFFFFFFFF : _ringColor(check.before, r);
+            if (check != null && (!check.safe || (m.arg.forceCover && remove.isNotEmpty))) {
+              // حذف الكائنات يخرّب باقي الصفحة (PDFium يعيد كتابة المحتوى ويضيّع ألوان/حالة الرسم
+              // الي بعدها، مثل «كتيب الخطاط»): ما نمس المحتوى الأصلي، نغطي بلون الخلفية بس
+              return (geom: g, remove: <int>{}, covers: [for (final r in [...covers, ...fallback]) (rect: r, color: colorOf(r))]);
+            }
+            return (geom: g, remove: remove, covers: [for (final r in covers) (rect: r, color: colorOf(r))]);
           } finally {
             p.FPDF_ClosePage(page);
           }
+}
+
+/// صورة صغيرة للصفحة (BGRx) بإحداثيات العرض.
+class _Snap {
+  _Snap(this.px, this.w, this.h, this.stride, this.k);
+  final Uint8List px;
+  final int w, h, stride;
+  final double k; // بكسل لكل نقطة
+}
+
+_Snap _render(pb.PDFium p, pb.FPDF_PAGE page, PageGeom g) {
+  final longest = math.max(g.displayWidth, g.displayHeight);
+  final k = 480 / longest;
+  final w = math.max(1, (g.displayWidth * k).round()), h = math.max(1, (g.displayHeight * k).round());
+  final bmp = p.FPDFBitmap_Create(w, h, 0);
+  try {
+    p.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xFFFFFFFF);
+    p.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, 0);
+    final stride = p.FPDFBitmap_GetStride(bmp);
+    final px = Uint8List.fromList(p.FPDFBitmap_GetBuffer(bmp).cast<ffi.Uint8>().asTypedList(stride * h));
+    return _Snap(px, w, h, stride, k);
+  } finally {
+    p.FPDFBitmap_Destroy(bmp);
+  }
+}
+
+/// أكثر لون يتكرر بإطار رفيع حوالين المستطيل.
+int _ringColor(_Snap s, DRect r) {
+  final counts = <int, int>{};
+  void at(double x, double y) {
+    final xi = (x * s.k).round(), yi = (y * s.k).round();
+    if (xi < 0 || yi < 0 || xi >= s.w || yi >= s.h) return;
+    final o = yi * s.stride + xi * 4;
+    final key = (s.px[o + 2] & 0xF8) << 16 | (s.px[o + 1] & 0xF8) << 8 | (s.px[o] & 0xF8);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  const pad = 3.0;
+  final l = r.left - pad, t = r.top - pad, rr = r.right + pad, bb = r.bottom + pad;
+  final sx = math.max(0.5, (rr - l) / 40), sy = math.max(0.5, (bb - t) / 12);
+  for (var x = l; x <= rr; x += sx) {
+    at(x, t);
+    at(x, bb);
+  }
+  for (var y = t; y <= bb; y += sy) {
+    at(l, y);
+    at(rr, y);
+  }
+  if (counts.isEmpty) return 0xFFFFFFFF;
+  final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+  return 0xFF000000 | best | ((best >> 5) & 0x070707);
+}
+
+/// تجربة الحذف على نسخة منفصلة: نحذف، نعيد كتابة المحتوى، نعيد فتح الصفحة من جديد
+/// ونقارن الصورة بالأصل خارج أماكن الحذف. إذا تغيّر شي ثاني = الحذف مو آمن.
+({bool safe, _Snap before}) _trialRemoval(
+    pb.PDFium p, Uint8List source, int pageIndex, PageGeom g, Set<int> remove, List<DRect> removedRects) {
+  final buf = malloc<ffi.Uint8>(source.length);
+  buf.asTypedList(source.length).setAll(0, source);
+  final d = p.FPDF_LoadMemDocument64(buf.cast(), source.length, ffi.nullptr);
+  try {
+    if (d == ffi.nullptr) throw StateError('ما انفتح الملف');
+    var page = p.FPDF_LoadPage(d, pageIndex);
+    final before = _render(p, page, g);
+    if (remove.isEmpty) {
+      p.FPDF_ClosePage(page);
+      return (safe: true, before: before);
+    }
+    final objs = [for (final i in remove) p.FPDFPage_GetObject(page, i)];
+    for (final o in objs) {
+      if (p.FPDFPage_RemoveObject(page, o) != 0) p.FPDFPageObj_Destroy(o);
+    }
+    final ok = p.FPDFPage_GenerateContent(page) != 0;
+    p.FPDF_ClosePage(page);
+    if (!ok) return (safe: false, before: before);
+    page = p.FPDF_LoadPage(d, pageIndex);
+    final after = _render(p, page, g);
+    p.FPDF_ClosePage(page);
+    if (after.w != before.w || after.h != before.h) return (safe: false, before: before);
+    final skip = [for (final r in removedRects) DRect(r.left - 2, r.top - 2, r.right + 2, r.bottom + 2)];
+    var compared = 0, changed = 0;
+    for (var y = 0; y < before.h; y++) {
+      final py = (y + 0.5) / before.k;
+      for (var x = 0; x < before.w; x++) {
+        final pxp = (x + 0.5) / before.k;
+        if (skip.any((r) => pxp >= r.left && pxp <= r.right && py >= r.top && py <= r.bottom)) continue;
+        compared++;
+        final o = y * before.stride + x * 4;
+        final dd = math.max((before.px[o] - after.px[o]).abs(),
+            math.max((before.px[o + 1] - after.px[o + 1]).abs(), (before.px[o + 2] - after.px[o + 2]).abs()));
+        if (dd > 48) changed++;
+      }
+    }
+    return (safe: compared == 0 || changed <= compared * 0.002, before: before);
+  } finally {
+    if (d != ffi.nullptr) p.FPDF_CloseDocument(d);
+    malloc.free(buf);
+  }
 }
 
 ({int removed, List<({int buf, int doc})> keep}) _applyIn(

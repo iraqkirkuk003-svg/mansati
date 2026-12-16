@@ -373,6 +373,23 @@ if (pe / 'edited.pdf').exists():
         checks['ليبر أوفيس: الرتبة الجديدة'] = h2('رئيس عرفاء')
         checks['ليبر أوفيس: القديمة انحذفت'] = not h2('عريف')
         checks['ليبر أوفيس: الباقي سليم'] = h2('سامر عطية نوري') and h2('نائب ضابط') and h2('94512077')
+    if (pe / 'libreoffice_covered.pdf').exists():
+        lt = norm(output_text(pe / 'libreoffice_covered.pdf')[0])
+        h3 = lambda x: norm(x) in lt or norm(x)[::-1] in lt
+        checks['تغطية: النص الجديد'] = h3('رئيس عرفاء')
+        checks['تغطية: الباقي سليم'] = h3('سامر عطية نوري') and h3('نائب ضابط') and h3('94512077')
+        import pypdfium2 as pdfium
+        a = pdfium.PdfDocument('test/fixtures/libreoffice_letter.pdf')[0].render(scale=1).to_pil().convert('RGB')
+        b = pdfium.PdfDocument(str(pe / 'libreoffice_covered.pdf'))[0].render(scale=1).to_pil().convert('RGB')
+        same = a.size == b.size
+        if same:
+            pa, pb_ = a.load(), b.load()
+            diff = sum(1 for y in range(0, a.size[1], 2) for x in range(0, a.size[0], 2)
+                       if max(abs(pa[x, y][i] - pb_[x, y][i]) for i in range(3)) > 48)
+            frac = diff / ((a.size[0] // 2) * (a.size[1] // 2))
+            print('pdf_edit covered diff', round(frac, 5))
+            same = frac < 0.01
+        checks['تغطية: الصفحة ما تخربت'] = same
     for k, v in checks.items():
         print('pdf_edit', 'OK' if v else 'FAIL', k)
     ok &= all(checks.values())

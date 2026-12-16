@@ -293,4 +293,19 @@ void main() {
     final e = after.firstWhere((b) => b.text == 'Edited text');
     expect(e.fontSize, closeTo(11, 1.5));
   });
+
+  test('إذا الحذف مو آمن: نغطي بلون الخلفية الحقيقي والباقي يبقى سليم', () async {
+    final src = File('test/fixtures/libreoffice_letter.pdf').readAsBytesSync();
+    final blocks = await blocksOf(src);
+    final rank = blocks.firstWhere((b) => b.text == 'عريف');
+    final res = await applyPdfEdits(src, [ReplaceTextEdit(rank, 'رئيس عرفاء')], fonts, forceCover: true);
+    expect(res.removedObjects, 0);
+    expect(res.coveredAreas, 1);
+    File('${out.path}/libreoffice_covered.pdf').writeAsBytesSync(res.bytes);
+    final after = (await blocksOf(res.bytes)).map((b) => b.text).toList();
+    expect(after, contains('رئيس عرفاء'));
+    for (final t in ['سامر عطية نوري', '94512077', 'نائب ضابط', 'الموضوع: تحديث بيانات المنتسبين']) {
+      expect(after, contains(t), reason: 'ما لازم يتأثر: $t');
+    }
+  });
 }
