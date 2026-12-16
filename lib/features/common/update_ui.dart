@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/errors.dart';
+import '../../core/update/android_update.dart';
 import '../../core/update/installer.dart';
 import '../../core/update/update_check.dart';
 import 'pick.dart';
@@ -47,6 +48,17 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
   }
   final dir = await getTemporaryDirectory();
   if (!context.mounted) return;
+  if (Platform.isAndroid) {
+    final apk = await _androidDownload(context, u, url);
+    if (apk == null || !context.mounted) return;
+    final r = await OpenFilex.open(apk.path, type: 'application/vnd.android.package-archive');
+    if (r.type != ResultType.done && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('تعذّر فتح شاشة التثبيت (${r.message}). اسمح لنيكسا بتثبيت التطبيقات من الإعدادات ثم أعد المحاولة.'),
+      ));
+    }
+    return;
+  }
   final file = await runTask(context, 'جارٍ تنزيل التحديث ${u.version}', cancelLabel: 'إيقاف', quietCancel: true, (task) async {
     final target = File('${dir.path}${Platform.pathSeparator}nexa-update-${u.version}.${Platform.isWindows ? 'zip' : 'apk'}');
     try {
@@ -133,4 +145,30 @@ Future<void> checkUpdateInteractive(BuildContext context, String current) async 
       ],
     ),
   );
+}
+
+/// تنزيل التحديث على الأندرويد بخدمة النظام (WorkManager + إشعار):
+/// يكمل حتى لو طلعت من البرنامج أو انطفت الشاشة، وإذا انقطع النت يكمل من حيث وقف.
+/// إذا ضغطت "إيقاف" يتوقف مؤقتاً، والمرة الجاية يكمل نفس الملف (ما يعيد من الصفر).
+/// وإذا الملف نازل كامل من قبل يروح للتثبيت مباشرة بدون تنزيل ثاني.
+/// تنزيل التحديث على الأندرويد بخدمة النظام (نفس [fetchAndroidUpdate]) مع شريط تقدّم.
+Future<File?> _androidDownload(BuildContext context, UpdateInfo u, String url) async {
+  final cached = await completedAndroidUpdate(u.version);
+  if (cached != null) return cached;
+  if (!context.mounted) return null;
+  final file = await runTask<File?>(context, 'جارٍ تنزيل التحديث ${u.version}', cancelLabel: 'إيقاف', quietCancel: true, (t) async {
+    final f = await fetchAndroidUpdate(u.version, url, cancelled: () => t.cancelled, onProgress: (got, total) {
+      t.update(got, total, '${(got / 1048576).toStringAsFixed(1)} من ${(total / 1048576).toStringAsFixed(1)} ميگابايت');
+    });
+    if (f == null) throw TaskCancelled();
+    return f;
+  });
+  if (file == null && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: const Text('توقّف تنزيل التحديث. ما نزل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
+      action: SnackBarAction(label: 'استئناف', onPressed: () => installUpdate(context, u)),
+    ));
+  }
+  return file;
 }

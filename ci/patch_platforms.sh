@@ -14,6 +14,10 @@ perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS"/>
 '''
 if 'android.permission.INTERNET' not in s:
     s = s.replace('<application', perms + '    <application', 1)
@@ -34,6 +38,21 @@ filters = '''            <intent-filter>
                 <data android:scheme="content" android:mimeType="*/*"/>
             </intent-filter>
 '''
+# تنزيل التحديث بالخلفية (يكمل لو طلعت من البرنامج): خدمة النظام بنوع "نقل بيانات"
+if 'xmlns:tools' not in s:
+    s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+if 'SystemForegroundService' not in s:
+    svc = '''        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+        <service
+            android:name="com.bbflight.background_downloader.UIDTJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"
+            android:foregroundServiceType="dataSync" />
+'''
+    s = s.replace('</application>', svc + '    </application>', 1)
 # النقل بالواي فاي يستخدم http محلي داخل الشبكة
 if 'usesCleartextTraffic' not in s:
     s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# يشغّل اختبارات الجهاز على محاكي أندرويد، ويطلّع البرنامج للخلفية وقت تنزيل التحديث
+# (مثل ما المستخدم يطلع من البرنامج) وبعدين يرجعه، ويحفظ سجل الجهاز كامل.
+set -uo pipefail
+adb logcat -c || true
+adb logcat -v time > build/logcat.txt 2>&1 &
+LOGPID=$!
+(
+  # لما يبدأ الاستئناف: نطلع للشاشة الرئيسية 40 ثانية ونرجع
+  for i in $(seq 1 900); do
+    if grep -q "NEXA-STEP update resume" build/logcat.txt 2>/dev/null; then
+      sleep 3
+      echo "== HOME (app to background) =="; adb shell input keyevent 3
+      sleep 40
+      echo "== back to app =="; adb shell monkey -p com.nexa.nexa -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+      break
+    fi
+    sleep 1
+  done
+) &
+flutter test integration_test/device_test.dart -d emulator-5554 --reporter expanded
+RC=$?
+sleep 2
+kill $LOGPID 2>/dev/null || true
+echo "===== NEXA steps ====="
+grep -a "NEXA-STEP" build/logcat.txt | tail -80
+echo "===== crashes ====="
+grep -a -E "FATAL|SIGSEGV|SIGABRT|Abort message|backtrace|AndroidRuntime" -A25 build/logcat.txt | head -200
+exit $RC

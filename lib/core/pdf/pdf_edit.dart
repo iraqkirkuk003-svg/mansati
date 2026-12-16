@@ -304,7 +304,14 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
               (prev.rect.right - rect.right).abs() < 0.01 &&
               (prev.rect.top - rect.top).abs() < 0.01 &&
               (prev.rect.bottom - rect.bottom).abs() < 0.01) {
-            prev.extra.add(c);
+            // شكل واحد بحرفين. بشكل "لا" اللام دائماً أول (المحرك أحياناً يطلعهم بالعكس: إ ثم ل)
+            if (prev.extra.isEmpty && _isAlef(prev.code) && _isLam(c)) {
+              final swapped = _Ch(c, prev.rect, prev.obj, prev.size, prev.raw, prev.loose);
+              swapped.extra.add(prev.code);
+              chars[chars.length - 1] = swapped;
+            } else {
+              prev.extra.add(c);
+            }
             continue;
           }
           final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
