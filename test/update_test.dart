@@ -141,7 +141,7 @@ void main() {
     expect(s, contains(r"$p.ProcessName -ieq 'NEXA'"));
     expect(s, contains(r'WaitForExit(20000)'));
     expect(s, contains(r'Stop-Process -Id 4242 -Force'));
-    expect(s, contains(r"robocopy 'C:\T\new' 'C:\Users\dell\Desktop\NEXA' /E"));
+    expect(s, contains(r"robocopy 'C:\T\new' 'C:\Users\dell\Desktop\NEXA' /E /IS /IT"));
     expect(s, contains(r"Start-Process -FilePath 'C:\Users\dell\Desktop\NEXA\NEXA.exe'"));
     expect(s, isNot(contains('tasklist')), reason: 'tasklist كان يعلگ بالتشغيل المنفصل');
     // مسار بيه علامة '

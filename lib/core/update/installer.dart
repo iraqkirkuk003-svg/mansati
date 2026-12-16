@@ -140,7 +140,8 @@ String windowsUpdaterScript({
     'if (\$p -and \$p.ProcessName -ieq ${q(name)}) {',
     '  if (-not \$p.WaitForExit(${waitSeconds * 1000})) { Stop-Process -Id $pid -Force; Start-Sleep -Milliseconds 800 }',
     '}',
-    'robocopy ${q(from)} ${q(to)} /E /R:5 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
+    // /IS /IT: ينسخ كل ملف حتى لو بنفس الحجم والوقت (بدونها robocopy يتجاوزه ويبقى القديم)
+    'robocopy ${q(from)} ${q(to)} /E /IS /IT /R:5 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
     'Start-Process -FilePath ${q('$to\\$exe')} -WorkingDirectory ${q(to)}',
     r'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force',
   ].join('\r\n');
