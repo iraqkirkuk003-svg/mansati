@@ -147,7 +147,9 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.byType(SearchScreen), findsOneWidget, reason: 'البحث الشامل ما انفتح من الرئيسية');
         tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(SearchScreen), findsNothing, reason: 'الرجوع من البحث');
         // الإعدادات
         await tester.tap(find.byTooltip('الإعدادات'));
         await tester.pump();
