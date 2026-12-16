@@ -147,9 +147,15 @@ bool _isLtrStrong(int c) =>
 bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE70 && c <= 0xFE7F && c != 0xFE73);
 
 class _Ch {
-  _Ch(this.code, this.rect, this.obj, this.size, this.raw);
+  _Ch(this.code, this.rect, this.obj, this.size, this.raw, this.loose);
   final int code;
+
+  /// حدود الحبر (شكل الحرف نفسه).
   final DRect rect;
+
+  /// حدود الحرف الكاملة (عرض التقدّم وارتفاع الخط): الحروف المتلاصقة تتلامس،
+  /// فالفراغ بيناتها يعني مسافة حقيقية (الألف الرفيعة ما تسوي فراغ وهمي).
+  final DRect loose;
   final int obj;
   final double size;
 
@@ -191,6 +197,7 @@ String lineText(List<({int code, double left, double right, double size})> chars
     (marks[bi] ??= []).add(m.code);
   }
   // كل وحدة = حرف + حركاته. الكلمات حسب المسافة المكتوبة أو الفراغ المرسوم
+  final hasSpaces = bases.any((c) => c.code == 0x20 || c.code == 0xA0);
   final words = <List<List<int>>>[[]];
   for (var i = 0; i < bases.length; i++) {
     final c = bases[i];
@@ -201,7 +208,8 @@ String lineText(List<({int code, double left, double right, double size})> chars
     if (i > 0 && words.last.isNotEmpty) {
       final gap = c.left - bases[i - 1].right;
       final em = math.max(c.size, bases[i - 1].size);
-      if (gap > em * 0.18) words.add([]);
+      // إذا الملف بيه مسافات مكتوبة نعتمدها، والفراغ لوحده لازم يكون كبير حتى ينحسب مسافة
+      if (gap > em * (hasSpaces ? 0.8 : 0.18)) words.add([]);
     }
     words.last.add([c.code, ...?extras[order[i]], ...?marks[i]]);
   }
@@ -271,6 +279,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         if (p.FPDFPageObj_GetType(o) == pb.FPDF_PAGEOBJ_FORM) mapForm(o, i, 0);
       }
       final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
+      final fr = calloc<pb.FS_RECTF>();
       final chars = <_Ch>[];
       try {
         final count = p.FPDFText_CountChars(tp);
@@ -294,13 +303,17 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
             prev.extra.add(c);
             continue;
           }
-          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address));
+          final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
+              ? g.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
+              : rect;
+          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address, lr.width > 0 && lr.height > 0 ? lr : rect));
         }
       } finally {
         calloc.free(l);
         calloc.free(r);
         calloc.free(b);
         calloc.free(t);
+        calloc.free(fr);
       }
 
       // سطور: الحرف ينضم للسطر إذا مركزه داخل حزمة السطر (الهمزة فوك الألف، الحركات،
@@ -308,7 +321,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       // الحروف أولاً (حتى تتكون السطور)، وبعدين الحركات تروح لأقرب سطر
       chars.sort((a, b) {
         final ma = _isMark(a.code) ? 1 : 0, mb = _isMark(b.code) ? 1 : 0;
-        return ma != mb ? ma - mb : a.rect.cy.compareTo(b.rect.cy);
+        return ma != mb ? ma - mb : a.loose.cy.compareTo(b.loose.cy);
       });
       final lines = <({List<_Ch> chars, double top, double bottom})>[];
       final work = <List<_Ch>>[];
@@ -319,8 +332,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         for (var i = 0; i < bands.length; i++) {
           final t = bands[i][0], b = bands[i][1];
           final pad = (b - t) * (_isMark(c.code) ? 0.9 : 0.25);
-          if (c.rect.cy >= t - pad && c.rect.cy <= b + pad) {
-            final d = (c.rect.cy - (t + b) / 2).abs();
+          if (c.loose.cy >= t - pad && c.loose.cy <= b + pad) {
+            final d = (c.loose.cy - (t + b) / 2).abs();
             if (d < bestD) {
               bestD = d;
               best = i;
@@ -329,13 +342,13 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         }
         if (best < 0) {
           work.add([c]);
-          final h = math.max(c.rect.height, c.size * 0.6);
-          bands.add([c.rect.cy - h / 2, c.rect.cy + h / 2]);
+          final h = math.max(c.loose.height, c.size * 0.6);
+          bands.add([c.loose.cy - h / 2, c.loose.cy + h / 2]);
         } else {
           work[best].add(c);
           if (!_isMark(c.code)) {
-            bands[best][0] = math.min(bands[best][0], c.rect.top);
-            bands[best][1] = math.max(bands[best][1], c.rect.bottom);
+            bands[best][0] = math.min(bands[best][0], c.loose.top);
+            bands[best][1] = math.max(bands[best][1], c.loose.bottom);
           }
         }
       }
@@ -345,11 +358,11 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       // كل سطر يتقسم لمقاطع (خلايا) حسب الفراغ الكبير
       final runs = <List<_Ch>>[];
       for (final line in lines) {
-        final ln = line.chars..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+        final ln = line.chars..sort((a, b) => a.loose.left.compareTo(b.loose.left));
         var cur = <_Ch>[ln.first];
         for (var i = 1; i < ln.length; i++) {
           final em = math.max(ln[i].size, ln[i - 1].size);
-          if (ln[i].rect.left - ln[i - 1].rect.right > em * 1.2) {
+          if (ln[i].loose.left - ln[i - 1].loose.right > em * 1.2) {
             runs.add(cur);
             cur = [];
           }
@@ -388,7 +401,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         final rtl = arabic >= latin && arabic > 0;
         final text = [
           for (final r in parts)
-            lineText([for (final c in r) (code: c.code, left: c.rect.left, right: c.rect.right, size: c.size)], rtl,
+            lineText([for (final c in r) (code: c.code, left: c.loose.left, right: c.loose.right, size: c.size)], rtl,
                 {for (var i = 0; i < r.length; i++) if (r[i].extra.isNotEmpty) i: r[i].extra}),
         ].join('\n');
         var rect = all.first.rect;

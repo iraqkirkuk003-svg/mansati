@@ -218,4 +218,36 @@ void main() {
     final texts = (await blocksOf(one)).map((b) => b.text).toList();
     expect(texts, ['Second page']);
   });
+
+  test('ملف PDF حقيقي من ليبر أوفيس (مسافات مكتوبة، جدول): قراءة دقيقة وتعديل خلية', () async {
+    final src = File('test/fixtures/libreoffice_letter.pdf').readAsBytesSync();
+    final blocks = await blocksOf(src);
+    final texts = blocks.map((b) => b.text).toList();
+    // ignore: avoid_print
+    print('libreoffice: $texts');
+    for (final t in [
+      'كتاب رسمي - مديرية الشؤون الإدارية',
+      'الموضوع: تحديث بيانات المنتسبين',
+      'يرجى تحديث البيانات المرفقة قبل نهاية الشهر الحالي.',
+      'Reference No. 2026/417',
+      'سامر عطية نوري',
+      'عريف',
+      '94512077',
+      'نائب ضابط',
+      'مع التقدير',
+    ]) {
+      expect(texts, contains(t), reason: t);
+    }
+    final rank = blocks.firstWhere((b) => b.text == 'عريف');
+    final res = await applyPdfEdits(src, [ReplaceTextEdit(rank, 'رئيس عرفاء')], fonts);
+    File('${out.path}/libreoffice_edited.pdf').writeAsBytesSync(res.bytes);
+    final after = (await blocksOf(res.bytes)).map((b) => b.text).toList();
+    // ignore: avoid_print
+    print('libreoffice after: $after');
+    expect(after, contains('رئيس عرفاء'));
+    expect(after, isNot(contains('عريف')));
+    for (final t in ['سامر عطية نوري', '94512077', 'نائب ضابط', 'الموضوع: تحديث بيانات المنتسبين']) {
+      expect(after, contains(t), reason: 'ما لازم يتأثر: $t');
+    }
+  });
 }

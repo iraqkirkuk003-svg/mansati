@@ -367,6 +367,12 @@ if (pe / 'edited.pdf').exists():
     import pdfplumber
     with pdfplumber.open(str(pe / 'edited.pdf')) as pdf:
         checks['الصورة المضافة'] = len(pdf.pages[0].images) >= 1
+    if (pe / 'libreoffice_edited.pdf').exists():
+        lt = norm(output_text(pe / 'libreoffice_edited.pdf')[0])
+        h2 = lambda x: norm(x) in lt or norm(x)[::-1] in lt
+        checks['ليبر أوفيس: الرتبة الجديدة'] = h2('رئيس عرفاء')
+        checks['ليبر أوفيس: القديمة انحذفت'] = not h2('عريف')
+        checks['ليبر أوفيس: الباقي سليم'] = h2('سامر عطية نوري') and h2('نائب ضابط') and h2('94512077')
     for k, v in checks.items():
         print('pdf_edit', 'OK' if v else 'FAIL', k)
     ok &= all(checks.values())
