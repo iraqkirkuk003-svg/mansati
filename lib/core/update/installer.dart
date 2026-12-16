@@ -119,12 +119,19 @@ Future<Directory> extractUpdateZip(File zip, Directory out) async {
 
 /// سكربت ويندوز: ينتظر نيكسا تتسكر، ينسخ الملفات الجديدة فوق القديمة، ويرجع يفتحها.
 /// الإعدادات والملفات المحفوظة ما تتأثر (هي بمجلد ثاني بالجهاز).
-String windowsUpdaterScript({required int pid, required String from, required String to}) => [
+String windowsUpdaterScript({required int pid, required String from, required String to, String exe = 'NEXA.exe', int waitSeconds = 20}) => [
       '@echo off',
       'chcp 65001 >nul',
+      // ننتظر نيكسا يتسكر (لحد 20 ثانية)، وإذا علگ بالإغلاق نسكره بالقوة حتى ما يبقى التحديث ينتظر للأبد
+      'set /a n=0',
       ':wait',
-      'tasklist /FI "PID eq $pid" 2>nul | find "$pid" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
+      'tasklist /FI "PID eq $pid" /NH 2>nul | findstr /C:" $pid " >nul || goto copy',
+      'set /a n+=1',
+      'if %n% GEQ $waitSeconds (taskkill /PID $pid /F >nul 2>&1 & ping -n 2 127.0.0.1 >nul & goto copy)',
+      'ping -n 2 127.0.0.1 >nul',
+      'goto wait',
+      ':copy',
       'robocopy "$from" "$to" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul',
-      'start "" "$to\\NEXA.exe"',
+      'start "" "$to\\$exe"',
       '(goto) 2>nul & del "%~f0"',
     ].join('\r\n');

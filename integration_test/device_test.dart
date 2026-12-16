@@ -11,6 +11,7 @@ import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/update/android_update.dart';
+import 'package:nexa/core/update/installer.dart';
 import 'package:nexa/core/update/update_check.dart';
 import 'package:nexa/features/pdf_edit/pdf_edit_screen.dart';
 import 'package:nexa/main.dart';
@@ -252,4 +253,32 @@ void main() {
     expect(sw.elapsedMilliseconds, lessThan(3000), reason: 'ما ينزل مرة ثانية');
     step('update all ok');
   }, timeout: const Timeout(Duration(minutes: 10)));
+
+  testWidgets('ويندوز: سكربت التحديث الحقيقي — برنامج عالق بالإغلاق ينسكر بالقوة، والملفات تنسخ، ويرجع يفتح', (tester) async {
+    if (!Platform.isWindows) return;
+    final base = await Directory.systemTemp.createTemp('nexa_upd');
+    final from = Directory('${base.path}\\new')..createSync();
+    final to = Directory('${base.path}\\app')..createSync();
+    File('${from.path}\\data.txt').writeAsStringSync('v2');
+    File('${to.path}\\data.txt').writeAsStringSync('v1');
+    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "${to.path}\\started.txt"\r\n');
+    // برنامج "عالق" ما يتسكر بروحه
+    final hung = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 600']);
+    final bat = File('${base.path}\\upd.bat')
+      ..writeAsStringSync(windowsUpdaterScript(pid: hung.pid, from: from.path, to: to.path, exe: 'start.cmd', waitSeconds: 4));
+    final sw = Stopwatch()..start();
+    await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
+    var ok = false;
+    while (sw.elapsed < const Duration(seconds: 60)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (File('${to.path}\\started.txt').existsSync()) {
+        ok = true;
+        break;
+      }
+    }
+    step('updater script ${sw.elapsed.inSeconds}s ok=$ok');
+    expect(ok, isTrue, reason: 'التحديث ما كمل (بقى ينتظر البرنامج)');
+    expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2', reason: 'الملفات الجديدة انسخت');
+    expect(await hung.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }
