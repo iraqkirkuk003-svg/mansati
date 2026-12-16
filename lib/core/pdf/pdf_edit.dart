@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ffi' as ffi;
 import 'dart:math' as math;
@@ -275,9 +276,22 @@ String lineText(List<({int code, double left, double right, double size})> chars
   return unshapeArabic(flat(logical));
 }
 
+
+/// كل استدعاءات PDFium المباشرة تشتغل بعامل pdfrx نفسه (مو بالواجهة):
+/// PDFium يطلب الخطوط الناقصة من الملف عبر دوال مسجّلة بهذا العامل، ولما ينطلب منها
+/// من مكان ثاني البرنامج ينهار (ملف «كتيب الخطاط» بخطوط غير مضمّنة). والعامل يمشي
+/// الطلبات وحدة وحدة، فما يصير تداخل ويّا عرض الصفحات.
+Future<R> _inWorker<M, R>(PdfDocument doc, FutureOr<R> Function(({int doc, M arg}) m) task, M arg) async {
+  final h = await doc.useNativeDocumentHandle((h) => h);
+  return PdfrxEntryFunctions.instance.compute(task, (doc: h, arg: arg));
+}
+
 /// يقرا كل النصوص القابلة للتعديل بصفحة.
-Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument doc, int pageIndex) {
-  return doc.useNativeDocumentHandle((h) {
+Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument doc, int pageIndex) =>
+    _inWorker(doc, _loadBlocksIn, pageIndex);
+
+({PageGeom geom, List<PdfTextBlock> blocks}) _loadBlocksIn(({int doc, int arg}) m) {
+    final h = m.doc, pageIndex = m.arg;
     final p = _p;
     pdfTrace('blocks: load page $pageIndex');
     final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
@@ -518,7 +532,6 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       p.FPDFText_ClosePage(tp);
       p.FPDF_ClosePage(page);
     }
-  });
 }
 
 bool _rtlText(String s) => s.runes.any(_isArabic);
@@ -610,13 +623,40 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
       (pages[e.page] ??= []).add(e);
     }
     var removed = 0, covered = 0;
-    final keep = <({ffi.Pointer<ffi.Uint8> buf, int doc})>[];
+    final keep = <({int buf, int doc})>[];
     try {
       for (final entry in pages.entries) {
         final pageIndex = entry.key;
         final list = entry.value;
         // 1) نحسب شنو ينحذف وشنو يتغطى
-        final plan = await doc.useNativeDocumentHandle<({PageGeom geom, Set<int> remove, List<DRect> covers})>((h) {
+        final plan = await _inWorker(doc, _planIn, (page: pageIndex, edits: list));
+
+        // 2) الطبقة الجديدة
+        final needsOverlay = plan.covers.isNotEmpty || list.any((e) => e is! EraseEdit);
+        final overlay = needsOverlay ? await _overlay(plan.geom, list, plan.covers, fonts) : null;
+
+        // 3) الحذف والإضافة بالملف نفسه
+        final applied = await _inWorker(doc, _applyIn, (page: pageIndex, remove: plan.remove, overlay: overlay));
+        removed += applied.removed;
+        keep.addAll(applied.keep);
+        covered += plan.covers.length;
+      }
+      await doc.reloadPages(pageNumbersToReload: [for (final i in pages.keys) i + 1]);
+      final bytes = await doc.encodePdf();
+      return PdfEditResult(bytes, removed, covered);
+    } finally {
+      if (keep.isNotEmpty) {
+        await _inWorker(doc, _closeIn, keep);
+      }
+    }
+  } finally {
+    await doc.dispose();
+  }
+}
+
+
+({PageGeom geom, Set<int> remove, List<DRect> covers}) _planIn(({int doc, ({int page, List<PdfEdit> edits}) arg}) m) {
+          final h = m.doc, pageIndex = m.arg.page, list = m.arg.edits;
           final p = _p;
           final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
           if (page == ffi.nullptr) throw StateError('ما انفتحت الصفحة ${pageIndex + 1}');
@@ -657,14 +697,14 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
           } finally {
             p.FPDF_ClosePage(page);
           }
-        });
+}
 
-        // 2) الطبقة الجديدة
-        final needsOverlay = plan.covers.isNotEmpty || list.any((e) => e is! EraseEdit);
-        final overlay = needsOverlay ? await _overlay(plan.geom, list, plan.covers, fonts) : null;
-
-        // 3) الحذف والإضافة بالملف نفسه
-        await doc.useNativeDocumentHandle((h) {
+({int removed, List<({int buf, int doc})> keep}) _applyIn(
+    ({int doc, ({int page, Set<int> remove, (Uint8List, List<List<double>>)? overlay}) arg}) m) {
+          final h = m.doc, pageIndex = m.arg.page, overlay = m.arg.overlay;
+          final plan = (remove: m.arg.remove);
+          var removed = 0;
+          final keep = <({int buf, int doc})>[];
           final p = _p;
           final dest = pb.FPDF_DOCUMENT.fromAddress(h);
           final page = p.FPDF_LoadPage(dest, pageIndex);
@@ -685,7 +725,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
                 malloc.free(buf);
                 throw StateError('ما انبنت طبقة التعديل');
               }
-              keep.add((buf: buf, doc: src.address));
+              keep.add((buf: buf.address, doc: src.address));
               for (var k = 0; k < overlay.$2.length; k++) {
                 final m = overlay.$2[k];
                 final xo = p.FPDF_NewXObjectFromPage(dest, src, k);
@@ -700,24 +740,14 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
           } finally {
             p.FPDF_ClosePage(page);
           }
-        });
-        covered += plan.covers.length;
-      }
-      await doc.reloadPages(pageNumbersToReload: [for (final i in pages.keys) i + 1]);
-      final bytes = await doc.encodePdf();
-      return PdfEditResult(bytes, removed, covered);
-    } finally {
-      if (keep.isNotEmpty) {
-        await doc.useNativeDocumentHandle((_) {
-          for (final k in keep) {
-            _p.FPDF_CloseDocument(pb.FPDF_DOCUMENT.fromAddress(k.doc));
-            malloc.free(k.buf);
-          }
-        });
-      }
-    }
-  } finally {
-    await doc.dispose();
+        
+          return (removed: removed, keep: keep);
+}
+
+void _closeIn(({int doc, List<({int buf, int doc})> arg}) m) {
+  for (final k in m.arg) {
+    _p.FPDF_CloseDocument(pb.FPDF_DOCUMENT.fromAddress(k.doc));
+    malloc.free(ffi.Pointer<ffi.Uint8>.fromAddress(k.buf));
   }
 }
 
@@ -738,8 +768,11 @@ Future<Uint8List> singlePage(Uint8List source, int pageIndex) async {
 }
 
 /// للفحص: كل حرف بالصفحة مثل ما يقراه المحرك (الرمز، مولّد؟، الحدود، الكائن).
-Future<List<String>> debugPageChars(PdfDocument doc, int pageIndex, {int limit = 60}) {
-  return doc.useNativeDocumentHandle((h) {
+Future<List<String>> debugPageChars(PdfDocument doc, int pageIndex, {int limit = 60}) =>
+    _inWorker(doc, _debugCharsIn, (page: pageIndex, limit: limit));
+
+List<String> _debugCharsIn(({int doc, ({int page, int limit}) arg}) m) {
+    final h = m.doc, pageIndex = m.arg.page, limit = m.arg.limit;
     final p = _p;
     final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
     final tp = p.FPDFText_LoadPage(page);
@@ -766,5 +799,4 @@ Future<List<String>> debugPageChars(PdfDocument doc, int pageIndex, {int limit =
       p.FPDFText_ClosePage(tp);
       p.FPDF_ClosePage(page);
     }
-  });
 }
