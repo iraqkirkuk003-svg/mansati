@@ -254,106 +254,49 @@ void main() {
     step('update all ok');
   }, timeout: const Timeout(Duration(minutes: 10)));
 
-  testWidgets('ويندوز: سكربت التحديث الحقيقي — برنامج عالق بالإغلاق ينسكر بالقوة، والملفات تنسخ، ويرجع يفتح', (tester) async {
+  Future<(bool, Duration)> waitStarted(File marker, Duration limit) async {
+    final sw = Stopwatch()..start();
+    while (sw.elapsed < limit) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (marker.existsSync()) return (true, sw.elapsed);
+    }
+    return (false, sw.elapsed);
+  }
+
+  testWidgets('ويندوز: سكربت التحديث الحقيقي (منفصل مثل البرنامج) — برنامج عالق ينسكر بالقوة، الملفات تنسخ، ويرجع يفتح', (tester) async {
     if (!Platform.isWindows) return;
     final base = await Directory.systemTemp.createTemp('nexa_upd');
-    final from = Directory('${base.path}\\new')..createSync();
-    final to = Directory('${base.path}\\app')..createSync();
+    final from = Directory('${base.path}\\جديد new')..createSync();
+    final to = Directory('${base.path}\\البرنامج app')..createSync();
     File('${from.path}\\data.txt').writeAsStringSync('v2');
     File('${to.path}\\data.txt').writeAsStringSync('v1');
-    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "${to.path}\\started.txt"\r\n');
-    // برنامج "عالق" ما يتسكر بروحه
+    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "%~dp0started.txt"\r\n');
     final hung = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 600']);
-    final bat = File('${base.path}\\upd.bat')
-      ..writeAsStringSync(windowsUpdaterScript(pid: hung.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4));
-    final tl = await Process.run('tasklist', ['/FI', 'PID eq ${hung.pid}', '/NH']);
-    step('TASKLIST> ${tl.stdout.toString().trim()} | err ${tl.stderr}');
-    final dbg = File('${base.path}\\dbg.bat')
-      ..writeAsStringSync(bat.readAsStringSync().replaceFirst('@echo off', '@echo on').replaceAll(' >nul', '').replaceAll('(goto) 2>nul & del "%~f0"', 'echo END'));
-    final pr = await Process.start('cmd', ['/c', dbg.path]);
-    final outBuf = StringBuffer();
-    pr.stdout.transform(const SystemEncoding().decoder).listen(outBuf.write);
-    pr.stderr.transform(const SystemEncoding().decoder).listen(outBuf.write);
-    await pr.exitCode.timeout(const Duration(seconds: 30), onTimeout: () {
-      pr.kill();
-      return -1;
-    });
-    for (final line in outBuf.toString().split('\n').take(80)) {
-      if (line.trim().isNotEmpty) step('BAT1> ${line.trimRight()}');
-    }
-    // الحقيقي (مثل البرنامج): برنامج عالق جديد، والسكربت يشتغل منفصل بدون نافذة
-    // ننتظر start.cmd مال التشخيص يخلص (يشتغل منفصل) قبل ما نمسح علامته
-    await Future<void>.delayed(const Duration(seconds: 3));
-    final st1 = File('${to.path}\\started.txt');
-    if (st1.existsSync()) st1.deleteSync();
-    File('${to.path}\\data.txt').writeAsStringSync('v1');
-    final hung2 = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 600']);
-    bat.writeAsStringSync(windowsUpdaterScript(pid: hung2.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4)
-        .replaceFirst('@echo off', '@echo on'));
-    final log = File('${base.path}\\detached.log');
-    final sw = Stopwatch()..start();
-    // نفس طريقة البرنامج (منفصل)، والمخرجات تنكتب بملف حتى نشوفها
-    await Process.start('cmd', ['/c', '${bat.path} > ${log.path} 2>&1'], mode: ProcessStartMode.detached);
-    var ok = false;
-    while (sw.elapsed < const Duration(seconds: 60)) {
-      await Future<void>.delayed(const Duration(seconds: 1));
-      if (File('${to.path}\\started.txt').existsSync()) {
-        ok = true;
-        break;
-      }
-    }
-    step('updater script ${sw.elapsed.inSeconds}s ok=$ok hung2=${hung2.pid}');
+    final script = File('${base.path}\\upd.ps1');
+    await startWindowsUpdater(
+        script, windowsUpdaterScript(pid: hung.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4));
+    final (ok, took) = await waitStarted(File('${to.path}\\started.txt'), const Duration(seconds: 60));
+    step('updater hung ${took.inSeconds}s ok=$ok');
+    expect(ok, isTrue, reason: 'التحديث ما كمل');
+    expect(took.inSeconds, greaterThanOrEqualTo(3), reason: 'ينتظر البرنامج شوية قبل ما يسكّره');
+    expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2');
+    expect(await hung.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
     await Future<void>.delayed(const Duration(seconds: 2));
-    if (log.existsSync()) {
-      for (final line in log.readAsStringSync().split('\n').take(60)) {
-        if (line.trim().isNotEmpty) step('DET> ${line.trimRight()}');
-      }
-    }
-    expect(ok, isTrue, reason: 'التحديث ما كمل (بقى ينتظر البرنامج)');
-    expect(sw.elapsed.inSeconds, greaterThanOrEqualTo(3), reason: 'لازم ينتظر البرنامج العالق شوية قبل ما يسكره');
-    expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2', reason: 'الملفات الجديدة انسخت');
-    expect(await hung2.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
+    expect(script.existsSync(), isFalse, reason: 'السكربت يمسح نفسه');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  testWidgets('ويندوز: السكربت ما ينتظر برنامج ثاني أخذ نفس الرقم', (tester) async {
+  testWidgets('ويندوز: السكربت ما ينتظر برنامج ثاني أخذ نفس الرقم، ويكمل فوراً إذا البرنامج مسكّر', (tester) async {
     if (!Platform.isWindows) return;
     final base = await Directory.systemTemp.createTemp('nexa_upd2');
     final from = Directory('${base.path}\\new')..createSync();
     final to = Directory('${base.path}\\app')..createSync();
-    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "${to.path}\\started.txt"\r\n');
-    // رقم برنامج شغال بس اسمه مو نيكسا (مثل لما ويندوز يعيد استخدام الرقم)
+    File('${from.path}\\start.cmd').writeAsStringSync('@echo off\r\necho started> "%~dp0started.txt"\r\n');
     final other = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 120']);
-    final bat = File('${base.path}\\upd.bat')
-      ..writeAsStringSync(windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd'));
-    // تشخيص: نفس السكربت بس يطبع كل خطوة
-    final dbg = File('${base.path}\\dbg.bat')
-      ..writeAsStringSync(bat.readAsStringSync().replaceFirst('@echo off', '@echo on').replaceAll(' >nul', '').replaceAll('(goto) 2>nul & del "%~f0"', 'echo END'));
-    final pr = await Process.start('cmd', ['/c', dbg.path]);
-    final outBuf = StringBuffer();
-    pr.stdout.transform(const SystemEncoding().decoder).listen(outBuf.write);
-    pr.stderr.transform(const SystemEncoding().decoder).listen(outBuf.write);
-    await pr.exitCode.timeout(const Duration(seconds: 25), onTimeout: () {
-      pr.kill();
-      return -1;
-    });
-    for (final line in outBuf.toString().split('\n').take(60)) {
-      step('BAT> ${line.trimRight()}');
-    }
-    final st = File('${to.path}\\started.txt');
-    if (st.existsSync()) st.deleteSync();
-    final sw = Stopwatch()..start();
-    await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
-    var ok = false;
-    while (sw.elapsed < const Duration(seconds: 30)) {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      if (File('${to.path}\\started.txt').existsSync()) {
-        ok = true;
-        break;
-      }
-    }
-    step('updater reused pid ${sw.elapsed.inSeconds}s ok=$ok');
+    await startWindowsUpdater(File('${base.path}\\a.ps1'), windowsUpdaterScript(pid: other.pid, from: from.path, to: to.path, exe: 'start.cmd'));
+    final (ok, took) = await waitStarted(File('${to.path}\\started.txt'), const Duration(seconds: 30));
+    step('updater reused pid ${took.inSeconds}s ok=$ok');
     expect(ok, isTrue);
-    expect(sw.elapsed.inSeconds, lessThan(10), reason: 'ما ينتظر البرنامج الثاني');
+    expect(took.inSeconds, lessThan(10), reason: 'ما ينتظر البرنامج الثاني');
     other.kill();
   });
 }

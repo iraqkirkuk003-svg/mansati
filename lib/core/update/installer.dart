@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -119,20 +120,38 @@ Future<Directory> extractUpdateZip(File zip, Directory out) async {
 
 /// سكربت ويندوز: ينتظر نيكسا تتسكر، ينسخ الملفات الجديدة فوق القديمة، ويرجع يفتحها.
 /// الإعدادات والملفات المحفوظة ما تتأثر (هي بمجلد ثاني بالجهاز).
-String windowsUpdaterScript({required int pid, required String from, required String to, String exe = 'NEXA.exe', String image = 'NEXA.exe', int waitSeconds = 20}) => [
-      '@echo off',
-      'chcp 65001 >nul',
-      // ننتظر نيكسا يتسكر (لحد 20 ثانية)، وإذا علگ بالإغلاق نسكره بالقوة حتى ما يبقى التحديث ينتظر للأبد
-      'set /a n=0',
-      ':wait',
-      // بالاسم والرقم سوة: ويندوز يعيد استخدام رقم البرنامج المسكّر لبرنامج ثاني بسرعة
-      'tasklist /FI "PID eq $pid" /FI "IMAGENAME eq $image" /NH 2>nul | findstr /I /C:"$image" >nul || goto copy',
-      'set /a n+=1',
-      'if %n% GEQ $waitSeconds (taskkill /PID $pid /F >nul 2>&1 & ping -n 2 127.0.0.1 >nul & goto copy)',
-      'ping -n 2 127.0.0.1 >nul',
-      'goto wait',
-      ':copy',
-      'robocopy "$from" "$to" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul',
-      'start "" "$to\\$exe"',
-      '(goto) 2>nul & del "%~f0"',
-    ].join('\r\n');
+/// سكربت تحديث الويندوز (PowerShell): ينتظر نيكسا يتسكر، ينسخ الملفات الجديدة فوگ القديمة، ويرجع يفتحه.
+/// - ينتظر البرنامج بالرقم والاسم سوة (ويندوز يعطي رقم البرنامج المسكّر لبرنامج ثاني بسرعة).
+/// - إذا علگ بالإغلاق أكثر من [waitSeconds] يسكّره بالقوة، فالتحديث ما يبقى ينتظر للأبد.
+/// - بدون tasklist وأنابيب cmd: هذني كانت تعلگ لما السكربت يشتغل منفصل (بلا نافذة) — ومجرّب على ويندوز حقيقي.
+String windowsUpdaterScript({
+  required int pid,
+  required String from,
+  required String to,
+  String exe = 'NEXA.exe',
+  String image = 'NEXA.exe',
+  int waitSeconds = 20,
+}) {
+  String q(String v) => "'${v.replaceAll("'", "''")}'";
+  final name = image.toLowerCase().endsWith('.exe') ? image.substring(0, image.length - 4) : image;
+  return [
+    r"$ErrorActionPreference = 'SilentlyContinue'",
+    '\$p = Get-Process -Id $pid',
+    'if (\$p -and \$p.ProcessName -ieq ${q(name)}) {',
+    '  if (-not \$p.WaitForExit(${waitSeconds * 1000})) { Stop-Process -Id $pid -Force; Start-Sleep -Milliseconds 800 }',
+    '}',
+    'robocopy ${q(from)} ${q(to)} /E /R:5 /W:1 /NFL /NDL /NJH /NJS | Out-Null',
+    'Start-Process -FilePath ${q('$to\\$exe')} -WorkingDirectory ${q(to)}',
+    r'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force',
+  ].join('\r\n');
+}
+
+/// يكتب السكربت (UTF-8 مع BOM حتى PowerShell يقرا المسارات العربية صح) ويشغّله منفصل وبلا نافذة.
+Future<void> startWindowsUpdater(File script, String content) async {
+  await script.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(content)]);
+  await Process.start(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
+    mode: ProcessStartMode.detached,
+  );
+}

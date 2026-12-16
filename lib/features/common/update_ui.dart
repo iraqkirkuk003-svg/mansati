@@ -90,9 +90,8 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
         throw const FileSystemException('ملف التحديث لا يحتوي على NEXA.exe');
       }
       final appDir = File(Platform.resolvedExecutable).parent.path;
-      final bat = File('${dir.path}${Platform.pathSeparator}nexa-update.bat');
-      await bat.writeAsString(windowsUpdaterScript(pid: pid, from: src.path, to: appDir));
-      await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
+      await startWindowsUpdater(File('${dir.path}${Platform.pathSeparator}nexa-update.ps1'),
+          windowsUpdaterScript(pid: pid, from: src.path, to: appDir));
       exit(0);
     } else {
       final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
