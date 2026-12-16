@@ -763,11 +763,16 @@ _Snap _render(pb.PDFium p, pb.FPDF_PAGE page, PageGeom g) {
 /// أكثر لون يتكرر بإطار رفيع حوالين المستطيل.
 int _ringColor(_Snap s, DRect r) {
   final counts = <int, int>{};
+  final sums = <int, List<int>>{};
   void at(double x, double y) {
     final xi = (x * s.k).round(), yi = (y * s.k).round();
     if (xi < 0 || yi < 0 || xi >= s.w || yi >= s.h) return;
     final o = yi * s.stride + xi * 4;
-    final key = (s.px[o + 2] & 0xF8) << 16 | (s.px[o + 1] & 0xF8) << 8 | (s.px[o] & 0xF8);
+    final key = (s.px[o + 2] & 0xF0) << 16 | (s.px[o + 1] & 0xF0) << 8 | (s.px[o] & 0xF0);
+    final sm = sums[key] ??= [0, 0, 0];
+    sm[0] += s.px[o + 2];
+    sm[1] += s.px[o + 1];
+    sm[2] += s.px[o];
     counts[key] = (counts[key] ?? 0) + 1;
   }
   const pad = 3.0;
@@ -783,7 +788,7 @@ int _ringColor(_Snap s, DRect r) {
   }
   if (counts.isEmpty) return 0xFFFFFFFF;
   final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
-  return 0xFF000000 | best | ((best >> 5) & 0x070707);
+  return 0xFF000000 | ((sums[best]![0] ~/ counts[best]!) << 16 | (sums[best]![1] ~/ counts[best]!) << 8 | (sums[best]![2] ~/ counts[best]!));
 }
 
 /// تجربة الحذف على نسخة منفصلة: نحذف، نعيد كتابة المحتوى، نعيد فتح الصفحة من جديد
