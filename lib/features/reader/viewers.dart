@@ -36,6 +36,7 @@ class _PdfFileViewState extends State<PdfFileView> {
   Future<void> _printCurrent() async {
     final page = _current;
     try {
+      await pdfrxFlutterInitialize();
       final one = await singlePage(await File(widget.path).readAsBytes(), page);
       await printPdfBytes(one, '$_name - صفحة ${page + 1}');
     } catch (e) {

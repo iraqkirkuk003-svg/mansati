@@ -60,6 +60,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
 
   Future<void> _open() async {
     try {
+      await pdfrxFlutterInitialize();
       final old = _doc;
       _doc = await PdfDocument.openData(_bytes, sourceName: widget.name);
       await old?.dispose();

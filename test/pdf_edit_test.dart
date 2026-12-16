@@ -84,6 +84,9 @@ void main() {
     expect(texts, contains('تقرير الجرد الشهري'));
     expect(texts, contains('Monthly Report 2026'));
     expect(texts, contains('الرتبة عريف والرقم 94512077'));
+    expect(texts, contains('سطر يجب أن يُمسح'), reason: 'الهمزة والضمة بمكانهن');
+    expect(texts, contains('سطر يبقى كما هو'), reason: 'الياء الأخيرة ما تطلع سطر لحالها');
+    expect(texts.length, 5, reason: 'خمس كتل بالضبط، ماكو حروف شاردة');
     final title = blocks.firstWhere((b) => b.text == 'تقرير الجرد الشهري');
     expect(title.rtl, isTrue);
     expect(title.fontSize, closeTo(20, 1));
@@ -93,6 +96,8 @@ void main() {
   test('تعديل وإضافة ومسح ← الملف الناتج فعلاً بيه التغييرات', () async {
     final src = await source();
     final blocks = await blocksOf(src);
+    // ignore: avoid_print
+    print('before: ${blocks.map((x) => x.text).toList()}');
     PdfTextBlock b(String t) => blocks.firstWhere((x) => x.text == t);
     final title = b('تقرير الجرد الشهري');
     final eng = b('Monthly Report 2026');
@@ -151,14 +156,27 @@ void main() {
     final doc = await PdfDocument.openData(src, sourceName: 'rot');
     late Uint8List rotated;
     try {
-      doc.pages = [doc.pages[0].rotatedCW90()];
-      rotated = await doc.encodePdf();
+      final o = await PdfDocument.createNew(sourceName: 'rot-out');
+      try {
+        o.pages = [doc.pages[0].rotatedCW90()];
+        rotated = await o.encodePdf();
+      } finally {
+        await o.dispose();
+      }
     } finally {
       await doc.dispose();
+    }
+    final check = await PdfDocument.openData(rotated, sourceName: 'rot-check');
+    try {
+      expect(check.pages[0].rotation, PdfPageRotation.clockwise90, reason: 'الصفحة لازم تكون مدوّرة فعلاً');
+    } finally {
+      await check.dispose();
     }
     final res = await applyPdfEdits(rotated, [const AddTextEdit(0, 100, 100, 'Rotated note')], fonts);
     File('${out.path}/rotated.pdf').writeAsBytesSync(res.bytes);
     final after = await blocksOf(res.bytes);
+    // ignore: avoid_print
+    print('rotated: ${after.map((b) => '${b.text} ${b.rect}').toList()}');
     final n = after.firstWhere((x) => x.text == 'Rotated note');
     expect(n.rect.left, closeTo(100, 3));
     expect(n.rect.top, greaterThanOrEqualTo(99));

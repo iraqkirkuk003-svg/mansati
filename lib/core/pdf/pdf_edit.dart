@@ -138,6 +138,9 @@ bool _isArabic(int c) =>
 bool _isLtrStrong(int c) =>
     (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0x660 && c <= 0x669) || (c >= 0xC0 && c <= 0x24F);
 
+/// الحركات (ضمة، فتحة، شدة...) تنرسم فوك/تحت حرفها وما إلها مكان منفصل.
+bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE70 && c <= 0xFE7F && c != 0xFE73);
+
 class _Ch {
   _Ch(this.code, this.rect, this.obj, this.size);
   final int code;
@@ -150,50 +153,71 @@ class _Ch {
 /// [chars] مرتبة من اليسار لليمين حسب مكانها.
 String lineText(List<({int code, double left, double right, double size})> chars, bool rtl) {
   if (chars.isEmpty) return '';
-  final sorted = [...chars]..sort((a, b) => (a.left + a.right).compareTo(b.left + b.right));
-  // كلمات حسب الفراغ المرسوم
-  final tokens = <List<int>>[[]];
-  for (var i = 0; i < sorted.length; i++) {
-    if (sorted[i].code == 0x20 || sorted[i].code == 0xA0) {
-      // مسافة حقيقية مكتوبة بالملف
-      if (tokens.last.isNotEmpty) tokens.add([]);
+  // الحركة تنلصق بالحرف الي تحتها (نفس مكانه الأفقي) وتنكتب بعده
+  final bases = [for (final c in chars) if (!_isMark(c.code)) c]
+    ..sort((a, b) => (a.left + a.right).compareTo(b.left + b.right));
+  final marks = <int, List<int>>{};
+  for (final m in chars.where((c) => _isMark(c.code))) {
+    if (bases.isEmpty) break;
+    final mc = (m.left + m.right) / 2;
+    var bi = 0;
+    var bd = double.infinity;
+    for (var i = 0; i < bases.length; i++) {
+      final b = bases[i];
+      if (b.code == 0x20 || b.code == 0xA0) continue;
+      final d = mc < b.left ? b.left - mc : (mc > b.right ? mc - b.right : 0.0);
+      if (d < bd) {
+        bd = d;
+        bi = i;
+      }
+    }
+    (marks[bi] ??= []).add(m.code);
+  }
+  // كل وحدة = حرف + حركاته. الكلمات حسب المسافة المكتوبة أو الفراغ المرسوم
+  final words = <List<List<int>>>[[]];
+  for (var i = 0; i < bases.length; i++) {
+    final c = bases[i];
+    if (c.code == 0x20 || c.code == 0xA0) {
+      if (words.last.isNotEmpty) words.add([]);
       continue;
     }
-    if (i > 0 && tokens.last.isNotEmpty) {
-      final gap = sorted[i].left - sorted[i - 1].right;
-      final em = math.max(sorted[i].size, sorted[i - 1].size);
-      if (gap > em * 0.18) tokens.add([]);
+    if (i > 0 && words.last.isNotEmpty) {
+      final gap = c.left - bases[i - 1].right;
+      final em = math.max(c.size, bases[i - 1].size);
+      if (gap > em * 0.18) words.add([]);
     }
-    tokens.last.add(sorted[i].code);
+    words.last.add([c.code, ...?marks[i]]);
   }
-  tokens.removeWhere((t) => t.isEmpty);
-  if (tokens.isEmpty) return '';
-  if (!rtl) return tokens.map(String.fromCharCodes).join(' ');
-  // عربي: من اليمين لليسار، والأرقام والإنجليزي جوه السطر تبقى من اليسار لليمين
-  final rev = <int>[];
-  final visual = <int>[];
-  for (var i = 0; i < tokens.length; i++) {
-    if (i > 0) visual.add(0x20);
-    visual.addAll(tokens[i]);
+  words.removeWhere((w) => w.isEmpty);
+  if (words.isEmpty) return '';
+  // سطر مرئي من اليسار لليمين (المسافة وحدة لحالها)
+  final visual = <List<int>>[];
+  for (var i = 0; i < words.length; i++) {
+    if (i > 0) visual.add(const [0x20]);
+    visual.addAll(words[i]);
   }
+  String flat(Iterable<List<int>> units) => String.fromCharCodes([for (final u in units) ...u]);
+  if (!rtl) return flat(visual);
+  // عربي: القراءة من اليمين لليسار، والأرقام والإنجليزي جوه السطر تبقى من اليسار لليمين
   final r = visual.reversed.toList();
+  final logical = <List<int>>[];
   var i = 0;
   while (i < r.length) {
-    if (!_isLtrStrong(r[i])) {
-      rev.add(r[i]);
+    if (!_isLtrStrong(r[i].first)) {
+      logical.add(r[i]);
       i++;
       continue;
     }
     // نطاق إنجليزي/أرقام: من أول حرف لاتيني/رقم لآخر واحد قبل أول حرف عربي
     // (الرموز والمسافات بيناتهم جزء منه: 1,234 أو 6/1 أو English line)
     var j = i;
-    for (var k = i + 1; k < r.length && !_isArabic(r[k]); k++) {
-      if (_isLtrStrong(r[k])) j = k;
+    for (var k = i + 1; k < r.length && !_isArabic(r[k].first); k++) {
+      if (_isLtrStrong(r[k].first)) j = k;
     }
-    rev.addAll(r.sublist(i, j + 1).reversed);
+    logical.addAll(r.sublist(i, j + 1).reversed);
     i = j + 1;
   }
-  return unshapeArabic(String.fromCharCodes(rev));
+  return unshapeArabic(flat(logical));
 }
 
 /// يقرا كل النصوص القابلة للتعديل بصفحة.
@@ -233,25 +257,49 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         calloc.free(t);
       }
 
-      // سطور: حروف متداخلة عمودياً
-      chars.sort((a, b) => a.rect.cy.compareTo(b.rect.cy));
-      final lines = <List<_Ch>>[];
+      // سطور: الحرف ينضم للسطر إذا مركزه داخل حزمة السطر (الهمزة فوك الألف، الحركات،
+      // والياء النازلة كلها تبقى بسطرها). الحزمة = ارتفاع الحروف الاعتيادية بالسطر.
+      // الحروف أولاً (حتى تتكون السطور)، وبعدين الحركات تروح لأقرب سطر
+      chars.sort((a, b) {
+        final ma = _isMark(a.code) ? 1 : 0, mb = _isMark(b.code) ? 1 : 0;
+        return ma != mb ? ma - mb : a.rect.cy.compareTo(b.rect.cy);
+      });
+      final lines = <({List<_Ch> chars, double top, double bottom})>[];
+      final work = <List<_Ch>>[];
+      final bands = <List<double>>[];
       for (final c in chars) {
-        final h = math.max(c.rect.height, c.size * 0.5);
-        final hit = lines.lastWhere(
-          (ln) => (ln.first.rect.cy - c.rect.cy).abs() < math.max(h, ln.first.rect.height) * 0.5,
-          orElse: () => const [],
-        );
-        if (hit.isEmpty) {
-          lines.add([c]);
-        } else {
-          hit.add(c);
+        var best = -1;
+        var bestD = double.infinity;
+        for (var i = 0; i < bands.length; i++) {
+          final t = bands[i][0], b = bands[i][1];
+          final pad = (b - t) * (_isMark(c.code) ? 0.9 : 0.25);
+          if (c.rect.cy >= t - pad && c.rect.cy <= b + pad) {
+            final d = (c.rect.cy - (t + b) / 2).abs();
+            if (d < bestD) {
+              bestD = d;
+              best = i;
+            }
+          }
         }
+        if (best < 0) {
+          work.add([c]);
+          final h = math.max(c.rect.height, c.size * 0.6);
+          bands.add([c.rect.cy - h / 2, c.rect.cy + h / 2]);
+        } else {
+          work[best].add(c);
+          if (!_isMark(c.code)) {
+            bands[best][0] = math.min(bands[best][0], c.rect.top);
+            bands[best][1] = math.max(bands[best][1], c.rect.bottom);
+          }
+        }
+      }
+      for (var i = 0; i < work.length; i++) {
+        lines.add((chars: work[i], top: bands[i][0], bottom: bands[i][1]));
       }
       // كل سطر يتقسم لمقاطع (خلايا) حسب الفراغ الكبير
       final runs = <List<_Ch>>[];
-      for (final ln in lines) {
-        ln.sort((a, b) => a.rect.left.compareTo(b.rect.left));
+      for (final line in lines) {
+        final ln = line.chars..sort((a, b) => a.rect.left.compareTo(b.rect.left));
         var cur = <_Ch>[ln.first];
         for (var i = 1; i < ln.length; i++) {
           final em = math.max(ln[i].size, ln[i - 1].size);
@@ -495,11 +543,16 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
 
 /// صفحة وحدة كملف PDF مستقل (لطباعة الصفحة الحالية).
 Future<Uint8List> singlePage(Uint8List source, int pageIndex) async {
-  final doc = await PdfDocument.openData(source, sourceName: 'nexa-page');
+  final src = await PdfDocument.openData(source, sourceName: 'nexa-page');
   try {
-    doc.pages = [doc.pages[pageIndex]];
-    return await doc.encodePdf();
+    final out = await PdfDocument.createNew(sourceName: 'nexa-one');
+    try {
+      out.pages = [src.pages[pageIndex]];
+      return await out.encodePdf();
+    } finally {
+      await out.dispose();
+    }
   } finally {
-    await doc.dispose();
+    await src.dispose();
   }
 }
