@@ -62,6 +62,24 @@ void main() {
     ];
     expect(lineText(chars, true), 'ن ض/6');
     expect(lineText([(code: 0x41, left: 0.0, right: 6.0, size: 12.0), (code: 0x42, left: 6.0, right: 12.0, size: 12.0)], false), 'AB');
+    // "لا" شكل واحد بحرفين (ل ثم ا) لازم يبقى بنفس الترتيب: ملاحظة
+    final w = [
+      (code: 0x629, left: 0.0, right: 5.0, size: 12.0),
+      (code: 0x638, left: 5.0, right: 10.0, size: 12.0),
+      (code: 0x62D, left: 10.0, right: 15.0, size: 12.0),
+      (code: 0x644, left: 15.0, right: 20.0, size: 12.0),
+      (code: 0x645, left: 20.0, right: 25.0, size: 12.0),
+    ];
+    expect(lineText(w, true, {3: [0x627]}), 'ملاحظة');
+    // الضمة تنكتب بعد حرفها: يُمسح
+    final m = [
+      (code: 0x62D, left: 0.0, right: 5.0, size: 12.0),
+      (code: 0x633, left: 5.0, right: 10.0, size: 12.0),
+      (code: 0x645, left: 10.0, right: 15.0, size: 12.0),
+      (code: 0x64A, left: 15.0, right: 20.0, size: 12.0),
+      (code: 0x64F, left: 16.0, right: 19.0, size: 12.0),
+    ];
+    expect(lineText(m, true), 'يُمسح');
   });
 
   test('هندسة الصفحة المدوّرة: ذهاب وإياب', () {

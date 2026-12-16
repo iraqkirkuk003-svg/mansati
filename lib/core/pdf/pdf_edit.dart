@@ -155,15 +155,24 @@ class _Ch {
 
   /// عنوان كائن النص نفسه (حتى لو جوه مجموعة)، للون.
   final int raw;
+
+  /// حروف ثانية بنفس الشكل المرسوم (الشكل "ﻻ" = ل + ا).
+  final extra = <int>[];
 }
 
 /// يرتب حروف سطر واحد (مرسومة بأي ترتيب) لنص منطقي يُقرأ ويتعدل.
 /// [chars] مرتبة من اليسار لليمين حسب مكانها.
-String lineText(List<({int code, double left, double right, double size})> chars, bool rtl) {
+/// [extras]: حروف إضافية لنفس الشكل المرسوم (مثل "لا" شكل واحد = حرفين) حسب رقم الحرف.
+String lineText(List<({int code, double left, double right, double size})> chars, bool rtl,
+    [Map<int, List<int>> extras = const {}]) {
   if (chars.isEmpty) return '';
   // الحركة تنلصق بالحرف الي تحتها (نفس مكانه الأفقي) وتنكتب بعده
-  final bases = [for (final c in chars) if (!_isMark(c.code)) c]
-    ..sort((a, b) => (a.left + a.right).compareTo(b.left + b.right));
+  final order = [for (var i = 0; i < chars.length; i++) if (!_isMark(chars[i].code)) i]
+    ..sort((a, b) {
+      final d = (chars[a].left + chars[a].right).compareTo(chars[b].left + chars[b].right);
+      return d != 0 ? d : a.compareTo(b);
+    });
+  final bases = [for (final i in order) chars[i]];
   final marks = <int, List<int>>{};
   for (final m in chars.where((c) => _isMark(c.code))) {
     if (bases.isEmpty) break;
@@ -194,7 +203,7 @@ String lineText(List<({int code, double left, double right, double size})> chars
       final em = math.max(c.size, bases[i - 1].size);
       if (gap > em * 0.18) words.add([]);
     }
-    words.last.add([c.code, ...?marks[i]]);
+    words.last.add([c.code, ...?extras[order[i]], ...?marks[i]]);
   }
   words.removeWhere((w) => w.isEmpty);
   if (words.isEmpty) return '';
@@ -275,6 +284,16 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           if (oi == null) continue;
           final rect = g.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
+          final prev = chars.isEmpty ? null : chars.last;
+          if (prev != null &&
+              prev.raw == o.address &&
+              (prev.rect.left - rect.left).abs() < 0.01 &&
+              (prev.rect.right - rect.right).abs() < 0.01 &&
+              (prev.rect.top - rect.top).abs() < 0.01 &&
+              (prev.rect.bottom - rect.bottom).abs() < 0.01) {
+            prev.extra.add(c);
+            continue;
+          }
           chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address));
         }
       } finally {
@@ -369,7 +388,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         final rtl = arabic >= latin && arabic > 0;
         final text = [
           for (final r in parts)
-            lineText([for (final c in r) (code: c.code, left: c.rect.left, right: c.rect.right, size: c.size)], rtl),
+            lineText([for (final c in r) (code: c.code, left: c.rect.left, right: c.rect.right, size: c.size)], rtl,
+                {for (var i = 0; i < r.length; i++) if (r[i].extra.isNotEmpty) i: r[i].extra}),
         ].join('\n');
         var rect = all.first.rect;
         for (final c in all.skip(1)) {
@@ -412,7 +432,7 @@ Future<(Uint8List, int)> _overlay(PageGeom g, List<PdfEdit> edits, List<DRect> c
   ];
   pw.Widget text(String s, double size, int color) => pw.Text(
         s,
-        style: pw.TextStyle(font: fonts.regular, fontSize: size, color: PdfColor.fromInt(color), lineSpacing: 0),
+        style: pw.TextStyle(font: fonts.regular, fontSize: size, color: PdfColor.fromInt(color), lineSpacing: 0, wordSpacing: 1.7),
         textDirection: _rtlText(s) ? pw.TextDirection.rtl : pw.TextDirection.ltr,
         textAlign: _rtlText(s) ? pw.TextAlign.right : pw.TextAlign.left,
       );
