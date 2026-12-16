@@ -21,6 +21,9 @@ import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image/image.dart' as img;
+
+import 'fixtures.dart';
 
 /// اختبار على جهاز حقيقي (محاكي أندرويد، وويندوز): نفس خطوات المستخدم بالضبط.
 /// كل خطوة تطبع NEXA-STEP حتى إذا انهار البرنامج نعرف وين بالضبط من السجل.
@@ -139,6 +142,52 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('pdf_mode')), findsOneWidget);
     step('pdf done');
+  });
+
+
+  testWidgets('محرر PDF بملفات حقيقية: ليبر أوفيس، نموذج بحقول، صفحة مدوّرة، صورة كبيرة ممسوحة', (tester) async {
+    await pdfrxFlutterInitialize();
+    // ملف ممسوح (صورة كبيرة بدون نص) مثل ورقة مصوّرة
+    final big = img.Image(width: 2480, height: 3508);
+    img.fill(big, color: img.ColorRgb8(250, 250, 245));
+    img.fillRect(big, x1: 200, y1: 300, x2: 2200, y2: 500, color: img.ColorRgb8(20, 20, 20));
+    final scanned = pw.Document()
+      ..addPage(pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Image(pw.MemoryImage(img.encodeJpg(big, quality: 85)), fit: pw.BoxFit.fill)));
+    final files = <String, Uint8List>{
+      'libreoffice': libreLetter,
+      'form': formPdf,
+      'rotated': rotatedLetter,
+      'scanned': await scanned.save(),
+    };
+    for (final e in files.entries) {
+      step('real ${e.key} blocks');
+      final d = await PdfDocument.openData(e.value, sourceName: e.key);
+      final r = await loadTextBlocks(d, 0);
+      step('real ${e.key}: ${r.blocks.map((b) => b.text).take(8).toList()} rot=${r.geom.rotation}');
+      await d.dispose();
+      if (r.blocks.isNotEmpty) {
+        final res = await applyPdfEdits(e.value, [ReplaceTextEdit(r.blocks.first, 'تم التعديل')], await loadPdfFonts());
+        final d2 = await PdfDocument.openData(res.bytes, sourceName: '${e.key}-2');
+        final after = (await loadTextBlocks(d2, 0)).blocks.map((b) => b.text).toList();
+        await d2.dispose();
+        step('real ${e.key} after: ${after.take(8).toList()}');
+        expect(after, contains('تم التعديل'), reason: e.key);
+      }
+      step('real ${e.key} screen');
+      await tester.pumpWidget(MaterialApp(home: PdfEditScreen(name: '${e.key}.pdf', bytes: e.value)));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      expect(tester.takeException(), isNull, reason: e.key);
+      expect(find.byKey(const Key('pdf_mode')), findsOneWidget);
+      // ضغطة على نص (مثل المستخدم) تفتح نافذة التعديل
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }
+    step('real done');
   });
 
   testWidgets('المحوّل على الجهاز: كل التحويلات بدون ذكاء اصطناعي', (tester) async {

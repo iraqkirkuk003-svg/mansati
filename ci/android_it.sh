@@ -20,6 +20,10 @@ LOGPID=$!
 ) &
 flutter test integration_test/device_test.dart -d emulator-5554 --reporter expanded
 RC=$?
+echo "===== نسخة مثل الإصدار (AOT profile) ====="
+flutter drive --driver=test_driver/integration_test.dart --target=integration_test/device_test.dart -d emulator-5554 --profile
+RC2=$?
+[ $RC -eq 0 ] && RC=$RC2
 sleep 2
 kill $LOGPID 2>/dev/null || true
 echo "===== NEXA steps ====="
