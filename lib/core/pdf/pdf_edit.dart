@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:pdf/pdf.dart';
+import 'package:pdf/pdf.dart' show PdfColor, PdfColors, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfium_dart/pdfium_dart.dart' as pb;
 import 'package:pdfrx/pdfrx.dart';
@@ -398,7 +398,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
         final pageIndex = entry.key;
         final list = entry.value;
         // 1) نحسب شنو ينحذف وشنو يتغطى
-        final plan = await doc.useNativeDocumentHandle((h) {
+        final plan = await doc.useNativeDocumentHandle<({PageGeom geom, Set<int> remove, List<DRect> covers})>((h) {
           final p = _p;
           final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
           if (page == ffi.nullptr) throw StateError('ما انفتحت الصفحة ${pageIndex + 1}');
