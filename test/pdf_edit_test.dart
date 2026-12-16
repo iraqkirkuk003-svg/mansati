@@ -303,7 +303,11 @@ void main() {
     expect(res.coveredAreas, 1);
     File('${out.path}/libreoffice_covered.pdf').writeAsBytesSync(res.bytes);
     final after = (await blocksOf(res.bytes)).map((b) => b.text).toList();
+    // ignore: avoid_print
+    print('covered after: $after');
     expect(after, contains('رئيس عرفاء'));
+    // القديم مخفي تحت التغطية: ما ينقرا ولا يختلط ويّا الجديد
+    expect(after, isNot(contains('عريف')));
     for (final t in ['سامر عطية نوري', '94512077', 'نائب ضابط', 'الموضوع: تحديث بيانات المنتسبين']) {
       expect(after, contains(t), reason: 'ما لازم يتأثر: $t');
     }

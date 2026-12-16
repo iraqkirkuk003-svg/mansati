@@ -105,6 +105,29 @@ class PdfEditResult {
   final int coveredAreas;
 }
 
+const _coverMark = 'NexaCover';
+
+bool _hasMark(pb.PDFium p, pb.FPDF_PAGEOBJECT o, String name) {
+  final n = p.FPDFPageObj_CountMarks(o);
+  if (n <= 0) return false;
+  final buf = calloc<ffi.Uint16>(64);
+  final len = calloc<ffi.UnsignedLong>();
+  try {
+    for (var i = 0; i < n; i++) {
+      final m = p.FPDFPageObj_GetMark(o, i);
+      if (m == ffi.nullptr) continue;
+      if (p.FPDFPageObjMark_GetName(m, buf.cast(), 128, len) == 0) continue;
+      final chars = (len.value ~/ 2) - 1;
+      if (chars <= 0) continue;
+      if (String.fromCharCodes(buf.asTypedList(chars)) == name) return true;
+    }
+    return false;
+  } finally {
+    calloc.free(buf);
+    calloc.free(len);
+  }
+}
+
 pb.PDFium? _pdfium;
 pb.PDFium get _p => _pdfium ??= pb.getPdfium(modulePath: Pdfrx.pdfiumModulePath);
 
@@ -298,6 +321,8 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
       }
 
       final objIndex = <int, int>{};
+      // تغطيات نيكسا السابقة: النص الي جوّاها مخفي فعلاً، فما ينقرا
+      final covers = <({int index, DRect rect})>[];
       final n = p.FPDFPage_CountObjects(page);
       // الكتابة جوه مجموعة (مثل الي يضيفها نيكسا) تنحسب على المجموعة كلها
       final locked = <int>{};
@@ -320,6 +345,10 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
         final o = p.FPDFPage_GetObject(page, i);
         objIndex[o.address] = i;
         if (p.FPDFPageObj_GetType(o) == pb.FPDF_PAGEOBJ_FORM) mapForm(o, i, 0);
+        if (_hasMark(p, o, _coverMark)) {
+          final r = _objRect(p, o, g);
+          if (r != null) covers.add((index: i, rect: r));
+        }
       }
       final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
       final fr = calloc<pb.FS_RECTF>();
@@ -348,6 +377,12 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           final gq = frames[q];
           final rect = gq.rectToDisplay(l.value, b.value, r.value, t.value);
           if (rect.width <= 0 && rect.height <= 0) continue;
+          if (covers.any((c) =>
+              c.index > oi &&
+              rect.cx >= c.rect.left && rect.cx <= c.rect.right &&
+              rect.cy >= c.rect.top && rect.cy <= c.rect.bottom)) {
+            continue;
+          }
           final prev = allChars.isEmpty ? null : allChars.last;
           if (prev != null &&
               prev.raw == o.address &&
@@ -619,7 +654,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
         final overlay = needsOverlay ? await _overlay(plan.geom, list, plan.covers, fonts) : null;
 
         // 3) الحذف والإضافة بالملف نفسه
-        final applied = await _inWorker(doc, _applyIn, (page: pageIndex, remove: plan.remove, overlay: overlay));
+        final applied = await _inWorker(doc, _applyIn, (page: pageIndex, remove: plan.remove, overlay: overlay, coverCount: plan.covers.length));
         removed += applied.removed;
         keep.addAll(applied.keep);
         covered += plan.covers.length;
@@ -799,8 +834,8 @@ int _ringColor(_Snap s, DRect r) {
 }
 
 ({int removed, List<({int buf, int doc})> keep}) _applyIn(
-    ({int doc, ({int page, Set<int> remove, (Uint8List, List<List<double>>)? overlay}) arg}) m) {
-          final h = m.doc, pageIndex = m.arg.page, overlay = m.arg.overlay;
+    ({int doc, ({int page, Set<int> remove, (Uint8List, List<List<double>>)? overlay, int coverCount}) arg}) m) {
+          final h = m.doc, pageIndex = m.arg.page, overlay = m.arg.overlay, coverCount = m.arg.coverCount;
           final plan = (remove: m.arg.remove);
           var removed = 0;
           final keep = <({int buf, int doc})>[];
@@ -831,6 +866,11 @@ int _ringColor(_Snap s, DRect r) {
                 if (xo == ffi.nullptr) throw StateError('ما انضافت طبقة التعديل');
                 final form = p.FPDF_NewFormObjectFromXObject(xo);
                 p.FPDFPageObj_Transform(form, m[0], m[1], m[2], m[3], m[4], m[5]);
+                if (k < coverCount) {
+                  final nm = _coverMark.toNativeUtf8();
+                  p.FPDFPageObj_AddMark(form, nm.cast());
+                  malloc.free(nm);
+                }
                 p.FPDFPage_InsertObject(page, form);
                 p.FPDF_CloseXObject(xo);
               }
