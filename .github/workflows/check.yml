@@ -80,3 +80,6 @@ jobs:
           bash ci/patch_platforms.sh
           flutter pub get
           flutter build windows --release
+      - name: اختبار على ويندوز حقيقي (البرنامج نفسه يشتغل)
+        shell: bash
+        run: flutter test integration_test/device_test.dart -d windows --reporter expanded
