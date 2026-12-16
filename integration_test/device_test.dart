@@ -286,9 +286,12 @@ void main() {
     if (st1.existsSync()) st1.deleteSync();
     File('${to.path}\\data.txt').writeAsStringSync('v1');
     final hung2 = await Process.start('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 600']);
-    bat.writeAsStringSync(windowsUpdaterScript(pid: hung2.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4));
+    bat.writeAsStringSync(windowsUpdaterScript(pid: hung2.pid, from: from.path, to: to.path, exe: 'start.cmd', image: 'powershell.exe', waitSeconds: 4)
+        .replaceFirst('@echo off', '@echo on'));
+    final log = File('${base.path}\\detached.log');
     final sw = Stopwatch()..start();
-    await Process.start('cmd', ['/c', bat.path], mode: ProcessStartMode.detached);
+    // نفس طريقة البرنامج (منفصل)، والمخرجات تنكتب بملف حتى نشوفها
+    await Process.start('cmd', ['/c', '${bat.path} > ${log.path} 2>&1'], mode: ProcessStartMode.detached);
     var ok = false;
     while (sw.elapsed < const Duration(seconds: 60)) {
       await Future<void>.delayed(const Duration(seconds: 1));
@@ -297,7 +300,13 @@ void main() {
         break;
       }
     }
-    step('updater script ${sw.elapsed.inSeconds}s ok=$ok');
+    step('updater script ${sw.elapsed.inSeconds}s ok=$ok hung2=${hung2.pid}');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (log.existsSync()) {
+      for (final line in log.readAsStringSync().split('\n').take(60)) {
+        if (line.trim().isNotEmpty) step('DET> ${line.trimRight()}');
+      }
+    }
     expect(ok, isTrue, reason: 'التحديث ما كمل (بقى ينتظر البرنامج)');
     expect(File('${to.path}\\data.txt').readAsStringSync(), 'v2', reason: 'الملفات الجديدة انسخت');
     expect(await hung2.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
