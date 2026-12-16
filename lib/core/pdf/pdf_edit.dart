@@ -143,6 +143,10 @@ bool _isArabic(int c) =>
 bool _isLtrStrong(int c) =>
     (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0x660 && c <= 0x669) || (c >= 0xC0 && c <= 0x24F);
 
+bool _isLam(int c) => c == 0x644 || (c >= 0xFEDD && c <= 0xFEE0);
+bool _isAlef(int c) =>
+    c == 0x627 || c == 0x623 || c == 0x625 || c == 0x622 || (c >= 0xFE81 && c <= 0xFE84) || (c >= 0xFE87 && c <= 0xFE88) || (c >= 0xFE8D && c <= 0xFE8E);
+
 /// الحركات (ضمة، فتحة، شدة...) تنرسم فوك/تحت حرفها وما إلها مكان منفصل.
 bool _isMark(int c) => (c >= 0x064B && c <= 0x065F) || c == 0x0670 || (c >= 0xFE70 && c <= 0xFE7F && c != 0xFE73);
 
@@ -306,7 +310,21 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
           final lr = p.FPDFText_GetLooseCharBox(tp, i, fr) != 0
               ? g.rectToDisplay(fr.ref.left, math.min(fr.ref.top, fr.ref.bottom), fr.ref.right, math.max(fr.ref.top, fr.ref.bottom))
               : rect;
-          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address, lr.width > 0 && lr.height > 0 ? lr : rect));
+          final loose = lr.width > 0 && lr.height > 0 ? lr : rect;
+          // شكل "لا/لأ/لإ" المدموج: بعض البرامج (ليبر أوفيس) تقسمه حرفين ويحط اللام يسار الألف،
+          // وهذا مستحيل بالكتابة العربية (اللام قبل الألف = يمينها). فنرجعهم وحدة وحدة بالترتيب الصح.
+          if (prev != null &&
+              prev.raw == o.address &&
+              _isLam(prev.code) &&
+              _isAlef(c) &&
+              prev.extra.isEmpty &&
+              prev.loose.cx < loose.cx) {
+            final merged = _Ch(prev.code, prev.rect.union(rect), prev.obj, prev.size, prev.raw, prev.loose.union(loose));
+            merged.extra.add(c);
+            chars[chars.length - 1] = merged;
+            continue;
+          }
+          chars.add(_Ch(c, rect, oi, p.FPDFText_GetFontSize(tp, i), o.address, loose));
         }
       } finally {
         calloc.free(l);
