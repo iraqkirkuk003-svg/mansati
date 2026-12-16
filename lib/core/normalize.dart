@@ -64,10 +64,40 @@ String compareKey(String s) {
   return n.replaceAll(RegExp(r'[\s\-_/\\.,،:;"' "'" r'()\[\]{}]'), '');
 }
 
+final _dateRe = RegExp(r'^(\d{1,4})[/\-.](\d{1,2})[/\-.](\d{1,4})(?:\s+0{1,2}:00(?::00)?)?$');
+
+/// يقرا تاريخ بأي صيغة شائعة: سنة-شهر-يوم، أو يوم/شهر/سنة (الصيغة العراقية).
+/// إذا الرقم الثاني أكبر من 12 يعني الصيغة أمريكية (شهر/يوم/سنة).
+(int, int, int)? parseDateKey(String s) {
+  final t = normalizeText(s).trim();
+  final m = _dateRe.firstMatch(t);
+  if (m == null) return null;
+  final g1 = m.group(1)!, g3 = m.group(3)!;
+  final a = int.parse(g1), b = int.parse(m.group(2)!), c = int.parse(g3);
+  int y, mo, d;
+  if (g1.length == 4) {
+    y = a; mo = b; d = c;
+  } else if (g3.length == 4) {
+    y = c;
+    if (b > 12 && a <= 12) {
+      mo = a; d = b;
+    } else {
+      d = a; mo = b;
+    }
+  } else {
+    return null;
+  }
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1000) return null;
+  return (y, mo, d);
+}
+
 /// يقارن قيمتين: أرقام بالقيمة (1001 = 1001.0)، ونصوص بعد التوحيد.
 bool sameValue(String a, String b) {
   final ka = compareKey(a), kb = compareKey(b);
   if (ka == kb) return true;
+  // التواريخ: 1990-05-03 (من إكسل) = 3/5/1990 = 03.05.1990
+  final da = parseDateKey(a), db = parseDateKey(b);
+  if (da != null && da == db) return true;
   final na = double.tryParse(normalizeText(a).replaceAll(',', ''));
   final nb = double.tryParse(normalizeText(b).replaceAll(',', ''));
   return na != null && nb != null && na == nb;

@@ -185,4 +185,21 @@ if mf.exists():
             print('matrix FAIL', name, 'لا ينفتح:', e)
     print('matrix summary:', len(manifest), 'outputs,', failures, 'failures')
     ok &= failures == 0
+
+# ───────── المدقق الاصطناعي: الملف المصحح ينفتح ببرامج خارجية، والخلايا المصححة مظللة، والاتجاه محفوظ ─────────
+cs = out / 'checker_synth'
+if (cs / 'corrected_synth.xlsx').exists():
+    wb = openpyxl.load_workbook(cs / 'corrected_synth.xlsx'); ws = wb.active
+    yellow = sorted(c.coordinate for r in ws.iter_rows() for c in r
+                    if c.fill and c.fill.fgColor and str(c.fill.fgColor.rgb).upper().endswith('FFFF00'))
+    want = ['C3','E3','F3','C4','E4','C5','F5','D6','F6','G7']
+    good = yellow == sorted(want) and ws.sheet_view.rightToLeft
+    print('checker_synth xlsx', 'OK' if good else 'FAIL', yellow, 'rtl', ws.sheet_view.rightToLeft)
+    ok &= good
+if (cs / 'corrected_synth.docx').exists():
+    d = docx.Document(cs / 'corrected_synth.docx')
+    t = d.tables[0]
+    good = t.cell(3, 4).text == 'رئيس عرفاء' and t.cell(5, 5).text == 'نينوى' and d.paragraphs[0].text == 'قائمة الأفراد للتدقيق'
+    print('checker_synth docx', 'OK' if good else 'FAIL', t.cell(3, 4).text, t.cell(5, 5).text)
+    ok &= good
 sys.exit(0 if ok else 1)
