@@ -60,12 +60,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
 
   Future<void> _open() async {
     try {
-      pdfTrace('screen: open ${widget.name} ${_bytes.length}');
       await pdfrxFlutterInitialize();
       final old = _doc;
       _doc = await PdfDocument.openData(_bytes, sourceName: widget.name);
       await old?.dispose();
-      pdfTrace('screen: opened ${_doc!.pages.length} pages');
       if (_page >= _doc!.pages.length) _page = 0;
       await _loadPage();
     } catch (e) {
@@ -79,9 +77,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   Future<void> _loadPage() async {
     setState(() => _loading = true);
     final doc = _doc!;
-    pdfTrace('screen: load page $_page');
     final r = await loadTextBlocks(doc, _page);
-    pdfTrace('screen: blocks ok');
     final g = r.geom;
     // دقة العرض: حوالي 2 بكسل لكل نقطة، بس أطول ضلع ما يتجاوز 2400 بكسل
     // (ملفات الماسحات تكون صفحاتها ضخمة، وصورة 5000×7000 تخلّص ذاكرة الهاتف ويتسكر البرنامج)
@@ -89,7 +85,6 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     final scale = (2400 / longest).clamp(0.05, 2.0);
     final page = doc.pages[_page];
     final pw = (g.displayWidth * scale).round(), ph = (g.displayHeight * scale).round();
-    pdfTrace('screen: render ${pw}x$ph');
     final pi = await page.render(
       width: pw,
       height: ph,
@@ -97,9 +92,14 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       fullHeight: ph.toDouble(),
       backgroundColor: 0xFFFFFFFF,
     );
-    pdfTrace('screen: rendered ${pi != null}');
     final image = pi == null ? null : await pi.createImage();
-    pdfTrace('screen: image ok');
+    // لون الخلفية حول كل نص (حتى المعاينة تغطي النص القديم بلون الصفحة، مو بالأبيض)
+    final bg = <PdfTextBlock, Color>{};
+    if (pi != null) {
+      for (final b in r.blocks) {
+        bg[b] = _ringColor(pi.pixels, pi.width, pi.height, b.rect, scale);
+      }
+    }
     pi?.dispose();
     if (!mounted) {
       image?.dispose();
@@ -110,8 +110,37 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       _image = image;
       _geom = g;
       _blocks = r.blocks;
+      _bg = bg;
       _loading = false;
     });
+  }
+
+  Map<PdfTextBlock, Color> _bg = const {};
+
+  /// أكثر لون يتكرر بإطار رفيع حوالين المستطيل (صورة BGRA).
+  static Color _ringColor(Uint8List px, int w, int h, DRect r, double scale) {
+    final counts = <int, int>{};
+    void at(double x, double y) {
+      final xi = (x * scale).round(), yi = (y * scale).round();
+      if (xi < 0 || yi < 0 || xi >= w || yi >= h) return;
+      final o = (yi * w + xi) * 4;
+      final key = (px[o + 2] & 0xF8) << 16 | (px[o + 1] & 0xF8) << 8 | (px[o] & 0xF8);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    const pad = 3.0;
+    final l = r.left - pad, t = r.top - pad, rr = r.right + pad, bb = r.bottom + pad;
+    final stepX = ((rr - l) / 40).clamp(0.5, 20.0), stepY = ((bb - t) / 12).clamp(0.5, 20.0);
+    for (var x = l; x <= rr; x += stepX) {
+      at(x, t);
+      at(x, bb);
+    }
+    for (var y = t; y <= bb; y += stepY) {
+      at(l, y);
+      at(rr, y);
+    }
+    if (counts.isEmpty) return Colors.white;
+    final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+    return Color(0xFF000000 | best | ((best >> 5) & 0x070707));
   }
 
   List<PdfEdit> get _pageEdits => _edits.where((e) => e.page == _page).toList();
@@ -416,6 +445,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _EditsPainter(
+                      bg: _bg,
                       k: k,
                       blocks: _mode == _Mode.text ? _blocks : const [],
                       edits: _pageEdits,
@@ -437,7 +467,8 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
 }
 
 class _EditsPainter extends CustomPainter {
-  _EditsPainter({required this.k, required this.blocks, required this.edits, required this.drag, required this.color});
+  _EditsPainter({required this.k, required this.blocks, required this.edits, required this.drag, required this.color, this.bg = const {}});
+  final Map<PdfTextBlock, Color> bg;
   final double k;
   final List<PdfTextBlock> blocks;
   final List<PdfEdit> edits;
@@ -468,7 +499,7 @@ class _EditsPainter extends CustomPainter {
       switch (e) {
         case ReplaceTextEdit():
           final r = _r(e.block.rect).inflate(1);
-          canvas.drawRect(r, white);
+          canvas.drawRect(r, Paint()..color = bg[e.block] ?? Colors.white);
           final rtl = e.text.runes.any((c) => c >= 0x600 && c <= 0x6FF);
           _text(canvas, e.text, Offset(r.left, r.center.dy - e.fontSize * k * 0.6), e.fontSize, e.color, rtl: rtl, right: r.right);
           canvas.drawRect(r, outline..color = Colors.green);

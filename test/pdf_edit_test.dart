@@ -274,4 +274,23 @@ void main() {
     expect(after, isNot(contains('عريف')));
     expect(after, contains('سامر عطية نوري'));
   });
+
+  test('حجم الخط الحقيقي = حجم الخط × تكبير المصفوفة (ملفات حجم خطها 1)', () async {
+    final src = File('test/fixtures/scaled_text.pdf').readAsBytesSync();
+    final blocks = await blocksOf(src);
+    final small = blocks.firstWhere((b) => b.text == 'Scaled eleven');
+    final big = blocks.firstWhere((b) => b.text == 'Big title');
+    expect(small.fontSize, closeTo(11, 0.5));
+    expect(big.fontSize, closeTo(24, 0.5));
+    // ملف ليبر أوفيس العادي يبقى حجمه طبيعي
+    final lo = await blocksOf(File('test/fixtures/libreoffice_letter.pdf').readAsBytesSync());
+    for (final b in lo) {
+      expect(b.fontSize, inInclusiveRange(6, 30), reason: b.text);
+    }
+    // التعديل ينكتب بنفس الحجم
+    final res = await applyPdfEdits(src, [ReplaceTextEdit(small, 'Edited text')], fonts);
+    final after = await blocksOf(res.bytes);
+    final e = after.firstWhere((b) => b.text == 'Edited text');
+    expect(e.fontSize, closeTo(11, 1.5));
+  });
 }
