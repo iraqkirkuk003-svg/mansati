@@ -249,8 +249,17 @@ def cellnorm(v):
         pass
     return t
 
+RAW = False
+
+def rawcell(v):
+    if v is None:
+        return ''
+    if isinstance(v, float) and v == int(v):
+        v = int(v)
+    return str(v).strip()
+
 def trim(grid):
-    g = [[cellnorm(c) for c in r] for r in grid]
+    g = [[(rawcell if RAW else cellnorm)(c) for c in r] for r in grid]
     g = [r for r in g if any(r)]
     w = max((max((i + 1 for i, c in enumerate(r) if c), default=0) for r in g), default=0)
     return [r[:w] + [''] * (w - len(r[:w])) for r in g]
@@ -286,16 +295,26 @@ if mf.exists():
             continue
         sg = [g for g in grids(pathlib.Path('test/fixtures') / src) if g]
         if f.suffix == '.pdf':
-            # كل صف من الجدول لازم كل خلاياه مرسومة على نفس السطر بالصفحة (ترتيب الصف ما انكسر)
+            # كل صف من الجدول: أول كلمة من كل خلية مرسومة على نفس السطر ويه رقم الصف
+            # (الخلية الطويلة تنلف لسطر ثاني داخل خليتها، بس بدايتها لازم تبقى بصفها)
             text, _ = output_text(f)
             lines = [norm(l) for l in text.split('\n')]
+            RAW = True
+            rg = [g for g in grids(pathlib.Path('test/fixtures') / src) if g]
+            RAW = False
             bad = []
-            for g in sg:
+            for g in rg:
                 for row in g:
-                    cells = [c for c in row if c and len(c) <= 30 and re.fullmatch(r'[\w]+', c)]
-                    if len(cells) < 2:
+                    firsts = []
+                    for c in row:
+                        if not c:
+                            continue
+                        w = norm(re.split(r'[^\w]+', c.split()[0])[0] if re.split(r'[^\w]+', c.split()[0])[0] else c.split()[0])
+                        if w:
+                            firsts.append(w)
+                    if len(firsts) < 2:
                         continue
-                    if not any(all(c in l or c[::-1] in l for c in cells) for l in lines):
+                    if not any(all(w in l or w[::-1] in l for w in firsts) for l in lines):
                         bad.append(row)
             checked += 1
             sfail += bool(bad)
@@ -327,4 +346,28 @@ if mf.exists():
         print('structure', 'OK' if not missing else 'FAIL', name, '' if not missing else f'first diff (row, col, got, want)={missing[:3]}')
     print('structure summary:', checked, 'outputs,', sfail, 'failures')
     ok &= sfail == 0
+# ───────── محرر PDF: نفحص الملف المعدّل ببرنامج ثاني (pdfplumber) مستقل عن نيكسا ─────────
+pe = out / 'pdf_edit'
+if (pe / 'edited.pdf').exists():
+    t_src = norm(output_text(pe / 'source.pdf')[0])
+    t = norm(output_text(pe / 'edited.pdf')[0])
+    def has(x):
+        x = norm(x)
+        return x in t or x[::-1] in t
+    checks = {
+        'العنوان الجديد موجود': has('تقرير الجرد السنوي'),
+        'العنوان القديم انحذف': not has('الشهري'),
+        'الإنجليزي الجديد': has('AnnualReport2027'),
+        'الإنجليزي القديم انحذف': not has('Monthly'),
+        'النص المضاف': has('ملاحظة مضافة'),
+        'السطر الممسوح انحذف': not has('يجب أن'),
+        'السطر الباقي': has('سطر يبقى كما هو'),
+        'الأصل كان بيه العنوان': norm('تقرير الجرد الشهري') in t_src or norm('تقرير الجرد الشهري')[::-1] in t_src,
+    }
+    import pdfplumber
+    with pdfplumber.open(str(pe / 'edited.pdf')) as pdf:
+        checks['الصورة المضافة'] = len(pdf.pages[0].images) >= 1
+    for k, v in checks.items():
+        print('pdf_edit', 'OK' if v else 'FAIL', k)
+    ok &= all(checks.values())
 sys.exit(0 if ok else 1)

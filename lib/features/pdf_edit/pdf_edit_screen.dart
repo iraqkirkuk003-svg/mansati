@@ -1,0 +1,483 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:pdfrx/pdfrx.dart';
+
+import '../../core/convert/fonts.dart';
+import '../../core/errors.dart';
+import '../../core/file_kind.dart';
+import '../../core/pdf/pdf_edit.dart';
+import '../common/output.dart';
+import '../common/pick.dart';
+
+enum _Mode { text, add, image, erase }
+
+/// محرر PDF: تعديل نص موجود، إضافة نص أو صورة، مسح منطقة، وطباعة الصفحة الحالية.
+class PdfEditScreen extends StatefulWidget {
+  const PdfEditScreen({super.key, required this.name, required this.bytes, this.initialPage = 0});
+  final String name;
+  final Uint8List bytes;
+  final int initialPage;
+
+  static Future<void> open(BuildContext context, String path, String name, {int page = 0}) async {
+    final bytes = await File(path).readAsBytes();
+    if (!context.mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PdfEditScreen(name: name, bytes: bytes, initialPage: page)));
+  }
+
+  @override
+  State<PdfEditScreen> createState() => _PdfEditScreenState();
+}
+
+class _PdfEditScreenState extends State<PdfEditScreen> {
+  late Uint8List _bytes = widget.bytes;
+  PdfDocument? _doc;
+  late int _page = widget.initialPage;
+  ui.Image? _image;
+  PageGeom? _geom;
+  List<PdfTextBlock> _blocks = [];
+  final _edits = <PdfEdit>[];
+  var _mode = _Mode.text;
+  Offset? _dragStart, _dragEnd;
+  String? _error;
+  var _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    _doc?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    try {
+      final old = _doc;
+      _doc = await PdfDocument.openData(_bytes, sourceName: widget.name);
+      await old?.dispose();
+      if (_page >= _doc!.pages.length) _page = 0;
+      await _loadPage();
+    } catch (e) {
+      setState(() {
+        _error = friendlyError(e);
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadPage() async {
+    setState(() => _loading = true);
+    final doc = _doc!;
+    final r = await loadTextBlocks(doc, _page);
+    final g = r.geom;
+    // دقة العرض: حوالي 2 بكسل لكل نقطة
+    const scale = 2.0;
+    final page = doc.pages[_page];
+    final pw = (g.displayWidth * scale).round(), ph = (g.displayHeight * scale).round();
+    final pi = await page.render(
+      width: pw,
+      height: ph,
+      fullWidth: pw.toDouble(),
+      fullHeight: ph.toDouble(),
+      backgroundColor: 0xFFFFFFFF,
+    );
+    final image = pi == null ? null : await pi.createImage();
+    pi?.dispose();
+    if (!mounted) {
+      image?.dispose();
+      return;
+    }
+    setState(() {
+      _image?.dispose();
+      _image = image;
+      _geom = g;
+      _blocks = r.blocks;
+      _loading = false;
+    });
+  }
+
+  List<PdfEdit> get _pageEdits => _edits.where((e) => e.page == _page).toList();
+
+  Future<void> _editBlock(PdfTextBlock b) async {
+    final prev = _edits.whereType<ReplaceTextEdit>().where((e) => identical(e.block, b)).firstOrNull;
+    final res = await _textDialog(
+      title: 'تعديل النص',
+      text: prev?.text ?? b.text,
+      size: prev?.fontSize ?? b.fontSize,
+      color: prev?.color ?? b.color,
+    );
+    if (res == null) return;
+    setState(() {
+      _edits.removeWhere((e) => e is ReplaceTextEdit && identical(e.block, b));
+      if (res.text != b.text || res.size != b.fontSize || res.color != b.color) {
+        _edits.add(ReplaceTextEdit(b, res.text, fontSize: res.size, color: res.color));
+      }
+    });
+  }
+
+  Future<void> _addText(Offset p) async {
+    final res = await _textDialog(title: 'نص جديد', text: '', size: 14, color: 0xFF000000);
+    if (res == null || res.text.trim().isEmpty) return;
+    setState(() => _edits.add(AddTextEdit(_page, p.dx, p.dy, res.text, fontSize: res.size, color: res.color)));
+  }
+
+  Future<void> _addImage(Offset p) async {
+    final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
+    if (f.isEmpty) return;
+    final raw = await File(f.first.path).readAsBytes();
+    final decoded = img.decodeImage(raw);
+    if (decoded == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّرت قراءة الصورة')));
+      return;
+    }
+    final png = img.encodePng(decoded);
+    final g = _geom!;
+    var w = g.displayWidth * 0.3;
+    var h = w * decoded.height / decoded.width;
+    if (!mounted) return;
+    final width = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        var v = w;
+        return StatefulBuilder(
+          builder: (ctx, set) => AlertDialog(
+            title: const Text('حجم الصورة'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('العرض: ${v.round()} نقطة'),
+              Slider(min: 20, max: g.displayWidth, value: v, onChanged: (x) => set(() => v = x)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, v), child: const Text('إضافة')),
+            ],
+          ),
+        );
+      },
+    );
+    if (width == null) return;
+    w = width;
+    h = w * decoded.height / decoded.width;
+    setState(() => _edits.add(AddImageEdit(_page, DRect(p.dx - w / 2, p.dy - h / 2, p.dx + w / 2, p.dy + h / 2), png)));
+  }
+
+  Future<({String text, double size, int color})?> _textDialog(
+      {required String title, required String text, required double size, required int color}) {
+    final ctrl = TextEditingController(text: text);
+    const colors = [0xFF000000, 0xFF1D4ED8, 0xFFDC2626, 0xFF15803D, 0xFF7C3AED, 0xFFFFFFFF];
+    return showDialog(
+      context: context,
+      builder: (ctx) {
+        var s = size.clamp(4, 72).toDouble();
+        var c = color;
+        return StatefulBuilder(
+          builder: (ctx, set) => AlertDialog(
+            title: Text(title),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(key: const Key('pdf_text_field'), controller: ctrl, autofocus: true, maxLines: null),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Text('الحجم ${s.toStringAsFixed(1)}'),
+                  Expanded(child: Slider(min: 4, max: 72, value: s, onChanged: (x) => set(() => s = x))),
+                ]),
+                Wrap(spacing: 8, children: [
+                  for (final k in colors)
+                    InkWell(
+                      onTap: () => set(() => c = k),
+                      child: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: Colors.grey,
+                        child: CircleAvatar(
+                          radius: c == k ? 9 : 12,
+                          backgroundColor: Color(k),
+                        ),
+                      ),
+                    ),
+                ]),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              FilledButton(
+                key: const Key('pdf_text_ok'),
+                onPressed: () => Navigator.pop(ctx, (text: ctrl.text, size: s, color: c)),
+                child: const Text('تم'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<Uint8List?> _applied() async {
+    if (_edits.isEmpty) return _bytes;
+    final res = await runTask<PdfEditResult>(context, 'جارٍ حفظ التعديلات...', (_) async {
+      return applyPdfEdits(_bytes, List.of(_edits), await loadPdfFonts());
+    });
+    return res?.bytes;
+  }
+
+  Future<void> _save() async {
+    final n = _edits.length;
+    final out = await _applied();
+    if (out == null || !mounted) return;
+    final base = baseName(widget.name);
+    await deliverOutputs(context, [('$base - معدّل.pdf', out)], op: 'تعديل PDF: $base', changes: ['$n تعديل']);
+    setState(() {
+      _bytes = out;
+      _edits.clear();
+    });
+    await _open();
+  }
+
+  Future<void> _printPage() async {
+    try {
+      final out = await _applied();
+      if (out == null) return;
+      final one = await singlePage(out, _page);
+      await printPdfBytes(one, '${baseName(widget.name)} - صفحة ${_page + 1}');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
+      }
+    }
+  }
+
+  Future<bool> _confirmLeave() async {
+    if (_edits.isEmpty) return true;
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديلات غير محفوظة'),
+        content: const Text('تريد تخرج بدون حفظ؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بدون حفظ')),
+        ],
+      ),
+    );
+    return r ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = _doc?.pages.length ?? 0;
+    return PopScope(
+      canPop: _edits.isEmpty,
+      onPopInvokedWithResult: (did, _) async {
+        if (did) return;
+        if (await _confirmLeave() && context.mounted) {
+          _edits.clear();
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('تعديل PDF'),
+          actions: [
+            IconButton(
+              key: const Key('pdf_undo'),
+              tooltip: 'تراجع',
+              onPressed: _edits.isEmpty ? null : () => setState(() => _edits.removeLast()),
+              icon: const Icon(Icons.undo_rounded),
+            ),
+            IconButton(
+              key: const Key('pdf_print_page'),
+              tooltip: 'طباعة الصفحة الحالية',
+              onPressed: _doc == null ? null : _printPage,
+              icon: const Icon(Icons.print_rounded),
+            ),
+            IconButton(
+              key: const Key('pdf_save'),
+              tooltip: 'حفظ',
+              onPressed: _edits.isEmpty ? null : _save,
+              icon: const Icon(Icons.save_rounded),
+            ),
+          ],
+        ),
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            child: SegmentedButton<_Mode>(
+              key: const Key('pdf_mode'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: _Mode.text, icon: Icon(Icons.edit_rounded), label: Text('تعديل نص')),
+                ButtonSegment(value: _Mode.add, icon: Icon(Icons.text_fields_rounded), label: Text('نص جديد')),
+                ButtonSegment(value: _Mode.image, icon: Icon(Icons.image_rounded), label: Text('صورة')),
+                ButtonSegment(value: _Mode.erase, icon: Icon(Icons.auto_fix_off_rounded), label: Text('مسح')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (s) => setState(() => _mode = s.first),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              switch (_mode) {
+                _Mode.text => 'اضغط على أي نص بالصفحة حتى تعدله',
+                _Mode.add => 'اضغط بالمكان الي تريد تكتب بيه',
+                _Mode.image => 'اضغط بالمكان الي تريد تحط بيه الصورة',
+                _Mode.erase => 'اسحب مربع على الشي الي تريد تمسحه',
+              },
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Expanded(child: _body()),
+          if (pages > 1)
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton(
+                  onPressed: _page > 0 && !_loading ? () => _goto(_page - 1) : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Text('صفحة ${_page + 1} من $pages'),
+                IconButton(
+                  onPressed: _page < pages - 1 && !_loading ? () => _goto(_page + 1) : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _goto(int p) {
+    setState(() => _page = p);
+    _loadPage();
+  }
+
+  Widget _body() {
+    if (_error != null) return Center(child: Text('تعذّر فتح الملف:\n$_error', textAlign: TextAlign.center));
+    final g = _geom, im = _image;
+    if (g == null || im == null) return const Center(child: CircularProgressIndicator());
+    return InteractiveViewer(
+      maxScale: 6,
+      panEnabled: _mode != _Mode.erase,
+      scaleEnabled: _mode != _Mode.erase,
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: g.displayWidth / g.displayHeight,
+          child: LayoutBuilder(builder: (context, c) {
+            final k = c.maxWidth / g.displayWidth;
+            Offset toPt(Offset o) => Offset(o.dx / k, o.dy / k);
+            return GestureDetector(
+              onTapUp: (d) {
+                final p = toPt(d.localPosition);
+                switch (_mode) {
+                  case _Mode.text:
+                    final hit = _blocks.where((b) => DRect(b.rect.left - 3, b.rect.top - 3, b.rect.right + 3, b.rect.bottom + 3)
+                        .containsPoint(p.dx, p.dy));
+                    if (hit.isNotEmpty) _editBlock(hit.reduce((a, b) => a.rect.area <= b.rect.area ? a : b));
+                  case _Mode.add:
+                    _addText(p);
+                  case _Mode.image:
+                    _addImage(p);
+                  case _Mode.erase:
+                    break;
+                }
+              },
+              onPanStart: _mode == _Mode.erase ? (d) => setState(() => _dragStart = _dragEnd = toPt(d.localPosition)) : null,
+              onPanUpdate: _mode == _Mode.erase ? (d) => setState(() => _dragEnd = toPt(d.localPosition)) : null,
+              onPanEnd: _mode == _Mode.erase
+                  ? (_) {
+                      final a = _dragStart, b = _dragEnd;
+                      setState(() {
+                        if (a != null && b != null && (a - b).distance > 4) {
+                          _edits.add(EraseEdit(_page, DRect(a.dx, a.dy, b.dx, b.dy).normalized()));
+                        }
+                        _dragStart = _dragEnd = null;
+                      });
+                    }
+                  : null,
+              child: Stack(children: [
+                Positioned.fill(child: RawImage(image: im, fit: BoxFit.fill)),
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _EditsPainter(
+                      k: k,
+                      blocks: _mode == _Mode.text ? _blocks : const [],
+                      edits: _pageEdits,
+                      drag: _dragStart != null && _dragEnd != null
+                          ? DRect(_dragStart!.dx, _dragStart!.dy, _dragEnd!.dx, _dragEnd!.dy).normalized()
+                          : null,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                if (_loading) const Positioned.fill(child: Center(child: CircularProgressIndicator())),
+              ]),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditsPainter extends CustomPainter {
+  _EditsPainter({required this.k, required this.blocks, required this.edits, required this.drag, required this.color});
+  final double k;
+  final List<PdfTextBlock> blocks;
+  final List<PdfEdit> edits;
+  final DRect? drag;
+  final Color color;
+
+  Rect _r(DRect d) => Rect.fromLTRB(d.left * k, d.top * k, d.right * k, d.bottom * k);
+
+  void _text(Canvas canvas, String s, Offset at, double size, int color, {bool rtl = false, double? right}) {
+    final tp = TextPainter(
+      text: TextSpan(text: s, style: TextStyle(fontSize: size * k, color: Color(color), height: 1.2)),
+      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, rtl && right != null ? Offset(right - tp.width, at.dy) : at);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = color.withValues(alpha: 0.45);
+    for (final b in blocks) {
+      canvas.drawRect(_r(b.rect).inflate(1.5), outline);
+    }
+    final white = Paint()..color = Colors.white;
+    for (final e in edits) {
+      switch (e) {
+        case ReplaceTextEdit():
+          final r = _r(e.block.rect).inflate(1);
+          canvas.drawRect(r, white);
+          final rtl = e.text.runes.any((c) => c >= 0x600 && c <= 0x6FF);
+          _text(canvas, e.text, Offset(r.left, r.center.dy - e.fontSize * k * 0.6), e.fontSize, e.color, rtl: rtl, right: r.right);
+          canvas.drawRect(r, outline..color = Colors.green);
+        case AddTextEdit():
+          final rtl = e.text.runes.any((c) => c >= 0x600 && c <= 0x6FF);
+          _text(canvas, e.text, Offset(e.x * k, e.y * k), e.fontSize, e.color, rtl: rtl, right: e.x * k);
+        case AddImageEdit():
+          canvas.drawRect(_r(e.rect), Paint()..color = Colors.blueGrey.withValues(alpha: 0.35));
+          canvas.drawRect(_r(e.rect), outline..color = Colors.blue);
+        case EraseEdit():
+          canvas.drawRect(_r(e.rect), white);
+          canvas.drawRect(_r(e.rect), outline..color = Colors.red);
+      }
+    }
+    if (drag != null) {
+      canvas.drawRect(_r(drag!), Paint()..color = Colors.red.withValues(alpha: 0.2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EditsPainter old) => true;
+}

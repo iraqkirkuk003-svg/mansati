@@ -11,24 +11,75 @@ import '../../core/ooxml/pptx_parser.dart';
 import '../../core/ooxml/spreadsheet.dart';
 import '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
+import '../../core/errors.dart';
+import '../../core/pdf/pdf_edit.dart' show singlePage;
+import '../common/output.dart' show printPdfBytes;
+import '../pdf_edit/pdf_edit_screen.dart';
 import 'table_view.dart';
 
 // ---------------- PDF ----------------
-class PdfFileView extends StatelessWidget {
-  const PdfFileView({super.key, required this.path});
+class PdfFileView extends StatefulWidget {
+  const PdfFileView({super.key, required this.path, this.name});
   final String path;
+  final String? name;
+
+  @override
+  State<PdfFileView> createState() => _PdfFileViewState();
+}
+
+class _PdfFileViewState extends State<PdfFileView> {
+  final _ctrl = PdfViewerController();
+
+  int get _current => ((_ctrl.isReady ? _ctrl.pageNumber : null) ?? 1) - 1;
+  String get _name => widget.name ?? widget.path.split(RegExp(r'[/\\]')).last;
+
+  Future<void> _printCurrent() async {
+    final page = _current;
+    try {
+      final one = await singlePage(await File(widget.path).readAsBytes(), page);
+      await printPdfBytes(one, '$_name - صفحة ${page + 1}');
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: PdfViewer.file(
-        path,
-        params: PdfViewerParams(
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    return Stack(children: [
+      Positioned.fill(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: PdfViewer.file(
+            widget.path,
+            controller: _ctrl,
+            params: PdfViewerParams(
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+            ),
+          ),
         ),
       ),
-    );
+      PositionedDirectional(
+        bottom: 16,
+        start: 16,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          FloatingActionButton.small(
+            heroTag: 'pdf_print_current',
+            key: const Key('pdf_print_current'),
+            tooltip: 'طباعة الصفحة الحالية',
+            onPressed: _printCurrent,
+            child: const Icon(Icons.print_rounded),
+          ),
+          const SizedBox(height: 10),
+          FloatingActionButton.extended(
+            heroTag: 'pdf_edit_open',
+            key: const Key('pdf_edit_open'),
+            onPressed: () => PdfEditScreen.open(context, widget.path, _name, page: _current),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('تعديل'),
+          ),
+        ]),
+      ),
+    ]);
   }
 }
 

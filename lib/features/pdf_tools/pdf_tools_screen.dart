@@ -10,6 +10,7 @@ import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../pdf_edit/pdf_edit_screen.dart';
 import '../../core/errors.dart';
 
 class PdfToolsScreen extends StatelessWidget {
@@ -30,6 +31,11 @@ class PdfToolsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          tile(Icons.edit_note_rounded, 'تعديل وطباعة',
+              'عدّل أي نص بالملف، أضف نصاً أو صورة، امسح جزءاً، واطبع الصفحة الحالية', () async {
+            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
+            if (f.isNotEmpty && context.mounted) await PdfEditScreen.open(context, f.first.path, f.first.name);
+          }),
           tile(Icons.merge_rounded, 'دمج', 'عدة ملفات PDF في ملف واحد وبالترتيب الذي تريده',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MergeScreen()))),
           tile(Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج',

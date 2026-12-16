@@ -49,7 +49,7 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'أدوات PDF',
-      subtitle: 'دمج، تقسيم، ترتيب، ضغط',
+      subtitle: 'تعديل نص وصور، طباعة صفحة، دمج، تقسيم، ضغط',
       icon: Icons.picture_as_pdf_rounded,
       color: Color(0xFFEF4444),
       phase: 6,

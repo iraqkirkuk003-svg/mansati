@@ -228,7 +228,7 @@ class ViewerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = switch (file.kind) {
-      FileKind.pdf => PdfFileView(path: file.path),
+      FileKind.pdf => PdfFileView(path: file.path, name: file.name),
       FileKind.word => WordFileView(path: file.path),
       FileKind.excel => ExcelFileView(path: file.path),
       FileKind.powerpoint => PowerPointFileView(path: file.path),
