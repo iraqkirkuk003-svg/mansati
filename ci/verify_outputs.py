@@ -60,4 +60,129 @@ for f in sorted(out.glob('*.pdf')):
     good = data.startswith(b'%PDF') and b'%%EOF' in data[-1024:]
     ok &= good
     print('pdf', 'OK' if good else 'FAIL', f.name, len(data))
+
+# ───────── مصفوفة التحويل: كل تحويل لازم يطلع ملف ينفتح ببرنامج خارجي ومحتواه كامل ─────────
+import json, re, unicodedata, zipfile, io, csv
+
+def norm(t):
+    t = unicodedata.normalize('NFKC', str(t))
+    t = t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬', '01234567890123456789.,'))
+    t = re.sub(r'[\u0640\u064B-\u065F\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', t)
+    t = t.replace(',', '')
+    return re.sub(r'\s+', '', t).lower()
+
+def num_variants(v):
+    out = {norm(v)}
+    try:
+        f = float(str(v).replace(',', ''))
+        out |= {norm(f'{f:g}'), norm(str(int(f))) if f == int(f) else norm(f)}
+    except ValueError:
+        pass
+    return out
+
+def source_cells(src):
+    p = pathlib.Path('test/fixtures') / src
+    if src.endswith('.xlsx'):
+        wb = openpyxl.load_workbook(p)
+        return [str(c) for ws in wb.worksheets for r in ws.iter_rows(values_only=True) for c in r if c not in (None, '')]
+    if src.endswith('.xls'):
+        wb = xlrd.open_workbook(str(p))
+        out = []
+        for s in wb.sheets():
+            if s.visibility != 0:
+                continue
+            for r in range(s.nrows):
+                for c in s.row_values(r):
+                    if c not in ('', None):
+                        out.append(str(int(c)) if isinstance(c, float) and c == int(c) else str(c))
+        return out
+    if src.endswith('.docx'):
+        d = docx.Document(p)
+        cells = [c.text for t in d.tables for r in t.rows for c in r.cells]
+        return [x.text for x in d.paragraphs if x.text.strip()] + [c for c in cells if c.strip()]
+    if src.endswith('.pptx'):
+        pr = pptx.Presentation(p)
+        out = []
+        for sl in pr.slides:
+            for sh in sl.shapes:
+                if sh.has_text_frame:
+                    out += [pa.text for pa in sh.text_frame.paragraphs if pa.text.strip()]
+                if sh.has_table:
+                    out += [c.text for r in sh.table.rows for c in r.cells if c.text.strip()]
+        return out
+    if src.endswith('.csv'):
+        return [c for r in csv.reader(io.StringIO(p.read_text(encoding='utf-8-sig'))) for c in r if c.strip()]
+    if src.endswith('.txt'):
+        return [l for l in p.read_text(encoding='utf-8').splitlines() if l.strip()]
+    return []
+
+def output_text(f):
+    ext = f.suffix.lower()
+    if ext == '.xlsx':
+        wb = openpyxl.load_workbook(f)
+        rtl = all(ws.sheet_view.rightToLeft for ws in wb.worksheets)
+        return ' '.join(str(c) for ws in wb.worksheets for r in ws.iter_rows(values_only=True) for c in r if c is not None), rtl
+    if ext == '.docx':
+        d = docx.Document(f)
+        xml = zipfile.ZipFile(f).read('word/document.xml').decode('utf8')
+        t = [x.text for x in d.paragraphs] + [c.text for tb in d.tables for r in tb.rows for c in r.cells]
+        return ' '.join(t), ('w:bidi' in xml or 'w:rtl' in xml)
+    if ext == '.pptx':
+        pr = pptx.Presentation(f)
+        t = []
+        for sl in pr.slides:
+            for sh in sl.shapes:
+                if sh.has_text_frame:
+                    t.append(sh.text_frame.text)
+                if sh.has_table:
+                    t += [c.text for r in sh.table.rows for c in r.cells]
+        z = zipfile.ZipFile(f)
+        xml = ''.join(z.read(n).decode('utf8') for n in z.namelist() if n.startswith('ppt/slides/slide'))
+        return ' '.join(t), 'rtl="1"' in xml
+    if ext in ('.csv', '.txt'):
+        return f.read_bytes().decode('utf-8-sig'), True
+    if ext == '.pdf':
+        from pypdf import PdfReader
+        r = PdfReader(str(f))
+        return ' '.join(pg.extract_text() or '' for pg in r.pages), True
+    return '', True
+
+mdir = out / 'matrix'
+mf = mdir / 'manifest.json'
+if mf.exists():
+    manifest = json.loads(mf.read_text(encoding='utf8'))
+    failures = 0
+    for name, info in sorted(manifest.items()):
+        f = mdir / name
+        src = info['source']
+        try:
+            if f.suffix == '.pdf' and src == 'images.png':
+                from pypdf import PdfReader
+                r = PdfReader(str(f))
+                sizes = [(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in r.pages]
+                good = len(r.pages) == 2 and (not info['conversion'].startswith('img_pdf_a4') or all(s == (595, 842) for s in sizes))
+                print('matrix', 'OK' if good else 'FAIL', name, sizes)
+                failures += 0 if good else 1
+                continue
+            text, rtl = output_text(f)
+            hay = norm(text)
+            rev = hay[::-1]
+            missing = []
+            for cell in source_cells(src):
+                # الفقرات الطويلة بالـ PDF تنقسم أسطر: نفحص كل كلمة
+                words = [cell] if len(cell) <= 40 or f.suffix != '.pdf' else cell.split()
+                for w in words:
+                    vs = num_variants(w)
+                    if not any(v in hay or v[::-1] in hay or v in rev for v in vs if v):
+                        missing.append(w)
+            arabic = any(re.search('[\u0600-\u06FF]', c) for c in source_cells(src))
+            rtl_ok = rtl or not arabic or f.suffix in ('.csv', '.txt', '.pdf')
+            good = not missing and rtl_ok
+            failures += 0 if good else 1
+            print('matrix', 'OK' if good else 'FAIL', name, '' if good else f'missing={missing[:6]} rtl={rtl}')
+        except Exception as e:  # noqa
+            failures += 1
+            print('matrix FAIL', name, 'لا ينفتح:', e)
+    print('matrix summary:', len(manifest), 'outputs,', failures, 'failures')
+    ok &= failures == 0
 sys.exit(0 if ok else 1)
