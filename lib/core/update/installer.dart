@@ -146,12 +146,18 @@ String windowsUpdaterScript({
   ].join('\r\n');
 }
 
-/// يكتب السكربت (UTF-8 مع BOM حتى PowerShell يقرا المسارات العربية صح) ويشغّله منفصل وبلا نافذة.
+/// يكتب السكربت (UTF-8 مع BOM حتى PowerShell يقرا المسارات العربية صح) ويشغّله كبرنامج مستقل بنافذة مخفية.
+/// التشغيل "المنفصل" العادي (بلا نافذة طرفية) كان يخلي السكربت يعلگ أو ما يشتغل — مجرّب على ويندوز حقيقي —
+/// فنخلي PowerShell نفسه يشغّله بـ Start-Process (برنامج مستقل بنافذته الخاصة، يكمل بعد ما نيكسا يتسكر).
 Future<void> startWindowsUpdater(File script, String content) async {
   await script.writeAsBytes([0xEF, 0xBB, 0xBF, ...utf8.encode(content)]);
-  await Process.start(
-    'powershell',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
-    mode: ProcessStartMode.detached,
-  );
+  final path = script.path.replaceAll("'", "''");
+  final r = await Process.run('powershell', [
+    '-NoProfile',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-Command',
+    "Start-Process -FilePath powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','\"$path\"'",
+  ]);
+  if (r.exitCode != 0) throw ProcessException('powershell', const [], 'تعذّر تشغيل سكربت التحديث: ${r.stderr}', r.exitCode);
 }
