@@ -124,7 +124,7 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
             final d = await compute(parseDocx, await _read(f));
             return [('${_base(f.name)}.txt', Uint8List.fromList(utf8.encode(d.plainText)))];
           })));
-      out.add(Conversion('docx_xlsx', 'وورد ← إكسل (الجداول، وإن لم توجد: الفقرات)', (files) => _each(files, (f) async {
+      out.add(Conversion('docx_xlsx', 'وورد ← إكسل (ورقة لكل جدول + ورقة للنص)', (files) => _each(files, (f) async {
             final b = await _read(f);
             return [('${_base(f.name)}.xlsx', tablesToXlsx(await compute(docxToTables, b)))];
           })));

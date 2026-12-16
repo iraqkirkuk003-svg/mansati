@@ -80,11 +80,12 @@ def num_variants(v):
         pass
     return out
 
-def source_cells(src):
+def source_cells(src, sheet=None):
     p = pathlib.Path('test/fixtures') / src
     if src.endswith('.xlsx'):
         wb = openpyxl.load_workbook(p)
-        return [str(c) for ws in wb.worksheets for r in ws.iter_rows(values_only=True) for c in r if c not in (None, '')]
+        wss = wb.worksheets if sheet is None else [wb.worksheets[sheet]]
+        return [str(c) for ws in wss for r in ws.iter_rows(values_only=True) for c in r if c not in (None, '')]
     if src.endswith('.xls'):
         wb = xlrd.open_workbook(str(p))
         out = []
@@ -160,7 +161,8 @@ if mf.exists():
                 from pypdf import PdfReader
                 r = PdfReader(str(f))
                 sizes = [(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in r.pages]
-                good = len(r.pages) == 2 and (not info['conversion'].startswith('img_pdf_a4') or all(s == (595, 842) for s in sizes))
+                # A4: الصورة العمودية بصفحة عمودية والعرضية بصفحة عرضية
+                good = len(r.pages) == 2 and (not info['conversion'].startswith('img_pdf_a4') or sizes == [(595, 842), (842, 595)])
                 print('matrix', 'OK' if good else 'FAIL', name, sizes)
                 failures += 0 if good else 1
                 continue
@@ -168,9 +170,22 @@ if mf.exists():
             hay = norm(text)
             rev = hay[::-1]
             missing = []
-            for cell in source_cells(src):
-                # الفقرات الطويلة بالـ PDF تنقسم أسطر: نفحص كل كلمة
-                words = [cell] if len(cell) <= 40 or f.suffix != '.pdf' else cell.split()
+            # إكسل ← CSV: ملف لكل ورقة، فكل ملف يتقارن بورقته بس
+            sheet = int(name.rsplit('__', 1)[1].split('.')[0]) if info['conversion'] == 'xlsx_csv' and src.endswith('.xlsx') else None
+            cells = source_cells(src, sheet) if sheet is not None else source_cells(src)
+            for cell in cells:
+                # PDF: النص المستخرج منه يرتّب الرموز المحايدة (/ : ( ) حسب اتجاه السطر،
+                # فنفحص كل كلمة ورقم موجود بالخلية (الحروف والأرقام نفسها لازم تكون كاملة)
+                if f.suffix != '.pdf':
+                    words = [cell]
+                else:
+                    words = []
+                    for part in re.split(r'[^\w\s]+', cell):
+                        part = part.strip()
+                        if not part:
+                            continue
+                        # الفقرة الطويلة ممكن تنقسم على سطرين بالـ PDF: كلمة كلمة
+                        words += part.split() if len(part) > 40 else [part]
                 for w in words:
                     vs = num_variants(w)
                     if not any(v in hay or v[::-1] in hay or v in rev for v in vs if v):
@@ -179,7 +194,7 @@ if mf.exists():
             rtl_ok = rtl or not arabic or f.suffix in ('.csv', '.txt', '.pdf')
             good = not missing and rtl_ok
             failures += 0 if good else 1
-            print('matrix', 'OK' if good else 'FAIL', name, '' if good else f'missing={missing[:6]} rtl={rtl}')
+            print('matrix', 'OK' if good else 'FAIL', name, '' if good else f'missing={missing[:6]} rtl={rtl} text={text[:300]!r}')
         except Exception as e:  # noqa
             failures += 1
             print('matrix FAIL', name, 'لا ينفتح:', e)

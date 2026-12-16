@@ -122,13 +122,14 @@ List<NamedTable> docxToTables(Uint8List bytes) {
     for (var i = 0; i < ts.length; i++)
       if (_trim(ts[i].rows).isNotEmpty) ('جدول ${i + 1}', _trim(ts[i].rows)),
   ];
-  if (out.isNotEmpty) return out;
+  // الفقرات (العنوان والنص خارج الجداول) ما تضيع: تروح بورقة "النص" بعد الجداول
   final d = parseDocx(bytes);
   final paras = [
     for (final b in d.blocks)
       if (b is DocParagraph && b.plainText.trim().isNotEmpty) [b.plainText.trim()],
   ];
-  return [('النص', paras)];
+  if (paras.isNotEmpty || out.isEmpty) out.add(('النص', paras));
+  return out;
 }
 
 List<NamedTable> pptxToTables(PptxPresentation p) {
