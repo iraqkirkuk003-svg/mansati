@@ -106,4 +106,19 @@ void main() {
     final all = buildCorrections(rep, includeFileMore: true)[t]!;
     expect(all.length, 4);
   });
+
+  test('الملف أطول وبيه فرق حرف: نصحح الكلمات المشتركة ونبقي الزيادة؛ والمسافات مو فرق', () {
+    TableFile csv(String name, String text) => loadTableFile(name, Uint8List.fromList(utf8.encode(text)));
+    final ref = csv('ref.csv', 'الرقم الاحصائي,الاسم الكامل,اسم الام\n1,علي حسين كاظم,حنان محمود\n2,زيد علي  جواد,نجيبه ثجيل\n');
+    final t = csv('t.csv', 'الرقم الاحصائي,الاسم الكامل,اسم الام\n1,علي حسين كاظم,جنان محمود كريم\n2,زيد علي جواد,نجيه  ثجيل سهر\n');
+    final rep = runCheck([ref], [t]);
+    final rows = rep.sheets.single.rows;
+    final m1 = rows.firstWhere((r) => r.key == '1').diffs.single;
+    expect(m1.field, 'mother');
+    expect(m1.reference, 'حنان محمود كريم');
+    expect(m1.spellingOnly || m1.fileMore, isFalse);
+    final r2 = rows.firstWhere((r) => r.key == '2');
+    expect(r2.diffs.where((d) => d.field == 'name'), isEmpty, reason: 'مسافتين = وحدة');
+    expect(r2.diffs.single.reference, 'نجيبه ثجيل سهر');
+  });
 }

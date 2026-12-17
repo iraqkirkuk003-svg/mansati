@@ -653,6 +653,22 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
       ));
       continue;
     }
+    // الملف أطول، والكلمات المشتركة بيها فرق حرف أو حرفين (جنان محمود كريم ← حنان محمود):
+    // نصحح الكلمات المشتركة من المرجع ونبقي الزيادة الي بالملف (حنان محمود كريم)، حتى ما يضيع الاسم الثالث
+    if ((field == 'name' || field == 'mother') && !sameValue(tv, rv)) {
+      final merged = _mergeLonger(tv, rv);
+      if (merged != null) {
+        out.add(CellDiff(
+          col: c,
+          field: field,
+          label: fieldLabel(field, fallback: fr.labels[c]),
+          target: tv,
+          reference: merged,
+          doubtful: rec.fromImage,
+        ));
+        continue;
+      }
+    }
     if (!sameValue(tv, rv) && !rankSame) {
       out.add(CellDiff(
         col: c,
@@ -666,7 +682,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
                 // قراءة صورة طلعت بعمود المحافظة شي مو محافظة (لقب، اسم…) = صف مزحوم
                 (field == 'gov' && !isKnownGov(rv))),
       ));
-    } else if (raw != rv.trim() && (_textual.contains(field) || rankSame)) {
+    } else if (_ws(raw) != _ws(rv) && (_textual.contains(field) || rankSame)) {
       out.add(CellDiff(
         col: c,
         field: field,
@@ -682,6 +698,41 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     }
   }
   return out;
+}
+
+/// المسافات (مسافتين = وحدة، وبالأطراف) مو فرق كتابة.
+String _ws(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// كلمات الاسم ويّا كم كلمة أصلية أخذت كل وحدة (عبد + اسم = كلمة وحدة من كلمتين).
+List<(String token, int words)> _tokenSpans(String name) {
+  final words = _ws(name).split(' ').where((w) => w.isNotEmpty).toList();
+  final out = <(String, int)>[];
+  for (var i = 0; i < words.length; i++) {
+    final w = normalizeText(words[i]).replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+    if ((w == 'عبد' || w == 'ابو' || w == 'ام') && i + 1 < words.length) {
+      out.add((w + normalizeText(words[i + 1]), 2));
+      i++;
+    } else if (w.isNotEmpty) {
+      out.add((w, 1));
+    }
+  }
+  return out;
+}
+
+/// الملف أطول من المرجع وكل كلمة مشتركة نفسها أو بيها فرق حرف أو حرفين:
+/// يرجع كلمات المرجع + الكلمات الزايدة من الملف. غير هيچ null.
+String? _mergeLonger(String file, String ref) {
+  final f = _tokenSpans(file), r = _tokenSpans(ref);
+  if (r.isEmpty || f.length <= r.length) return null;
+  for (var i = 0; i < r.length; i++) {
+    final a = f[i].$1, b = r[i].$1;
+    if (a == b) continue;
+    final d = _lev(a, b);
+    if (d > 2 || d > (a.length > b.length ? a.length : b.length) / 3) return null;
+  }
+  final used = f.take(r.length).fold<int>(0, (n, t) => n + t.$2);
+  final words = _ws(file).split(' ');
+  return '${_ws(ref)} ${words.skip(used).join(' ')}';
 }
 
 /// كلمات المرجع هي بداية كلمات الملف، والملف أطول (امينه محمد عبود ← امينه محمد).
