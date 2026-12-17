@@ -148,6 +148,23 @@ bool _isTotalsRow(Map<String, String> m) {
   });
 }
 
+/// صف يعيد عناوين الجدول (ملفات تنطبع صفحات وكل صفحة بيها العناوين من جديد).
+bool _isHeaderRepeat(List<String> row, TableFrame fr) {
+  var same = 0, filled = 0;
+  for (var c = 0; c < row.length && c < fr.headers.length; c++) {
+    if (row[c].trim().isEmpty || fr.headers[c].trim().isEmpty) continue;
+    filled++;
+    if (compareKey(row[c]) == compareKey(fr.headers[c])) same++;
+  }
+  return filled > 0 && same >= 2 && same * 2 >= filled;
+}
+
+/// قيم الصف حسب الحقول (حتى نعرف إذا سطر مجموع).
+Map<String, String> _rowMap(List<String> row, List<String> fields) => {
+      for (var c = 0; c < row.length && c < fields.length; c++)
+        if (fields[c].isNotEmpty && fields[c] != 'seq' && row[c].trim().isNotEmpty) fields[c]: row[c].trim(),
+    };
+
 /// اسم حقل المطابقة (يدعم المركب مثل stat+name).
 String keyLabel(String key) => key.split('+').map((k) => fieldLabel(k)).join(' + ');
 
@@ -212,6 +229,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
+        if (_isHeaderRepeat(row, fr)) continue;
         final m = <String, String>{};
         for (var c = 0; c < row.length && c < fields.length; c++) {
           final f2 = fields[c];
@@ -302,21 +320,42 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
       final rows = <RowResult>[];
       final frx = TableFrame(fr.headerRow, fr.headers, fields);
 
+      // صفوف نفس المفتاح بالملف نفسه (شخص منكتب مرتين)
+      final seen = <String, List<int>>{};
+      final dataRows = <int>[];
       for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
         final row = s.rows[r];
         if (row.every((c) => c.trim().isEmpty)) continue;
+        if (_isHeaderRepeat(row, fr)) continue;
+        if (_isTotalsRow(_rowMap(row, fields))) continue;
+        dataRows.add(r);
         final kParts = [for (final c in keyCols) c < row.length ? row[c].trim() : ''];
         if (kParts.any((p) => p.isEmpty)) continue;
-        final kRaw = kParts.join(' + ');
         final k = [for (var i = 0; i < keys.length; i++) matchKey(keys[i], kParts[i])].join('|');
-        final hits = byKey[k] ?? const [];
+        (seen[k] ??= []).add(r);
+      }
+
+      for (final r in dataRows) {
+        final row = s.rows[r];
+        final kParts = [for (final c in keyCols) c < row.length ? row[c].trim() : ''];
+        final emptyKey = kParts.any((p) => p.isEmpty);
+        final kRaw = emptyKey ? '(${keyLabel(key)} فارغ)' : kParts.join(' + ');
+        final k = emptyKey ? '' : [for (var i = 0; i < keys.length; i++) matchKey(keys[i], kParts[i])].join('|');
+        final hits = emptyKey ? const <RefRecord>[] : (byKey[k] ?? const <RefRecord>[]);
+        final dup = emptyKey ? const <int>[] : (seen[k] ?? const <int>[]);
+        final dupNote = dup.length > 1
+            ? 'مكرر بهذا الملف ${dup.length} مرات (الصفوف ${dup.map((x) => x + 1).join('، ')})'
+            : '';
 
         if (hits.length > 1 && !_allSame(hits)) {
           rows.add(RowResult(
             row: r,
             status: RowStatus.conflict,
             key: kRaw,
-            note: 'مكرر في المرجع ${hits.length} مرات بمعلومات مختلفة',
+            note: [
+              'مكرر في المرجع ${hits.length} مرات بمعلومات مختلفة',
+              if (dupNote.isNotEmpty) dupNote,
+            ].join('، '),
           ));
           usedRefs.addAll(hits);
           continue;
@@ -330,16 +369,18 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           final real = diffs.where((d) => !d.spellingOnly).isNotEmpty;
           rows.add(RowResult(
             row: r,
-            status: real ? RowStatus.diff : RowStatus.match,
+            // شخص منكتب مرتين بنفس الملف: نبين الفروقات بس ما نصحح تلقائياً، القرار إلك
+            status: dupNote.isNotEmpty ? RowStatus.conflict : (real ? RowStatus.diff : RowStatus.match),
             key: kRaw,
             diffs: diffs,
             refRecord: rec,
+            note: dupNote,
           ));
           continue;
         }
 
         // المطابقة بالاسم: إذا ما انلگى حرفياً، نجرب الاسم الثلاثي ويه الرباعي
-        if (keys.length == 1 && key == 'name') {
+        if (!emptyKey && keys.length == 1 && key == 'name') {
           final near = records.where((rc) {
             final v = rc.values['name'];
             return v != null && namePrefixMatch(v, kParts.first);
@@ -360,7 +401,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           }
         }
 
-        // ما لگيناه بالمفتاح: نجرب بالاسم حتى نكشف رقم غلط
+        // ما لگيناه بالمفتاح (أو المفتاح فارغ): نجرب بالاسم حتى نكشف رقم غلط أو ناقص
         if (keys.length == 1 && key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
           var byN = byName[compareKey(row[nameCol])] ?? const <RefRecord>[];
           if (byN.isEmpty) {
@@ -376,15 +417,31 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
             rows.add(RowResult(
               row: r,
               status: RowStatus.conflict,
-              key: kRaw,
+              key: emptyKey ? row[nameCol].trim() : kRaw,
               diffs: diffs,
               refRecord: rec,
-              note: 'الاسم موجود في المرجع لكن ${fieldLabel(key)} مختلف',
+              note: emptyKey
+                  ? 'انلگى بالاسم، و${fieldLabel(key)} فارغ بالملف'
+                  : 'الاسم موجود في المرجع لكن ${fieldLabel(key)} مختلف',
+            ));
+            continue;
+          }
+          if (byN.length > 1) {
+            rows.add(RowResult(
+              row: r,
+              status: RowStatus.conflict,
+              key: emptyKey ? row[nameCol].trim() : kRaw,
+              note: '${emptyKey ? '${fieldLabel(key)} فارغ، و' : '${fieldLabel(key)} ما موجود بالمرجع، و'}الاسم مكرر بالمرجع ${byN.length} مرات',
             ));
             continue;
           }
         }
-        rows.add(RowResult(row: r, status: RowStatus.missing, key: kRaw, note: 'غير موجود في المرجع'));
+        rows.add(RowResult(
+          row: r,
+          status: RowStatus.missing,
+          key: kRaw,
+          note: emptyKey ? '${keyLabel(key)} فارغ، وما انلگى بالمرجع' : 'غير موجود في المرجع',
+        ));
       }
       results.add(SheetResult(
         file: f,
@@ -416,14 +473,18 @@ const _textual = {'name', 'mother', 'rank', 'unit', 'class', 'gov', 'cert', 'add
 List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<String> compared, Set<String>? only,
     {Set<String> forceInclude = const {}}) {
   final out = <CellDiff>[];
-  for (var c = 0; c < fr.fields.length && c < row.length; c++) {
+  // نمشي على كل الأعمدة حتى لو الصف أقصر (خلايا فارغة بآخره ما تنقرا): الفارغ يتقارن ويه المرجع
+  final done = <String>{};
+  for (var c = 0; c < fr.fields.length; c++) {
     final field = fr.fields[c];
     if (field.isEmpty || field == 'seq') continue;
     if (only != null && !only.contains(field) && !forceInclude.contains(field)) continue;
+    // عمودين لنفس الحقل: الأول بس يتقارن (مثل الثاني بالمرجع)
+    if (!done.add(field)) continue;
     final rv = rec.values[field];
     if (rv == null || isBlankValue(rv)) continue;
     compared.add(field);
-    final raw = row[c];
+    final raw = c < row.length ? row[c] : '';
     final tv = raw.trim();
     // الرتب: "ن ض/ممتازة" = "نائب ضابط / د ممتازة" (اختلاف كتابة بس)
     // والمحافظات: "الديوانية" = "القادسية"، "كربلاء المقدسة" = "كربلاء"، "محافظة بغداد" = "بغداد"

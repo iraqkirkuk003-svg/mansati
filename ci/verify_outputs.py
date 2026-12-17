@@ -393,4 +393,35 @@ if (pe / 'edited.pdf').exists():
     for k, v in checks.items():
         print('pdf_edit', 'OK' if v else 'FAIL', k)
     ok &= all(checks.values())
+
+# مراجعة المدقق: الملفات المصححة تنقرا ببرامج خارجية وكل خلية بمكانها
+import json as _json
+rexp = _json.load(open('test/fixtures/review_expected.json', encoding='utf-8'))
+if (out / 'review_fixed.xlsx').exists():
+    import openpyxl as _ox
+    ws = _ox.load_workbook(out / 'review_fixed.xlsx').active
+    bad = []
+    for k, v in rexp['xlsx']['fixed'].items():
+        r, c = map(int, k.split(','))
+        got = ws.cell(r + 1, c + 1).value
+        if str(got if got is not None else '') != v:
+            bad.append((k, got, v))
+    # الصفوف المتعارضة ما تنمس
+    if (ws.cell(4, 2).value or '') != '': bad.append(('3,1', ws.cell(4, 2).value, ''))
+    if ws.cell(7, 6).value != 'بغداد': bad.append(('6,5', ws.cell(7, 6).value, 'بغداد'))
+    print('checker_review xlsx', 'OK' if not bad else 'FAIL', bad)
+    ok &= not bad
+if (out / 'review_fixed.docx').exists():
+    import docx as _dx
+    t = _dx.Document(out / 'review_fixed.docx').tables[0]
+    bad = []
+    for k, v in rexp['docx']['fixed'].items():
+        r, c = map(int, k.split(','))
+        got = t.rows[r].cells[c].text
+        if got != v:
+            bad.append((k, got, v))
+    # الاسم المدموج ما انمس
+    if t.rows[1].cells[2].text != 'احمد علي حسين كاظم': bad.append(('1,2', t.rows[1].cells[2].text))
+    print('checker_review docx', 'OK' if not bad else 'FAIL', bad)
+    ok &= not bad
 sys.exit(0 if ok else 1)

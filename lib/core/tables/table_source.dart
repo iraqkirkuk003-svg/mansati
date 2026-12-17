@@ -144,7 +144,19 @@ List<TableSheet> docxTables(Uint8List bytes) {
   for (final tbl in descendantsNamed(doc, 'tbl')) {
     final rows = <List<String>>[];
     for (final tr in childrenNamed(tbl, 'tr')) {
-      rows.add([for (final tc in childrenNamed(tr, 'tc')) docxCellText(tc)]);
+      // كل خلية بموقعها على شبكة الجدول: الخلية المدموجة (gridSpan) تاخذ أكثر من عمود،
+      // حتى أعمدة الصفوف تبقى تحت عناوينها حتى لو العنوان أو صف ثاني بيه دمج
+      final row = <String>[];
+      for (final c in docxRowCells(tr)) {
+        while (row.length < c.start) {
+          row.add('');
+        }
+        row.add(docxCellText(c.tc));
+        for (var k = 1; k < c.span; k++) {
+          row.add('');
+        }
+      }
+      rows.add(row);
     }
     // توحيد الطول
     var n = 0;
@@ -158,6 +170,22 @@ List<TableSheet> docxTables(Uint8List bytes) {
     }
     out.add(TableSheet(name: 'جدول ${i + 1}', rows: rows, index: i));
     i++;
+  }
+  return out;
+}
+
+/// خلايا صف وورد بمواقعها على شبكة الجدول (gridBefore + gridSpan).
+List<({XmlElement tc, int start, int span})> docxRowCells(XmlElement tr) {
+  int val(XmlElement? e) => e == null ? 0 : int.tryParse(attr(e, 'val') ?? '') ?? 0;
+  final trPr = childNamed(tr, 'trPr');
+  var col = val(trPr == null ? null : childNamed(trPr, 'gridBefore'));
+  final out = <({XmlElement tc, int start, int span})>[];
+  for (final tc in childrenNamed(tr, 'tc')) {
+    final tcPr = childNamed(tc, 'tcPr');
+    var span = val(tcPr == null ? null : childNamed(tcPr, 'gridSpan'));
+    if (span < 1) span = 1;
+    out.add((tc: tc, start: col, span: span));
+    col += span;
   }
   return out;
 }

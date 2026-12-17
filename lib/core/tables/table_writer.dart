@@ -301,12 +301,16 @@ Uint8List editDocx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
     if (e.sheetIndex >= tables.length) continue;
     final rows = childrenNamed(tables[e.sheetIndex], 'tr').toList();
     if (e.row >= rows.length) continue;
-    final cells = childrenNamed(rows[e.row], 'tc').toList();
-    if (e.col >= cells.length) continue;
+    // نفس شبكة القراءة (الخلايا المدموجة تاخذ أكثر من عمود)
+    XmlElement? tc;
+    for (final c in docxRowCells(rows[e.row])) {
+      if (e.col >= c.start && e.col < c.start + c.span) tc = c.tc;
+    }
+    if (tc == null) continue;
     if (e.keepValue) {
-      if (highlight) shadeDocxCell(cells[e.col]);
+      if (highlight) shadeDocxCell(tc);
     } else {
-      setDocxCellText(cells[e.col], e.value, highlight: highlight);
+      setDocxCellText(tc, e.value, highlight: highlight);
     }
   }
   return _rezip(archive, {path: Uint8List.fromList(utf8.encode(doc.toXmlString()))}, const {});

@@ -91,16 +91,22 @@ final _dateRe = RegExp(r'^(\d{1,4})[/\-.](\d{1,2})[/\-.](\d{1,4})(?:\s+0{1,2}:00
   return (y, mo, d);
 }
 
-/// يقارن قيمتين: أرقام بالقيمة (1001 = 1001.0)، ونصوص بعد التوحيد.
+/// رقم من نص (أرقام عربية/هندية، فواصل آلاف، مسافات) أو null.
+double? numberValue(String s) {
+  final t = normalizeText(s).replaceAll(RegExp(r'[,\s]'), '');
+  if (!RegExp(r'^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$').hasMatch(t)) return null;
+  return double.tryParse(t);
+}
+
+/// يقارن قيمتين: أرقام بالقيمة (1001 = 1001.0)، تواريخ بالتاريخ، ونصوص بعد التوحيد.
+/// إذا القيمتين أرقام أو تواريخ، النتيجة تنحسم بالقيمة نفسها (1.5 ≠ 15 حتى لو حروفها نفس الشي).
 bool sameValue(String a, String b) {
-  final ka = compareKey(a), kb = compareKey(b);
-  if (ka == kb) return true;
+  final na = numberValue(a), nb = numberValue(b);
+  if (na != null && nb != null) return na == nb;
   // التواريخ: 1990-05-03 (من إكسل) = 3/5/1990 = 03.05.1990
   final da = parseDateKey(a), db = parseDateKey(b);
-  if (da != null && da == db) return true;
-  final na = double.tryParse(normalizeText(a).replaceAll(',', ''));
-  final nb = double.tryParse(normalizeText(b).replaceAll(',', ''));
-  return na != null && nb != null && na == nb;
+  if (da != null && db != null) return da == db;
+  return compareKey(a) == compareKey(b);
 }
 
 /// أعمدة معروفة بشغل الملفات العراقية، حتى نربط "الرقم الإحصائي" = "رقم احصائي" = "الاحصائي".
@@ -140,6 +146,8 @@ String canonicalField(String header) {
   // التواريخ والقيم السابقة أعمدة بحالها (تاريخ الرتبة ≠ الرتبة، الوحدة السابقة ≠ الوحدة)
   if ((has('تاريخ') || has('date')) && !has('تولد') && !has('ميلاد')) return 'h:$h';
   if (has('سابق')) return 'h:$h';
+  // اسم الأب/الجد/الزوج ولقب: أعمدة بحالها، مو "الاسم"
+  if (has('اسمالاب') || has('اسمالجد') || has('اسمالزوج') || h == 'الاب' || h == 'اللقب' || h == 'لقب') return 'h:$h';
   if (has('احصائ')) return 'stat';
   if (has('وظيف')) return 'jobno';
   if (has('هيكل') || has('شاصي') || has('chassis') || has('vin')) return 'chassis';
