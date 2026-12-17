@@ -262,6 +262,22 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
     {String? forcedKey, CheckOptions options = const CheckOptions()}) {
   final records = collectReference(refs, options);
   final usedRefs = <RefRecord>{};
+  // فهرس أول 3 كلمات من الاسم: الثلاثي والرباعي يشتركون بيها، فما نمر على كل المرجع لكل صف
+  final byPrefix = <String, List<RefRecord>>{};
+  for (final rec in records) {
+    final v = rec.values['name'];
+    if (v == null) continue;
+    final t = nameTokens(v);
+    if (t.length >= 3) (byPrefix[t.take(3).join(' ')] ??= []).add(rec);
+  }
+  List<RefRecord> prefixMatches(String name) {
+    final t = nameTokens(name);
+    if (t.length < 3) return const [];
+    return [
+      for (final rc in byPrefix[t.take(3).join(' ')] ?? const <RefRecord>[])
+        if (namePrefixMatch(rc.values['name']!, name)) rc,
+    ];
+  }
   final results = <SheetResult>[];
 
   for (final f in targets) {
@@ -381,10 +397,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
 
         // المطابقة بالاسم: إذا ما انلگى حرفياً، نجرب الاسم الثلاثي ويه الرباعي
         if (!emptyKey && keys.length == 1 && key == 'name') {
-          final near = records.where((rc) {
-            final v = rc.values['name'];
-            return v != null && namePrefixMatch(v, kParts.first);
-          }).toList();
+          final near = prefixMatches(kParts.first);
           if (near.length == 1) {
             final rec = near.first;
             usedRefs.add(rec);
@@ -405,10 +418,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         if (keys.length == 1 && key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
           var byN = byName[compareKey(row[nameCol])] ?? const <RefRecord>[];
           if (byN.isEmpty) {
-            byN = records.where((rc) {
-              final v = rc.values['name'];
-              return v != null && namePrefixMatch(v, row[nameCol]);
-            }).toList();
+            byN = prefixMatches(row[nameCol]);
           }
           if (byN.length == 1) {
             final rec = byN.first;

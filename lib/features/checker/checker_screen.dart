@@ -210,7 +210,8 @@ class _CheckerScreenState extends State<CheckerScreen> {
           report: report,
           refs: _refs,
           rerunWith: (keys) => runCheck(_refs, _targets,
-              options: CheckOptions(keyFields: keys, refSheets: opt.refSheets, columnMap: opt.columnMap)),
+              options: CheckOptions(
+                  keyFields: keys, compareFields: opt.compareFields, refSheets: opt.refSheets, columnMap: opt.columnMap)),
         ),
       ),
     );
