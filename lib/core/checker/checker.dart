@@ -165,6 +165,19 @@ Map<String, String> _rowMap(List<String> row, List<String> fields) => {
         if (fields[c].isNotEmpty && fields[c] != 'seq' && row[c].trim().isNotEmpty) fields[c]: row[c].trim(),
     };
 
+/// عدد صفوف البيانات بجدول (بدون الفارغة والعناوين المتكررة وسطر المجموع).
+int dataRowCount(TableSheet s) {
+  final fr = s.frame;
+  if (fr.headerRow < 0) return 0;
+  var n = 0;
+  for (var r = fr.headerRow + 1; r < s.rows.length; r++) {
+    final row = s.rows[r];
+    if (row.every((c) => c.trim().isEmpty) || _isHeaderRepeat(row, fr) || _isTotalsRow(_rowMap(row, fr.fields))) continue;
+    n++;
+  }
+  return n;
+}
+
 /// اسم حقل المطابقة (يدعم المركب مثل stat+name).
 String keyLabel(String key) => key.split('+').map((k) => fieldLabel(k)).join(' + ');
 

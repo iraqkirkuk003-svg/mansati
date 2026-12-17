@@ -1079,7 +1079,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                   title: Text('${prettyName(f.name)} • ${s.name}'),
                   subtitle: Text(s.frame.headerRow < 0
                       ? 'لا يوجد فيها جدول بعناوين'
-                      : '${s.rows.length - s.frame.headerRow - 1} صف • ${s.frame.headers.where((h) => h.isNotEmpty).join('، ')}'),
+                      : '${dataRowCount(s)} صف • ${s.frame.headers.where((h) => h.isNotEmpty).join('، ')}'),
                 ),
           ]),
           if (unmatched.isNotEmpty)
