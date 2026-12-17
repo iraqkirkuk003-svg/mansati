@@ -24,14 +24,44 @@ Future<File> _target(String version) async {
   return File('${support.path}/updates/nexa-$version.apk');
 }
 
-/// الملف إذا نازل كامل من قبل.
+/// ملف APK صالح (يبدي بـ PK) وبالحجم المتوقع إذا معروف.
+Future<bool> _validApk(File f, [int expected = -1]) async {
+  if (!await f.exists()) return false;
+  final len = await f.length();
+  if (len < 1024 || (expected > 0 && len != expected)) return false;
+  final raf = await f.open();
+  try {
+    final h = await raf.read(2);
+    return h.length == 2 && h[0] == 0x50 && h[1] == 0x4B;
+  } finally {
+    await raf.close();
+  }
+}
+
+/// الملف إذا نازل كامل من قبل. إذا خلص التنزيل بالخلفية والبرنامج ما سمع (طلع من البرنامج وقتها)،
+/// نعرفه من سجل التنزيلات أو من الملف نفسه.
 Future<File?> completedAndroidUpdate(String version) async {
   final f = await _target(version);
-  return await f.exists() && await File('${f.path}.ok').exists() ? f : null;
+  if (await f.exists() && await File('${f.path}.ok').exists()) return f;
+  try {
+    final fd = await _downloader(version);
+    final rec = await fd.database.recordForId(_taskId(version));
+    if (rec != null && rec.status == TaskStatus.complete) {
+      final path = await rec.task.filePath();
+      final file = File(path);
+      if (await _validApk(file)) {
+        await File('${file.path}.ok').writeAsString(version);
+        return file;
+      }
+    }
+  } catch (_) {}
+  return null;
 }
 
 Future<FileDownloader> _downloader(String version) async {
   final fd = FileDownloader();
+  // نسمع قبل start(): الأخبار الي صارت والبرنامج بالخلفية (مثل "خلص التنزيل") تنبعث وقت start
+  _updatesOf(fd);
   if (!_started) {
     _started = true;
     await fd.configure(androidConfig: [(Config.runInForeground, Config.always)]);
@@ -79,12 +109,22 @@ Future<File?> fetchAndroidUpdate(String version, String url,
   final result = Completer<TaskStatusUpdate>();
   Completer<void>? pausedSeen;
   var lastUpdate = DateTime.now();
+  var lastPoll = DateTime.now();
+  var expected = -1;
+  /// الحالة الحقيقية من سجل التنزيلات (حتى لو فاتنا خبرها): إذا خلص أو فشل نكمل منه.
+  Future<void> poll() async {
+    final rec = await fd.database.recordForId(task.taskId);
+    if (rec != null && rec.status.isFinalState && !result.isCompleted) {
+      result.complete(TaskStatusUpdate(rec.task, rec.status, rec.exception));
+    }
+  }
   final sub = _updatesOf(fd).listen((up) {
     if (up.task.taskId != task.taskId) return;
     lastUpdate = DateTime.now();
     if (up is TaskStatusUpdate && up.status == TaskStatus.paused) pausedSeen?.complete();
     switch (up) {
       case TaskProgressUpdate():
+        if (up.hasExpectedFileSize && up.expectedFileSize > 0) expected = up.expectedFileSize;
         if (up.progress >= 0 && up.hasExpectedFileSize && up.expectedFileSize > 0) {
           onProgress?.call((up.progress * up.expectedFileSize).round(), up.expectedFileSize);
         }
@@ -103,13 +143,23 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     }
     while (!result.isCompleted) {
       if (cancelled?.call() == true) {
+        // إذا خلص فعلاً (وفاتنا خبره) ما نوقف شي: نكمل للتثبيت
+        await poll();
+        if (result.isCompleted) break;
         // نستنى لحد ما يتوقف فعلاً، حتى "استئناف" بعدها يلگاه متوقف ويكمل منه
         pausedSeen = Completer<void>();
         await fd.pause(task);
         await Future.any([pausedSeen!.future, result.future, Future<void>.delayed(const Duration(seconds: 15))]);
+        if (!result.isCompleted) await poll();
+        if (result.isCompleted && (await result.future).status == TaskStatus.complete) break;
         return null;
       }
       await Future.any([result.future, Future<void>.delayed(const Duration(milliseconds: 300))]);
+      // كل ثانيتين نشوف السجل: إذا خلص التنزيل وخبره ضاع، ما نبقى ننتظر
+      if (!result.isCompleted && DateTime.now().difference(lastPoll) > const Duration(seconds: 2)) {
+        lastPoll = DateTime.now();
+        await poll();
+      }
       // مراقبة: إذا ما وصل أي خبر عن التنزيل دقيقة كاملة، نفحص حالته ونحركه
       if (!result.isCompleted && DateTime.now().difference(lastUpdate) > const Duration(seconds: 60)) {
         lastUpdate = DateTime.now();
@@ -117,7 +167,12 @@ Future<File?> fetchAndroidUpdate(String version, String url,
         if (rec?.status == TaskStatus.paused) {
           await fd.resume(rec!.task);
         } else if (await fd.taskForId(task.taskId) == null && (rec == null || !rec.status.isFinalState)) {
-          await fd.enqueue(task);
+          // الملف نازل كامل والخبر ضاع: ما نعيد التنزيل
+          if (await _validApk(File(await task.filePath()), expected)) {
+            result.complete(TaskStatusUpdate(task, TaskStatus.complete));
+          } else {
+            await fd.enqueue(task);
+          }
         }
       }
     }
@@ -128,6 +183,9 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     final f = await _target(version);
     final path = await task.filePath();
     final file = path == f.path ? f : File(path);
+    if (!await _validApk(file)) {
+      throw const HttpException('ملف التحديث النازل ناقص أو تالف. اضغط "استئناف" حتى ينزل من جديد.');
+    }
     await File('${file.path}.ok').writeAsString(version);
     return file;
   } finally {
