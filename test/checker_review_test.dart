@@ -101,6 +101,7 @@ void main() {
     expect(r2.status, RowStatus.diff);
     expect(r2.diffs.firstWhere((d) => d.field == 'name').fileMore, isFalse, reason: 'المرجع أكمل: يتصحح');
     expect(r2.diffs.firstWhere((d) => d.field == 'mother').fileMore, isFalse, reason: 'عبد ≠ عبيد');
+    expect(rep.sheets.single.rows.length, 2);
     final def = buildCorrections(rep)[t]!;
     expect(def.map((e) => '${e.row},${e.col}').toSet(), {'2,1', '2,2'});
     final all = buildCorrections(rep, includeFileMore: true)[t]!;
@@ -120,5 +121,13 @@ void main() {
     final r2 = rows.firstWhere((r) => r.key == '2');
     expect(r2.diffs.where((d) => d.field == 'name'), isEmpty, reason: 'مسافتين = وحدة');
     expect(r2.diffs.single.reference, 'نجيبه ثجيل سهر');
+  });
+
+  test('حياة عبد (المرجع) ← حياة عبد وطبان (الملف): الملف أكمل', () {
+    TableFile csv(String name, String text) => loadTableFile(name, Uint8List.fromList(utf8.encode(text)));
+    final ref = csv('ref.csv', 'الرقم الاحصائي,اسم الام\n1,حياة عبد\n');
+    final t = csv('t.csv', 'الرقم الاحصائي,اسم الام\n1,حياة  عبد وطبان\n');
+    final d = runCheck([ref], [t]).sheets.single.rows.single.diffs.single;
+    expect(d.fileMore, isTrue);
   });
 }

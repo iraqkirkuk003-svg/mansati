@@ -737,12 +737,19 @@ String? _mergeLonger(String file, String ref) {
 
 /// كلمات المرجع هي بداية كلمات الملف، والملف أطول (امينه محمد عبود ← امينه محمد).
 bool _fileLonger(String file, String ref) {
-  final f = nameTokens(file), r = nameTokens(ref);
-  if (r.isEmpty || f.length <= r.length) return false;
-  for (var i = 0; i < r.length; i++) {
-    if (f[i] != r[i]) return false;
+  bool prefix(List<String> f, List<String> r) {
+    if (r.isEmpty || f.length <= r.length) return false;
+    for (var i = 0; i < r.length; i++) {
+      if (f[i] != r[i]) return false;
+    }
+    return true;
   }
-  return true;
+  // بالكلمات الموحدة (عبد + اسم كلمة وحدة)، أو بالكلمات مثل ما مكتوبة (حياة عبد ← حياة عبد وطبان)
+  List<String> words(String s) => [
+        for (final w in normalizeText(s).replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ').split(' '))
+          if (w.isNotEmpty) w,
+      ];
+  return prefix(nameTokens(file), nameTokens(ref)) || prefix(words(file), words(ref));
 }
 
 /// تعديل خلية واحدة.
