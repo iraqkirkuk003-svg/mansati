@@ -24,7 +24,12 @@ class CellDiff {
     required this.reference,
     this.spellingOnly = false,
     this.doubtful = false,
+    this.fileMore = false,
   });
+
+  /// الملف أكمل من المرجع (مثل اسم الأم ثلاثي بالملف وثنائي بالمرجع): نفس الشي بس الملف بيه زيادة،
+  /// فما يتصحح (حتى ما نقصّر الاسم) إلا إذا المستخدم اختار.
+  final bool fileMore;
 
   /// المرجع مقروء من صورة والفرق صغير (حرف أو حرفين): ممكن غلط بقراءة الصورة مو بالملف،
   /// فما يتصحح تلقائياً إلا إذا المستخدم اختار.
@@ -509,7 +514,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           // نفس الشخص مكرر بالمرجع بنفس المعلومات (مثلاً بورقتين): كلهم انلگوا
           usedRefs.addAll(hits);
           final diffs = _compare(row, frx, rec, compared, only);
-          final real = diffs.where((d) => !d.spellingOnly).isNotEmpty;
+          final real = diffs.where((d) => !d.spellingOnly && !d.fileMore).isNotEmpty;
           rows.add(RowResult(
             row: r,
             // شخص منكتب مرتين بنفس الملف: نبين الفروقات بس ما نصحح تلقائياً، القرار إلك
@@ -636,6 +641,18 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     // والمحافظات: "الديوانية" = "القادسية"، "كربلاء المقدسة" = "كربلاء"، "محافظة بغداد" = "بغداد"
     final rankSame = ((field == 'rank' || field == 'rank_est') && rankKey(tv) == rankKey(rv)) ||
         (field == 'gov' && tv.isNotEmpty && govKey(tv) == govKey(rv));
+    // الملف أطول وبدايته نفس المرجع (اسم رباعي/ثلاثي مقابل ثنائي): الملف أكمل، ما نقصّره
+    if ((field == 'name' || field == 'mother') && _fileLonger(tv, rv)) {
+      out.add(CellDiff(
+        col: c,
+        field: field,
+        label: fieldLabel(field, fallback: fr.labels[c]),
+        target: tv,
+        reference: rv.trim(),
+        fileMore: true,
+      ));
+      continue;
+    }
     if (!sameValue(tv, rv) && !rankSame) {
       out.add(CellDiff(
         col: c,
@@ -665,6 +682,16 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
     }
   }
   return out;
+}
+
+/// كلمات المرجع هي بداية كلمات الملف، والملف أطول (امينه محمد عبود ← امينه محمد).
+bool _fileLonger(String file, String ref) {
+  final f = nameTokens(file), r = nameTokens(ref);
+  if (r.isEmpty || f.length <= r.length) return false;
+  for (var i = 0; i < r.length; i++) {
+    if (f[i] != r[i]) return false;
+  }
+  return true;
 }
 
 /// تعديل خلية واحدة.
@@ -715,6 +742,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   bool includeConflicts = false,
   bool markOnly = false,
   bool includeDoubtful = false,
+  bool includeFileMore = false,
   bool Function(SheetResult s, RowResult r, CellDiff d)? allow,
 }) {
   final out = <TableFile, List<CellEdit>>{};
@@ -728,6 +756,7 @@ Map<TableFile, List<CellEdit>> buildCorrections(
         if (s.fixFields != null && !s.fixFields!.contains(d.field)) continue;
         if (d.spellingOnly && !includeSpelling) continue;
         if (d.doubtful && !includeDoubtful) continue;
+        if (d.fileMore && !includeFileMore) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;
         if (allow != null && !allow(s, r, d)) continue;
         (out[s.file] ??= []).add(

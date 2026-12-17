@@ -1,6 +1,7 @@
 // مراجعة المدقق الذكي: حالات صعبة مصنوعة ببرامج خارجية (ci/make_checker_review_fixtures.py)
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/checker/checker.dart';
@@ -86,4 +87,23 @@ void main() {
       }
     });
   }
+
+  test('الملف أكمل من المرجع (اسم الأم ثلاثي مقابل ثنائي): ما يتقصّر إلا إذا اخترت', () {
+    TableFile csv(String name, String text) => loadTableFile(name, Uint8List.fromList(utf8.encode(text)));
+    final ref = csv('ref.csv', 'الرقم الاحصائي,الاسم الكامل,اسم الام\n1,علي حسين كاظم,امينه محمد\n2,زيد علي جواد,صبيحه عبيد\n');
+    final t = csv('t.csv', 'الرقم الاحصائي,الاسم الكامل,اسم الام\n1,علي حسين كاظم العزاوي,امينة محمد عبود\n2,زيد علي,صبيحة عبد عباس\n');
+    final rep = runCheck([ref], [t]);
+    final rows = rep.sheets.single.rows;
+    final r1 = rows.firstWhere((r) => r.key == '1');
+    expect(r1.status, RowStatus.match, reason: 'الملف أكمل بس');
+    expect(r1.diffs.map((d) => d.fileMore).toSet(), {true});
+    final r2 = rows.firstWhere((r) => r.key == '2');
+    expect(r2.status, RowStatus.diff);
+    expect(r2.diffs.firstWhere((d) => d.field == 'name').fileMore, isFalse, reason: 'المرجع أكمل: يتصحح');
+    expect(r2.diffs.firstWhere((d) => d.field == 'mother').fileMore, isFalse, reason: 'عبد ≠ عبيد');
+    final def = buildCorrections(rep)[t]!;
+    expect(def.map((e) => '${e.row},${e.col}').toSet(), {'2,1', '2,2'});
+    final all = buildCorrections(rep, includeFileMore: true)[t]!;
+    expect(all.length, 4);
+  });
 }

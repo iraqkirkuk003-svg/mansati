@@ -412,13 +412,13 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   };
   late final Set<String> _chosen = {..._fields};
   // لكل حقل: كم اختلاف حقيقي، وكم اختلاف كتابة بس، واسمه مثل ما مكتوب بالملف
-  late final Map<String, int> _fieldCounts = {}, _spellCounts = {};
+  late final Map<String, int> _fieldCounts = {}, _spellCounts = {}, _moreCounts = {};
   late final Map<String, String> _fieldNames = () {
     final names = <String, String>{};
     for (final s in widget.report.sheets) {
       for (final r in s.rows) {
         for (final d in r.diffs) {
-          final m = d.spellingOnly ? _spellCounts : _fieldCounts;
+          final m = d.fileMore ? _moreCounts : (d.spellingOnly ? _spellCounts : _fieldCounts);
           m[d.field] = (m[d.field] ?? 0) + 1;
           names.putIfAbsent(d.field, () => d.label);
         }
@@ -429,11 +429,20 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
 
   String _chipText(String f) {
     final name = _fieldNames[f] ?? fieldLabel(f); // أول قراءة تحسب العدادات
-    final real = _fieldCounts[f] ?? 0, spell = _spellCounts[f] ?? 0;
-    if (spell == 0) return '$name ($real)';
-    if (real == 0) return '$name (كتابة فقط $spell)';
-    return '$name ($real + كتابة $spell)';
+    final real = _fieldCounts[f] ?? 0, spell = _spellCounts[f] ?? 0, more = _moreCounts[f] ?? 0;
+    final parts = [
+      if (real > 0 || (spell == 0 && more == 0)) '$real',
+      if (spell > 0) 'كتابة $spell',
+      if (more > 0) 'الملف أكمل $more',
+    ];
+    return '$name (${parts.join(' + ')})';
   }
+
+  /// "الملف أكمل من المرجع" (اسم أطول): ما يتصحح إلا إذا أشرت عليه.
+  bool _fileMore = false;
+  late final int _moreCount = [
+    for (final s in widget.report.sheets) for (final r in s.rows) ...r.diffs.where((d) => d.fileMore),
+  ].length;
   bool _spelling = true;
   bool _conflicts = false;
 
@@ -668,6 +677,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       includeConflicts: _conflicts,
       markOnly: _mode == 2,
       includeDoubtful: _doubtful,
+      includeFileMore: _fileMore,
       allow: _ins?.allow,
     );
     if (edits.isEmpty) {
@@ -729,7 +739,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
         for (final d in r.diffs) {
           rows.add([
             s.file.name, s.sheet.name, '${r.row + 1}', statusLabel(r.status), r.key, d.label, d.target, d.reference,
-            d.spellingOnly ? 'كتابة فقط' : r.note,
+            d.fileMore ? 'الملف أكمل من المرجع' : (d.spellingOnly ? 'كتابة فقط' : r.note),
           ]);
         }
       }
@@ -871,6 +881,17 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           onDeleted: () => setState(() => _ins = null),
                         ),
                       ),
+                    if (_moreCount > 0)
+                      CheckboxListTile(
+                        key: const Key('file_more'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: _fileMore,
+                        onChanged: (v) => setState(() => _fileMore = v ?? false),
+                        title: Text('حتى الي بالملف أكمل من المرجع ($_moreCount)'),
+                        subtitle: const Text('مثلاً اسم الأم ثلاثي بالملف وثنائي بالمرجع: إذا أشّرت يتقصّر مثل المرجع'),
+                      ),
                     if (_doubtCount > 0)
                       CheckboxListTile(
                         key: const Key('doubtful'),
@@ -937,7 +958,7 @@ class _RowCard extends StatelessWidget {
         leading: CircleAvatar(backgroundColor: color, radius: 8),
         title: Text(name.isEmpty ? row.key : name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('صف ${row.row + 1} • ${statusLabel(row.status)}'
-            '${row.diffs.where((d) => !d.spellingOnly).isEmpty ? '' : ' • ${row.diffs.where((d) => !d.spellingOnly).length} اختلاف'}'
+            '${row.diffs.where((d) => !d.spellingOnly && !d.fileMore).isEmpty ? '' : ' • ${row.diffs.where((d) => !d.spellingOnly && !d.fileMore).length} اختلاف'}'
             '${row.note.isEmpty ? '' : ' • ${row.note}'}'),
         children: [
           if (row.diffs.isEmpty)
@@ -945,7 +966,12 @@ class _RowCard extends StatelessWidget {
           for (final d in row.diffs)
             ListTile(
               dense: true,
-              title: Text(d.label + (d.spellingOnly ? ' (كتابة فقط)' : (d.doubtful ? ' (قراءة مشكوك فيها من الصورة)' : ''))),
+              title: Text(d.label +
+                  (d.fileMore
+                      ? ' (الملف أكمل من المرجع، ما يتصحح)'
+                      : d.spellingOnly
+                          ? ' (كتابة فقط)'
+                          : (d.doubtful ? ' (قراءة مشكوك فيها من الصورة)' : ''))),
               subtitle: Text.rich(TextSpan(children: [
                 const TextSpan(text: 'في الملف: '),
                 TextSpan(text: d.target.isEmpty ? '(فارغ)' : d.target, style: const TextStyle(color: Color(0xFFDC2626))),
