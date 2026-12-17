@@ -211,7 +211,14 @@ class _CheckerScreenState extends State<CheckerScreen> {
           refs: _refs,
           rerunWith: (keys) => runCheck(_refs, _targets,
               options: CheckOptions(
-                  keyFields: keys, compareFields: opt.compareFields, refSheets: opt.refSheets, columnMap: opt.columnMap)),
+                keyFields: keys,
+                compareFields: opt.compareFields,
+                fileFields: opt.fileFields,
+                refSheets: opt.refSheets,
+                columnMap: opt.columnMap,
+                targetSheets: opt.targetSheets,
+                sheetPairs: opt.sheetPairs,
+              )),
         ),
       ),
     );
@@ -960,69 +967,143 @@ class _RowCard extends StatelessWidget {
 
 // ======================= إعداد التدقيق =======================
 /// الحقل مع اسمه المعروض.
-class _Field {
-  _Field(this.id, this.label);
-  final String id;
-  final String label;
-}
 
 class CheckSetupScreen extends StatefulWidget {
-  const CheckSetupScreen({required this.refs, required this.targets, this.initialKey});
+  const CheckSetupScreen({super.key, required this.refs, required this.targets, this.initialKey});
   final List<TableFile> refs, targets;
   final String? initialKey;
   @override
   State<CheckSetupScreen> createState() => _CheckSetupScreenState();
 }
 
+/// جدول (ورقة أو جزء منها) من ملف.
+class _Tbl {
+  _Tbl(this.file, this.sheet) : id = sheetId(file, sheet);
+  final TableFile file;
+  final TableSheet sheet;
+  final String id;
+  late final int count = dataRowCount(sheet);
+}
+
+/// يفتح الجدول كامل حتى تشوفه قبل التدقيق.
+void showFullTable(BuildContext context, String title, TableSheet s) {
+  final fr = s.frame;
+  final known = <String>[
+    for (var i = 0; i < fr.fields.length; i++)
+      if (fr.fields[i].isNotEmpty && fr.fields[i] != 'seq') fr.labels[i],
+  ];
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Text(
+              fr.headerRow < 0
+                  ? 'ما لگينا صف عناوين بهذا الجدول'
+                  : '${dataRowCount(s)} صف • الحقول: ${known.join('، ')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          Expanded(child: DataTableView(rows: s.rows)),
+        ]),
+      ),
+    ),
+  );
+}
+
 class _CheckSetupScreenState extends State<CheckSetupScreen> {
-  late final Set<String> _sheets = {
+  late final List<_Tbl> _refTables = [
     for (final f in widget.refs)
       for (final s in f.sheets.expand(sheetBlocks))
-        if (s.frame.headerRow >= 0 && !s.hidden) sheetId(f, s),
-  };
+        if (!s.hidden) _Tbl(f, s),
+  ];
+  late final List<_Tbl> _targetTables = [
+    for (final f in widget.targets)
+      for (final s in f.sheets.expand(sheetBlocks))
+        if (!s.hidden) _Tbl(f, s),
+  ];
+
+  /// جداول المرجع المعتمدة.
+  late final Set<String> _sheets = {for (final t in _refTables) if (t.sheet.frame.headerRow >= 0) t.id};
+
+  /// جداول الملفات الي تتدقق.
+  late final Set<String> _targets = {for (final t in _targetTables) if (t.sheet.frame.headerRow >= 0) t.id};
+
+  /// جدول الملف ← جدول المرجع (null = كل المرجع).
+  late final Map<String, String?> _pairs = {for (final t in _targetTables) t.id: _autoPair(t)};
+
   final _map = <String, String>{}; // عمود الملف ← حقل المرجع
   final _keys = <String>[];
-  Set<String>? _compare;
 
-  /// حقول المرجع (من الأوراق المختارة) مع أسمائها.
-  List<_Field> get _refFields {
+  /// حقول التصحيح لكل ملف (اسم الملف). null = الافتراضي (كل المشترك عدا حقل المطابقة).
+  final _fileFields = <String, Set<String>>{};
+
+  /// اسم الجدول بدون "- الوجبة الأولى" وبدون رموز، حتى "ضباط" = "الضباط".
+  static String _base(String n) {
+    var k = compareKey(n.split(' - ').first);
+    if (k.startsWith('ال') && k.length > 3) k = k.substring(2);
+    return k;
+  }
+
+  /// إذا جدول بالمرجع بنفس الاسم (ضباط ← ضباط) يترابطون تلقائياً.
+  String? _autoPair(_Tbl t) {
+    final same = _refTables.where((r) => r.sheet.frame.headerRow >= 0 && _base(r.sheet.name) == _base(t.sheet.name)).toList();
+    return same.length == 1 ? same.first.id : null;
+  }
+
+  /// حقول المرجع (من الجداول المعتمدة) مع أسمائها، ويّا الحقول المجمّعة (عنوان مدموج).
+  Map<String, String> get _refFields {
     final out = <String, String>{};
-    for (final f in widget.refs) {
-      for (final s in f.sheets.expand(sheetBlocks)) {
-        if (!_sheets.contains(sheetId(f, s))) continue;
-        final fr = s.frame;
-        for (var i = 0; i < fr.fields.length; i++) {
-          final id = fr.fields[i];
-          if (id.isEmpty || id == 'seq') continue;
-          out.putIfAbsent(id, () => fieldLabel(id, fallback: fr.headers[i]));
-        }
+    for (final t in _refTables) {
+      if (!_sheets.contains(t.id)) continue;
+      final fr = t.sheet.frame;
+      for (final g in fr.groups.keys) {
+        final c = fr.groups[g]!.first;
+        out.putIfAbsent(g, () => fieldLabel(g, fallback: fr.headers[c]));
+      }
+      for (var i = 0; i < fr.fields.length; i++) {
+        final id = fr.fields[i];
+        if (id.isEmpty || id == 'seq') continue;
+        out.putIfAbsent(id, () => fieldLabel(id, fallback: fr.labels[i]));
       }
     }
-    return [for (final e in out.entries) _Field(e.key, e.value)];
+    return out;
   }
 
-  /// أعمدة الملفات المدققة (اسم العمود الموحد ← اسمه الأصلي، والحقل بعد الربط).
-  List<(String key, String header, String field)> get _targetCols {
-    final out = <String, (String, String, String)>{};
-    for (final f in widget.targets) {
-      for (final s in f.sheets.expand(sheetBlocks)) {
-        final fr = s.frame;
-        if (fr.headerRow < 0) continue;
-        for (var i = 0; i < fr.headers.length; i++) {
-          final h = fr.headers[i];
-          if (h.trim().isEmpty || fr.fields[i] == 'seq') continue;
-          final k = compareKey(h);
-          out.putIfAbsent(k, () => (k, h, _map[k] ?? fr.fields[i]));
-        }
+  /// أعمدة جدول بالملف: (مفتاح الربط، الاسم، الحقل بعد الربط اليدوي).
+  List<(String key, String header, String field)> _cols(_Tbl t) {
+    final fr = t.sheet.frame;
+    if (fr.headerRow < 0) return const [];
+    return [
+      for (var i = 0; i < fr.headers.length; i++)
+        if (fr.headers[i].trim().isNotEmpty && fr.fields[i] != 'seq' && fr.fields[i].isNotEmpty)
+          (compareKey(fr.headers[i]), fr.labels[i], _map[compareKey(fr.headers[i])] ?? fr.fields[i]),
+    ];
+  }
+
+  /// الحقول المشتركة بين ملف (جداوله المختارة) والمرجع.
+  List<String> _commonFor(TableFile f, Set<String> refIds) {
+    final out = <String>[];
+    for (final t in _targetTables) {
+      if (t.file != f || !_targets.contains(t.id)) continue;
+      for (final c in _cols(t)) {
+        if (refIds.contains(c.$3) && !out.contains(c.$3)) out.add(c.$3);
       }
     }
-    return out.values.toList();
+    return out;
   }
+
+  Set<String> _fieldsFor(TableFile f, List<String> common) =>
+      _fileFields[f.name] ?? {for (final c in common) if (!_keys.contains(c)) c};
 
   @override
   void initState() {
     super.initState();
-    final common = _commonIds();
+    final refIds = _refFields.keys.toSet();
+    final common = {for (final f in widget.targets) ..._commonFor(f, refIds)};
     if (widget.initialKey != null && common.contains(widget.initialKey)) {
       _keys.add(widget.initialKey!);
     } else {
@@ -1031,23 +1112,28 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
     }
   }
 
-  Set<String> _commonIds() {
-    final refIds = {for (final f in _refFields) f.id};
-    return {for (final c in _targetCols) if (refIds.contains(c.$3)) c.$3};
-  }
-
   @override
   Widget build(BuildContext context) {
     final refFields = _refFields;
-    final refIds = {for (final f in refFields) f.id};
-    final labelOf = {for (final f in refFields) f.id: f.label};
-    final cols = _targetCols;
-    final common = _commonIds();
-    _keys.removeWhere((k) => !common.contains(k));
-    final compareOptions = common.where((c) => !_keys.contains(c)).toList();
-    final compare = _compare ?? compareOptions.toSet();
-    final unmatched = cols.where((c) => !refIds.contains(c.$3)).toList();
+    final refIds = refFields.keys.toSet();
+    String labelOf(String id) => refFields[id] ?? fieldLabel(id);
+    final commonAll = <String>[
+      for (final f in widget.targets)
+        for (final c in _commonFor(f, refIds)) c,
+    ].toSet().toList();
+    _keys.removeWhere((k) => !commonAll.contains(k));
     final theme = Theme.of(context);
+    final unmatched = <String, (String, String)>{};
+    for (final t in _targetTables) {
+      if (!_targets.contains(t.id)) continue;
+      for (final c in _cols(t)) {
+        if (!refIds.contains(c.$3)) unmatched.putIfAbsent(c.$1, () => (c.$1, c.$2));
+      }
+    }
+    final perFile = {
+      for (final f in widget.targets) f.name: _fieldsFor(f, _commonFor(f, refIds)),
+    };
+    final anyField = perFile.values.any((s) => s.isNotEmpty);
 
     Widget section(String title, String hint, List<Widget> children) => Card(
           child: Padding(
@@ -1061,30 +1147,151 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
           ),
         );
 
+    Widget tableTile(_Tbl t, {required bool on, required ValueChanged<bool>? onChanged, Widget? extra}) {
+      final fr = t.sheet.frame;
+      final names = [
+        for (var i = 0; i < fr.fields.length; i++)
+          if (fr.fields[i].isNotEmpty && fr.fields[i] != 'seq') fr.labels[i],
+      ];
+      return Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Checkbox(value: on, onChanged: onChanged == null ? null : (v) => onChanged(v == true)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t.sheet.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  fr.headerRow < 0 ? 'ما بيه جدول بعناوين' : '${t.count} صف • ${names.join('، ')}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ]),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.table_view_rounded, size: 18),
+              label: const Text('عرض'),
+              onPressed: () => showFullTable(context, '${prettyName(t.file.name)} • ${t.sheet.name}', t.sheet),
+            ),
+          ]),
+          if (extra != null) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: extra),
+        ]),
+      );
+    }
+
+    final usedRefTables = [for (final t in _refTables) if (_sheets.contains(t.id)) t];
+
     return Scaffold(
       appBar: AppBar(title: const Text('إعداد التدقيق')),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          section('١. أوراق المرجع', 'أي الأوراق تعتمدها مرجعاً صحيحاً (الأوراق المخفية في الإكسل لا تُحتسب)', [
-            for (final f in widget.refs)
-              for (final s in f.sheets.expand(sheetBlocks).where((s) => !s.hidden))
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: _sheets.contains(sheetId(f, s)),
-                  onChanged: s.frame.headerRow < 0
-                      ? null
-                      : (v) => setState(() => v == true ? _sheets.add(sheetId(f, s)) : _sheets.remove(sheetId(f, s))),
-                  title: Text('${prettyName(f.name)} • ${s.name}'),
-                  subtitle: Text(s.frame.headerRow < 0
-                      ? 'لا يوجد فيها جدول بعناوين'
-                      : '${dataRowCount(s)} صف • ${s.frame.headers.where((h) => h.isNotEmpty).join('، ')}'),
+          section('١. المرجع (الصحيح)',
+              'كل جداول المرجع وحقولها. إذا المرجع مقسوم على أكثر من ملف، كل شخص ياخذ حقوله من كلهم (على ${labelOf(_keys.firstOrNull ?? 'stat')})', [
+            for (final f in widget.refs) ...[
+              Text(prettyName(f.name), style: theme.textTheme.labelLarge),
+              const SizedBox(height: 4),
+              for (final t in _refTables.where((t) => t.file == f))
+                tableTile(t,
+                    on: _sheets.contains(t.id),
+                    onChanged: t.sheet.frame.headerRow < 0
+                        ? null
+                        : (v) => setState(() => v ? _sheets.add(t.id) : _sheets.remove(t.id))),
+            ],
+            if (refFields.isNotEmpty)
+              Text('حقول المرجع: ${refFields.values.join('، ')}', style: theme.textTheme.bodySmall),
+          ]),
+          section('٢. المطابقة على',
+              'الحقل الي يميّز الشخص بالملفين (الأفضل الرقم الإحصائي). إذا الرقم غلط بالملف، يدور على الشخص بالاسم الكامل', [
+            if (commonAll.isEmpty)
+              Text('ما اكو أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة بالخطوة ٤.', style: TextStyle(color: theme.colorScheme.error)),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final c in commonAll)
+                FilterChip(
+                  label: Text(labelOf(c)),
+                  selected: _keys.contains(c),
+                  onSelected: (v) => setState(() => v ? _keys.add(c) : _keys.remove(c)),
                 ),
+            ]),
+            if (_keys.length > 1)
+              Text('لازم كلهم يتطابقون سوة: ${_keys.map(labelOf).join(' + ')}\n'
+                  '⚠️ إذا واحد منهم مختلف، الشخص يطلع "غير موجود" وما يتصحح.',
+                  style: TextStyle(color: theme.colorScheme.error, height: 1.5)),
+          ]),
+          section('٣. الملفات وشنو يتصحح بكل ملف',
+              'كل ملف بجداوله: اختار الجداول، وكل جدول على أي جدول من المرجع يتدقق، وأشّر الحقول الي تتصحح بهذا الملف', [
+            for (final f in widget.targets) ...[
+              Builder(builder: (context) {
+                final common = _commonFor(f, refIds);
+                final chosen = perFile[f.name]!;
+                return Card(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Text(prettyName(f.name), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      for (final t in _targetTables.where((t) => t.file == f))
+                        tableTile(
+                          t,
+                          on: _targets.contains(t.id),
+                          onChanged: t.sheet.frame.headerRow < 0
+                              ? null
+                              : (v) => setState(() => v ? _targets.add(t.id) : _targets.remove(t.id)),
+                          extra: t.sheet.frame.headerRow < 0 || usedRefTables.length < 2
+                              ? null
+                              : Row(children: [
+                                  Text('يتدقق على: ', style: theme.textTheme.bodySmall),
+                                  Expanded(
+                                    child: DropdownButton<String?>(
+                                      isExpanded: true,
+                                      value: usedRefTables.any((r) => r.id == _pairs[t.id]) ? _pairs[t.id] : null,
+                                      items: [
+                                        const DropdownMenuItem(value: null, child: Text('كل المرجع')),
+                                        for (final r in usedRefTables)
+                                          DropdownMenuItem(value: r.id, child: Text('${prettyName(r.file.name)} • ${r.sheet.name}', overflow: TextOverflow.ellipsis)),
+                                      ],
+                                      onChanged: (v) => setState(() => _pairs[t.id] = v),
+                                    ),
+                                  ),
+                                ]),
+                        ),
+                      const SizedBox(height: 4),
+                      Text('شنو يتصحح بهذا الملف:', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      if (common.isEmpty)
+                        Text('ما اكو حقول مشتركة ويّا المرجع.', style: TextStyle(color: theme.colorScheme.error)),
+                      Wrap(spacing: 6, runSpacing: 6, children: [
+                        for (final c in common)
+                          FilterChip(
+                            label: Text(labelOf(c)),
+                            selected: chosen.contains(c),
+                            onSelected: (v) => setState(() {
+                              final n = {...chosen};
+                              v ? n.add(c) : n.remove(c);
+                              _fileFields[f.name] = n;
+                            }),
+                          ),
+                      ]),
+                      if (chosen.any(_keys.contains))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                              '${chosen.where(_keys.contains).map(labelOf).join('، ')}: يتصحح بس للي انلگى بالاسم الكامل مطابق حرفياً ووحيد بالمرجع',
+                              style: theme.textTheme.bodySmall),
+                        ),
+                    ]),
+                  ),
+                );
+              }),
+            ],
           ]),
           if (unmatched.isNotEmpty)
-            section('٢. ربط الأعمدة', 'أعمدة في ملفاتك لم نجد مثلها في المرجع. اربطها يدوياً إذا كانت المعلومة نفسها باسم آخر', [
-              for (final c in unmatched)
+            section('٤. ربط الأعمدة (اختياري)', 'أعمدة بملفاتك ما لگينا مثلها بالمرجع. إذا نفس المعلومة باسم ثاني اربطها', [
+              for (final c in unmatched.values)
                 Row(children: [
                   Expanded(child: Text(c.$2)),
                   const Icon(Icons.arrow_back_rounded, size: 18),
@@ -1096,57 +1303,13 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                       hint: const Text('بدون ربط'),
                       items: [
                         const DropdownMenuItem(value: null, child: Text('بدون ربط')),
-                        for (final f in refFields) DropdownMenuItem(value: f.id, child: Text(f.label)),
+                        for (final e in refFields.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
                       ],
-                      onChanged: (v) => setState(() {
-                        v == null ? _map.remove(c.$1) : _map[c.$1] = v;
-                        _compare = null;
-                      }),
+                      onChanged: (v) => setState(() => v == null ? _map.remove(c.$1) : _map[c.$1] = v),
                     ),
                   ),
                 ]),
             ]),
-          section('٣. المطابقة على',
-              'الحقل الذي يميّز الشخص في الملفين (الأفضل الرقم الإحصائي). لا تختر هنا الحقول التي تريد تصحيحها مثل الاسم والرتبة، ستجدها في الخطوة ٤', [
-            if (common.isEmpty)
-              Text('لا توجد أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة في الخطوة ٢.', style: TextStyle(color: theme.colorScheme.error)),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final c in common)
-                FilterChip(
-                  label: Text(labelOf[c] ?? fieldLabel(c)),
-                  selected: _keys.contains(c),
-                  onSelected: (v) => setState(() {
-                    v ? _keys.add(c) : _keys.remove(c);
-                    _compare = null;
-                  }),
-                ),
-            ]),
-            if (_keys.isEmpty && common.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('⚠️ لم يُختر أي حقل. اضغط على "${labelOf['stat'] ?? labelOf[common.first] ?? 'الرقم الإحصائي'}" حتى يصير ملون ✓',
-                    style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700)),
-              ),
-            if (_keys.length > 1)
-              Text('يجب أن تتطابق كل هذه معاً: ${_keys.map((k) => labelOf[k] ?? k).join(' + ')}\n'
-                  '⚠️ أي إذا اختلف أحدها، يظهر الشخص "غير موجود" ولا يُصحَّح.',
-                  style: TextStyle(color: theme.colorScheme.error, height: 1.5)),
-          ]),
-          section('٤. ما الذي يُقارَن ويُصحَّح', 'أشّر على الحقول التي تريد تدقيقها وأخذها من المرجع (الاسم، العنوان، الرتبة...)', [
-            if (compareOptions.isEmpty) const Text('لا توجد حقول أخرى مشتركة.'),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final c in compareOptions)
-                FilterChip(
-                  label: Text(labelOf[c] ?? fieldLabel(c)),
-                  selected: compare.contains(c),
-                  onSelected: (v) => setState(() {
-                    final n = {...compare};
-                    v ? n.add(c) : n.remove(c);
-                    _compare = n;
-                  }),
-                ),
-            ]),
-          ]),
           const SizedBox(height: 80),
         ],
       ),
@@ -1154,34 +1317,43 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_sheets.isEmpty || _keys.isEmpty || compare.isEmpty)
+            if (_sheets.isEmpty || _keys.isEmpty || _targets.isEmpty || !anyField)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   _sheets.isEmpty
-                      ? 'اختر ورقة مرجع واحدة على الأقل (الخطوة ١)'
+                      ? 'اختار جدول واحد على الأقل من المرجع (الخطوة ١)'
                       : _keys.isEmpty
-                          ? 'اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'
-                          : 'اختر حقلاً واحداً على الأقل للمقارنة في الخطوة ٤',
+                          ? 'اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'
+                          : _targets.isEmpty
+                              ? 'اختار جدول واحد على الأقل من ملفاتك (الخطوة ٣)'
+                              : 'أشّر حقل واحد على الأقل يتصحح (الخطوة ٣)',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700),
                 ),
               ),
             FilledButton.icon(
-            style: FilledButton.styleFrom(padding: const EdgeInsets.all(14), minimumSize: const Size.fromHeight(52)),
-            icon: const Icon(Icons.fact_check_rounded),
-            label: const Text('دقّق', style: TextStyle(fontSize: 18)),
-            onPressed: _keys.isEmpty || _sheets.isEmpty || compare.isEmpty
-                ? null
-                : () => Navigator.pop(
-                      context,
-                      CheckOptions(
-                        keyFields: [..._keys],
-                        compareFields: compare,
-                        refSheets: {..._sheets},
-                        columnMap: {..._map},
+              key: const Key('check_run'),
+              style: FilledButton.styleFrom(padding: const EdgeInsets.all(14), minimumSize: const Size.fromHeight(52)),
+              icon: const Icon(Icons.fact_check_rounded),
+              label: const Text('دقّق', style: TextStyle(fontSize: 18)),
+              onPressed: _keys.isEmpty || _sheets.isEmpty || _targets.isEmpty || !anyField
+                  ? null
+                  : () => Navigator.pop(
+                        context,
+                        CheckOptions(
+                          keyFields: [..._keys],
+                          compareFields: {for (final v in perFile.values) ...v},
+                          fileFields: {for (final e in perFile.entries) e.key: {...e.value}},
+                          refSheets: {..._sheets},
+                          columnMap: {..._map},
+                          targetSheets: {..._targets},
+                          sheetPairs: {
+                            for (final e in _pairs.entries)
+                              if (e.value != null && _sheets.contains(e.value)) e.key: {e.value!},
+                          },
+                        ),
                       ),
-                    ),
             ),
           ]),
         ),

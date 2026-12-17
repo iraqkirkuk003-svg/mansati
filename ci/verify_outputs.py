@@ -424,4 +424,22 @@ if (out / 'review_fixed.docx').exists():
     if t.rows[1].cells[2].text != 'احمد علي حسين كاظم': bad.append(('1,2', t.rows[1].cells[2].text))
     print('checker_review docx', 'OK' if not bad else 'FAIL', bad)
     ok &= not bad
+
+# مثال المستخدم (مرجع بملفين + 3 ملفات): الملفات المصححة تنقرا بـ openpyxl وكل خلية بمكانها
+mexp = _json.load(open('test/fixtures/multi_expected.json', encoding='utf-8'))
+for name in ['multi_jard.xlsx', 'multi_mawqi.xlsx', 'multi_wajbat.xlsx']:
+    f = out / ('fixed_' + name)
+    if not f.exists():
+        continue
+    wb = openpyxl.load_workbook(f)
+    bad = []
+    for kind in ('fixed', 'same'):
+        for k, v in mexp[name][kind].items():
+            si = int(k.split('|')[0]) if '|' in k else 0
+            r, c = map(int, k.split('|')[-1].split(','))
+            got = wb.worksheets[si].cell(r + 1, c + 1).value
+            if str(got if got is not None else '') != v:
+                bad.append((kind, k, got, v))
+    print('checker_multi', name, 'OK' if not bad else 'FAIL', bad)
+    ok &= not bad
 sys.exit(0 if ok else 1)

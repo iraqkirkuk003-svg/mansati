@@ -150,6 +150,8 @@ String canonicalField(String header) {
   if (has('سابق')) return 'h:$h';
   // اسم الأب/الجد/الزوج ولقب: أعمدة بحالها، مو "الاسم"
   if (has('اسمالاب') || has('اسمالجد') || has('اسمالزوج') || h == 'الاب' || h == 'اللقب' || h == 'لقب') return 'h:$h';
+  // "الموقع الجغرافي حسب المحافظة" عنوان مفصل، مو المحافظة
+  if (has('موقع') || has('جغراف') || has('عنوان')) return 'address';
   if (has('احصائ')) return 'stat';
   if (has('وظيف')) return 'jobno';
   if (has('هيكل') || has('شاصي') || has('chassis') || has('vin')) return 'chassis';

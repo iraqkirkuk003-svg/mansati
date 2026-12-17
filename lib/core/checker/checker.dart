@@ -49,7 +49,12 @@ class RowResult {
     this.diffs = const [],
     this.note = '',
     this.refRecord,
+    this.keyFix = false,
   });
+
+  /// انلگى بالاسم الكامل (مطابق حرفياً وما يتكرر بالمرجع) ورقم المطابقة مختلف أو فارغ:
+  /// نفس الشخص، فيتصحح إذا اخترت الرقم من حقول الملف.
+  final bool keyFix;
 
   /// رقم الصف بالجدول (يبدأ من 0).
   final int row;
@@ -62,7 +67,10 @@ class RowResult {
 
 /// سجل من المرجع.
 class RefRecord {
-  RefRecord(this.values, this.source, {this.fromImage = false, this.uncertain = const {}});
+  RefRecord(this.values, this.source, {this.fromImage = false, this.uncertain = const {}, this.sheets = const {}});
+
+  /// جداول المرجع الي جا منها (sheetId)، حتى نربط جدول بجدول.
+  final Set<String> sheets;
 
   /// مقروء من صورة بالذكاء (ممكن بيه غلط قراءة).
   final bool fromImage;
@@ -84,7 +92,11 @@ class SheetResult {
     required this.keyField,
     required this.rows,
     required this.comparedFields,
+    this.fixFields,
   });
+
+  /// الحقول الي اخترتها تتصحح بهذا الملف (null = كل الي تقارنت).
+  final Set<String>? fixFields;
 
   final TableFile file;
   final TableSheet sheet;
@@ -113,7 +125,19 @@ class CheckOptions {
     this.compareFields,
     this.refSheets,
     this.columnMap = const {},
+    this.fileFields = const {},
+    this.targetSheets,
+    this.sheetPairs = const {},
   });
+
+  /// حقول التصحيح لكل ملف (اسم الملف ← الحقول). ملف ما إله اختيار ياخذ [compareFields].
+  final Map<String, Set<String>> fileFields;
+
+  /// جداول الملفات الي تتدقق (sheetId). null = كلها.
+  final Set<String>? targetSheets;
+
+  /// ربط جدول بجدول: جدول الملف (sheetId) ← جداول المرجع الي يتدقق عليها بس. فارغ = كل المرجع.
+  final Map<String, Set<String>> sheetPairs;
 
   /// حقول المطابقة (حقل واحد أو أكثر سوة، مثل الاسم + رقم الهوية). فارغة = تلقائي.
   final List<String> keyFields;
@@ -136,6 +160,72 @@ List<String> effectiveFields(TableSheet s, Map<String, String> columnMap) {
   return [
     for (var i = 0; i < fr.fields.length; i++) columnMap[compareKey(fr.headers[i])] ?? fr.fields[i],
   ];
+}
+
+/// قيمة متساوية حسب نوع الحقل (الرتبة والمحافظة بأشكال كتابتها).
+bool sameFieldValue(String field, String a, String b) {
+  if (sameValue(a, b)) return true;
+  if (field == 'rank' || field == 'rank_est') return rankKey(a) == rankKey(b);
+  if (field == 'gov') return govKey(a) == govKey(b);
+  return false;
+}
+
+/// سجلات نفس الشخص من أكثر من مرجع (أو ورقة) بدون تعارض: سجل واحد بكل حقولهم.
+RefRecord mergeRecords(List<RefRecord> recs) {
+  if (recs.length == 1) return recs.first;
+  final v = <String, String>{};
+  for (final r in recs) {
+    for (final e in r.values.entries) {
+      if (isBlankValue(e.value)) continue;
+      v.putIfAbsent(e.key, () => e.value);
+    }
+  }
+  return RefRecord(v, recs.map((r) => r.source).join(' + '),
+      fromImage: recs.any((r) => r.fromImage),
+      uncertain: {for (final r in recs) ...r.uncertain},
+      sheets: {for (final r in recs) ...r.sheets});
+}
+
+/// المرجع مقسوم على أكثر من ملف أو ورقة (مثلاً ملف بيه المنصب والرتبة وملف بيه التولد واسم الأم):
+/// نفس الشخص (نفس الرقم الإحصائي/الوظيفي/الهوية) من جداول مختلفة يصير سجل واحد بكل الحقول،
+/// بشرط ما يتعارضون. التكرار داخل نفس الجدول يبقى مثل ما هو (حتى ينكشف).
+List<RefRecord> mergeAcrossSheets(List<RefRecord> recs) {
+  const ids = ['stat', 'jobno', 'idno'];
+  final idField = ids.firstWhere((f) => recs.where((r) => r.values.containsKey(f)).length > recs.length / 2, orElse: () => '');
+  if (idField.isEmpty) return recs;
+  final groups = <String, List<RefRecord>>{};
+  final out = <RefRecord>[];
+  final order = <Object>[];
+  for (final r in recs) {
+    final v = r.values[idField];
+    if (v == null || isBlankValue(v)) {
+      order.add(r);
+      continue;
+    }
+    final k = matchKey(idField, v);
+    final g = groups[k];
+    if (g == null) {
+      groups[k] = [r];
+      order.add(k);
+    } else {
+      g.add(r);
+    }
+  }
+  for (final o in order) {
+    if (o is RefRecord) {
+      out.add(o);
+      continue;
+    }
+    final g = groups[o]!;
+    // من جداول مختلفة وكل جدول مرة وحدة وبدون تعارض ← سجل واحد
+    final sheets = [for (final r in g) ...r.sheets];
+    if (g.length > 1 && sheets.toSet().length == sheets.length && _allSame(g)) {
+      out.add(mergeRecords(g));
+    } else {
+      out.addAll(g);
+    }
+  }
+  return out;
 }
 
 /// سطر مجموع/إجمالي بآخر الجدول (مو شخص).
@@ -252,6 +342,11 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
           m.putIfAbsent(f2, () => v);
         }
         final src = srcCol >= 0 && srcCol < row.length && row[srcCol].trim().isNotEmpty ? ' / ${row[srcCol].trim()}' : '';
+        // عنوان مدموج فوك عمودين بيهم بيانات (مثل المنصب + المكان): القيمة الكاملة = الأجزاء مجموعة
+        for (final g in fr.groups.entries) {
+          final parts = [for (final c in g.value) if (c < row.length && row[c].trim().isNotEmpty) row[c].trim()];
+          if (parts.isNotEmpty) m.putIfAbsent(g.key, () => parts.join(' '));
+        }
         if (m.isNotEmpty && !_isTotalsRow(m)) {
           final unsure = <String>{};
           if (doubtCol >= 0 && doubtCol < row.length) {
@@ -261,7 +356,7 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
             }
           }
           out.add(RefRecord(m, '${f.name} / ${s.name} / صف ${r + 1}$src',
-              fromImage: srcCol >= 0 || doubtCol >= 0, uncertain: unsure));
+              fromImage: srcCol >= 0 || doubtCol >= 0, uncertain: unsure, sheets: {sheetId(f, s)}));
         }
       }
     }
@@ -273,16 +368,22 @@ List<RefRecord> collectReference(List<TableFile> refs, [CheckOptions opt = const
 /// [forcedKey] إذا تريد تحدد حقل المطابقة بنفسك.
 CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
     {String? forcedKey, CheckOptions options = const CheckOptions()}) {
-  final records = collectReference(refs, options);
+  final allRecords = mergeAcrossSheets(collectReference(refs, options));
+  var records = allRecords;
   final usedRefs = <RefRecord>{};
   // فهرس أول 3 كلمات من الاسم: الثلاثي والرباعي يشتركون بيها، فما نمر على كل المرجع لكل صف
-  final byPrefix = <String, List<RefRecord>>{};
-  for (final rec in records) {
-    final v = rec.values['name'];
-    if (v == null) continue;
-    final t = nameTokens(v);
-    if (t.length >= 3) (byPrefix[t.take(3).join(' ')] ??= []).add(rec);
+  Map<String, List<RefRecord>> prefixIndex(List<RefRecord> recs) {
+    final out = <String, List<RefRecord>>{};
+    for (final rec in recs) {
+      final v = rec.values['name'];
+      if (v == null) continue;
+      final t = nameTokens(v);
+      if (t.length >= 3) (out[t.take(3).join(' ')] ??= []).add(rec);
+    }
+    return out;
   }
+  final allPrefix = prefixIndex(allRecords);
+  var byPrefix = allPrefix;
   List<RefRecord> prefixMatches(String name) {
     final t = nameTokens(name);
     if (t.length < 3) return const [];
@@ -297,11 +398,24 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
     // جداول جنب بعض بنفس الورقة تتدقق كل وحدة لوحدها
     for (final s in [for (final sh in f.sheets) ...sheetBlocks(sh)]) {
       if (s.hidden) continue;
+      final tid = sheetId(f, s);
+      if (options.targetSheets != null && !options.targetSheets!.contains(tid)) continue;
       final fr = s.frame;
       if (fr.headerRow < 0) {
         results.add(SheetResult(file: f, sheet: s, keyField: '', rows: [], comparedFields: []));
         continue;
       }
+      // جدول مربوط بجداول معينة من المرجع: يتدقق عليها بس
+      final pair = options.sheetPairs[tid];
+      if (pair == null || pair.isEmpty) {
+        records = allRecords;
+        byPrefix = allPrefix;
+      } else {
+        records = [for (final r in allRecords) if (r.sheets.any(pair.contains)) r];
+        byPrefix = prefixIndex(records);
+      }
+      // الحقول الي تتقارن وتتصحح بهذا الملف
+      final only = options.fileFields[f.name] ?? options.compareFields;
       final fields = effectiveFields(s, options.columnMap);
       bool has(String x) => fields.contains(x);
       // حقول المطابقة
@@ -347,7 +461,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
       final nameCol = fields.indexOf('name');
       final compared = <String>{};
       final rows = <RowResult>[];
-      final frx = TableFrame(fr.headerRow, fr.headers, fields);
+      final frx = TableFrame(fr.headerRow, fr.headers, fields, labels: fr.labels);
 
       // صفوف نفس المفتاح بالملف نفسه (شخص منكتب مرتين)
       final seen = <String, List<int>>{};
@@ -394,7 +508,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           final rec = hits.first;
           // نفس الشخص مكرر بالمرجع بنفس المعلومات (مثلاً بورقتين): كلهم انلگوا
           usedRefs.addAll(hits);
-          final diffs = _compare(row, frx, rec, compared, options.compareFields);
+          final diffs = _compare(row, frx, rec, compared, only);
           final real = diffs.where((d) => !d.spellingOnly).isNotEmpty;
           rows.add(RowResult(
             row: r,
@@ -414,7 +528,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           if (near.length == 1) {
             final rec = near.first;
             usedRefs.add(rec);
-            final diffs = _compare(row, frx, rec, compared, options.compareFields, forceInclude: {'name'});
+            final diffs = _compare(row, frx, rec, compared, only, forceInclude: {'name'});
             rows.add(RowResult(
               row: r,
               status: RowStatus.conflict,
@@ -430,22 +544,28 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         // ما لگيناه بالمفتاح (أو المفتاح فارغ): نجرب بالاسم حتى نكشف رقم غلط أو ناقص
         if (keys.length == 1 && key != 'name' && nameCol >= 0 && nameCol < row.length && row[nameCol].trim().isNotEmpty) {
           var byN = byName[compareKey(row[nameCol])] ?? const <RefRecord>[];
+          // الاسم الكامل مطابق حرفياً ووحيد بالمرجع = نفس الشخص أكيد
+          final exact = byN.length == 1;
           if (byN.isEmpty) {
             byN = prefixMatches(row[nameCol]);
           }
           if (byN.length == 1) {
             final rec = byN.first;
             usedRefs.add(rec);
-            final diffs = _compare(row, frx, rec, compared, options.compareFields, forceInclude: keys.toSet());
+            final diffs = _compare(row, frx, rec, compared, only, forceInclude: keys.toSet());
             rows.add(RowResult(
               row: r,
               status: RowStatus.conflict,
               key: emptyKey ? row[nameCol].trim() : kRaw,
               diffs: diffs,
               refRecord: rec,
-              note: emptyKey
-                  ? 'انلگى بالاسم، و${fieldLabel(key)} فارغ بالملف'
-                  : 'الاسم موجود في المرجع لكن ${fieldLabel(key)} مختلف',
+              keyFix: exact && dupNote.isEmpty,
+              note: [
+                emptyKey
+                    ? 'انلگى بالاسم الكامل، و${fieldLabel(key)} فارغ بالملف'
+                    : 'انلگى بالاسم الكامل، بس ${fieldLabel(key)} مختلف عن المرجع',
+                if (!exact) 'الاسم مو مطابق حرفياً (ناقص أو زايد)، تأكد أنه نفس الشخص',
+              ].join('، '),
             ));
             continue;
           }
@@ -472,19 +592,22 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         keyField: key,
         rows: rows,
         comparedFields: compared.toList(),
+        fixFields: only,
       ));
     }
   }
 
-  final notFound = records.where((r) => !usedRefs.contains(r)).toList();
-  return CheckReport(results, notFound, records.length);
+  final notFound = allRecords.where((r) => !usedRefs.contains(r)).toList();
+  return CheckReport(results, notFound, allRecords.length);
 }
 bool _allSame(List<RefRecord> recs) {
-  final a = recs.first.values;
-  for (final b in recs.skip(1)) {
-    for (final e in a.entries) {
-      final v = b.values[e.key];
-      if (v != null && !sameValue(v, e.value)) return false;
+  for (var i = 0; i < recs.length; i++) {
+    for (var j = i + 1; j < recs.length; j++) {
+      for (final e in recs[i].values.entries) {
+        final v = recs[j].values[e.key];
+        if (v == null || isBlankValue(v) || isBlankValue(e.value)) continue;
+        if (!sameFieldValue(e.key, v, e.value)) return false;
+      }
     }
   }
   return true;
@@ -517,7 +640,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
       out.add(CellDiff(
         col: c,
         field: field,
-        label: fieldLabel(field, fallback: fr.headers[c]),
+        label: fieldLabel(field, fallback: fr.labels[c]),
         target: tv,
         reference: rv.trim(),
         doubtful: rec.fromImage &&
@@ -530,7 +653,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
       out.add(CellDiff(
         col: c,
         field: field,
-        label: fieldLabel(field, fallback: fr.headers[c]),
+        label: fieldLabel(field, fallback: fr.labels[c]),
         target: tv,
         reference: rv.trim(),
         spellingOnly: true,
@@ -597,8 +720,10 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   final out = <TableFile, List<CellEdit>>{};
   for (final s in report.sheets) {
     for (final r in s.rows) {
-      if (r.status == RowStatus.conflict && !includeConflicts) continue;
+      if (r.status == RowStatus.conflict && !includeConflicts && !r.keyFix) continue;
       for (final d in r.diffs) {
+        // حقول هذا الملف بس (الرقم يتصحح إذا اخترته؛ ينعرض حتى لو ما اخترته)
+        if (s.fixFields != null && !s.fixFields!.contains(d.field)) continue;
         if (d.spellingOnly && !includeSpelling) continue;
         if (d.doubtful && !includeDoubtful) continue;
         if (fields.isNotEmpty && !fields.contains(d.field)) continue;

@@ -205,7 +205,14 @@ String docxCellText(XmlElement tc) {
 
 /// موقع صف العناوين وأسماء الأعمدة الموحدة.
 class TableFrame {
-  TableFrame(this.headerRow, this.headers, this.fields);
+  TableFrame(this.headerRow, this.headers, this.fields, {List<String>? labels, this.groups = const {}})
+      : labels = labels ?? headers;
+
+  /// اسم العمود للعرض (مثل "تاريخ الأمر الإداري" بدل "تاريخه"، و"المنصب (2)").
+  final List<String> labels;
+
+  /// عنوان مدموج فوك أكثر من عمود بيهم بيانات: الحقل ← أعمدته. قيمته الكاملة = الأجزاء مجموعة.
+  final Map<String, List<int>> groups;
 
   /// -1 إذا ما لگينا عناوين.
   final int headerRow;
@@ -242,6 +249,7 @@ TableFrame detectFrame(List<List<String>> rows) {
   }
   if (best < 0 || bestScore < 2) return TableFrame(-1, const [], const []);
   final headers = rows[best].map((h) => h.trim()).toList();
+  final labels = [...headers];
   final raw = [for (final h in headers) canonicalField(h)];
   // عدد الخلايا المليانة بكل عمود (أول 300 صف)
   int filled(int c) {
@@ -252,19 +260,64 @@ TableFrame detectFrame(List<List<String>> rows) {
     return n;
   }
 
-  // إذا نفس الحقل تكرر (مثلاً عنوان مدموج فوك عمودين) الحقل ياخذه العمود الي بيه بيانات أكثر
-  final owner = <String, int>{};
-  for (var c = 0; c < raw.length; c++) {
-    final f = raw[c];
-    if (f.isEmpty) continue;
-    final prev = owner[f];
-    if (prev == null || filled(c) > filled(prev)) owner[f] = c;
+  // "تاريخه" / "تاريخها" بعد عمود: تاريخ ذاك العمود (الأمر الإداري ← تاريخه = تاريخ الأمر الإداري)
+  for (var c = 1; c < headers.length; c++) {
+    final k = compareKey(headers[c]);
+    if (k != 'تاريخه' && k != 'تاريخها' && k != 'تاريخ') continue;
+    final prev = headers[c - 1].trim();
+    if (prev.isEmpty || compareKey(prev).startsWith('تاريخ')) continue;
+    labels[c] = 'تاريخ $prev';
+    raw[c] = 'h:${compareKey(labels[c])}';
   }
-  final fields = [
-    for (var c = 0; c < raw.length; c++)
-      raw[c].isEmpty || owner[raw[c]] == c ? raw[c] : 'h:${compareKey(headers[c])}#$c',
-  ];
-  return TableFrame(best, headers, fields);
+
+  // عنوان مدموج فوك عمودين أو ثلاثة (يطلع نفس العنوان بأعمدة متجاورة):
+  // إذا عمود واحد بس بيه بيانات ياخذ الاسم والباقي ينترك؛ وإذا أكثر من واحد بيه بيانات
+  // كل واحد ياخذ اسم "العنوان (1)، (2)…" وقيمة الحقل الكاملة = الأجزاء مجموعة (مثل المنصب + المكان)
+  final groups = <String, List<int>>{};
+  final fields = [...raw];
+  var c = 0;
+  while (c < raw.length) {
+    var e = c + 1;
+    while (e < raw.length && raw[c].isNotEmpty && headers[e] == headers[c]) {
+      e++;
+    }
+    if (e - c >= 2) {
+      final withData = [for (var i = c; i < e; i++) if (filled(i) > 0) i];
+      if (withData.length <= 1) {
+        final keep = withData.isEmpty ? c : withData.first;
+        for (var i = c; i < e; i++) {
+          fields[i] = i == keep ? raw[c] : '';
+        }
+      } else {
+        for (var i = c; i < e; i++) {
+          fields[i] = '${raw[c]}#${i - c + 1}';
+          labels[i] = '${headers[c]} (${i - c + 1})';
+        }
+        groups[raw[c]] = [for (var i = c; i < e; i++) i];
+      }
+    }
+    c = e;
+  }
+
+  // نفس الحقل بأعمدة متفرقة: الأول ياخذ الاسم (إذا بيه بيانات)، والبعده "(2)، (3)" حسب الترتيب
+  // (حسب الترتيب مو حسب الامتلاء، حتى نفس العمود ياخذ نفس الاسم بكل الملفات)
+  final seen = <String, List<int>>{};
+  for (var i = 0; i < fields.length; i++) {
+    if (fields[i].isEmpty || fields[i].contains('#')) continue;
+    (seen[fields[i]] ??= []).add(i);
+  }
+  for (final e in seen.entries) {
+    if (e.value.length < 2) continue;
+    final owner = e.value.firstWhere((i) => filled(i) > 0, orElse: () => e.value.first);
+    var n = 1;
+    for (final i in e.value) {
+      if (i == owner) continue;
+      n++;
+      fields[i] = '${e.key.startsWith('h:') ? e.key : 'h:${compareKey(headers[i])}'}#$n';
+      labels[i] = '${headers[i]} ($n)';
+    }
+  }
+  return TableFrame(best, headers, fields, labels: labels, groups: groups);
 }
 
 /// امتداد الملف الناتج بعد التعديل. الإكسل القديم يبقى xls إذا انعدل بمكانه ([out] = الناتج).
