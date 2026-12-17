@@ -99,6 +99,24 @@ void main() {
     expect(d('1003', 'name').doubtful, isFalse, reason: 'الاسم الأكمل بس، بدون حرف مختلف');
   });
 
+  test('صورة: "ن ض/ 6" = "ن ض/6" مو تصحيح، و760,000 ينكتب 760000 مثل الملف', () {
+    final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'صور', index: 0, rows: [
+        ['الرقم الإحصائي', 'الرتبة', 'الراتب الاسمي', 'المصدر (الصورة)'],
+        ['1001', 'ن ض/ 6', '760,000', 'ص.jpg'],
+      ]),
+    ]);
+    final target = TableFile(name: 'ملف', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'ملف', index: 0, rows: [
+        ['الرقم الإحصائي', 'الرتبة', 'الراتب الاسمي'],
+        ['1001', 'ن ض/6', '706000'],
+      ]),
+    ]);
+    final diffs = runCheck([ref], [target]).sheets.single.rows.single.diffs;
+    expect(diffs.map((d) => d.field), ['salary']);
+    expect(diffs.single.reference, '760000');
+  });
+
   test('الخلية بلا أرقام تاخذ شكل أرقام عمودها (عريف ← ن ض/6 مو ٦)', () {
     final f = TableFile(name: 'م.csv', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
       TableSheet(name: 'م', index: 0, rows: [

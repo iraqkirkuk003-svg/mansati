@@ -675,14 +675,17 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         field: field,
         label: fieldLabel(field, fallback: fr.labels[c]),
         target: tv,
-        reference: rv.trim(),
+        reference: _likeTarget(tv, rv.trim()),
         doubtful: rec.fromImage &&
             (rec.uncertain.contains(field) ||
                 (tv.isNotEmpty && _imageMisread(tv, rv)) ||
                 // قراءة صورة طلعت بعمود المحافظة شي مو محافظة (لقب، اسم…) = صف مزحوم
                 (field == 'gov' && !isKnownGov(rv))),
       ));
-    } else if (_ws(raw) != _ws(rv) && (_textual.contains(field) || rankSame)) {
+    } else if (_ws(raw) != _ws(rv) &&
+        (_textual.contains(field) || rankSame) &&
+        // الرتبة: "ن ض/6" = "ن ض/ 6" (مسافة بس، مو تصحيح)
+        !(rankSame && raw.replaceAll(RegExp(r'\s'), '') == rv.replaceAll(RegExp(r'\s'), ''))) {
       out.add(CellDiff(
         col: c,
         field: field,
@@ -701,6 +704,13 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
 }
 
 /// المسافات (مسافتين = وحدة، وبالأطراف) مو فرق كتابة.
+/// رقم المرجع بشكل أرقام الملف: الملف مكتوب 706000 (بدون فواصل) والمرجع 760,000 ← 760000.
+String _likeTarget(String tv, String rv) {
+  if (tv.isEmpty || numberValue(tv) == null || numberValue(rv) == null) return rv;
+  if (tv.contains(',') || tv.contains('٬') || !RegExp(r'[,٬]').hasMatch(rv)) return rv;
+  return rv.replaceAll(RegExp(r'[,٬\s]'), '');
+}
+
 String _ws(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// كلمات الاسم ويّا كم كلمة أصلية أخذت كل وحدة (عبد + اسم = كلمة وحدة من كلمتين).
