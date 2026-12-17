@@ -100,6 +100,26 @@ void main() {
     expect(d('1003', 'name').doubtful, isFalse, reason: 'الاسم الأكمل بس، بدون حرف مختلف');
   });
 
+  test('صورة: شخص انلگى بالاسم ورقمه يختلف: الرقم من الصورة مشكوك وما يتصحح تلقائياً', () {
+    final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'صور', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم الكامل', 'المصدر (الصورة)'],
+        ['10O4', 'خميس علي حسان حمادي الجنابي', 'ص.jpg'],
+      ]),
+    ]);
+    final target = TableFile(name: 'ملف', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'ملف', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم'],
+        ['1004', 'خميس علي حسان حمادي الجنابي'],
+      ]),
+    ]);
+    final rep = runCheck([ref], [target], options: const CheckOptions(fileFields: {'ملف': {'stat', 'name'}}));
+    final row = rep.sheets.single.rows.single;
+    expect(row.keyFix, isFalse);
+    expect(row.diffs.firstWhere((d) => d.field == 'stat').doubtful, isTrue);
+    expect(buildCorrections(rep)[target], isNull);
+  });
+
   test('صورة: "ن ض/ 6" = "ن ض/6" مو تصحيح، و760,000 ينكتب 760000 مثل الملف', () {
     final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
       TableSheet(name: 'صور', index: 0, rows: [

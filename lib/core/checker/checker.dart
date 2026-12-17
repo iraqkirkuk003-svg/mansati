@@ -557,14 +557,15 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           if (byN.length == 1) {
             final rec = byN.first;
             usedRefs.add(rec);
-            final diffs = _compare(row, frx, rec, compared, only, forceInclude: keys.toSet());
+            final diffs = _compare(row, frx, rec, compared, only,
+                forceInclude: keys.toSet(), keyDoubt: rec.fromImage ? keys.toSet() : const {});
             rows.add(RowResult(
               row: r,
               status: RowStatus.conflict,
               key: emptyKey ? row[nameCol].trim() : kRaw,
               diffs: diffs,
               refRecord: rec,
-              keyFix: exact && dupNote.isEmpty,
+              keyFix: exact && dupNote.isEmpty && !rec.fromImage,
               note: [
                 emptyKey
                     ? 'انلگى بالاسم الكامل، و${fieldLabel(key)} فارغ بالملف'
@@ -622,7 +623,7 @@ bool _allSame(List<RefRecord> recs) {
 const _textual = {'name', 'mother', 'rank', 'unit', 'class', 'gov', 'cert', 'address'};
 
 List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<String> compared, Set<String>? only,
-    {Set<String> forceInclude = const {}}) {
+    {Set<String> forceInclude = const {}, Set<String> keyDoubt = const {}}) {
   final out = <CellDiff>[];
   // نمشي على كل الأعمدة حتى لو الصف أقصر (خلايا فارغة بآخره ما تنقرا): الفارغ يتقارن ويه المرجع
   final done = <String>{};
@@ -678,6 +679,8 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         reference: _likeTarget(tv, rv.trim()),
         doubtful: rec.fromImage &&
             (rec.uncertain.contains(field) ||
+                // الرقم الي نطابق عليه وانلگى الشخص بالاسم: من صورة ما نعتمده (رقم مقروء غلط يخرب الملف)
+                keyDoubt.contains(field) ||
                 (tv.isNotEmpty && _imageMisread(tv, rv)) ||
                 // قراءة صورة طلعت بعمود المحافظة شي مو محافظة (لقب، اسم…) = صف مزحوم
                 (field == 'gov' && !isKnownGov(rv))),
