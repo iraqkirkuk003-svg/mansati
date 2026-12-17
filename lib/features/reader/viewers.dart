@@ -29,6 +29,8 @@ class PdfFileView extends StatefulWidget {
 
 class _PdfFileViewState extends State<PdfFileView> {
   final _ctrl = PdfViewerController();
+  // الأزرار تبدأ كبيرة، ومن تتصفح تصغر لأيقونات بس حتى ما تغطي الصفحة
+  bool _compact = false;
 
   int get _current => ((_ctrl.isReady ? _ctrl.pageNumber : null) ?? 1) - 1;
   String get _name => widget.name ?? widget.path.split(RegExp(r'[/\\]')).last;
@@ -55,6 +57,12 @@ class _PdfFileViewState extends State<PdfFileView> {
             controller: _ctrl,
             params: PdfViewerParams(
               backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              onInteractionStart: (_) {
+                if (!_compact) setState(() => _compact = true);
+              },
+              onPageChanged: (n) {
+                if (!_compact && (n ?? 1) > 1) setState(() => _compact = true);
+              },
             ),
           ),
         ),
@@ -71,13 +79,22 @@ class _PdfFileViewState extends State<PdfFileView> {
             child: const Icon(Icons.print_rounded),
           ),
           const SizedBox(height: 10),
-          FloatingActionButton.extended(
-            heroTag: 'pdf_edit_open',
-            key: const Key('pdf_edit_open'),
-            onPressed: () => PdfEditScreen.open(context, widget.path, _name, page: _current),
-            icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('تعديل'),
-          ),
+          if (_compact)
+            FloatingActionButton.small(
+              heroTag: 'pdf_edit_open',
+              key: const Key('pdf_edit_open'),
+              tooltip: 'تعديل',
+              onPressed: () => PdfEditScreen.open(context, widget.path, _name, page: _current),
+              child: const Icon(Icons.edit_note_rounded),
+            )
+          else
+            FloatingActionButton.extended(
+              heroTag: 'pdf_edit_open',
+              key: const Key('pdf_edit_open'),
+              onPressed: () => PdfEditScreen.open(context, widget.path, _name, page: _current),
+              icon: const Icon(Icons.edit_note_rounded),
+              label: const Text('تعديل'),
+            ),
         ]),
       ),
     ]);

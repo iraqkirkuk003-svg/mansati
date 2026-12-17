@@ -501,12 +501,15 @@ class _EditsPainter extends CustomPainter {
 
   Rect _r(DRect d) => Rect.fromLTRB(d.left * k, d.top * k, d.right * k, d.bottom * k);
 
-  void _text(Canvas canvas, String s, Offset at, double size, int color, {bool rtl = false, double? right}) {
+  /// نفس خط الملف الناتج (نوتو نسخ) وبمقاييسه الطبيعية، حتى المعاينة تطابق المحفوظ.
+  /// [centerY]: يتوسّط عمودياً على هالخط (مثل الناتج)، وإلا يبدأ من [at].
+  void _text(Canvas canvas, String s, Offset at, double size, int color, {bool rtl = false, double? right, double? centerY}) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(fontSize: size * k, color: Color(color), height: 1.2)),
+      text: TextSpan(text: s, style: TextStyle(fontFamily: 'NotoNaskh', fontSize: size * k, color: Color(color))),
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, rtl && right != null ? Offset(right - tp.width, at.dy) : at);
+    final y = centerY == null ? at.dy : centerY - tp.height / 2;
+    tp.paint(canvas, Offset(rtl && right != null ? right - tp.width : at.dx, y));
   }
 
   @override
@@ -525,7 +528,7 @@ class _EditsPainter extends CustomPainter {
           final r = _r(e.block.rect).inflate(1);
           canvas.drawRect(r, Paint()..color = bg[e.block] ?? Colors.white);
           final rtl = e.text.runes.any((c) => c >= 0x600 && c <= 0x6FF);
-          _text(canvas, e.text, Offset(r.left, r.center.dy - e.fontSize * k * 0.6), e.fontSize, e.color, rtl: rtl, right: r.right);
+          _text(canvas, e.text, Offset(r.left, 0), e.fontSize, e.color, rtl: rtl, right: r.right, centerY: r.center.dy);
           canvas.drawRect(r, outline..color = Colors.green);
         case AddTextEdit():
           final rtl = e.text.runes.any((c) => c >= 0x600 && c <= 0x6FF);
