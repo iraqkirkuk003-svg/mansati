@@ -71,6 +71,13 @@ void main() {
       expect(canonicalField('الاسم الثلاثي'), 'name');
       expect(canonicalField('الرتبه'), 'rank');
       expect(canonicalField('الرقم الوظيفي'), 'jobno');
+      // قراءة صورة غلط للعنوان
+      expect(canonicalField('الرقم الاحواضي'), 'stat');
+      expect(canonicalField('الرقم الاحصاي'), 'stat');
+      expect(canonicalField('الوظيفة'), startsWith('h:'));
+      expect(canonicalField('الاجمالي'), startsWith('h:'));
+      expect(canonicalField('الاستقطاعات'), startsWith('h:'));
+      expect(canonicalField('الراتب الاسمي'), 'salary');
       expect(canonicalField('ت'), 'seq');
       expect(canonicalField('رقم الهيكل'), 'chassis');
       expect(canonicalField('الصنف'), 'class');

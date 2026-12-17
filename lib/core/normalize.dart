@@ -154,8 +154,11 @@ String canonicalField(String header) {
   if (has('اسمالاب') || has('اسمالجد') || has('اسمالزوج') || h == 'الاب' || h == 'اللقب' || h == 'لقب') return 'h:$h';
   // "الموقع الجغرافي حسب المحافظة" عنوان مفصل، مو المحافظة
   if (has('موقع') || has('جغراف') || has('عنوان')) return 'address';
-  if (has('احصائ')) return 'stat';
-  if (has('وظيف')) return 'jobno';
+  // "الاحواضي"/"الاحصاي" = الإحصائي بقراءة صورة غلط (فرق حرفين بالكلمة)
+  if (has('احصائ') || _nearWord(header, 'الاحصائي')) return 'stat';
+  // "الوظيفة" = العنوان الوظيفي (منصب)، مو الرقم الوظيفي
+  if (has('وظيف') && (has('رقم') || h == 'الوظيفي' || h == 'وظيفي')) return 'jobno';
+  if (has('وظيف')) return 'h:$h';
   if (has('هيكل') || has('شاصي') || has('chassis') || has('vin')) return 'chassis';
   if (has('لوحه') || has('رقمالعجله') || has('plate')) return 'plate';
   if (has('سلاح') || has('بندقيه') || has('مسدس')) return 'weapon';
@@ -174,6 +177,32 @@ String canonicalField(String header) {
   if (has('وحده') || has('القسم') || has('الشعبه')) return 'unit';
   if (has('اسم') || has('name')) return 'name';
   return 'h:$h';
+}
+
+/// كلمة بالعنوان قريبة من [key] بحرفين أو أقل (قراءة صورة: "الاحواضي" ≈ "الاحصائي").
+bool _nearWord(String header, String key) {
+  final k = compareKey(key);
+  for (final w in normalizeText(header).split(RegExp(r'\s+'))) {
+    final c = compareKey(w);
+    if (c.length < 6 || (c.length - k.length).abs() > 1) continue;
+    if (editDistance(c, k) <= 2) return true;
+  }
+  return false;
+}
+
+/// عدد الحروف الي لازم تتغير حتى تصير [a] = [b].
+int editDistance(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+      final del = prev[j] + 1, ins = cur[j - 1] + 1, sub = prev[j - 1] + cost;
+      cur[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+    }
+    prev = cur;
+  }
+  return prev[b.length];
 }
 
 /// اسم عربي واضح للعمود الموحد.
