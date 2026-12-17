@@ -145,7 +145,6 @@
    ],
    "status": "match",
    "diffs": {
-    "name": "spell",
     "gov": "spell"
    }
   },

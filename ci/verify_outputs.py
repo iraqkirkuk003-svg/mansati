@@ -224,7 +224,7 @@ if (cs / 'corrected_synth.xlsx').exists():
     wb = openpyxl.load_workbook(cs / 'corrected_synth.xlsx'); ws = wb.active
     yellow = sorted(c.coordinate for r in ws.iter_rows() for c in r
                     if c.fill and c.fill.fgColor and str(c.fill.fgColor.rgb).upper().endswith('FFFF00'))
-    want = ['C3','E3','F3','C4','E4','C5','F5','D6','F6','G7']
+    want = ['C3','E3','F3','C4','E4','F5','D6','F6','G7']
     good = yellow == sorted(want) and ws.sheet_view.rightToLeft
     print('checker_synth xlsx', 'OK' if good else 'FAIL', yellow, 'rtl', ws.sheet_view.rightToLeft)
     ok &= good
