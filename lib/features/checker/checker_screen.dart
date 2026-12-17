@@ -58,7 +58,16 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final files = await pickStoredFiles(context,
         kinds: {FileKind.image}, title: 'صور المرجع (صورة واحدة أو مئات، مثل كشوف الرواتب)');
     if (files.isEmpty || !mounted) return;
-    final fields = await _askImageFields(files.length);
+    // أول شي نفهم الورقة: عنوانها والمكتوب بيها وأعمدة جدولها، ونعرضها حتى تختار
+    final paper = await runWithProgress(context, 'جارٍ فهم الورقة…', () async {
+      try {
+        return await describePaper(ai, await File(files.first.path).readAsBytes());
+      } catch (_) {
+        return null;
+      }
+    });
+    if (!mounted) return;
+    final fields = await _askImageFields(files.length, paper);
     if (fields == null || !mounted) return;
 
     final store = await FileStore.instance();
@@ -117,6 +126,11 @@ class _CheckerScreenState extends State<CheckerScreen> {
       _snack(failed.isEmpty ? 'لم يُقرأ أي جدول من الصور' : 'لم يُقرأ شيء: ${failed.first.error}');
       return;
     }
+    final paperNote = [
+      if (paper != null && paper.title.isNotEmpty) 'عنوان الورقة: ${paper.title}',
+      if (paper != null && paper.notes.isNotEmpty) 'مكتوب بالورقة: ${paper.notes}',
+      if (paper != null && paper.requested.isNotEmpty) 'الورقة تطلب تصحيح: ${paper.requested.join('، ')}',
+    ].join('\n');
     final ok = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -124,6 +138,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
           rows: merged,
           name: '${results.where((r) => r.ok).length} صورة',
           note: [
+            if (paperNote.isNotEmpty) paperNote,
             'قُرئت ${results.where((r) => r.ok).length} صورة من ${images.length} • ${merged.length - 1} صف.',
             if (failed.isNotEmpty)
               '⚠️ لم تُقرأ ${failed.length}: ${failed.take(20).map((f) => prettyName(f.name)).join('، ')}${failed.length > 20 ? '...' : ''}\n'
@@ -138,27 +153,55 @@ class _CheckerScreenState extends State<CheckerScreen> {
             name: 'صور المرجع (${results.where((r) => r.ok).length} صورة)',
             kind: SourceKind.image,
             bytes: Uint8List(0),
-            sheets: [TableSheet(name: 'الصور', rows: merged, index: 0)],
+            sheets: [
+              TableSheet(name: paper != null && paper.title.isNotEmpty ? paper.title : 'الصور', rows: merged, index: 0),
+            ],
+            note: paperNote,
+            requested: {
+              if (paper != null)
+                for (final r in paper.requested)
+                  if (canonicalField(r).isNotEmpty) canonicalField(r),
+            },
           )));
     }
   }
 
-  /// يختار شنو ياخذ من الصور: حقول جاهزة + أي حقل يكتبه.
-  Future<List<String>?> _askImageFields(int count) {
+  /// يعرض شنو بالورقة (العنوان، المكتوب، أعمدة الجدول) ويختار شنو ياخذ منها.
+  /// إذا ما انفهمت الورقة يعرض حقول جاهزة.
+  Future<List<String>?> _askImageFields(int count,
+      ({String title, String notes, List<String> columns, List<String> requested})? paper) {
     const ready = ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الرقم الوظيفي', 'رقم الهوية', 'العنوان', 'المحافظة', 'الوحدة', 'المنصب', 'الراتب', 'الشهادة'];
-    final chosen = <String>{'الرقم الإحصائي', 'الاسم', 'الرتبة'};
+    final fromPaper = paper != null && paper.columns.isNotEmpty;
+    final options = fromPaper ? [for (final c in paper.columns) if (canonicalField(c) != 'seq') c] : ready;
+    // من الورقة: كل أعمدتها مأشرة (حتى تشوف كل التفاصيل)، وتشيل الي ما تحتاجه
+    final chosen = fromPaper ? {...options} : <String>{'الرقم الإحصائي', 'الاسم', 'الرتبة'};
     final extra = TextEditingController();
+    final theme = Theme.of(context);
     return showDialog<List<String>>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text('ماذا نأخذ من $count صورة؟'),
+          title: Text(count == 1 ? 'شنو بالورقة' : 'شنو بالورقة ($count صورة)'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('اختر الأعمدة التي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
+              if (paper != null && paper.title.isNotEmpty)
+                Text(paper.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              if (paper != null && paper.notes.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text('مكتوب بالورقة: ${paper.notes}', style: const TextStyle(height: 1.5)),
+              ],
+              if (paper != null && paper.requested.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text('الورقة تطلب تصحيح: ${paper.requested.join('، ')}',
+                    style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)),
+              ],
+              const SizedBox(height: 8),
+              Text(fromPaper
+                  ? 'أعمدة جدول الورقة (كلها راح تنقرا، شيل الي ما تحتاجه):'
+                  : 'ما گدرنا نفهم الورقة. اختر الأعمدة الي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final f in ready)
+                for (final f in options)
                   FilterChip(
                     label: Text(f),
                     selected: chosen.contains(f),
@@ -175,17 +218,19 @@ class _CheckerScreenState extends State<CheckerScreen> {
               ),
               const SizedBox(height: 8),
               Text(count > 30 ? 'تقريباً ${(count * 12 / 60).ceil()} دقيقة (كل صورة تُقرأ مرتين للتأكد). أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
-                  style: Theme.of(ctx).textTheme.bodySmall),
+                  style: theme.textTheme.bodySmall),
             ]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-            TextButton(onPressed: () => Navigator.pop(ctx, <String>[]), child: const Text('كل الأعمدة')),
+            if (!fromPaper) TextButton(onPressed: () => Navigator.pop(ctx, <String>[]), child: const Text('كل الأعمدة')),
             FilledButton(
-              onPressed: () => Navigator.pop(ctx, [
-                ...ready.where(chosen.contains),
-                ...extra.text.split(RegExp(r'[,،]')).map((e) => e.trim()).where((e) => e.isNotEmpty),
-              ]),
+              onPressed: chosen.isEmpty
+                  ? null
+                  : () => Navigator.pop(ctx, [
+                        ...options.where(chosen.contains),
+                        ...extra.text.split(RegExp(r'[,،]')).map((e) => e.trim()).where((e) => e.isNotEmpty),
+                      ]),
               child: const Text('ابدأ القراءة'),
             ),
           ],
@@ -1123,8 +1168,17 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
     return out;
   }
 
-  Set<String> _fieldsFor(TableFile f, List<String> common) =>
-      _fileFields[f.name] ?? {for (final c in common) if (!_keys.contains(c)) c};
+  /// الحقول الي الورقة (مرجع الصور) تطلب تصحيحها.
+  late final Set<String> _requested = {for (final r in widget.refs) ...r.requested};
+
+  Set<String> _fieldsFor(TableFile f, List<String> common) {
+    final chosen = _fileFields[f.name];
+    if (chosen != null) return chosen;
+    // إذا الورقة تطلب تصحيح حقول معينة، هي الي تنأشر أول مرة
+    final asked = {for (final c in common) if (_requested.contains(c)) c};
+    if (asked.isNotEmpty) return asked;
+    return {for (final c in common) if (!_keys.contains(c)) c};
+  }
 
   @override
   void initState() {
@@ -1220,6 +1274,11 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
               'كل جداول المرجع وحقولها. إذا المرجع مقسوم على أكثر من ملف، كل شخص ياخذ حقوله من كلهم (على ${labelOf(_keys.firstOrNull ?? 'stat')})', [
             for (final f in widget.refs) ...[
               Text(prettyName(f.name), style: theme.textTheme.labelLarge),
+              if (f.note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(f.note, style: TextStyle(color: theme.colorScheme.primary, height: 1.5)),
+                ),
               const SizedBox(height: 4),
               for (final t in _refTables.where((t) => t.file == f))
                 tableTile(t,

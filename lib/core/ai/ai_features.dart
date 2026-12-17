@@ -75,6 +75,25 @@ Future<List<List<String>>> extractTableFromImage(GroqClient ai, Uint8List image,
   return _rowsFromJson(j);
 }
 
+/// يفهم الورقة قبل قراءة الجدول: عنوانها، المكتوب بيها (ملاحظات أو طلب مثل "يرجى تصحيح الرتب")،
+/// أعمدة الجدول، والحقول الي الورقة تطلب تصحيحها إذا مذكورة.
+Future<({String title, String notes, List<String> columns, List<String> requested})> describePaper(
+    GroqClient ai, Uint8List image) async {
+  final j = await ai.askJson(
+    'هاي صورة ورقة رسمية بيها جدول (كشف أسماء أو قائمة). اقرأها وأرجع:\n'
+    '- title: عنوان الورقة كما مكتوب (أو فارغ)\n'
+    '- notes: أي كلام مكتوب خارج الجدول (ملاحظات، طلب، توجيه، تاريخ، جهة) حرفياً ومختصر، أو فارغ\n'
+    '- columns: عناوين أعمدة الجدول بالترتيب من اليمين لليسار كما مكتوبة\n'
+    '- requested: إذا الورقة تطلب تصحيح أو تحديث حقول معينة (مثل "تصحيح الرتب" أو "تحديث العناوين") اكتب أسماء هذي الحقول كما بعناوين الأعمدة، وإلا قائمة فارغة\n'
+    'لا تخترع شي مو مكتوب. أرجع JSON: {"title": "", "notes": "", "columns": [], "requested": []}',
+    images: [prepareImage(image)],
+    system: 'أنت قارئ مستندات دقيق جداً. ترجع JSON فقط.',
+  );
+  List<String> list(Object? v) => [for (final x in (v as List? ?? const [])) '$x'.trim()]..removeWhere((e) => e.isEmpty);
+  String str(Object? v) => v == null || '$v' == 'null' ? '' : '$v'.trim();
+  return (title: str(j['title']), notes: str(j['notes']), columns: list(j['columns']), requested: list(j['requested']));
+}
+
 /// "يسوي مثله": يفهم شكل جدول أو نموذج من صورة ويرجع هيكله + محتواه
 /// حتى نبني ملف وورد أو إكسل بنفس الأعمدة والترتيب.
 Future<({String title, List<List<String>> rows})> replicateFromImage(GroqClient ai, Uint8List image) async {

@@ -38,8 +38,14 @@ class TableSheet {
 }
 
 class TableFile {
-  TableFile({required this.name, required this.kind, required this.bytes, required this.sheets});
+  TableFile({required this.name, required this.kind, required this.bytes, required this.sheets, this.note = '', this.requested = const {}});
   final String name;
+
+  /// المكتوب بالورقة خارج الجدول (لمرجع من صور): العنوان والملاحظات.
+  final String note;
+
+  /// الحقول الي الورقة تطلب تصحيحها (موحدة: rank, name...)، تنأشر تلقائياً بالإعداد.
+  final Set<String> requested;
   final SourceKind kind;
   final Uint8List bytes;
   final List<TableSheet> sheets;
