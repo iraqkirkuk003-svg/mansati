@@ -408,7 +408,7 @@ class _TemplatesTabState extends State<_TemplatesTab> {
                   await TemplateStore(await SharedPreferences.getInstance()).remove(t.id);
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 },
-                child: const Text('حذف'),
+                child: Text(builtInTemplates.any((b) => b.id == t.id) ? 'رجّع القياس الأصلي' : 'حذف'),
               ),
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(

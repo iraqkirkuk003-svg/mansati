@@ -102,7 +102,9 @@ class FileStore {
   Future<StoredFile> add(String name, Uint8List bytes) async {
     final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(1 << 32)}';
     final dot = name.lastIndexOf('.');
-    final ext = dot < 0 ? '' : name.substring(dot).toLowerCase();
+    var ext = dot < 0 ? '' : name.substring(dot).toLowerCase();
+    // امتداد غريب (بي / أو \ أو طويل) ما ينحط باسم الملف على القرص
+    if (!RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(ext)) ext = '';
     final path = '$_base${Platform.pathSeparator}$id$ext';
     await File(path).writeAsBytes(bytes, flush: true);
     final f = StoredFile(
@@ -159,7 +161,10 @@ class FileStore {
       for (final j in list) {
         final map = j as Map<String, dynamic>;
         if (_files.any((f) => f.id == map['id'])) continue;
-        final entry = a.find('files/${map['file']}');
+        // اسم الملف بالنسخة لازم يكون اسم بس (بدون مجلدات أو ..)، حتى نسخة مخربطة ما تكتب برة مجلد نيكسا
+        final rel = '${map['file'] ?? ''}';
+        if (rel.isEmpty || rel.contains('/') || rel.contains('\\') || rel.contains('..')) continue;
+        final entry = a.find('files/$rel');
         final data = entry?.readBytes();
         if (data == null) continue;
         final f = StoredFile.fromJson(map, _base);

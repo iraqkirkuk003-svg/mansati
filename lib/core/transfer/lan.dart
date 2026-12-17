@@ -18,6 +18,10 @@ class LanReceiver {
   final String pin = (Random.secure().nextInt(9000) + 1000).toString();
   int received = 0;
 
+  /// محاولات برمز غلط: بعد 10 يتوقف الاستلام لهذي الجلسة (حتى محد يجرب كل الرموز الأربعة أرقام).
+  int wrongPins = 0;
+  static const maxWrongPins = 10;
+
   int? get port => _server?.port;
 
   Future<void> start({int port = defaultPort}) async {
@@ -36,11 +40,15 @@ class LanReceiver {
         res.headers.contentType = ContentType.json;
         res.write(jsonEncode({'app': 'mansati', 'name': deviceName()}));
       } else if (req.uri.path == '/upload' && req.method == 'POST') {
-        if (req.uri.queryParameters['pin'] != pin) {
+        if (wrongPins >= maxWrongPins) {
+          res.statusCode = HttpStatus.tooManyRequests;
+          res.write('locked');
+        } else if (req.uri.queryParameters['pin'] != pin) {
+          wrongPins++;
           res.statusCode = HttpStatus.forbidden;
           res.write('wrong pin');
         } else {
-          final name = req.uri.queryParameters['name'] ?? 'ملف';
+          final name = safeFileName(req.uri.queryParameters['name']);
           final builder = BytesBuilder(copy: false);
           await for (final chunk in req) {
             builder.add(chunk);
@@ -173,6 +181,12 @@ Future<List<LanPeer>> _scan(int port, Duration timeout) async {
   return found;
 }
 
+/// اسم ملف آمن: آخر جزء بس (بدون مجلدات أو ..) وبدون حروف ممنوعة بويندوز.
+String safeFileName(String? n) {
+  final p = safeRelativePath(n);
+  return p == null ? 'ملف' : p.split('/').last;
+}
+
 /// مسار نسبي آمن داخل مجلد (يشيل .. والمسارات المطلقة) أو null.
 String? safeRelativePath(String? p) {
   if (p == null) return null;
@@ -205,8 +219,11 @@ Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes,
     'name': name,
     if (folderPath != null) 'path': folderPath,
   });
-  final r = await http.post(uri, body: bytes).timeout(const Duration(minutes: 5));
+  // الملفات الكبيرة تاخذ وقت: 5 دقايق أقل شي، ودقيقة لكل 10 ميگا
+  final wait = Duration(minutes: max(5, (bytes.length / (10 << 20)).ceil()));
+  final r = await http.post(uri, body: bytes).timeout(wait);
   if (r.statusCode == 403) throw 'الرمز خاطئ';
+  if (r.statusCode == 429) throw 'الجهاز الثاني وقّف الاستلام بعد محاولات برمز خاطئ، خليه يعيد فتح "استقبال"';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
 }
 

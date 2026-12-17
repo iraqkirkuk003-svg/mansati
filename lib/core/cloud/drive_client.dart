@@ -120,16 +120,25 @@ class DriveClient {
 
   /// ملفات المجلد، الأحدث أول.
   Future<List<DriveFile>> list(String folderId) async {
-    final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
-      'q': "'${_q(folderId)}' in parents and trashed = false",
-      'orderBy': 'modifiedTime desc',
-      'fields': 'files($_fields)',
-      'pageSize': '100',
-    }));
-    return [
-      for (final f in (jsonDecode(r.body)['files'] as List? ?? const []))
-        DriveFile.fromJson(f as Map<String, dynamic>),
-    ];
+    final out = <DriveFile>[];
+    String? page;
+    // كل الصفحات (أكثر من 100 نسخة ما تختفي القديمة)
+    for (var i = 0; i < 50; i++) {
+      final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
+        'q': "'${_q(folderId)}' in parents and trashed = false",
+        'orderBy': 'modifiedTime desc',
+        'fields': 'nextPageToken,files($_fields)',
+        'pageSize': '100',
+        if (page != null) 'pageToken': page,
+      }));
+      final j = jsonDecode(r.body) as Map<String, dynamic>;
+      for (final f in (j['files'] as List? ?? const [])) {
+        out.add(DriveFile.fromJson(f as Map<String, dynamic>));
+      }
+      page = j['nextPageToken'] as String?;
+      if (page == null || page.isEmpty) break;
+    }
+    return out;
   }
 
   Future<Uint8List> download(String fileId) async {

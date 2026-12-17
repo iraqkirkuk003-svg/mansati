@@ -117,6 +117,7 @@ SheetLayout layoutItems(
     scaleOf[i] = [1.0, availW / it.w, availH / it.h].reduce((a, b) => a < b ? a : b);
   }
 
+  final hasBacks = items.any((i) => i.twoSided);
   final pages = <List<Placed>>[];
   for (final fp in frontPages) {
     if (fp.isEmpty) continue;
@@ -140,7 +141,8 @@ SheetLayout layoutItems(
       }
     }
     pages.add(front);
-    if (mode == LayoutMode.duplex) pages.add(back);
+    // ظهر الورقة: يلزم بس إذا أكو بطاقة بوجهين (حتى صفحات الوجه الي بعدها تبقى على وجه ورقة)
+    if (mode == LayoutMode.duplex && hasBacks) pages.add(back);
   }
   if (pages.isEmpty) pages.add([]);
   return SheetLayout(pages, pageW: pageW, pageH: pageH);

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/ids/layout.dart';
@@ -205,6 +207,37 @@ void main() {
       final bw = enhance(im, ScanMode.blackWhite);
       expect(bw.getPixel(20, 400).r, 255, reason: 'خلفية بيضاء');
       expect(bw.getPixel(64, 226).r, 0, reason: 'كتابة سودة');
+    });
+  });
+
+  group('مراجعة المستمسكات', () {
+    test('على وجهي الورقة بدون بطاقة بوجهين: ما تنطبع صفحات ظهر فارغة', () {
+      final l = layoutItems([const LayoutItem(w: 210, h: 297, copies: 2)], mode: LayoutMode.duplex);
+      expect(l.pages.length, 2);
+      expect(l.pages.every((p) => p.isNotEmpty), isTrue);
+    });
+
+    test('زوايا مسحوبة بغير ترتيب تترتب (أعلى يسار، أعلى يمين، أسفل يمين، أسفل يسار)', () {
+      const crossed = [NPoint(0.9, 0.1), NPoint(0.1, 0.1), NPoint(0.9, 0.9), NPoint(0.1, 0.9)];
+      final q = orderQuad(crossed);
+      expect([for (final p in q) [p.x, p.y]], [
+        [0.1, 0.1],
+        [0.9, 0.1],
+        [0.9, 0.9],
+        [0.1, 0.9],
+      ]);
+      // المرتبة أصلاً تبقى نفسها
+      expect(orderQuad(fullQuad).first.x, fullQuad.first.x);
+    });
+
+    test('صورة رمادية أو بلوحة ألوان تنقرا RGB، والملف الخربان يرجع null', () {
+      final g = img.Image(width: 40, height: 30, numChannels: 1);
+      img.fill(g, color: img.ColorRgb8(200, 200, 200));
+      final d = decodeForScan(img.encodePng(g))!;
+      expect(d.numChannels, greaterThanOrEqualTo(3));
+      expect(d.getPixel(5, 5).r, 200);
+      expect(decodeForScan(Uint8List.fromList([1, 2, 3, 4])), isNull);
+      expect(detectDocument(img.Image(width: 4, height: 4)), isNull);
     });
   });
 }

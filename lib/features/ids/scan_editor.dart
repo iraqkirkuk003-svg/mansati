@@ -142,11 +142,13 @@ class _Job {
 }
 
 Uint8List _process(_Job j) {
-  var src = decodeForScan(j.bytes)!;
+  var src = decodeForScan(j.bytes);
+  if (src == null) throw const FormatException('الصورة ما تنقرا');
   if (j.rotate % 4 != 0) src = img.copyRotate(src, angle: 90 * (j.rotate % 4));
-  final (nw, nh) = naturalSize(src, j.quad);
+  final quad = orderQuad(j.quad);
+  final (nw, nh) = naturalSize(src, quad);
   final w = j.outW ?? nw, h = j.outH ?? nh;
-  var out = rectify(src, j.quad, w, h);
+  var out = rectify(src, quad, w, h);
   out = enhance(out, j.mode);
   if (j.brightness != 1 || j.contrast != 1) {
     out = img.adjustColor(out, brightness: j.brightness, contrast: j.contrast);
@@ -155,13 +157,15 @@ Uint8List _process(_Job j) {
 }
 
 Quad? _detect((Uint8List, int) a) {
-  var src = decodeForScan(a.$1, maxSide: 1400)!;
+  var src = decodeForScan(a.$1, maxSide: 1400);
+  if (src == null) return null;
   if (a.$2 % 4 != 0) src = img.copyRotate(src, angle: 90 * (a.$2 % 4));
   return detectDocument(src);
 }
 
-(Uint8List, int, int) _preview((Uint8List, int) a) {
-  var src = decodeForScan(a.$1, maxSide: 1400)!;
+(Uint8List, int, int)? _preview((Uint8List, int) a) {
+  var src = decodeForScan(a.$1, maxSide: 1400);
+  if (src == null) return null;
   if (a.$2 % 4 != 0) src = img.copyRotate(src, angle: 90 * (a.$2 % 4));
   return (Uint8List.fromList(img.encodeJpg(src, quality: 85)), src.width, src.height);
 }
@@ -209,8 +213,25 @@ class _ScanEditorState extends State<ScanEditor> {
     _load();
   }
 
+  void _fail(Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت معالجة الصورة: ${friendlyError(e)}')));
+  }
+
   Future<void> _load() async {
-    final (shown, iw, ih) = await compute(_preview, (widget.bytes, _rotate));
+    (Uint8List, int, int)? pv;
+    try {
+      pv = await compute(_preview, (widget.bytes, _rotate));
+    } catch (e) {
+      pv = null;
+    }
+    if (pv == null) {
+      // صيغة ما تنقرا (مثلاً HEIC باللابتوب) أو ملف خربان: نرجع بدل دوارة ما تخلص
+      _fail('الصورة ما تنقرا، جرّب JPG أو PNG');
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    final (shown, iw, ih) = pv;
     _iw = iw.toDouble();
     _ih = ih.toDouble();
     Quad q;
@@ -220,7 +241,12 @@ class _ScanEditorState extends State<ScanEditor> {
     } else if (widget.photoMode) {
       q = _centeredQuad();
     } else {
-      final d = await compute(_detect, (widget.bytes, _rotate));
+      Quad? d;
+      try {
+        d = await compute(_detect, (widget.bytes, _rotate));
+      } catch (_) {
+        d = null;
+      }
       auto = d != null;
       q = d ?? fullQuad;
     }
@@ -252,10 +278,15 @@ class _ScanEditorState extends State<ScanEditor> {
     setState(() => _busy = true);
     final outW = widget.outWidthPx;
     final outH = (outW != null && widget.aspect != null) ? (outW / widget.aspect!).round() : null;
-    final r = await compute(
-      _process,
-      _Job(widget.bytes, _quad, _mode, outH == null ? null : outW, outH, _brightness, _contrast, _rotate),
-    );
+    Uint8List? r;
+    try {
+      r = await compute(
+        _process,
+        _Job(widget.bytes, _quad, _mode, outH == null ? null : outW, outH, _brightness, _contrast, _rotate),
+      );
+    } catch (e) {
+      _fail(e);
+    }
     if (mounted) {
       setState(() {
         _result = r;

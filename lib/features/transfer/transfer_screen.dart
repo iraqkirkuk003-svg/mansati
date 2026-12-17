@@ -85,8 +85,19 @@ class _ReceiveState extends State<_Receive> {
       final rx = LanReceiver(onFile: (name, bytes, path) async {
         // نسخة بالجهاز بنفس ترتيب المجلدات + نسخة بنيكسا (تنفتح بالقارئ)
         final rel = path ?? name;
-        final f = File('${dir.path}/$rel'.replaceAll('/', Platform.pathSeparator));
+        var f = File('${dir.path}/$rel'.replaceAll('/', Platform.pathSeparator));
         await f.parent.create(recursive: true);
+        // نفس الاسم موجود: ما نكتب فوكه، نضيف (2)، (3)...
+        if (await f.exists()) {
+          final p = f.path, dot = p.lastIndexOf('.'), sep = p.lastIndexOf(Platform.pathSeparator);
+          final hasExt = dot > sep;
+          final stem = hasExt ? p.substring(0, dot) : p, ext = hasExt ? p.substring(dot) : '';
+          var k = 2;
+          while (await File('$stem ($k)$ext').exists()) {
+            k++;
+          }
+          f = File('$stem ($k)$ext');
+        }
         await f.writeAsBytes(bytes, flush: true);
         await store.add(name, bytes);
         if (mounted) setState(() => _log.insert(0, '✅ $rel'));

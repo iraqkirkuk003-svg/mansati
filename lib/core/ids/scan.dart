@@ -20,6 +20,7 @@ const Quad fullQuad = [NPoint(0.03, 0.03), NPoint(0.97, 0.03), NPoint(0.97, 0.97
 /// الطريقة: تصغير → رمادي → تنعيم → عتبة أوتسو → أكبر منطقة متصلة (فاتحة أو غامقة)
 /// → زواياها الأربعة. يرجع null إذا ما لگه شي واضح.
 Quad? detectDocument(img.Image src) {
+  if (src.width < 16 || src.height < 16) return null;
   const target = 360;
   final scale = target / math.max(src.width, src.height);
   final small = scale < 1
@@ -169,6 +170,19 @@ double _quadArea(Quad q) {
     a += p.x * n.y - n.x * p.y;
   }
   return a.abs() / 2;
+}
+
+/// يرتب الزوايا: أعلى يسار، أعلى يمين، أسفل يمين، أسفل يسار، حتى لو المستخدم سحب زاوية
+/// لمكان زاوية ثانية (بدون ترتيب الصورة تطلع مقلوبة أو ملفوفة).
+Quad orderQuad(Quad q) {
+  final cx = q.fold(0.0, (a, p) => a + p.x) / 4, cy = q.fold(0.0, (a, p) => a + p.y) / 4;
+  final s = [...q]..sort((a, b) => math.atan2(a.y - cy, a.x - cx).compareTo(math.atan2(b.y - cy, b.x - cx)));
+  // بعد الترتيب بالزاوية: نبدي من الأقرب لأعلى اليسار
+  var start = 0;
+  for (var i = 1; i < 4; i++) {
+    if (s[i].x + s[i].y < s[start].x + s[start].y) start = i;
+  }
+  return [for (var i = 0; i < 4; i++) s[(start + i) % 4]];
 }
 
 /// يقص ويعدل الميلان حسب الزوايا، ويطلع صورة بالحجم المطلوب.
@@ -374,9 +388,18 @@ img.Image _blackWhite(img.Image src) {
 
 /// مساعد: من بايتات لصورة مع تصحيح اتجاه الكاميرا، وتصغير الصور العملاقة.
 img.Image? decodeForScan(Uint8List bytes, {int maxSide = 2600}) {
-  final d = img.decodeImage(bytes);
+  img.Image? d;
+  try {
+    d = img.decodeImage(bytes);
+  } catch (_) {
+    return null;
+  }
   if (d == null) return null;
-  final o = img.bakeOrientation(d);
+  var o = img.bakeOrientation(d);
+  // صور بلوحة ألوان (PNG8/GIF) أو 16 بت أو رمادية: نحولها RGB عادي حتى القص والتحسين يطلعون صح
+  if (o.hasPalette || o.format != img.Format.uint8 || o.numChannels < 3) {
+    o = o.convert(format: img.Format.uint8, numChannels: o.hasAlpha ? 4 : 3);
+  }
   if (math.max(o.width, o.height) <= maxSide) return o;
   return o.width >= o.height ? img.copyResize(o, width: maxSide) : img.copyResize(o, height: maxSide);
 }

@@ -19,6 +19,26 @@ void main() {
     await rx.stop();
   });
 
+  test('اسم فيه ../ ينحفظ كاسم بس، و10 رموز غلط توقف الاستلام', () async {
+    final got = <String>[];
+    final rx = LanReceiver(onFile: (n, b, p) async => got.add(n));
+    await rx.start(port: 0);
+    final addr = '127.0.0.1:${rx.port}';
+    final data = Uint8List.fromList([1]);
+    await sendFile(addr, rx.pin, '../../خارج.txt', data);
+    expect(got, ['خارج.txt']);
+    expect(safeFileName(r'..\..\a:b.txt'), 'a_b.txt');
+    expect(safeFileName(null), 'ملف');
+    final wrong = rx.pin == '1111' ? '2222' : '1111';
+    for (var i = 0; i < LanReceiver.maxWrongPins; i++) {
+      await expectLater(sendFile(addr, wrong, 'x.txt', data), throwsA('الرمز خاطئ'));
+    }
+    // حتى الرمز الصح بعدها مرفوض لحد ما يعيد فتح الاستقبال
+    await expectLater(sendFile(addr, rx.pin, 'y.txt', data), throwsA(contains('وقّف الاستلام')));
+    expect(got, ['خارج.txt']);
+    await rx.stop();
+  });
+
   test('الرقم القصير: آخر رقم من العنوان، والمرسل يكمله من شبكته (واي فاي أو نقطة اتصال)', () async {
     expect(shortCode('192.168.43.57', defaultPort), '57');
     expect(shortCode('192.168.43.57', 9000), '57:9000');

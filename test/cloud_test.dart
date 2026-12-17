@@ -93,6 +93,9 @@ void main() {
       // طلب جانبي (مثل favicon) ينتجاهل
       final fav = await (await c.getUrl(Uri.parse('${rx.redirectUri}/favicon.ico'))).close();
       expect(fav.statusCode, 404);
+      // رد بحالة مو مالتنا ينتجاهل وما يوقف الانتظار
+      final bad = await (await c.getUrl(Uri.parse('${rx.redirectUri}/?state=BAD&code=X'))).close();
+      expect(bad.statusCode, 404);
       final res = await (await c.getUrl(Uri.parse('${rx.redirectUri}/?state=S1&code=CODE9'))).close();
       final html = await res.transform(utf8.decoder).join();
       expect(html, contains('تم تسجيل الدخول'));
@@ -192,6 +195,24 @@ void main() {
       await expectLater(d.download('Q'),
           throwsA(isA<DriveError>().having((e) => e.message, 'm', 'مساحة Google Drive ممتلئة')));
     });
+  });
+
+  test('قائمة الدرايف تجيب كل الصفحات (أكثر من 100 نسخة)', () async {
+    final mock = MockClient((r) async {
+      final tok = r.url.queryParameters['pageToken'];
+      if (tok == null) {
+        return http.Response(jsonEncode({
+          'nextPageToken': 'P2',
+          'files': [for (var i = 0; i < 100; i++) {'id': 'a$i', 'name': 'n$i.zip'}],
+        }), 200);
+      }
+      expect(tok, 'P2');
+      return http.Response(jsonEncode({'files': [{'id': 'b0', 'name': 'last.zip'}]}), 200);
+    });
+    final d = DriveClient(({bool force = false}) async => 'T', client: mock);
+    final files = await d.list('F');
+    expect(files.length, 101);
+    expect(files.last.name, 'last.zip');
   });
 
   test('اسم النسخة', () {

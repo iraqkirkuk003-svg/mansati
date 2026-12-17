@@ -64,7 +64,11 @@ class GoogleAccount {
         state: state,
         challenge: codeChallenge(verifier),
       );
-      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+      var opened = false;
+      try {
+        opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+      if (!opened) {
         await rx.close();
         throw OAuthError('تعذّر فتح المتصفح');
       }

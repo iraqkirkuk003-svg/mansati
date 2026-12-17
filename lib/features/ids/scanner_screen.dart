@@ -105,8 +105,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
   }
 
   Future<void> _save() async {
-    final out = _asPdf ? [(_pdfName, await _pdf())] : _images;
-    if (mounted) await deliverOutputs(context, out);
+    setState(() => _busy = true);
+    try {
+      final out = _asPdf ? [(_pdfName, await _pdf())] : _images;
+      if (mounted) await deliverOutputs(context, out);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

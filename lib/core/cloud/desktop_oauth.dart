@@ -137,7 +137,8 @@ class LoopbackReceiver {
     try {
       await for (final req in _server.timeout(timeout, onTimeout: (s) => s.close())) {
         final q = req.uri.queryParameters;
-        if (!q.containsKey('code') && !q.containsKey('error')) {
+        // طلب بدون رمز، أو برمز حالة مو مالتنا (صفحة ثانية بالجهاز): نتجاهله ونبقى ننتظر رد Google الصحيح
+        if ((!q.containsKey('code') && !q.containsKey('error')) || q['state'] != state) {
           req.response.statusCode = 404;
           await req.response.close();
           continue;
@@ -152,7 +153,6 @@ class LoopbackReceiver {
         if (q['error'] != null) {
           throw OAuthError(q['error'] == 'access_denied' ? 'أُلغي تسجيل الدخول' : 'خطأ من Google: ${q['error']}');
         }
-        if (q['state'] != state) throw OAuthError('رد غير متوقع، حاول مرة أخرى');
         return q['code']!;
       }
       throw OAuthError('انتهى وقت تسجيل الدخول');
