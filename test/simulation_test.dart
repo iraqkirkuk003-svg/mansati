@@ -196,18 +196,18 @@ void main() {
     expect(tester.takeException(), isNull);
     await _shot(tester, 'checker_setup');
     // الرقم الإحصائي مختار تلقائياً، نضيف الاسم كحقل مطابقة ثاني ثم نشيله
-    expect(find.widgetWithText(FilterChip, 'الرقم الإحصائي'), findsWidgets);
-    await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
+    expect(find.widgetWithText(FilterChip, 'الرقم الاحصائي'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilterChip, 'الاسم الثلاثي').first);
     await tester.pump();
     expect(find.textContaining('لازم كلهم يتطابقون سوة'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
+    await tester.tap(find.widgetWithText(FilterChip, 'الاسم الثلاثي').first);
     await tester.pump();
     // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل
-    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
+    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الاحصائي').first);
     await tester.pump();
     expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton).last).onPressed, isNull);
-    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
+    await tester.tap(find.widgetWithText(FilterChip, 'الرقم الاحصائي').first);
     await tester.pump();
     expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsNothing);
     await tester.tap(find.text('دقّق'));

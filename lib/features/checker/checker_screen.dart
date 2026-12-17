@@ -1088,12 +1088,13 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
       final fr = t.sheet.frame;
       for (final g in fr.groups.keys) {
         final c = fr.groups[g]!.first;
-        out.putIfAbsent(g, () => fieldLabel(g, fallback: fr.headers[c]));
+        out.putIfAbsent(g, () => fr.headers[c].trim());
       }
       for (var i = 0; i < fr.fields.length; i++) {
         final id = fr.fields[i];
         if (id.isEmpty || id == 'seq') continue;
-        out.putIfAbsent(id, () => fieldLabel(id, fallback: fr.labels[i]));
+        // اسم العمود مثل ما مكتوب بالمرجع (التحصيل الدراسي، محافظة السكن…)
+        out.putIfAbsent(id, () => fr.labels[i].trim().isEmpty ? fieldLabel(id) : fr.labels[i].trim());
       }
     }
     return out;
