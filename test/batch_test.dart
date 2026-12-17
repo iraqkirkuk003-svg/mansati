@@ -53,4 +53,12 @@ void main() {
       ['علي', '5'],
     ]);
   });
+
+  test('استبدال جزء من النص يتجاهل اختلاف الكتابة ويبقي الباقي حرفياً', () {
+    expect(replaceNormalized('السيد أحمد علي', 'احمد', 'محمد'), 'السيد محمد علي');
+    expect(replaceNormalized('مُحَمَّد جاسم', 'محمد', 'علي'), 'علي جاسم');
+    expect(replaceNormalized('فاطمة وفاطمه', 'فاطمه', 'زينب'), 'زينب وزينب');
+    expect(replaceNormalized('رقم ١٢٣ هنا', '123', '456'), 'رقم 456 هنا');
+    expect(replaceNormalized('عريف', 'نقيب', 'رائد'), isNull);
+  });
 }
