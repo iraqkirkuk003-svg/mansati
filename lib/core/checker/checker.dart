@@ -720,7 +720,9 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   final out = <TableFile, List<CellEdit>>{};
   for (final s in report.sheets) {
     for (final r in s.rows) {
-      if (r.status == RowStatus.conflict && !includeConflicts && !r.keyFix) continue;
+      // الي انلگى بالاسم الكامل ورقمه غلط: يتصحح بس إذا اخترت حقول هذا الملف بنفسك (من شاشة الإعداد)
+      final autoKeyFix = r.keyFix && s.fixFields != null;
+      if (r.status == RowStatus.conflict && !includeConflicts && !autoKeyFix) continue;
       for (final d in r.diffs) {
         // حقول هذا الملف بس (الرقم يتصحح إذا اخترته؛ ينعرض حتى لو ما اخترته)
         if (s.fixFields != null && !s.fixFields!.contains(d.field)) continue;

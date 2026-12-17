@@ -70,7 +70,8 @@ void main() {
     img.fillRect(im, x1: 100, y1: 100, x2: 400, y2: 400, color: img.ColorRgba8(0, 0, 0, 255));
     final out = img.decodeJpg(prepareImage(img.encodePng(im)))!;
     expect(out.width, 1800);
-    final corner = out.getPixel(1700, 900);
+    expect(out.height, 600);
+    final corner = out.getPixel(1700, 500);
     expect(corner.r, greaterThan(240), reason: 'الشفاف لازم يصير أبيض');
     final ink = out.getPixel(150, 150);
     expect(ink.r, lessThan(30));

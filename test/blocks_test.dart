@@ -44,8 +44,7 @@ void main() {
     final col = fr.headers.lastIndexOf('المنصب');
     expect(col, 2);
     expect(fr.fields[2], 'h:${compareKey('المنصب')}');
-    expect(fr.fields[1], startsWith('h:'));
-    expect(fr.fields[1], isNot(fr.fields[2]));
+    expect(fr.fields[1], isEmpty, reason: 'العمود الفارغ تحت العنوان المدموج ما إله حقل');
     expect(fr.fields, containsAll(['rank', 'stat', 'name', 'gov']));
     final rec = collectReference([load('blocks_ref.xlsx')]).first;
     expect(rec.values['h:${compareKey('المنصب')}'], 'حضيرة1');

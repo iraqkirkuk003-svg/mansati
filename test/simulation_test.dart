@@ -199,17 +199,17 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'الرقم الإحصائي'), findsWidgets);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
     await tester.pump();
-    expect(find.textContaining('يجب أن تتطابق كل هذه معاً'), findsOneWidget);
+    expect(find.textContaining('لازم كلهم يتطابقون سوة'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم').first);
     await tester.pump();
     // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
-    expect(find.text('اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'), findsOneWidget);
+    expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton).last).onPressed, isNull);
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الإحصائي').first);
     await tester.pump();
-    expect(find.text('اختر حقل المطابقة في الخطوة ٣ (مثلاً الرقم الإحصائي)'), findsNothing);
+    expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsNothing);
     await tester.tap(find.text('دقّق'));
     await tester.pumpAndSettle();
     expect(got, isNotNull);
