@@ -354,12 +354,31 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
             child: SegmentedButton<_Mode>(
               key: const Key('pdf_mode'),
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: _Mode.text, icon: Icon(Icons.edit_rounded), label: Text('تعديل نص')),
-                ButtonSegment(value: _Mode.add, icon: Icon(Icons.text_fields_rounded), label: Text('نص جديد')),
-                ButtonSegment(value: _Mode.image, icon: Icon(Icons.image_rounded), label: Text('صورة')),
-                ButtonSegment(value: _Mode.erase, icon: Icon(Icons.auto_fix_off_rounded), label: Text('مسح')),
+              // الأيقونة فوگ الاسم وبسطر واحد: بشاشة الهاتف الضيقة جان الاسم ينكسر حرف حرف
+              segments: [
+                for (final (m, icon, name) in const [
+                  (_Mode.text, Icons.edit_rounded, 'تعديل نص'),
+                  (_Mode.add, Icons.text_fields_rounded, 'نص جديد'),
+                  (_Mode.image, Icons.image_rounded, 'صورة'),
+                  (_Mode.erase, Icons.auto_fix_off_rounded, 'مسح'),
+                ])
+                  ButtonSegment(
+                    value: m,
+                    tooltip: name,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(icon, size: 20),
+                        const SizedBox(height: 2),
+                        Text(name, maxLines: 1, softWrap: false),
+                      ]),
+                    ),
+                  ),
               ],
+              style: const ButtonStyle(
+                padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4, vertical: 6)),
+                visualDensity: VisualDensity.standard,
+              ),
               selected: {_mode},
               onSelectionChanged: (s) => setState(() => _mode = s.first),
             ),
