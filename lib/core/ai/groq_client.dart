@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -100,6 +102,15 @@ class GroqClient {
     if (r.statusCode == 400 && r.body.contains('reasoning')) {
       r = await _post(body(withReasoning: false));
     }
+    // النموذج انشال أو ما متاح بحسابك: نجرب الي بعده بالقائمة
+    if ((r.statusCode == 404 || r.statusCode == 400) && RegExp('model', caseSensitive: false).hasMatch(r.body)) {
+      for (final alt in visionModels.where((m) => m != model)) {
+        _model = alt;
+        final b = body(withReasoning: false)..['model'] = alt;
+        r = await _post(b);
+        if (r.statusCode == 200) break;
+      }
+    }
     if (r.statusCode != 200) {
       final msg = switch (r.statusCode) {
         401 => 'مفتاح Groq غير صالح',
@@ -114,9 +125,28 @@ class GroqClient {
     return stripThinking(text);
   }
 
-  Future<http.Response> _post(Map<String, dynamic> body) => _http
-      .post(Uri.parse('$_base/chat/completions'), headers: _headers, body: jsonEncode(body))
-      .timeout(const Duration(seconds: 120));
+  /// يرسل الطلب، وإذا الخدمة مزحومة (429) أو عطلانة مؤقتاً (5xx) أو انقطع الاتصال يعيد بعد انتظار
+  /// (حسب retry-after إذا موجود، وأقصى 20 ثانية)، 3 محاولات.
+  Future<http.Response> _post(Map<String, dynamic> body) async {
+    const tries = 3;
+    for (var i = 1;; i++) {
+      try {
+        final r = await _http
+            .post(Uri.parse('$_base/chat/completions'), headers: _headers, body: jsonEncode(body))
+            .timeout(const Duration(seconds: 120));
+        final retry = r.statusCode == 429 || (r.statusCode >= 500 && r.statusCode <= 504);
+        if (!retry || i >= tries) return r;
+        final after = double.tryParse(r.headers['retry-after'] ?? '');
+        final wait = after != null ? (after * 1000).round().clamp(500, 20000) : 1500 * i * i;
+        await Future<void>.delayed(Duration(milliseconds: wait));
+      } on TimeoutException {
+        if (i >= tries) throw GroqException('الخدمة ما ردّت (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
+      } on SocketException {
+        if (i >= tries) throw GroqException('ماكو اتصال بالإنترنت');
+        await Future<void>.delayed(Duration(seconds: 2 * i));
+      }
+    }
+  }
 
   /// يطلب JSON ويفكه.
   Future<Map<String, dynamic>> askJson(String prompt,

@@ -63,7 +63,14 @@ LineTranslator groqTranslator(GroqClient ai, {required bool toArabic, void Funct
       final masks = [for (final b in batch) maskPlaceholders(b)];
       final out = await _translateBatch(ai, [for (final m in masks) m.$1], toArabic);
       for (var k = 0; k < batch.length; k++) {
-        cache[batch[k]] = unmaskPlaceholders(out[k], masks[k].$2);
+        var t = out[k];
+        // الترجمة ضيّعت رمز حقل ({{الاسم}} أو رابط): نعيدها لوحدها، وإذا بعد ناقص نخلي السطر الأصلي
+        // (حقل قالب ناقص يخرب التعبئة، فالأصل أسلم من ترجمة ناقصة)
+        if (!_hasAllMarks(t, masks[k].$2.length)) {
+          t = (await _translateBatch(ai, [masks[k].$1], toArabic)).single;
+          if (!_hasAllMarks(t, masks[k].$2.length)) t = masks[k].$1;
+        }
+        cache[batch[k]] = unmaskPlaceholders(t, masks[k].$2);
       }
       done += batch.length;
       onProgress?.call(done, todo.length);
@@ -82,6 +89,13 @@ final _placeholder = RegExp(r'\{\{[^{}]*\}\}|\{[A-Za-z_][A-Za-z0-9_]*\}|https?:/
     return '[[${kept.length - 1}]]';
   });
   return (t, kept);
+}
+
+bool _hasAllMarks(String s, int n) {
+  for (var i = 0; i < n; i++) {
+    if (!RegExp('\\[\\[\\s*$i\\s*\\]\\]').hasMatch(s)) return false;
+  }
+  return true;
 }
 
 String unmaskPlaceholders(String s, List<String> kept) =>

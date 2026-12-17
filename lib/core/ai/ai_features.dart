@@ -9,7 +9,14 @@ import 'groq_client.dart';
 Uint8List prepareImage(Uint8List bytes, {int maxSide = 1800}) {
   final im = img.decodeImage(bytes);
   if (im == null) return bytes;
-  final oriented = img.bakeOrientation(im);
+  var oriented = img.bakeOrientation(im);
+  // الشفاف (لقطات شاشة PNG) يصير أسود بالـ JPG: نحطه على خلفية بيضاء حتى الكتابة تبين
+  if (oriented.hasAlpha) {
+    final bg = img.Image(width: oriented.width, height: oriented.height);
+    img.fill(bg, color: img.ColorRgb8(255, 255, 255));
+    img.compositeImage(bg, oriented);
+    oriented = bg;
+  }
   final big = oriented.width > maxSide || oriented.height > maxSide;
   final resized = !big
       ? oriented
