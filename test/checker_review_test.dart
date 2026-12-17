@@ -33,6 +33,9 @@ void main() {
     expect(canonicalField('اسم الأب'), startsWith('h:'));
     expect(canonicalField('اسم الجد'), startsWith('h:'));
     expect(canonicalField('اللقب'), startsWith('h:'));
+    expect(canonicalField('صافي الراتب'), startsWith('h:'));
+    expect(canonicalField('الاستقطاعات'), startsWith('h:'));
+    expect(canonicalField('الراتب الاسمي'), 'salary');
     expect(canonicalField('اسم الأم'), 'mother');
     expect(canonicalField('الاسم الرباعي'), 'name');
   });
