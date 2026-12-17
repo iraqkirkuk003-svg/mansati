@@ -678,7 +678,7 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
         reference: rv.trim(),
         doubtful: rec.fromImage &&
             (rec.uncertain.contains(field) ||
-                (tv.isNotEmpty && likelyMisread(tv, rv)) ||
+                (tv.isNotEmpty && _imageMisread(tv, rv)) ||
                 // قراءة صورة طلعت بعمود المحافظة شي مو محافظة (لقب، اسم…) = صف مزحوم
                 (field == 'gov' && !isKnownGov(rv))),
       ));
@@ -765,6 +765,21 @@ class CellEdit {
 }
 
 /// فرق صغير بين قيمتين (حرف أو حرفين، أو نفس الأرقام) = يشبه غلط قراءة صورة.
+/// فرق قيمة من صورة يحتمل يكون غلط قراءة:
+/// - الفرق بالأرقام بس (ن ض/4 ← ن ض/5، 706000 ← 760000) والقراءتين اتفقت عليه: فرق حقيقي، مو مشكوك
+/// - الاسم بالمرجع أطول، وكلماته الأولى تختلف عن الملف بحرف أو حرفين (مطرك ← مطرل الدراجي): مشكوك
+bool _imageMisread(String tv, String rv) {
+  String noDigits(String s) => compareKey(s).replaceAll(RegExp(r'[0-9٠-٩]'), '');
+  if (RegExp(r'[0-9٠-٩]').hasMatch(normalizeText(tv + rv)) && noDigits(tv) == noDigits(rv)) return false;
+  if (likelyMisread(tv, rv)) return true;
+  final ft = normalizeText(tv).trim().split(RegExp(r'\s+')), rt = normalizeText(rv).trim().split(RegExp(r'\s+'));
+  if (ft.length < rt.length && ft.isNotEmpty) {
+    final head = rt.take(ft.length).join(' ');
+    if (compareKey(head) != compareKey(ft.join(' ')) && likelyMisread(ft.join(' '), head)) return true;
+  }
+  return false;
+}
+
 bool likelyMisread(String a, String b) {
   final x = compareKey(a), y = compareKey(b);
   if (x.isEmpty || y.isEmpty) return false;

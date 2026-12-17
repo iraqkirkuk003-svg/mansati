@@ -74,6 +74,31 @@ void main() {
     expect(edits.map((e) => e.value), ['كربلاء']);
   });
 
+  test('بودرة رواتب صورة: فرق الأرقام والرتب حقيقي، والاسم الي بي حرف مقروء غلط مشكوك', () {
+    final ref = TableFile(name: 'مرجع', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'صور', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم الكامل', 'الرتبة', 'الراتب الاسمي', 'المصدر (الصورة)'],
+        ['1001', 'احمد عطيه جبار مطرل الدراجي', 'ن ض/6', '1150000', 'ص.jpg'],
+        ['1002', 'امجد عبد جري عجلان الحيدري', 'ن ض/5', '760000', 'ص.jpg'],
+        ['1003', 'علي حسين عباس خضير', 'عريف', '850000', 'ص.jpg'],
+      ]),
+    ]);
+    final target = TableFile(name: 'ملف', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
+      TableSheet(name: 'ملف', index: 0, rows: [
+        ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'الراتب الاسمي'],
+        ['1001', 'احمد عطيه جبار مطرك', 'ن ض/6', '1150000'],
+        ['1002', 'امجد عبد جري عجلان الحيدري', 'ن ض/4', '706000'],
+        ['1003', 'علي حسين', 'عريف', '850000'],
+      ]),
+    ]);
+    final rows = runCheck([ref], [target]).sheets.single.rows;
+    CellDiff d(String k, String f) => rows.firstWhere((r) => r.key.contains(k)).diffs.firstWhere((x) => x.field == f);
+    expect(d('1001', 'name').doubtful, isTrue, reason: 'مطرك ← مطرل: حرف، غلط قراءة محتمل');
+    expect(d('1002', 'rank').doubtful, isFalse, reason: 'ن ض/4 ← ن ض/5: فرق رقم حقيقي');
+    expect(d('1002', 'salary').doubtful, isFalse, reason: '706000 ← 760000');
+    expect(d('1003', 'name').doubtful, isFalse, reason: 'الاسم الأكمل بس، بدون حرف مختلف');
+  });
+
   test('الخلية بلا أرقام تاخذ شكل أرقام عمودها (عريف ← ن ض/6 مو ٦)', () {
     final f = TableFile(name: 'م.csv', kind: SourceKind.csv, bytes: Uint8List(0), sheets: [
       TableSheet(name: 'م', index: 0, rows: [
