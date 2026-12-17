@@ -106,6 +106,8 @@ bool sameValue(String a, String b) {
   // التواريخ: 1990-05-03 (من إكسل) = 3/5/1990 = 03.05.1990
   final da = parseDateKey(a), db = parseDateKey(b);
   if (da != null && db != null) return da == db;
+  // تاريخ مقابل شي مو تاريخ: مختلفين (1/5/1990 ≠ 15/1990 حتى لو أرقامها نفس الترتيب)
+  if ((da != null) != (db != null)) return normalizeText(a) == normalizeText(b);
   return compareKey(a) == compareKey(b);
 }
 
