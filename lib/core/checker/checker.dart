@@ -706,6 +706,8 @@ List<CellDiff> _compare(List<String> row, TableFrame fr, RefRecord rec, Set<Stri
 /// المسافات (مسافتين = وحدة، وبالأطراف) مو فرق كتابة.
 /// رقم المرجع بشكل أرقام الملف: الملف مكتوب 706000 (بدون فواصل) والمرجع 760,000 ← 760000.
 String _likeTarget(String tv, String rv) {
+  // "ن ض/ 5" من الصورة والملف مكتوب "ن ض/4": نكتبها "ن ض/5" مثل الملف
+  if (tv.contains('/') && !RegExp(r'\s/|/\s').hasMatch(tv)) rv = rv.replaceAll(RegExp(r'\s*/\s*'), '/');
   if (tv.isEmpty || numberValue(tv) == null || numberValue(rv) == null) return rv;
   if (tv.contains(',') || tv.contains('٬') || !RegExp(r'[,٬]').hasMatch(rv)) return rv;
   return rv.replaceAll(RegExp(r'[,٬\s]'), '');
