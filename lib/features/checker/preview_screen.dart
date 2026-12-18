@@ -236,6 +236,9 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
 
   static const _gridLine = Color(0xFFD4D4D4);
 
+  /// اسم ملف عربي ينتهي بـ "2.xlsx": نخلي "2.xlsx" قطعة وحدة يسار-يمين حتى ما ينقلب لـ "xlsx.2".
+  static String _bidiName(String n) => n.replaceAllMapped(RegExp(r'(\S*\.[A-Za-z0-9]{1,5})$'), (m) => '\u2066${m[1]}\u2069');
+
   bool get _isWord => _s.file.kind == SourceKind.docx;
 
   // ─── شكل إكسل: شبكة بيضاء، حروف الأعمدة فوك، أرقام الصفوف، وتبويبات الأوراق جوه ───
@@ -266,7 +269,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             const Icon(Icons.grid_on_rounded, size: 16, color: Colors.white),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(_s.file.name, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
+              child: Text(_bidiName(_s.file.name), overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
             ),
           ]),
         ),
@@ -552,7 +555,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               decoration: const InputDecoration(labelText: 'الملف / الجدول', isDense: true),
               items: [
                 for (var i = 0; i < _sheets.length; i++)
-                  DropdownMenuItem(value: i, child: Text('${_sheets[i].file.name} • ${_sheets[i].sheet.name}', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: i, child: Text('${_bidiName(_sheets[i].file.name)} • ${_sheets[i].sheet.name}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() {
                 _sheet = v ?? 0;
