@@ -8,6 +8,9 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   check:
     name: تحليل + اختبارات + APK
@@ -43,6 +46,17 @@ jobs:
         with:
           name: test-output
           path: build/test_out
+      # صور الشاشات (هاتف/آيباد/لابتوب) بفرع منفصل حتى تنراجع من برة GitHub
+      - name: نشر صور الشاشات
+        if: always() && github.ref == 'refs/heads/phase3'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -d build/test_out/responsive ] || exit 0
+          rm -rf /tmp/shots && mkdir /tmp/shots && cp -r build/test_out/responsive /tmp/shots/
+          cd /tmp/shots && git init -q && git checkout -q -b shots
+          git -c user.name=ci -c user.email=ci@nexa add -A && git -c user.name=ci -c user.email=ci@nexa commit -qm "screens ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots
       - name: بناء APK
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
