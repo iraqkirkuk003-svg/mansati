@@ -2,7 +2,7 @@ name: فحص الفرع
 
 on:
   push:
-    branches-ignore: [main, probe]
+    branches-ignore: [main, probe, shots]
 
 concurrency:
   group: check-${{ github.ref }}
