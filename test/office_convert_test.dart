@@ -7,6 +7,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/convert/pdf_builder.dart' show orderForRtl;
 import 'package:nexa/core/convert/office_convert.dart';
+import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
 import 'package:nexa/core/ooxml/pptx_parser.dart';
 import 'package:nexa/core/ooxml/spreadsheet.dart';
@@ -150,5 +151,30 @@ void main() {
     File('build/test_out/arabic_digits.docx').writeAsBytesSync(d);
     File('build/test_out/arabic_digits.xlsx').writeAsBytesSync(x);
     File('build/test_out/arabic_digits.pptx').writeAsBytesSync(p);
+  });
+
+  test('نص الذكاء بجدول | يصير جدول وورد حقيقي والنص قبله وبعده يبقى بمكانه', () {
+    const text = 'وزارة الدفاع / مديرية الحسابات\n'
+        '```\n'
+        '| ت | الاسم الكامل | الرتبة |\n'
+        '| :--- | :--- | :--- |\n'
+        '| ١ | احمد عطيه جبار مطرك الدراجي | ن ض/٦ |\n'
+        '|  | المجموع |  |\n'
+        '```\n'
+        'ملاحظة: يرجى التدقيق\n'
+        'المحاسب';
+    final s = aiTextToSections(text, heading: 'صفحة 1');
+    expect(s.length, 3);
+    expect(s[0].heading, 'صفحة 1');
+    expect(s[0].paragraphs, ['وزارة الدفاع / مديرية الحسابات']);
+    expect(s[1].table, [
+      ['ت', 'الاسم الكامل', 'الرتبة'],
+      ['١', 'احمد عطيه جبار مطرك الدراجي', 'ن ض/٦'],
+      ['', 'المجموع', ''],
+    ]);
+    expect(s[2].paragraphs, ['ملاحظة: يرجى التدقيق', 'المحاسب']);
+    // الوورد الناتج بيه جدول فعلي
+    final d = parseDocx(buildDocx(sections: s));
+    expect(d.plainText, contains('احمد عطيه جبار مطرك الدراجي'));
   });
 }

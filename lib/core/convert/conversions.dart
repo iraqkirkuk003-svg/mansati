@@ -11,6 +11,7 @@ import '../ooxml/docx_parser.dart';
 import '../ooxml/pptx_parser.dart';
 import '../ooxml/spreadsheet.dart';
 import '../tables/table_writer.dart' show encodeCsv;
+import '../tables/docx_builder.dart';
 import '../tables/xlsx_builder.dart';
 import '../text_decode.dart';
 import 'fonts.dart';
@@ -76,7 +77,7 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
       out.add(Conversion('img_pdf_a4', 'صور ← PDF (بحجم A4 مع هامش)', (files) => _imagesToPdf(files, ImageFit.a4Contain)));
       out.add(Conversion('img_pdf_full', 'صور ← PDF (تملأ صفحة A4 كاملة)', (files) => _imagesToPdf(files, ImageFit.a4Full)));
       out.add(Conversion('img_pdf_orig', 'صور ← PDF (بحجمها الأصلي)', (files) => _imagesToPdf(files, ImageFit.original)));
-      out.add(Conversion('img_docx_ai', 'صورة فيها كتابة ← وورد قابل للتعديل (يحتاج إنترنت)', (files) => _eachAi(files, (ai, f, b) async => [('${_base(f.name)}.docx', linesToDocx('', (await readTextFromImage(ai, b)).split('\n')))])));
+      out.add(Conversion('img_docx_ai', 'صورة فيها كتابة ← وورد قابل للتعديل (يحتاج إنترنت)', (files) => _eachAi(files, (ai, f, b) async => [('${_base(f.name)}.docx', buildDocx(sections: aiTextToSections(await readTextFromImage(ai, b))))])));
       out.add(Conversion('img_xlsx_ai', 'صورة جدول ← إكسل قابل للتعديل (يحتاج إنترنت)', (files) => _eachAi(files, (ai, f, b) async => [('${_base(f.name)}.xlsx', tablesToXlsx([(_base(f.name), await extractTableFromImage(ai, b))]))])));
       out.add(Conversion('img_docx_table_ai', 'صورة جدول ← وورد بجدول (يحتاج إنترنت)', (files) => _eachAi(files, (ai, f, b) async => [('${_base(f.name)}.docx', tablesToDocx('', [('', await extractTableFromImage(ai, b))]))])));
       out.add(Conversion('img_pptx_ai', 'صورة فيها كتابة ← بوربوينت (يحتاج إنترنت)', (files) => _eachAi(files, (ai, f, b) async => [('${_base(f.name)}.pptx', linesToPptx(_base(f.name), (await readTextFromImage(ai, b)).split('\n')))])));
@@ -127,11 +128,12 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
       out.add(Conversion('pdf_docx_ai', 'PDF مصوّر ← وورد بالذكاء الاصطناعي (يحتاج إنترنت)',
           (files) => _eachAi(files, (ai, f, b) async {
                 final pngs = await pdfToPngs(f.path, dpi: 200);
-                final pages = <String>[];
-                for (final p in pngs) {
-                  pages.add(await readTextFromImage(ai, p));
+                final sections = <DocxSection>[];
+                for (var i = 0; i < pngs.length; i++) {
+                  sections.addAll(aiTextToSections(await readTextFromImage(ai, pngs[i]),
+                      heading: pngs.length > 1 ? 'صفحة ${i + 1}' : '', newPage: i > 0));
                 }
-                return [('${_base(f.name)}.docx', pagesToDocx('', pages))];
+                return [('${_base(f.name)}.docx', buildDocx(sections: sections))];
               })));
     }
     if (all(FileKind.word)) {

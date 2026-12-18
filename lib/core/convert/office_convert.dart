@@ -51,6 +51,56 @@ Uint8List tablesToDocx(String title, List<NamedTable> tables) => buildDocx(
 
 Uint8List linesToDocx(String title, List<String> lines) => buildDocx(title: title, paragraphs: lines);
 
+/// نص من الذكاء (قراءة صورة) ← أقسام وورد: الجدول المكتوب بخطوط | يصير جدول وورد حقيقي،
+/// وسطر الفواصل (| --- |) ينشال، والنص قبله وبعده يبقى فقرات بمكانه.
+List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPage = false}) {
+  final out = <DocxSection>[];
+  var paras = <String>[];
+  var table = <List<String>>[];
+  var first = true;
+  void flush() {
+    if (paras.isEmpty && table.isEmpty) return;
+    out.add(DocxSection(
+        heading: first ? heading : '', paragraphs: paras, table: table, newPage: first && newPage));
+    first = false;
+    paras = [];
+    table = [];
+  }
+
+  bool isRow(String l) => l.startsWith('|') && l.endsWith('|') && l.length > 1;
+  for (final raw in text.replaceAll('\r', '').split('\n')) {
+    final l = raw.trim();
+    if (l.startsWith('```')) continue; // سياج ``` من الذكاء
+    if (isRow(l)) {
+      if (RegExp(r'^\|[\s:|-]+\|$').hasMatch(l) && l.contains('-')) continue; // سطر | --- |
+      if (table.isEmpty && paras.isNotEmpty) {
+        // النص الي قبل الجدول بقسم، والجدول بقسم بعده (حتى يبقى الترتيب)
+        out.add(DocxSection(heading: first ? heading : '', paragraphs: paras, newPage: first && newPage));
+        first = false;
+        paras = [];
+      }
+      table.add([for (final c in l.substring(1, l.length - 1).split('|')) c.trim()]);
+    } else {
+      if (table.isNotEmpty) flush();
+      paras.add(raw.trimRight());
+    }
+  }
+  flush();
+  // أعمدة متساوية بكل صفوف الجدول
+  for (final s in out) {
+    var n = 0;
+    for (final r in s.table) {
+      if (r.length > n) n = r.length;
+    }
+    for (final r in s.table) {
+      while (r.length < n) {
+        r.add('');
+      }
+    }
+  }
+  return out;
+}
+
 Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(
       title: title,
       sections: [
