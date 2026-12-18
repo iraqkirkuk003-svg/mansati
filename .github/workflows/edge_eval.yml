@@ -1,0 +1,34 @@
+name: تجربة ذكاء على الجهاز
+on:
+  push:
+    branches: [edge-eval]
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [E2B, E4B]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install litert-lm-api huggingface_hub
+      - run: python -c "import litert_lm; print([x for x in dir(litert_lm.Content) if not x.startswith('_')]); print([x for x in dir(litert_lm) if not x.startswith('_')])"
+      - name: تنزيل النموذج
+        run: |
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          m = '${{ matrix.model }}'
+          p = hf_hub_download(f'litert-community/gemma-4-{m}-it-litert-lm', f'gemma-4-{m}-it.litertlm', local_dir='models')
+          print(p)
+          PY
+          ls -la models
+      - name: التجربة
+        run: python ci/edge_eval/eval.py models/gemma-4-${{ matrix.model }}-it.litertlm cpu 2>&1 | tee result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edge-eval-${{ matrix.model }}
+          path: result.txt
