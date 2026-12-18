@@ -7,7 +7,7 @@ from score import HERE, PROMPT, report  # noqa
 IMAGES = ('payroll_clean.png', 'payroll_photo.jpg')
 
 def post(url, body, headers):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', **headers})
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'User-Agent': 'nexa-eval/1.0', **headers})
     with urllib.request.urlopen(req, timeout=300) as r:
         return json.loads(r.read())
 
@@ -25,20 +25,32 @@ def gemini(key):
         c = [n for n in names if word in n and 'gemini' in n and not any(x in n for x in ('tts', 'image', 'live', 'embedding', 'audio', 'lite'))]
         c.sort(key=lambda n: ('preview' in n or 'exp' in n, [-int(x) if x.isdigit() else 0 for x in n.replace('-', '.').split('.')]))
         return c[0] if c else None
-    for m in filter(None, dict.fromkeys([pick('flash'), pick('pro')])):
-        print(f'## Gemini {m}')
+    variants = [('gemini-3.8-flash', 'minimal'), ('gemini-3.8-flash', 'low'), ('gemini-flash-lite-latest', None), ('gemini-3.5-flash', 'low')]
+    for m, level in variants:
+        if m not in names:
+            print(f'## {m}: مو متاح')
+            continue
+        print(f'## Gemini {m} تفكير={level}')
         for img in IMAGES:
-            t = time.time()
-            try:
-                r = post(f'https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent',
-                         {'contents': [{'parts': [{'text': PROMPT}, {'inline_data': {'mime_type': mime(img), 'data': b64(img)}}]}],
-                          'generationConfig': {'temperature': 0}},
-                         {'x-goog-api-key': key})
-                text = ''.join(p.get('text', '') for p in r['candidates'][0]['content']['parts'])
-            except urllib.error.HTTPError as e:
-                print(f'### {img}: خطأ {e.code}: {e.read()[:400]!r}')
-                continue
-            report(img, time.time() - t, text)
+            for attempt in (1, 2):
+                t = time.time()
+                cfg = {'temperature': 0}
+                if level:
+                    cfg['thinkingConfig'] = {'thinkingLevel': level}
+                try:
+                    r = post(f'https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent',
+                             {'contents': [{'parts': [{'text': PROMPT}, {'inline_data': {'mime_type': mime(img), 'data': b64(img)}}]}],
+                              'generationConfig': cfg},
+                             {'x-goog-api-key': key})
+                    text = ''.join(p.get('text', '') for p in r['candidates'][0]['content']['parts'])
+                except urllib.error.HTTPError as e:
+                    print(f'### {img}: خطأ {e.code}: {e.read()[:300]!r}')
+                    if e.code == 429:
+                        time.sleep(30)
+                        continue
+                    break
+                report(f'{img} (مرة {attempt})', time.time() - t, text)
+            time.sleep(5)
 
 def groq(key):
     for m in ('qwen/qwen3.8-27b', 'qwen/qwen3.6-27b'):
