@@ -360,6 +360,25 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     if (c != null) await _colFilterSheet(c);
   }
 
+  /// رأس الحقل: النص + علامة فرز داخل الخلية نفسها (▼ رمادي، أو قمع أخضر إذا مفروز).
+  Widget _withFilterMark(bool head, int c, Widget label) {
+    if (!head) return label;
+    final on = _colFilters.containsKey(c);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: label),
+      const SizedBox(width: 4),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        decoration: BoxDecoration(
+          color: on ? Colors.green.shade700 : Colors.white,
+          border: Border.all(color: on ? Colors.green.shade700 : const Color(0xFF9A9A9A)),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Text(on ? '⏷✓' : '⏷', style: TextStyle(fontSize: 10, height: 1.1, color: on ? Colors.white : const Color(0xFF555555))),
+      ),
+    ]);
+  }
+
   // ─── ألوان الخلية ───
   (Color?, Color?) _colors(RowResult r, CellDiff d, ColorScheme cs) {
     if (_isApplied(r, d)) {
@@ -520,7 +539,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                     for (final c in cols)
                       InkWell(
                         onTap: () => _colFilterSheet(c),
-                        child: colHead('${colName(_s.sheet.colOffset + c)}${_colFilters.containsKey(c) ? ' ⏷' : ''}', _widths[c]),
+                        child: colHead('${colName(_s.sheet.colOffset + c)} ${_colFilters.containsKey(c) ? '⏷✓' : '⏷'}', _widths[c]),
                       ),
                   ]),
                   Expanded(
@@ -723,7 +742,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               ? Border.all(color: edge ?? _gridLine, width: 1.4)
               : (_isWord ? null : const Border(left: BorderSide(color: _gridLine, width: 0.6), bottom: BorderSide(color: _gridLine, width: 0.6))),
         ),
-        child: Text(
+        child: _withFilterMark(r == header, c, Text(
           text,
           maxLines: _isWord ? null : 2,
           overflow: _isWord ? null : TextOverflow.ellipsis,
@@ -735,7 +754,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             fontWeight: isHeader ? FontWeight.w700 : null,
             decoration: hit != null && !_after && _isApplied(hit.$1, hit.$2) ? TextDecoration.lineThrough : null,
           ),
-        ),
+        )),
       );
       if (r == header) {
         // رأس الحقل: زر فرز مثل الإكسل
@@ -743,15 +762,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         return InkWell(
           key: Key('col_filter_$c'),
           onTap: () => _colFilterSheet(c),
-          child: Stack(children: [
-            box,
-            PositionedDirectional(
-              end: 2,
-              bottom: 2,
-              child: Icon(on ? Icons.filter_alt_rounded : Icons.arrow_drop_down_circle_outlined,
-                  size: 15, color: on ? Colors.green.shade700 : const Color(0xFF7A7A7A)),
-            ),
-          ]),
+          child: Tooltip(message: on ? 'مفروز — اضغط تغيّر الفرز' : 'فرز هذا الحقل', child: box),
         );
       }
       if (hit == null) {
