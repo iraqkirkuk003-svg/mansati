@@ -50,7 +50,7 @@ class AiScreen extends StatelessWidget {
             const Card(
               child: Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('مفتاح Groq غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
+                child: Text('مفتاح الذكاء (Gemini أو Groq) غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
               ),
             ),
           tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),

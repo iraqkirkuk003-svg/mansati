@@ -52,9 +52,10 @@ class _CheckerScreenState extends State<CheckerScreen> {
   Future<void> _addImageRef() async {
     final ai = GroqClient();
     if (!ai.hasKey) {
-      _snack('قراءة الصور تحتاج مفتاح Groq، وهو غير موجود في هذه النسخة');
+      _snack('قراءة الصور تحتاج مفتاح ذكاء (Gemini أو Groq)، وهو غير موجود في هذه النسخة');
       return;
     }
+    final checkAi = ai.verifier();
     final files = await pickStoredFiles(context,
         kinds: {FileKind.image}, title: 'صور المرجع (صورة واحدة أو مئات، مثل كشوف الرواتب)');
     if (files.isEmpty || !mounted) return;
@@ -74,7 +75,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final batch = BatchOcr(
       (b, f) => extractTableFromImage(ai, b, onlyFields: f),
       // كل صورة تنقرا مرتين: الي يختلف بين القراءتين ما يتصحح تلقائياً
-      verify: (b, f) => extractTableFromImage(ai, b, onlyFields: f, verifyPass: true),
+      verify: (b, f) => extractTableFromImage(checkAi, b, onlyFields: f, verifyPass: true),
       cacheFile: File('${store.baseDir}${Platform.pathSeparator}ocr_cache.json'),
     );
     final images = <(String, Uint8List)>[for (final f in files) (f.name, await File(f.path).readAsBytes())];
@@ -585,7 +586,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   Future<void> _command() async {
     final ai = GroqClient();
     if (!ai.hasKey) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('التعليمات النصية تحتاج مفتاح Groq')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('التعليمات النصية تحتاج مفتاح ذكاء (Gemini أو Groq)')));
       return;
     }
     final c = TextEditingController(text: _insText);

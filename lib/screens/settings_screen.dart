@@ -4,6 +4,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../core/ai/gemini_client.dart';
 import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
@@ -221,24 +222,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(),
           const _Header('الذكاء الاصطناعي'),
-          ListTile(
-            leading: Icon(GroqClient.hasBuiltInKey ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                color: GroqClient.hasBuiltInKey ? Colors.green : Theme.of(context).colorScheme.error),
-            title: Text(GroqClient.hasBuiltInKey ? 'مفعّل (Groq)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
-            subtitle: const Text('اضغط لتجربة الاتصال'),
-            onTap: !GroqClient.hasBuiltInKey
-                ? null
-                : () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    messenger.showSnackBar(const SnackBar(content: Text('جارٍ التجربة...')));
-                    try {
-                      final r = await GroqClient().ask('جاوب بكلمة وحدة: تمام');
-                      messenger.showSnackBar(SnackBar(content: Text('الذكاء يعمل ✅ ($r)')));
-                    } catch (e) {
-                      messenger.showSnackBar(SnackBar(content: Text('لم يعمل: ${friendlyError(e)}')));
-                    }
-                  },
-          ),
+          Builder(builder: (context) {
+            final on = GroqClient.hasBuiltInKey || GroqClient.hasGemini;
+            final which = [if (GroqClient.hasGemini) 'Gemini للصور', if (GroqClient.hasBuiltInKey) 'Groq للنص'].join(' + ');
+            Future<void> test(String label, Future<String> Function() run) async {
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.showSnackBar(SnackBar(content: Text('جارٍ تجربة $label...')));
+              try {
+                final r = await run();
+                messenger.showSnackBar(SnackBar(content: Text('$label يعمل ✅ ($r)')));
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('$label لم يعمل: ${friendlyError(e)}')));
+              }
+            }
+
+            return Column(children: [
+              ListTile(
+                leading: Icon(on ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                    color: on ? Colors.green : Theme.of(context).colorScheme.error),
+                title: Text(on ? 'مفعّل ($which)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
+                subtitle: Text(on ? 'إذا وحدة وقفت (حد استخدام أو خطأ) الثانية تكمّل' : ''),
+              ),
+              if (GroqClient.hasGemini)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.wifi_tethering_rounded),
+                  title: const Text('جرّب Gemini'),
+                  onTap: () => test('Gemini', () => GeminiClient().ask('جاوب بكلمة وحدة: تمام')),
+                ),
+              if (GroqClient.hasBuiltInKey)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.wifi_tethering_rounded),
+                  title: const Text('جرّب Groq'),
+                  onTap: () => test('Groq', () => GroqClient(apiKey: '').ask('جاوب بكلمة وحدة: تمام')),
+                ),
+            ]);
+          }),
           const Divider(),
           const _Header('حول'),
           Padding(

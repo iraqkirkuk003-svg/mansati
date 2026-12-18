@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../net/http_client.dart';
+import 'gemini_client.dart';
 
 /// المفتاح ينضاف وقت البناء من سر GitHub (GROQ_API_KEY)، وما ينكتب بالكود.
 const _builtInKey = String.fromEnvironment('GROQ_API_KEY');
@@ -18,23 +19,36 @@ class GroqException implements Exception {
   String toString() => message;
 }
 
-/// اتصال بخدمة Groq (ذكاء اصطناعي يفهم النص والصور).
+/// ذكاء نيكسا: الصور (المدقق، استخراج الجداول، التحويل) تنقرا بـ Gemini أولاً لأنه الأدق بالأسماء،
+/// والنص (الترجمة) بـ Groq لأنه أسرع؛ وإذا وحدة فشلت (حد استخدام، خطأ، ماكو مفتاح) تشتغل الثانية.
 class GroqClient {
-  GroqClient({String? apiKey, http.Client? client})
+  GroqClient({String? apiKey, http.Client? client, GeminiClient? gemini})
       : _key = (apiKey == null || apiKey.isEmpty) ? _builtInKey : apiKey,
-        _http = client ?? NexaHttpClient();
+        _http = client ?? NexaHttpClient(),
+        // بالاختبارات (مفتاح أو اتصال وهمي) ما نتصل بـ Gemini إلا إذا انطى صراحة
+        _gemini = gemini ??
+            ((apiKey == null && client == null && GeminiClient.hasBuiltInKey) ? GeminiClient() : null);
 
   final String _key;
   final http.Client _http;
+  final GeminiClient? _gemini;
+
+  /// منو جاوب آخر طلب ('Gemini' أو 'Groq').
+  String? lastProvider;
+
+  /// قارئ التحقق (القراءة الثانية للصورة): نموذج Gemini خفيف ومختلف، حتى الاختلاف بين الاثنين يكشف الغلط.
+  /// بدون مفتاح Gemini: نفس القارئ.
+  GroqClient verifier() => _gemini == null ? this : GroqClient(gemini: GeminiClient.lite());
 
   static const _base = 'https://api.groq.com/openai/v1';
 
   /// النماذج الي تفهم الصور، بالترتيب المفضل (حسب وثائق Groq، ديسمبر 2026).
   static const visionModels = ['qwen/qwen3.8-27b', 'qwen/qwen3.6-27b'];
 
-  bool get hasKey => _key.isNotEmpty;
+  bool get hasKey => _key.isNotEmpty || (_gemini?.hasKey ?? false);
 
   static bool get hasBuiltInKey => _builtInKey.isNotEmpty;
+  static bool get hasGemini => GeminiClient.hasBuiltInKey;
 
   String? _model;
 
@@ -76,7 +90,38 @@ class GroqClient {
     bool json = false,
     double temperature = 0.1,
   }) async {
-    if (!hasKey) throw GroqException('لا يوجد مفتاح Groq في التطبيق');
+    final g = _gemini;
+    final geminiOk = g != null && g.hasKey;
+    if (geminiOk && (images.isNotEmpty || _key.isEmpty)) {
+      try {
+        final t = await g.ask(prompt, images: images, system: system, json: json, temperature: temperature);
+        lastProvider = 'Gemini';
+        return t;
+      } on GroqException {
+        if (_key.isEmpty) rethrow;
+        // Gemini فشل: Groq يكمّل
+      }
+      return _askGroq(prompt, images: images, system: system, json: json, temperature: temperature);
+    }
+    try {
+      return await _askGroq(prompt, images: images, system: system, json: json, temperature: temperature);
+    } on GroqException catch (e) {
+      // النص: إذا Groq فشل لسبب مو من الطلب نفسه، Gemini يكمّل
+      if (!geminiOk || e.status == 413) rethrow;
+      final t = await g.ask(prompt, images: images, system: system, json: json, temperature: temperature);
+      lastProvider = 'Gemini';
+      return t;
+    }
+  }
+
+  Future<String> _askGroq(
+    String prompt, {
+    List<Uint8List> images = const [],
+    String? system,
+    bool json = false,
+    double temperature = 0.1,
+  }) async {
+    if (_key.isEmpty) throw GroqException('لا يوجد مفتاح Groq في التطبيق');
     final model = await _pickModel();
     final content = <Map<String, dynamic>>[
       {'type': 'text', 'text': prompt},
@@ -122,6 +167,7 @@ class GroqClient {
     }
     final data = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
     final text = ((data['choices'] as List).first as Map)['message']['content'] as String? ?? '';
+    lastProvider = 'Groq';
     return stripThinking(text);
   }
 

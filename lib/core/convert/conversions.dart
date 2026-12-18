@@ -49,14 +49,14 @@ Future<List<(String, Uint8List)>> _each(
 /// PDF مصوّر (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
 void _needText(List<String> pages) {
   if (pages.every((p) => p.trim().isEmpty)) {
-    throw Exception('هذا PDF مصوَّر لا يحتوي على نص. حوّله إلى صور (PDF ← صور) ثم صورة ← وورد/إكسل بالذكاء الاصطناعي');
+    throw Exception('هذا PDF مصوَّر لا يحتوي على نص. اختار «PDF مصوّر ← إكسل/وورد بالذكاء الاصطناعي»');
   }
 }
 
 Future<List<(String, Uint8List)>> _eachAi(
     List<ConvInput> files, Future<List<(String, Uint8List)>> Function(GroqClient ai, ConvInput f, Uint8List bytes) fn) {
   final ai = GroqClient();
-  if (!ai.hasKey) throw Exception('هذا التحويل يحتاج الذكاء الاصطناعي (مفتاح Groq)');
+  if (!ai.hasKey) throw Exception('هذا التحويل يحتاج الذكاء الاصطناعي (مفتاح Gemini أو Groq)');
   return _each(files, (f) async => fn(ai, f, await File(f.path).readAsBytes()));
 }
 
@@ -114,6 +114,25 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
             _needText(pages);
             return [('${_base(f.name)}.pptx', pagesToPptx(_base(f.name), pages))];
           })));
+      // PDF مصوّر (سكانر) أو جداول معقدة: كل صفحة تنقرا بالذكاء (Gemini أولاً)
+      out.add(Conversion('pdf_xlsx_ai', 'PDF مصوّر ← إكسل بالذكاء الاصطناعي (ورقة لكل صفحة، يحتاج إنترنت)',
+          (files) => _eachAi(files, (ai, f, b) async {
+                final pngs = await pdfToPngs(f.path, dpi: 200);
+                final sheets = <(String, List<List<String>>)>[];
+                for (var i = 0; i < pngs.length; i++) {
+                  sheets.add(('صفحة ${i + 1}', await extractTableFromImage(ai, pngs[i])));
+                }
+                return [('${_base(f.name)}.xlsx', tablesToXlsx(sheets))];
+              })));
+      out.add(Conversion('pdf_docx_ai', 'PDF مصوّر ← وورد بالذكاء الاصطناعي (يحتاج إنترنت)',
+          (files) => _eachAi(files, (ai, f, b) async {
+                final pngs = await pdfToPngs(f.path, dpi: 200);
+                final pages = <String>[];
+                for (final p in pngs) {
+                  pages.add(await readTextFromImage(ai, p));
+                }
+                return [('${_base(f.name)}.docx', pagesToDocx('', pages))];
+              })));
     }
     if (all(FileKind.word)) {
       out.add(Conversion('docx_pdf', 'وورد ← PDF', (files) => _each(files, (f) async {

@@ -44,7 +44,7 @@ jobs:
       - name: بناء APK
         run: |
           flutter pub get
-          flutter build apk --release --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build apk --release --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk out/nexa-$APP_VERSION.apk
 
@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: |
           flutter pub get
-          flutter build windows --release --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build windows --release --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
 
       - name: ضغط البرنامج
         shell: pwsh
