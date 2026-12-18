@@ -19,6 +19,7 @@ import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
 import '../reader/table_view.dart';
+import 'preview_screen.dart';
 import '../../core/history/op_log.dart';
 
 const _tableKinds = {FileKind.excel, FileKind.csv, FileKind.word};
@@ -501,6 +502,41 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
   /// شنو يسوي زر التطبيق: 0 صحح وظلل، 1 صحح بدون تظليل، 2 ظلل بس بدون تصحيح
   int _mode = 0;
 
+  /// من المعاينة: خلايا لغيت تصحيحها، وخلايا اخترت تصححها بنفسك (cellId).
+  final Set<String> _excluded = {};
+  final Set<String> _forced = {};
+
+  /// الخلايا الي راح تتصحح بالاختيارات الحالية.
+  Set<String> _appliedIds() => {
+        for (final (s, r, d) in selectCorrections(
+          widget.report,
+          fields: _chosen,
+          includeSpelling: _spelling,
+          includeConflicts: _conflicts,
+          includeDoubtful: _doubtful,
+          includeFileMore: _fileMore,
+          allow: _ins?.allow,
+          excluded: _excluded,
+          forced: _forced,
+        ))
+          cellId(s, r, d),
+      };
+
+  Future<void> _preview() => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => CheckPreviewScreen(
+            report: widget.report,
+            applied: _appliedIds,
+            excluded: _excluded,
+            forced: _forced,
+            onChanged: () => setState(() {}),
+            onApply: _apply,
+            applyLabel: _mode == 2 ? 'ظلّل الاختلافات' : 'طبّق التصحيحات',
+          ),
+        ),
+      );
+
   /// إذا المطابقة كانت على عدة حقول سوة: يرجع الحقل المقترح للمطابقة لوحده (الرقم الإحصائي أول).
   String? get _compositeKey {
     final multi = widget.report.sheets.map((s) => s.keyField).where((k) => k.contains('+')).toList();
@@ -655,6 +691,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
           includeConflicts: ins.conflicts ?? _conflicts,
           includeDoubtful: _doubtful,
           allow: x?.allow,
+          excluded: _excluded,
+          forced: _forced,
         ).values.fold(0, (a, l) => a + l.length);
     final withRules = countWith(ins), without = countWith(null);
     String lbl(String f) => _fieldNames[f] ?? fieldLabel(f);
@@ -725,6 +763,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       includeDoubtful: _doubtful,
       includeFileMore: _fileMore,
       allow: _ins?.allow,
+      excluded: _excluded,
+      forced: _forced,
     );
     if (edits.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا يوجد ما يُصحَّح بالاختيارات الحالية')));
@@ -961,6 +1001,36 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           ),
                       ]),
                     ),
+                    if (_excluded.isNotEmpty || _forced.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(
+                              'من المعاينة: ${_excluded.isEmpty ? '' : 'لغيت ${_excluded.length} خلية'}'
+                              '${_excluded.isNotEmpty && _forced.isNotEmpty ? ' • ' : ''}'
+                              '${_forced.isEmpty ? '' : 'ضفت ${_forced.length} خلية'}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _excluded.clear();
+                              _forced.clear();
+                            }),
+                            child: const Text('رجّعها'),
+                          ),
+                        ]),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: OutlinedButton.icon(
+                        key: const Key('preview_open'),
+                        icon: const Icon(Icons.table_view_rounded),
+                        label: Text('اعرض الملف وراجع التصحيحات (${_appliedIds().length} خلية)'),
+                        onPressed: _preview,
+                      ),
+                    ),
                     Row(children: [
                       IconButton.filledTonal(
                         tooltip: 'ملاحظاتك وتعليماتك',
@@ -972,7 +1042,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         child: FilledButton.icon(
                           icon: const Icon(Icons.done_all_rounded),
                           label: Text(_mode == 2 ? 'ظلّل الاختلافات' : 'طبّق التصحيحات'),
-                          onPressed: _chosen.isEmpty ? null : _apply,
+                          onPressed: _chosen.isEmpty && _forced.isEmpty ? null : _apply,
                         ),
                       ),
                     ]),

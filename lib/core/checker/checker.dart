@@ -823,6 +823,51 @@ int _lev(String a, String b) {
 /// [includeConflicts] = يطبق حتى على الحالات المتعارضة (افتراضياً لا).
 /// [markOnly] = يظلل الخلايا المختلفة بس، بدون ما يغير قيمها.
 /// [allow] = تعليمات المستخدم: ترجع false للخلية الي لازم تبقى مثل ما هي.
+/// رقم ثابت لخلية فرق (الملف، الجدول، الصف، العمود): للمعاينة، وإلغاء أو إضافة تصحيح خلية وحدة.
+String cellId(SheetResult s, RowResult r, CellDiff d) => '${s.file.name}|${s.sheet.index}|${s.sheet.colOffset}|${r.row}|${d.col}';
+
+/// الفروقات الي راح تتصحح بالاختيارات الحالية.
+/// [excluded]: خلايا المستخدم لغى تصحيحها (تنترك مثل ما هي)، حتى لو باقي الاختيارات تشملها.
+/// [forced]: خلايا المستخدم اختار يصححها بنفسه (مشكوك بيها، الملف أكمل، حقل مو مختار...).
+List<(SheetResult, RowResult, CellDiff)> selectCorrections(
+  CheckReport report, {
+  Set<String> fields = const {},
+  bool includeSpelling = true,
+  bool includeConflicts = false,
+  bool includeDoubtful = false,
+  bool includeFileMore = false,
+  bool Function(SheetResult s, RowResult r, CellDiff d)? allow,
+  Set<String> excluded = const {},
+  Set<String> forced = const {},
+}) {
+  final out = <(SheetResult, RowResult, CellDiff)>[];
+  for (final s in report.sheets) {
+    for (final r in s.rows) {
+      // الي انلگى بالاسم الكامل ورقمه غلط: يتصحح بس إذا اخترت حقول هذا الملف بنفسك (من شاشة الإعداد)
+      final autoKeyFix = r.keyFix && s.fixFields != null;
+      final rowOff = r.status == RowStatus.conflict && !includeConflicts && !autoKeyFix;
+      for (final d in r.diffs) {
+        final id = cellId(s, r, d);
+        if (excluded.contains(id)) continue;
+        if (forced.contains(id)) {
+          out.add((s, r, d));
+          continue;
+        }
+        if (rowOff) continue;
+        // حقول هذا الملف بس (الرقم يتصحح إذا اخترته؛ ينعرض حتى لو ما اخترته)
+        if (s.fixFields != null && !s.fixFields!.contains(d.field)) continue;
+        if (d.spellingOnly && !includeSpelling) continue;
+        if (d.doubtful && !includeDoubtful) continue;
+        if (d.fileMore && !includeFileMore) continue;
+        if (fields.isNotEmpty && !fields.contains(d.field)) continue;
+        if (allow != null && !allow(s, r, d)) continue;
+        out.add((s, r, d));
+      }
+    }
+  }
+  return out;
+}
+
 Map<TableFile, List<CellEdit>> buildCorrections(
   CheckReport report, {
   Set<String> fields = const {},
@@ -832,26 +877,22 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   bool includeDoubtful = false,
   bool includeFileMore = false,
   bool Function(SheetResult s, RowResult r, CellDiff d)? allow,
+  Set<String> excluded = const {},
+  Set<String> forced = const {},
 }) {
   final out = <TableFile, List<CellEdit>>{};
-  for (final s in report.sheets) {
-    for (final r in s.rows) {
-      // الي انلگى بالاسم الكامل ورقمه غلط: يتصحح بس إذا اخترت حقول هذا الملف بنفسك (من شاشة الإعداد)
-      final autoKeyFix = r.keyFix && s.fixFields != null;
-      if (r.status == RowStatus.conflict && !includeConflicts && !autoKeyFix) continue;
-      for (final d in r.diffs) {
-        // حقول هذا الملف بس (الرقم يتصحح إذا اخترته؛ ينعرض حتى لو ما اخترته)
-        if (s.fixFields != null && !s.fixFields!.contains(d.field)) continue;
-        if (d.spellingOnly && !includeSpelling) continue;
-        if (d.doubtful && !includeDoubtful) continue;
-        if (d.fileMore && !includeFileMore) continue;
-        if (fields.isNotEmpty && !fields.contains(d.field)) continue;
-        if (allow != null && !allow(s, r, d)) continue;
-        (out[s.file] ??= []).add(
-          CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: markOnly ? d.target : d.reference, keepValue: markOnly),
-        );
-      }
-    }
+  for (final (s, r, d) in selectCorrections(report,
+      fields: fields,
+      includeSpelling: includeSpelling,
+      includeConflicts: includeConflicts,
+      includeDoubtful: includeDoubtful,
+      includeFileMore: includeFileMore,
+      allow: allow,
+      excluded: excluded,
+      forced: forced)) {
+    (out[s.file] ??= []).add(
+      CellEdit(sheetIndex: s.sheet.index, row: r.row, col: s.sheet.colOffset + d.col, value: markOnly ? d.target : d.reference, keepValue: markOnly),
+    );
   }
   return out;
 }
