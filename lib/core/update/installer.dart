@@ -43,6 +43,15 @@ Future<File> downloadUpdate(
           if (m != null) total = int.parse(m.group(1)!);
         } else if (res.statusCode == 416 && total > 0 && got >= total) {
           break; // نازل كامل
+        } else if (res.statusCode == 416 && got > 0) {
+          // ملف من محاولة سابقة (كامل أو ما يطابق الإصدار الحالي) والسيرفر رفض الإكمال (416):
+          // نمسحه وننزّل من البداية بدل ما نوقف بخطأ
+          await res.stream.drain<void>();
+          if (await target.exists()) await target.delete();
+          got = 0;
+          total = 0;
+          lastError = const HttpException('إعادة التنزيل من البداية');
+          continue;
         } else {
           throw HttpException('تعذّر تنزيل التحديث (رمز ${res.statusCode}). جرّب التنزيل من المتصفح.');
         }

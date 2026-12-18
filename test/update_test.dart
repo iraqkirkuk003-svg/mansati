@@ -120,6 +120,21 @@ void main() {
     expect(ranges, [null, 'bytes=80000-']);
   });
 
+  test('ملف نازل من محاولة سابقة والسيرفر يرد 416: يمسحه وينزّل من البداية', () async {
+    final data = List<int>.generate(50000, (i) => (i * 3) % 256);
+    final ranges = <String?>[];
+    final c = MockClient.streaming((req, _) async {
+      ranges.add(req.headers['Range']);
+      if (req.headers['Range'] != null) return http.StreamedResponse(const Stream.empty(), 416);
+      return http.StreamedResponse(Stream.value(data), 200, contentLength: data.length);
+    });
+    final dir = Directory.systemTemp.createTempSync('r416');
+    final target = File('${dir.path}/a.apk')..writeAsBytesSync(List<int>.filled(60000, 1)); // قديم/مختلف
+    final f = await downloadUpdate('https://x/a.apk', target, client: c, retryDelay: Duration.zero);
+    expect(f.readAsBytesSync(), data);
+    expect(ranges, ['bytes=60000-', null]);
+  });
+
   test('فك zip التحديث حتى لو داخل zip ثاني، ومسار خارج المجلد يتجاهل', () async {
     final inner = Archive()
       ..add(ArchiveFile.bytes('NEXA.exe', [1, 2, 3]))
