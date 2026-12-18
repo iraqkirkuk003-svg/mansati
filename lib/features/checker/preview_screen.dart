@@ -112,7 +112,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
   bool _cellMatches(RowResult rr, CellDiff d) => switch (_show) {
         _Show.all || _Show.diffs => true,
         _Show.applied => _isApplied(rr, d),
-        _Show.doubt => d.doubtful,
+        _Show.doubt => d.doubtful || rr.status == RowStatus.conflict,
       };
 
   /// الأعمدة الظاهرة: بـ«الكل» كلها؛ وبباقي الفلاتر بس الأعمدة الي بيها خلايا تطابق الفلتر،
@@ -142,7 +142,8 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     return switch (_show) {
       _Show.all => true,
       _Show.diffs => rr != null && (rr.diffs.isNotEmpty || rr.status == RowStatus.missing),
-      _Show.applied || _Show.doubt => rr != null && rr.diffs.any((d) => _cellMatches(rr, d)),
+      _Show.doubt => rr != null && (rr.status == RowStatus.conflict || rr.diffs.any((d) => _cellMatches(rr, d))),
+      _Show.applied => rr != null && rr.diffs.any((d) => _cellMatches(rr, d)),
     };
   }
 
