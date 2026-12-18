@@ -17,9 +17,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'screens_test.dart' show loadFonts;
 
-/// كل قسم وكل تبويب بثلاث شاشات (هاتف صغير، هاتف، لابتوب): صورة لكل وحدة حتى تنراجع بالعين،
+/// كل قسم وكل تبويب بخمس شاشات (هاتف صغير، هاتف، آيباد عمودي وبالعرض، لابتوب): صورة لكل وحدة حتى تنراجع بالعين،
 /// وأي محتوى ينكص أو يطلع برة الشاشة (overflow) يفشّل الاختبار ويكول وين بالضبط.
-const _sizes = [('phone_small', Size(360, 740)), ('phone', Size(412, 915)), ('laptop', Size(1366, 768))];
+const _sizes = [
+  ('phone_small', Size(360, 740)),
+  ('phone', Size(412, 915)),
+  ('tablet', Size(820, 1180)), // آيباد / تابلت عمودي
+  ('tablet_land', Size(1180, 820)), // آيباد / تابلت بالعرض
+  ('laptop', Size(1366, 768)),
+];
 
 final _out = Directory('build/test_out/responsive');
 final _key = GlobalKey();
