@@ -228,7 +228,13 @@ class _Hero extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: icon == Icons.folder_copy_rounded ? 0.30 : 0.16),
+                  // كل مجموعة بلون قسمها الأول (مثل بطاقته): المجلد أصفر، المدقق نيلي، المستمسكات برتقالي
+                  color: icon == Icons.folder_copy_rounded
+                      ? Colors.white.withValues(alpha: 0.30)
+                      : (group.sections.isEmpty ? Colors.white.withValues(alpha: 0.16) : group.sections.first.color),
+                  boxShadow: icon == Icons.folder_copy_rounded || group.sections.isEmpty
+                      ? null
+                      : [BoxShadow(color: group.sections.first.color.withValues(alpha: 0.45), blurRadius: 10, offset: const Offset(0, 3))],
                   borderRadius: BorderRadius.circular(14)),
               // قسم الملفات: مجلد أصفر (مثل التصميم الي اختاره المستخدم)
               child: icon == Icons.folder_copy_rounded
