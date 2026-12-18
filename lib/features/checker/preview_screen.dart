@@ -42,11 +42,32 @@ class CheckPreviewScreen extends StatefulWidget {
 
 enum _Show { all, diffs, applied, doubt }
 
+/// فرز حقل واحد (مثل فرز عمود بالإكسل).
+enum _Kind { all, diff, applied, doubt, same }
+
+const _kindLabels = {
+  _Kind.all: 'الكل',
+  _Kind.diff: 'المختلفة بهذا الحقل',
+  _Kind.applied: 'الي تتصحح بهذا الحقل',
+  _Kind.doubt: 'المشكوك بيها بهذا الحقل',
+  _Kind.same: 'المطابقة للمرجع بهذا الحقل',
+};
+
+class _ColFilter {
+  const _ColFilter({this.kind = _Kind.all, this.values});
+  final _Kind kind;
+
+  /// القيم المختارة (null = كل القيم).
+  final Set<String>? values;
+  bool get active => kind != _Kind.all || values != null;
+}
+
 class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
   int _sheet = 0;
   bool _after = false;
   _Show _show = _Show.all;
   String _query = '';
+  final Map<int, _ColFilter> _colFilters = {};
   final _h = ScrollController();
   late Set<String> _applied = widget.applied();
 
@@ -73,6 +94,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
   }
 
   void _index() {
+    _colFilters.clear();
     _cells = {
       for (final r in _s.rows)
         for (final d in r.diffs) (r.row, d.col): (r, d),
@@ -127,6 +149,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       for (var c = 0; c < fr.headers.length; c++)
         if (const {'ت', 'تسلسل', 'التسلسل', 'م'}.contains(fr.headers[c].trim())) c,
     }..remove(-1);
+    keep.addAll(_colFilters.keys);
     for (final r in rows) {
       final rr = _rowResults[r];
       if (rr == null) continue;
@@ -137,7 +160,28 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     return [for (final c in all) if (keep.contains(c)) c];
   }
 
+  /// الصف يعبر فرز الحقل c؟
+  bool _passCol(int r, int c, _ColFilter f) {
+    final rr = _rowResults[r];
+    final hit = _cells[(r, c)];
+    final kindOk = switch (f.kind) {
+      _Kind.all => true,
+      _Kind.diff => hit != null,
+      _Kind.applied => hit != null && _isApplied(hit.$1, hit.$2),
+      _Kind.doubt => hit != null && (hit.$2.doubtful || hit.$1.status == RowStatus.conflict),
+      _Kind.same => rr != null && rr.status != RowStatus.missing && hit == null,
+    };
+    if (!kindOk) return false;
+    final vals = f.values;
+    if (vals == null) return true;
+    final row = _s.sheet.rows[r];
+    return vals.contains(c < row.length ? row[c].trim() : '');
+  }
+
   bool _rowShown(int r) {
+    for (final e in _colFilters.entries) {
+      if (!_passCol(r, e.key, e.value)) return false;
+    }
     final rr = _rowResults[r];
     return switch (_show) {
       _Show.all => true,
@@ -156,6 +200,164 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         // صفوف العنوان تبقى دايماً فوك
         if (r <= header || (_rowShown(r) && (q.isEmpty || rows[r].any((c) => c.contains(q))))) r,
     ];
+  }
+
+  String _fieldName(int c) {
+    final h = _s.sheet.frame.headers;
+    final name = c < h.length ? h[c].trim() : '';
+    return name.isEmpty ? 'عمود ${colName(_s.sheet.colOffset + c)}' : name;
+  }
+
+  /// فرز حقل مثل الإكسل: نوع الخلايا (المختلفة، الي تتصحح...) + اختيار قيم معينة.
+  Future<void> _colFilterSheet(int c) async {
+    final rows = _s.sheet.rows;
+    final header = _s.sheet.frame.headerRow;
+    final cur = _colFilters[c] ?? const _ColFilter();
+    var kind = cur.kind;
+    Set<String>? values = cur.values == null ? null : {...cur.values!};
+    var search = '';
+    // القيم وعددها، من الصفوف الي تعبر باقي الفروز (مثل الإكسل)
+    List<MapEntry<String, int>> valueCounts() {
+      final counts = <String, int>{};
+      for (var r = header + 1; r < rows.length; r++) {
+        var ok = true;
+        for (final e in _colFilters.entries) {
+          if (e.key != c && !_passCol(r, e.key, e.value)) ok = false;
+        }
+        if (!ok || !_passCol(r, c, _ColFilter(kind: kind))) continue;
+        final v = c < rows[r].length ? rows[r][c].trim() : '';
+        counts[v] = (counts[v] ?? 0) + 1;
+      }
+      return counts.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    }
+
+    int kindCount(_Kind k) {
+      var n = 0;
+      for (var r = header + 1; r < rows.length; r++) {
+        if (_passCol(r, c, _ColFilter(kind: k))) n++;
+      }
+      return n;
+    }
+
+    final result = await showModalBottomSheet<_ColFilter>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        final all = valueCounts();
+        final shown = [for (final e in all) if (search.isEmpty || e.key.contains(search)) e];
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + MediaQuery.viewInsetsOf(ctx).bottom),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('فرز حقل «${_fieldName(c)}»', style: Theme.of(ctx).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final k in _Kind.values)
+                  ChoiceChip(
+                    key: Key('col_kind_${k.name}'),
+                    label: Text(k == _Kind.all ? _kindLabels[k]! : '${_kindLabels[k]} (${kindCount(k)})'),
+                    selected: kind == k,
+                    onSelected: (_) => setS(() {
+                      kind = k;
+                      values = null;
+                    }),
+                  ),
+              ]),
+              const Divider(height: 20),
+              TextField(
+                decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث بالقيم...'),
+                onChanged: (v) => setS(() => search = v.trim()),
+              ),
+              CheckboxListTile(
+                key: const Key('col_values_all'),
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text('تحديد الكل (${all.length} قيمة)'),
+                value: values == null ? true : (values!.isEmpty ? false : null),
+                tristate: true,
+                onChanged: (_) => setS(() => values = values == null ? <String>{} : null),
+              ),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  for (final e in shown)
+                    CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(e.key.isEmpty ? '(فارغ)' : e.key, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      secondary: Text('${e.value}'),
+                      value: values == null || values!.contains(e.key),
+                      onChanged: (on) => setS(() {
+                        values ??= {for (final x in all) x.key};
+                        if (on == true) {
+                          values!.add(e.key);
+                        } else {
+                          values!.remove(e.key);
+                        }
+                        if (values!.length == all.length) values = null;
+                      }),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('col_filter_clear'),
+                    onPressed: () => Navigator.pop(ctx, const _ColFilter()),
+                    child: const Text('امسح فرز الحقل'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    key: const Key('col_filter_ok'),
+                    onPressed: () => Navigator.pop(ctx, _ColFilter(kind: kind, values: values)),
+                    child: const Text('فرز'),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (result == null || !mounted) return;
+    setState(() => result.active ? _colFilters[c] = result : _colFilters.remove(c));
+  }
+
+  /// قائمة الحقول حتى تختار حقل تفرزه (تنفع بالهاتف وبالوورد).
+  Future<void> _pickField() async {
+    final h = _s.sheet.frame.headers;
+    final cols = [for (var c = 0; c < _widths.length; c++) c];
+    final diffCount = <int, int>{};
+    for (final k in _cells.keys) {
+      diffCount[k.$2] = (diffCount[k.$2] ?? 0) + 1;
+    }
+    final c = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+        child: ListView(shrinkWrap: true, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار الحقل الي تريد تفرزه', style: TextStyle(fontWeight: FontWeight.w700))),
+          for (final c in cols)
+            if (c < h.length && h[c].trim().isNotEmpty)
+              ListTile(
+                key: Key('pick_field_$c'),
+                dense: true,
+                leading: Icon(_colFilters.containsKey(c) ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
+                    color: _colFilters.containsKey(c) ? Colors.green.shade700 : null),
+                title: Text(_fieldName(c)),
+                subtitle: Text(diffCount[c] == null ? 'ماكو اختلاف' : '${diffCount[c]} خلية مختلفة'),
+                onTap: () => Navigator.pop(ctx, c),
+              ),
+        ]),
+      ),
+    );
+    if (c != null) await _colFilterSheet(c);
   }
 
   // ─── ألوان الخلية ───
@@ -315,7 +517,11 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                 child: Column(children: [
                   Row(children: [
                     colHead('', _numW),
-                    for (final c in cols) colHead(colName(_s.sheet.colOffset + c), _widths[c]),
+                    for (final c in cols)
+                      InkWell(
+                        onTap: () => _colFilterSheet(c),
+                        child: colHead('${colName(_s.sheet.colOffset + c)}${_colFilters.containsKey(c) ? ' ⏷' : ''}', _widths[c]),
+                      ),
                   ]),
                   Expanded(
                     child: ListView.builder(
@@ -531,6 +737,23 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           ),
         ),
       );
+      if (r == header) {
+        // رأس الحقل: زر فرز مثل الإكسل
+        final on = _colFilters.containsKey(c);
+        return InkWell(
+          key: Key('col_filter_$c'),
+          onTap: () => _colFilterSheet(c),
+          child: Stack(children: [
+            box,
+            PositionedDirectional(
+              end: 2,
+              bottom: 2,
+              child: Icon(on ? Icons.filter_alt_rounded : Icons.arrow_drop_down_circle_outlined,
+                  size: 15, color: on ? Colors.green.shade700 : const Color(0xFF7A7A7A)),
+            ),
+          ]),
+        );
+      }
       if (hit == null) {
         // بالوورد ماكو عمود أرقام صفوف: الضغط على أي خلية بالصف يعرض الشخص كامل
         final rr = _rowResults[r];
@@ -572,6 +795,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                 content: const Text('• اضغط خلية مظللة: تشوف الملف والمرجع، وتلغي تصحيحها أو تضيفه.\n'
                     '• اضغط رقم الصف (بالوورد: أي خلية بالصف): تشوف الشخص كامل وتلغي كل تصحيحاته.\n'
                     '• «المختلفة بس»، «الي تتصحح»، «المشكوك بيها»: تفرز الصفوف والأعمدة، ويبقى ت والرقم والاسم.\n'
+                    '• فرز حقل (مثل الإكسل): اضغط عنوان أي حقل بالجدول (أو زر «فرز حقل») واختار: المختلفة بهذا الحقل، الي تتصحح، المشكوك، المطابقة، أو قيم معينة. تكدر تفرز أكثر من حقل سوه.\n'
                     '• «قبل / بعد»: ملفك مثل ما هو، أو بعد التصحيح.'),
                 actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
               ),
@@ -642,8 +866,37 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                   onSelected: (_) => setState(() => _show = v),
                 ),
               ),
+            ActionChip(
+              key: const Key('preview_field_filter'),
+              avatar: const Icon(Icons.filter_alt_outlined, size: 18),
+              label: const Text('فرز حقل'),
+              onPressed: _pickField,
+            ),
           ]),
         ),
+        if (_colFilters.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Row(children: [
+              for (final e in _colFilters.entries)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: InputChip(
+                    avatar: Icon(Icons.filter_alt_rounded, size: 16, color: Colors.green.shade700),
+                    label: Text('${_fieldName(e.key)}: ${e.value.kind == _Kind.all ? '' : _kindLabels[e.value.kind]!.replaceAll(' بهذا الحقل', '')}'
+                        '${e.value.values == null ? '' : '${e.value.kind == _Kind.all ? '' : ' • '}${e.value.values!.length} قيمة'}'),
+                    onPressed: () => _colFilterSheet(e.key),
+                    onDeleted: () => setState(() => _colFilters.remove(e.key)),
+                  ),
+                ),
+              TextButton(
+                key: const Key('preview_clear_fields'),
+                onPressed: () => setState(_colFilters.clear),
+                child: Text('امسح الفرز ($shownRows صف)'),
+              ),
+            ]),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
           child: Wrap(spacing: compact ? 8 : 12, runSpacing: 2, children: [
