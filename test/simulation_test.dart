@@ -199,7 +199,7 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'الرقم الاحصائي'), findsWidgets);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم الثلاثي').first);
     await tester.pump();
-    expect(find.textContaining('لازم كلهم يتطابقون سوة'), findsOneWidget);
+    expect(find.textContaining('يجب أن تتطابق كلها معاً'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilterChip, 'الاسم الثلاثي').first);
     await tester.pump();
     // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل

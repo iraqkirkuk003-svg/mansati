@@ -34,7 +34,7 @@ void main() {
       await expectLater(sendFile(addr, wrong, 'x.txt', data), throwsA('الرمز خاطئ'));
     }
     // حتى الرمز الصح بعدها مرفوض لحد ما يعيد فتح الاستقبال
-    await expectLater(sendFile(addr, rx.pin, 'y.txt', data), throwsA(contains('وقّف الاستلام')));
+    await expectLater(sendFile(addr, rx.pin, 'y.txt', data), throwsA(contains('أوقف الجهاز الآخر الاستقبال')));
     expect(got, ['خارج.txt']);
     await rx.stop();
   });
