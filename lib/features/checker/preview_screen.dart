@@ -108,13 +108,41 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     _refresh();
   }
 
+  /// الخلية تطابق الفلتر الحالي؟
+  bool _cellMatches(RowResult rr, CellDiff d) => switch (_show) {
+        _Show.all || _Show.diffs => true,
+        _Show.applied => _isApplied(rr, d),
+        _Show.doubt => d.doubtful,
+      };
+
+  /// الأعمدة الظاهرة: بـ«الكل» كلها؛ وبباقي الفلاتر بس الأعمدة الي بيها خلايا تطابق الفلتر،
+  /// ويبقى دايماً ت والرقم الإحصائي والرقم الوظيفي والاسم حتى تعرف الشخص.
+  List<int> _visibleCols(List<int> rows) {
+    final all = [for (var c = 0; c < _widths.length; c++) c];
+    if (_show == _Show.all) return all;
+    final fr = _s.sheet.frame;
+    final keep = <int>{
+      for (final f in const ['stat', 'jobno', 'name']) fr.col(f),
+      // عمود التسلسل (ت) إذا موجود
+      for (var c = 0; c < fr.headers.length; c++)
+        if (const {'ت', 'تسلسل', 'التسلسل', 'م'}.contains(fr.headers[c].trim())) c,
+    }..remove(-1);
+    for (final r in rows) {
+      final rr = _rowResults[r];
+      if (rr == null) continue;
+      for (final d in rr.diffs) {
+        if (_cellMatches(rr, d)) keep.add(d.col);
+      }
+    }
+    return [for (final c in all) if (keep.contains(c)) c];
+  }
+
   bool _rowShown(int r) {
     final rr = _rowResults[r];
     return switch (_show) {
       _Show.all => true,
       _Show.diffs => rr != null && (rr.diffs.isNotEmpty || rr.status == RowStatus.missing),
-      _Show.applied => rr != null && rr.diffs.any((d) => _isApplied(rr, d)),
-      _Show.doubt => rr != null && rr.diffs.any((d) => d.doubtful),
+      _Show.applied || _Show.doubt => rr != null && rr.diffs.any((d) => _cellMatches(rr, d)),
     };
   }
 
@@ -242,7 +270,8 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
   bool get _isWord => _s.file.kind == SourceKind.docx;
 
   // ─── شكل إكسل: شبكة بيضاء، حروف الأعمدة فوك، أرقام الصفوف، وتبويبات الأوراق جوه ───
-  Widget _excelView(Widget Function(int, int) cellBox, Widget Function(int) rowNum, List<int> visible, double total) {
+  Widget _excelView(Widget Function(int, int) cellBox, Widget Function(int) rowNum, List<int> visible, List<int> cols) {
+    final total = _numW + cols.fold<double>(0, (a, c) => a + _widths[c]);
     final sameFile = [
       for (var i = 0; i < _sheets.length; i++)
         if (_sheets[i].file == _s.file) i,
@@ -285,7 +314,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                 child: Column(children: [
                   Row(children: [
                     colHead('', _numW),
-                    for (var c = 0; c < _widths.length; c++) colHead(colName(_s.sheet.colOffset + c), _widths[c]),
+                    for (final c in cols) colHead(colName(_s.sheet.colOffset + c), _widths[c]),
                   ]),
                   Expanded(
                     child: ListView.builder(
@@ -296,7 +325,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                         final r = visible[i];
                         return Row(children: [
                           rowNum(r),
-                          for (var c = 0; c < _widths.length; c++) cellBox(r, c),
+                          for (final c in cols) cellBox(r, c),
                         ]);
                       },
                     ),
@@ -347,7 +376,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
   static String _sig(List<List<String>> rows) =>
       [for (final r in rows.take(3)) r.map((c) => normalizeText(c).replaceAll(RegExp(r'\s'), '')).join('|')].join('#');
 
-  Widget _wordView(Widget Function(int, int) cellBox, List<int> visible) {
+  Widget _wordView(Widget Function(int, int) cellBox, List<int> visible, List<int> visCols) {
     final doc = _doc;
     final mine = _sig(_s.sheet.rows);
     var placed = false;
@@ -392,7 +421,6 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
 
     Widget checkedTable() {
       placed = true;
-      final cols = _widths.length;
       return Table(
         key: const Key('preview_table'),
         border: TableBorder.all(color: Colors.black54, width: 0.7),
@@ -400,7 +428,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           for (final r in visible)
-            TableRow(children: [for (var c = 0; c < cols; c++) cellBox(r, c)]),
+            TableRow(children: [for (final c in visCols) cellBox(r, c)]),
         ],
       );
     }
@@ -459,8 +487,11 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     final rows = _s.sheet.rows;
     final visible = _visibleRows;
     final header = _s.sheet.frame.headerRow;
-    final total = _numW + _widths.fold<double>(0, (a, b) => a + b);
+    final cols = _visibleCols(visible);
+    final shownRows = visible.where((r) => r > header).length;
     final count = _applied.length;
+    // الهاتف أو شاشة قصيرة: نخفي سطر الشرح (موجود بزر ⓘ) حتى يبقى مكان للجدول
+    final compact = MediaQuery.sizeOf(context).height < 760 || MediaQuery.sizeOf(context).width < 600;
     final missing = _s.rows.where((r) => r.status == RowStatus.missing).length;
 
     Widget cellBox(int r, int c) {
@@ -530,6 +561,21 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       appBar: AppBar(
         title: const Text('معاينة الملف'),
         actions: [
+          IconButton(
+            tooltip: 'شلون أستخدمها',
+            icon: const Icon(Icons.info_outline_rounded),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('المعاينة'),
+                content: const Text('• اضغط خلية مظللة: تشوف الملف والمرجع، وتلغي تصحيحها أو تضيفه.\n'
+                    '• اضغط رقم الصف (بالوورد: أي خلية بالصف): تشوف الشخص كامل وتلغي كل تصحيحاته.\n'
+                    '• «المختلفة بس»، «الي تتصحح»، «المشكوك بيها»: تفرز الصفوف والأعمدة، ويبقى ت والرقم والاسم.\n'
+                    '• «قبل / بعد»: ملفك مثل ما هو، أو بعد التصحيح.'),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
             child: SegmentedButton<bool>(
@@ -588,19 +634,25 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             ])
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 6),
-                child: ChoiceChip(label: Text(l), selected: _show == v, onSelected: (_) => setState(() => _show = v)),
+                child: ChoiceChip(
+                  key: Key('preview_filter_${v.name}'),
+                  label: Text(_show == v ? '$l ($shownRows)' : l),
+                  selected: _show == v,
+                  onSelected: (_) => setState(() => _show = v),
+                ),
               ),
           ]),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-          child: Wrap(spacing: 12, runSpacing: 4, children: [
+          child: Wrap(spacing: compact ? 8 : 12, runSpacing: 2, children: [
             _Legend(color: Colors.yellow.withValues(alpha: 0.42), edge: Colors.amber.shade700, text: 'يتصحح'),
             _Legend(color: Colors.orange.withValues(alpha: 0.18), edge: Colors.orange, text: 'مشكوك / يحتاج قرارك'),
             _Legend(color: const Color(0xFFE3E3E3), edge: const Color(0xFF8A8A8A), text: 'مختلف وما يتصحح'),
             _Legend(color: Colors.red.withValues(alpha: 0.35), text: 'رقم الصف: مو بالمرجع'),
           ]),
         ),
+        if (!compact)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
@@ -610,7 +662,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ),
         const SizedBox(height: 6),
-        Expanded(child: _isWord ? _wordView(cellBox, visible) : _excelView(cellBox, rowNum, visible, total)),
+        Expanded(child: _isWord ? _wordView(cellBox, visible, cols) : _excelView(cellBox, rowNum, visible, cols)),
         SafeArea(
           top: false,
           child: Padding(

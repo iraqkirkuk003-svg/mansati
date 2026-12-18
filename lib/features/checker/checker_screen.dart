@@ -848,6 +848,13 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       appBar: AppBar(
         title: const Text('نتائج التدقيق'),
         actions: [
+          if (_fields.isNotEmpty)
+            IconButton(
+              key: const Key('preview_open_bar'),
+              tooltip: 'اعرض الملف وراجع التصحيحات',
+              icon: const Icon(Icons.table_view_rounded),
+              onPressed: _preview,
+            ),
           IconButton(tooltip: 'تقرير إكسل', icon: const Icon(Icons.summarize_rounded), onPressed: _exportReport),
         ],
       ),
@@ -915,9 +922,12 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
               ),
             )
           : SafeArea(
-              child: Card(
+              child: ConstrainedBox(
+                // بالهاتف اللوحة ما تاخذ أكثر من نص الشاشة وتنسحب، حتى الأزرار ما تنكص
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+                child: Card(
                 margin: const EdgeInsets.all(8),
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(10),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const Align(
@@ -1048,6 +1058,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                     ]),
                   ]),
                 ),
+              ),
               ),
             ),
     );
