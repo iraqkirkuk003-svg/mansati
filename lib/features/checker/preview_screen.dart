@@ -559,7 +559,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('معاينة الملف'),
+        title: Text(MediaQuery.sizeOf(context).width < 400 ? 'المعاينة' : 'معاينة الملف'),
         actions: [
           IconButton(
             tooltip: 'شلون أستخدمها',

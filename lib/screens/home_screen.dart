@@ -337,8 +337,34 @@ class _SectionCard extends StatelessWidget {
   }
 }
 
+/// شاشة القسم بالاسم (الأقسام المدموجة تفتحها كتبويبات).
+/// صفحات الأزرار والقوائم تنعرض بعرض مريح بالنص على الشاشات العريضة (آيباد بالعرض، لابتوب)،
+/// والي تحتاج العرض كامل (القارئ، المحرر، تعديل الصور، أدوات PDF) تبقى كاملة.
+Widget pageFor(String title) {
+  final p = _page(title);
+  return _fullWidth.contains(title) ? p : ReadableWidth(child: p);
+}
+
+const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات PDF'};
+
+/// على الشاشات العريضة (أكثر من 900): الصفحة بعرض 860 بالنص، والجوانب بلون الخلفية.
+class ReadableWidth extends StatelessWidget {
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 860});
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        if (c.maxWidth <= 900) return child;
+        return ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: Center(child: SizedBox(width: maxWidth, child: child)),
+        );
+      });
+}
+
 /// شاشة القسم القديم بالاسم (الأقسام المدموجة تفتحها كتبويبات).
-Widget pageFor(String title) => switch (title) {
+Widget _page(String title) => switch (title) {
       'القارئ' => const ReaderScreen(),
       'المحوّل' => const ConverterScreen(),
       'أدوات PDF' => const PdfToolsScreen(),
