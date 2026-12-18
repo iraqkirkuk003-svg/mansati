@@ -32,3 +32,21 @@ jobs:
         with:
           name: edge-eval-${{ matrix.model }}
           path: result.txt
+
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Gemini و Groq
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python ci/edge_eval/cloud_eval.py 2>&1 | tee result.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-eval
+          path: result.txt
