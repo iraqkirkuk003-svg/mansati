@@ -25,14 +25,16 @@ def gemini(key):
         c = [n for n in names if word in n and 'gemini' in n and not any(x in n for x in ('tts', 'image', 'live', 'embedding', 'audio', 'lite'))]
         c.sort(key=lambda n: ('preview' in n or 'exp' in n, [-int(x) if x.isdigit() else 0 for x in n.replace('-', '.').split('.')]))
         return c[0] if c else None
-    variants = [('gemini-3.8-flash', 'minimal'), ('gemini-3.8-flash', 'low'), ('gemini-flash-lite-latest', None), ('gemini-3.5-flash', 'low')]
+    variants = [('gemini-3.8-flash', 'low'), ('gemini-3.8-flash', None), ('gemini-flash-latest', 'low')]
     for m, level in variants:
         if m not in names:
             print(f'## {m}: مو متاح')
             continue
         print(f'## Gemini {m} تفكير={level}')
         for img in IMAGES:
-            for attempt in (1, 2):
+            attempt, fails = 0, 0
+            while attempt < 2 and fails < 5:
+                attempt += 1
                 t = time.time()
                 cfg = {'temperature': 0}
                 if level:
@@ -45,7 +47,9 @@ def gemini(key):
                     text = ''.join(p.get('text', '') for p in r['candidates'][0]['content']['parts'])
                 except urllib.error.HTTPError as e:
                     print(f'### {img}: خطأ {e.code}: {e.read()[:300]!r}')
-                    if e.code == 429:
+                    if e.code in (429, 500, 503):
+                        fails += 1
+                        attempt -= 1
                         time.sleep(30)
                         continue
                     break
@@ -77,7 +81,7 @@ if __name__ == '__main__':
         gemini(os.environ['GEMINI_API_KEY'])
     else:
         print('ماكو GEMINI_API_KEY')
-    if os.environ.get('GROQ_API_KEY'):
+    if False and os.environ.get('GROQ_API_KEY'):
         groq(os.environ['GROQ_API_KEY'])
     else:
         print('ماكو GROQ_API_KEY (المقارنة ويا Groq من تجربة اللابتوب)')
