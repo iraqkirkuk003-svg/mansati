@@ -143,7 +143,7 @@ class _Job {
 
 Uint8List _process(_Job j) {
   var src = decodeForScan(j.bytes);
-  if (src == null) throw const FormatException('الصورة ما تنقرا');
+  if (src == null) throw const FormatException('تعذّرت قراءة الصورة');
   if (j.rotate % 4 != 0) src = img.copyRotate(src, angle: 90 * (j.rotate % 4));
   final quad = orderQuad(j.quad);
   final (nw, nh) = naturalSize(src, quad);
@@ -227,7 +227,7 @@ class _ScanEditorState extends State<ScanEditor> {
     }
     if (pv == null) {
       // صيغة ما تنقرا (مثلاً HEIC باللابتوب) أو ملف خربان: نرجع بدل دوارة ما تخلص
-      _fail('الصورة ما تنقرا، جرّب JPG أو PNG');
+      _fail('تعذّرت قراءة الصورة، جرّب JPG أو PNG');
       if (mounted) Navigator.pop(context);
       return;
     }

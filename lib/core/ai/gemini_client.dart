@@ -133,7 +133,7 @@ class GeminiClient {
     if (r.statusCode != 200) {
       final msg = switch (r.statusCode) {
         400 when r.body.contains('API_KEY') => 'مفتاح Gemini غير صالح',
-        401 || 403 => 'مفتاح Gemini غير صالح أو ما مسموح بهذا البلد',
+        401 || 403 => 'مفتاح Gemini غير صالح أو غير مسموح به في هذا البلد',
         413 => 'الصورة كبيرة على الخدمة، صغّرها وحاول مجدداً',
         429 => 'تجاوزت حد Gemini المجاني مؤقتاً، انتظر دقيقة وحاول مجدداً',
         _ => 'خطأ من Gemini (${r.statusCode})',
@@ -148,7 +148,7 @@ class GeminiClient {
     final cands = data['candidates'] as List? ?? const [];
     if (cands.isEmpty) {
       final why = (data['promptFeedback'] as Map?)?['blockReason'];
-      throw GroqException('Gemini ما رجّع جواب${why == null ? '' : ' ($why)'}');
+      throw GroqException('لم يُرجع Gemini جواباً${why == null ? '' : ' ($why)'}');
     }
     final c = cands.first as Map;
     final parts = ((c['content'] as Map?)?['parts'] as List?) ?? const [];
@@ -157,7 +157,7 @@ class GeminiClient {
         if ((p as Map)['thought'] != true && p['text'] is String) p['text'] as String,
     ].join();
     if (text.trim().isEmpty) {
-      throw GroqException('Gemini ما رجّع نص (${c['finishReason'] ?? 'فارغ'})');
+      throw GroqException('لم يُرجع Gemini نصاً (${c['finishReason'] ?? 'فارغ'})');
     }
     return stripThinking(text);
   }
@@ -176,9 +176,9 @@ class GeminiClient {
         final wait = after != null ? (after * 1000).round().clamp(500, 20000) : 1500 * i * i;
         await Future<void>.delayed(Duration(milliseconds: wait));
       } on TimeoutException {
-        if (i >= tries) throw GroqException('Gemini ما ردّ (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
+        if (i >= tries) throw GroqException('لم يردّ Gemini (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
       } on SocketException {
-        if (i >= tries) throw GroqException('ماكو اتصال بالإنترنت');
+        if (i >= tries) throw GroqException('لا يوجد اتصال بالإنترنت');
         await Future<void>.delayed(Duration(seconds: 2 * i));
       }
     }

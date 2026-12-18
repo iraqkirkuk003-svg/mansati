@@ -50,7 +50,7 @@ Future<List<(String, Uint8List)>> _each(
 /// PDF مصوّر (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
 void _needText(List<String> pages) {
   if (pages.every((p) => p.trim().isEmpty)) {
-    throw Exception('هذا PDF مصوَّر لا يحتوي على نص. اختار «PDF مصوّر ← إكسل/وورد بالذكاء الاصطناعي»');
+    throw Exception('هذا PDF مصوَّر لا يحتوي على نص. اختر «PDF مصوّر ← إكسل/وورد بالذكاء الاصطناعي»');
   }
 }
 

@@ -368,7 +368,7 @@ class _SendState extends State<_Send> {
             _SendButton(icon: Icons.insert_drive_file_rounded, label: 'ملفات أو مستندات', onTap: _busy ? null : _sendFiles),
             _SendButton(icon: Icons.photo_library_rounded, label: 'صور', onTap: _busy ? null : _sendImages),
             _SendButton(icon: Icons.folder_copy_rounded, label: 'مجلد كامل بملفاته', onTap: _busy ? null : _sendFolder),
-            _SendButton(icon: Icons.inventory_2_rounded, label: 'من ملفاتي بنيكسا', onTap: _busy ? null : _sendStored),
+            _SendButton(icon: Icons.inventory_2_rounded, label: 'من ملفاتي في نيكسا', onTap: _busy ? null : _sendStored),
           ],
         ),
         if (_busy)

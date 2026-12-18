@@ -63,8 +63,8 @@ void main() {
         expect(report.refNotFound.map((r) => r.values['stat']).toList(), (e['not_found'] as List).cast<String>(),
             reason: 'العناوين المتكررة بالمرجع ما تصير شخص');
         expect(got['3']!.note, contains('فارغ'));
-        expect(got['5']!.note, contains('مكرر بهذا الملف'));
-        expect(got['6']!.note, contains('مكرر بهذا الملف'));
+        expect(got['5']!.note, contains('مكرر في هذا الملف'));
+        expect(got['6']!.note, contains('مكرر في هذا الملف'));
       }
 
       // التصحيح (بدون الحالات المتعارضة) وإعادة القراءة

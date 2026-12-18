@@ -52,7 +52,7 @@ Future<List<StoredFile>> pickStoredFiles(
           ),
           ListTile(
             leading: const Icon(Icons.inventory_2_rounded),
-            title: const Text('من ملفاتي بنيكسا'),
+            title: const Text('من ملفاتي في نيكسا'),
             subtitle: Text(inStore == 0 ? 'لا توجد ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
             enabled: inStore > 0,
             onTap: () => Navigator.pop(ctx, 'store'),

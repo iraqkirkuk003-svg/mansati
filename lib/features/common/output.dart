@@ -51,7 +51,7 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} بنيكسا (بالقارئ).'),
+            Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} في نيكسا (في القارئ).'),
             const SizedBox(height: 8),
             for (final f in saved) _OutputTile(file: f),
             if (entry != null)
@@ -114,7 +114,7 @@ class _OutputTile extends StatelessWidget {
                   ),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.save_alt_rounded),
-                  label: const Text('حفظ بالجهاز'),
+                  label: const Text('حفظ في الجهاز'),
                   onPressed: () => saveToDevice(context, file.name, file.path),
                 ),
               ],

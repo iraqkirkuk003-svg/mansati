@@ -492,7 +492,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         final hits = emptyKey ? const <RefRecord>[] : (byKey[k] ?? const <RefRecord>[]);
         final dup = emptyKey ? const <int>[] : (seen[k] ?? const <int>[]);
         final dupNote = dup.length > 1
-            ? 'مكرر بهذا الملف ${dup.length} مرات (الصفوف ${dup.map((x) => x + 1).join('، ')})'
+            ? 'مكرر في هذا الملف ${dup.length} مرات (الصفوف ${dup.map((x) => x + 1).join('، ')})'
             : '';
 
         if (hits.length > 1 && !_allSame(hits)) {
@@ -568,9 +568,9 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
               keyFix: exact && dupNote.isEmpty && !rec.fromImage,
               note: [
                 emptyKey
-                    ? 'انلگى بالاسم الكامل، و${fieldLabel(key)} فارغ بالملف'
-                    : 'انلگى بالاسم الكامل، بس ${fieldLabel(key)} مختلف عن المرجع',
-                if (!exact) 'الاسم مو مطابق حرفياً (ناقص أو زايد)، تأكد أنه نفس الشخص',
+                    ? 'عُثر عليه بالاسم الكامل، و${fieldLabel(key)} فارغ في الملف'
+                    : 'عُثر عليه بالاسم الكامل، لكن ${fieldLabel(key)} مختلف عن المرجع',
+                if (!exact) 'الاسم غير مطابق حرفياً (ناقص أو زائد)، تأكد أنه الشخص نفسه',
               ].join('، '),
             ));
             continue;
@@ -580,7 +580,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
               row: r,
               status: RowStatus.conflict,
               key: emptyKey ? row[nameCol].trim() : kRaw,
-              note: '${emptyKey ? '${fieldLabel(key)} فارغ، و' : '${fieldLabel(key)} ما موجود بالمرجع، و'}الاسم مكرر بالمرجع ${byN.length} مرات',
+              note: '${emptyKey ? '${fieldLabel(key)} فارغ، و' : '${fieldLabel(key)} ما موجود بالمرجع، و'}الاسم مكرر في المرجع ${byN.length} مرات',
             ));
             continue;
           }
@@ -589,7 +589,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
           row: r,
           status: RowStatus.missing,
           key: kRaw,
-          note: emptyKey ? '${keyLabel(key)} فارغ، وما انلگى بالمرجع' : 'غير موجود في المرجع',
+          note: emptyKey ? '${keyLabel(key)} فارغ، ولم يُعثر عليه في المرجع' : 'غير موجود في المرجع',
         ));
       }
       results.add(SheetResult(

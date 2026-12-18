@@ -223,7 +223,7 @@ Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes,
   final wait = Duration(minutes: max(5, (bytes.length / (10 << 20)).ceil()));
   final r = await http.post(uri, body: bytes).timeout(wait);
   if (r.statusCode == 403) throw 'الرمز خاطئ';
-  if (r.statusCode == 429) throw 'الجهاز الثاني وقّف الاستلام بعد محاولات برمز خاطئ، خليه يعيد فتح "استقبال"';
+  if (r.statusCode == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
 }
 

@@ -64,7 +64,7 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
     try {
       return await downloadUpdate(url, target, cancelled: () => task.cancelled, onProgress: (got, total) {
         final mb = (got / 1048576).toStringAsFixed(1);
-        task.update(got, total, total > 0 ? '$mb من ${(total / 1048576).toStringAsFixed(1)} ميگابايت' : '$mb ميگابايت');
+        task.update(got, total, total > 0 ? '$mb من ${(total / 1048576).toStringAsFixed(1)} ميغابايت' : '$mb ميغابايت');
       });
     } catch (e) {
       if (isDownloadCancelled(e)) throw TaskCancelled();
@@ -76,7 +76,7 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         duration: const Duration(seconds: 12),
-        content: const Text('توقّف تنزيل التحديث. ما نزل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
+        content: const Text('توقّف تنزيل التحديث. ما نُزِّل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
         action: SnackBarAction(label: 'استئناف', onPressed: () => installUpdate(context, u)),
       ));
     }
@@ -158,7 +158,7 @@ Future<File?> _androidDownload(BuildContext context, UpdateInfo u, String url) a
   if (!context.mounted) return null;
   final file = await runTask<File?>(context, 'جارٍ تنزيل التحديث ${u.version}', cancelLabel: 'إيقاف', quietCancel: true, (t) async {
     final f = await fetchAndroidUpdate(u.version, url, cancelled: () => t.cancelled, onProgress: (got, total) {
-      t.update(got, total, '${(got / 1048576).toStringAsFixed(1)} من ${(total / 1048576).toStringAsFixed(1)} ميگابايت');
+      t.update(got, total, '${(got / 1048576).toStringAsFixed(1)} من ${(total / 1048576).toStringAsFixed(1)} ميغابايت');
     });
     if (f == null) throw TaskCancelled();
     return f;
@@ -166,7 +166,7 @@ Future<File?> _androidDownload(BuildContext context, UpdateInfo u, String url) a
   if (file == null && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 12),
-      content: const Text('توقّف تنزيل التحديث. ما نزل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
+      content: const Text('توقّف تنزيل التحديث. ما نُزِّل محفوظ، واضغط "استئناف" ليكمل من حيث توقف.'),
       action: SnackBarAction(label: 'استئناف', onPressed: () => installUpdate(context, u)),
     ));
   }

@@ -70,7 +70,7 @@ Future<FileDownloader> _downloader(String version) async {
   fd.configureNotification(
     running: TaskNotification('تحديث نيكسا {progress}', 'جارٍ تنزيل الإصدار $version'),
     paused: TaskNotification('تحديث نيكسا', 'التنزيل متوقف مؤقتاً، افتح نيكسا للاستئناف'),
-    complete: TaskNotification('تحديث نيكسا', 'نزل الإصدار $version، افتح نيكسا للتثبيت'),
+    complete: TaskNotification('تحديث نيكسا', 'اكتمل تنزيل الإصدار $version، افتح نيكسا للتثبيت'),
     error: TaskNotification('تحديث نيكسا', 'توقف التنزيل، افتح نيكسا للاستئناف'),
     progressBar: true,
   );
@@ -184,7 +184,7 @@ Future<File?> fetchAndroidUpdate(String version, String url,
     final path = await task.filePath();
     final file = path == f.path ? f : File(path);
     if (!await _validApk(file)) {
-      throw const HttpException('ملف التحديث النازل ناقص أو تالف. اضغط "استئناف" حتى ينزل من جديد.');
+      throw const HttpException('ملف التحديث المنزَّل ناقص أو تالف. اضغط "استئناف" لتنزيله من جديد.');
     }
     await File('${file.path}.ok').writeAsString(version);
     return file;

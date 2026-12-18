@@ -219,7 +219,7 @@ class PrintPreview extends StatelessWidget {
         title: const Text('معاينة'),
         actions: [
           IconButton(
-            tooltip: 'حفظ بنيكسا',
+            tooltip: 'حفظ في نيكسا',
             icon: const Icon(Icons.save_rounded),
             onPressed: () => deliverOutputs(context, [(name, bytes)], title: 'حُفظ ✅'),
           ),

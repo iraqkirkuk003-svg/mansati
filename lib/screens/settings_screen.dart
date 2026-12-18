@@ -184,7 +184,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const _Header('الملفات التي يُنشئها البرنامج'),
           SwitchListTile(
             secondary: const Icon(Icons.pin_outlined),
-            title: const Text('الأرقام بالملفات ١٢٣ (هندية)'),
+            title: const Text('الأرقام في الملفات ١٢٣ (هندية)'),
             subtitle: Text(OutputStyle.arabicDigits
                 ? 'وورد، PDF، بوربوينت، إكسل وCSV: ٨١١٥٨٨١٣ (في الإكسل تصبح نصاً)'
                 : 'تُكتب الأرقام 123'),
@@ -241,21 +241,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: Icon(on ? Icons.check_circle_rounded : Icons.error_outline_rounded,
                     color: on ? Colors.green : Theme.of(context).colorScheme.error),
                 title: Text(on ? 'مفعّل ($which)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
-                subtitle: Text(on ? 'إذا وحدة وقفت (حد استخدام أو خطأ) الثانية تكمّل' : ''),
+                subtitle: Text(on ? 'إذا توقفت إحداهما (حد استخدام أو خطأ) تُكمل الأخرى' : ''),
               ),
               if (GroqClient.hasGemini)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.wifi_tethering_rounded),
                   title: const Text('جرّب Gemini'),
-                  onTap: () => test('Gemini', () => GeminiClient().ask('جاوب بكلمة وحدة: تمام')),
+                  onTap: () => test('Gemini', () => GeminiClient().ask('أجب بكلمة واحدة: تمام')),
                 ),
               if (GroqClient.hasBuiltInKey)
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.wifi_tethering_rounded),
                   title: const Text('جرّب Groq'),
-                  onTap: () => test('Groq', () => GroqClient(apiKey: '').ask('جاوب بكلمة وحدة: تمام')),
+                  onTap: () => test('Groq', () => GroqClient(apiKey: '').ask('أجب بكلمة واحدة: تمام')),
                 ),
             ]);
           }),

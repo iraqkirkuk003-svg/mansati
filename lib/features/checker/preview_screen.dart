@@ -47,10 +47,10 @@ enum _Kind { all, diff, applied, doubt, same }
 
 const _kindLabels = {
   _Kind.all: 'الكل',
-  _Kind.diff: 'المختلفة بهذا الحقل',
-  _Kind.applied: 'الي تتصحح بهذا الحقل',
-  _Kind.doubt: 'المشكوك بيها بهذا الحقل',
-  _Kind.same: 'المطابقة للمرجع بهذا الحقل',
+  _Kind.diff: 'المختلفة في هذا الحقل',
+  _Kind.applied: 'التي ستُصحَّح في هذا الحقل',
+  _Kind.doubt: 'المشكوك فيها في هذا الحقل',
+  _Kind.same: 'المطابقة للمرجع في هذا الحقل',
 };
 
 class _ColFilter {
@@ -342,7 +342,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       builder: (ctx) => ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
         child: ListView(shrinkWrap: true, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار الحقل الي تريد تفرزه', style: TextStyle(fontWeight: FontWeight.w700))),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختر الحقل الذي تريد فرزه', style: TextStyle(fontWeight: FontWeight.w700))),
           for (final c in cols)
             if (c < h.length && h[c].trim().isNotEmpty)
               ListTile(
@@ -351,7 +351,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                 leading: Icon(_colFilters.containsKey(c) ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
                     color: _colFilters.containsKey(c) ? Colors.green.shade700 : null),
                 title: Text(_fieldName(c)),
-                subtitle: Text(diffCount[c] == null ? 'ماكو اختلاف' : '${diffCount[c]} خلية مختلفة'),
+                subtitle: Text(diffCount[c] == null ? 'لا يوجد اختلاف' : '${diffCount[c]} خلية مختلفة'),
                 onTap: () => Navigator.pop(ctx, c),
               ),
         ]),
@@ -396,20 +396,20 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
         final on = _isApplied(r, d);
         final why = [
-          if (d.doubtful) 'القراءة من الصورة مشكوك بيها (فرق حرف أو حرفين، أو القراءتين اختلفن)',
+          if (d.doubtful) 'القراءة من الصورة مشكوك فيها (فرق حرف أو حرفين، أو اختلفت القراءتان)',
           if (d.fileMore) 'الملف أكمل من المرجع (التصحيح يقصّر القيمة)',
-          if (d.spellingOnly) 'فرق كتابة بس، والمعنى نفسه',
+          if (d.spellingOnly) 'فرق في الكتابة فقط، والمعنى نفسه',
           if (r.status == RowStatus.conflict && r.note.isNotEmpty) r.note,
-          if (_s.fixFields != null && !_s.fixFields!.contains(d.field)) 'هذا الحقل مو مختار للتصحيح بهذا الملف',
+          if (_s.fixFields != null && !_s.fixFields!.contains(d.field)) 'هذا الحقل غير مختار للتصحيح في هذا الملف',
         ];
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${d.label} • ${r.key}', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
-            _ValueLine(label: 'بالملف', value: d.target, color: cs.error),
+            _ValueLine(label: 'في الملف', value: d.target, color: cs.error),
             const SizedBox(height: 6),
-            _ValueLine(label: 'بالمرجع', value: d.reference, color: Colors.green.shade600),
+            _ValueLine(label: 'في المرجع', value: d.reference, color: Colors.green.shade600),
             for (final w in why)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -420,8 +420,8 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               key: const Key('preview_cell_switch'),
               contentPadding: EdgeInsets.zero,
               value: on,
-              title: Text(on ? 'تتصحح من المرجع' : 'تبقى مثل ما هي بالملف'),
-              subtitle: const Text('يخص هاي الخلية بس'),
+              title: Text(on ? 'تُصحَّح من المرجع' : 'تبقى كما هي في الملف'),
+              subtitle: const Text('يخص هذه الخلية فقط'),
               onChanged: (v) {
                 _setCell(r, d, v);
                 setS(() {});
@@ -449,7 +449,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               if (r.diffs.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(r.status == RowStatus.missing ? 'هذا الشخص مو موجود بالمرجع، فما يتصحح.' : 'كل حقوله مطابقة للمرجع.'),
+                  child: Text(r.status == RowStatus.missing ? 'هذا الشخص غير موجود في المرجع، لذا لا يُصحَّح.' : 'كل حقوله مطابقة للمرجع.'),
                 ),
               Flexible(
                 child: ListView(shrinkWrap: true, children: [
@@ -469,7 +469,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               if (r.diffs.isNotEmpty)
                 OutlinedButton.icon(
                   icon: Icon(anyOn ? Icons.block_rounded : Icons.check_rounded),
-                  label: Text(anyOn ? 'لا تصحح أي شي لهذا الشخص' : 'صحّح كل حقوله من المرجع'),
+                  label: Text(anyOn ? 'لا تصحّح شيئاً لهذا الشخص' : 'صحّح كل حقوله من المرجع'),
                   onPressed: () {
                     for (final d in r.diffs) {
                       _setCell(r, d, !anyOn);
@@ -762,7 +762,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         return InkWell(
           key: Key('col_filter_$c'),
           onTap: () => _colFilterSheet(c),
-          child: Tooltip(message: on ? 'مفروز — اضغط تغيّر الفرز' : 'فرز هذا الحقل', child: box),
+          child: Tooltip(message: on ? 'مفروز — اضغط لتغيير الفرز' : 'فرز هذا الحقل', child: box),
         );
       }
       if (hit == null) {
@@ -797,18 +797,18 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         title: Text(MediaQuery.sizeOf(context).width < 400 ? 'المعاينة' : 'معاينة الملف'),
         actions: [
           IconButton(
-            tooltip: 'شلون أستخدمها',
+            tooltip: 'طريقة الاستخدام',
             icon: const Icon(Icons.info_outline_rounded),
             onPressed: () => showDialog<void>(
               context: context,
               builder: (ctx) => AlertDialog(
                 title: const Text('المعاينة'),
-                content: const Text('• اضغط خلية مظللة: تشوف الملف والمرجع، وتلغي تصحيحها أو تضيفه.\n'
-                    '• اضغط رقم الصف (بالوورد: أي خلية بالصف): تشوف الشخص كامل وتلغي كل تصحيحاته.\n'
-                    '• «المختلفة بس»، «الي تتصحح»، «المشكوك بيها»: تفرز الصفوف والأعمدة، ويبقى ت والرقم والاسم.\n'
-                    '• فرز حقل (مثل الإكسل): اضغط عنوان أي حقل بالجدول (أو زر «فرز حقل») واختار: المختلفة بهذا الحقل، الي تتصحح، المشكوك، المطابقة، أو قيم معينة. تكدر تفرز أكثر من حقل سوه.\n'
-                    '• «قبل / بعد»: ملفك مثل ما هو، أو بعد التصحيح.'),
-                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+                content: const Text('• اضغط خلية مظللة: ترى قيمة الملف والمرجع، وتلغي تصحيحها أو تضيفه.\n'
+                    '• اضغط رقم الصف (في الوورد: أي خلية في الصف): ترى الشخص كاملاً وتلغي كل تصحيحاته.\n'
+                    '• «المختلفة فقط»، «التي ستُصحَّح»، «المشكوك فيها»: تفرز الصفوف والأعمدة، ويبقى ت والرقم والاسم.\n'
+                    '• فرز حقل (مثل الإكسل): اضغط عنوان أي حقل في الجدول (أو زر «فرز حقل») واختر: المختلفة في هذا الحقل، أو التي ستُصحَّح، أو المشكوك فيها، أو المطابقة، أو قيماً معينة. يمكنك فرز أكثر من حقل معاً.\n'
+                    '• «قبل / بعد»: ملفك كما هو، أو بعد التصحيح.'),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
               ),
             ),
           ),
@@ -864,9 +864,9 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           child: Row(children: [
             for (final (v, l) in const [
               (_Show.all, 'الكل'),
-              (_Show.diffs, 'المختلفة بس'),
-              (_Show.applied, 'الي تتصحح'),
-              (_Show.doubt, 'المشكوك بيها'),
+              (_Show.diffs, 'المختلفة فقط'),
+              (_Show.applied, 'التي ستُصحَّح'),
+              (_Show.doubt, 'المشكوك فيها'),
             ])
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 6),
@@ -895,7 +895,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                   padding: const EdgeInsetsDirectional.only(end: 6),
                   child: InputChip(
                     avatar: Icon(Icons.filter_alt_rounded, size: 16, color: Colors.green.shade700),
-                    label: Text('${_fieldName(e.key)}: ${e.value.kind == _Kind.all ? '' : _kindLabels[e.value.kind]!.replaceAll(' بهذا الحقل', '')}'
+                    label: Text('${_fieldName(e.key)}: ${e.value.kind == _Kind.all ? '' : _kindLabels[e.value.kind]!.replaceAll(' في هذا الحقل', '')}'
                         '${e.value.values == null ? '' : '${e.value.kind == _Kind.all ? '' : ' • '}${e.value.values!.length} قيمة'}'),
                     onPressed: () => _colFilterSheet(e.key),
                     onDeleted: () => setState(() => _colFilters.remove(e.key)),
@@ -911,10 +911,10 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
           child: Wrap(spacing: compact ? 8 : 12, runSpacing: 2, children: [
-            _Legend(color: Colors.yellow.withValues(alpha: 0.42), edge: Colors.amber.shade700, text: 'يتصحح'),
+            _Legend(color: Colors.yellow.withValues(alpha: 0.42), edge: Colors.amber.shade700, text: 'يُصحَّح'),
             _Legend(color: Colors.orange.withValues(alpha: 0.18), edge: Colors.orange, text: 'مشكوك / يحتاج قرارك'),
-            _Legend(color: const Color(0xFFE3E3E3), edge: const Color(0xFF8A8A8A), text: 'مختلف وما يتصحح'),
-            _Legend(color: Colors.red.withValues(alpha: 0.35), text: 'رقم الصف: مو بالمرجع'),
+            _Legend(color: const Color(0xFFE3E3E3), edge: const Color(0xFF8A8A8A), text: 'مختلف ولا يُصحَّح'),
+            _Legend(color: Colors.red.withValues(alpha: 0.35), text: 'رقم الصف: غير موجود في المرجع'),
           ]),
         ),
         if (!compact)
@@ -922,8 +922,8 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
               _isWord
-                  ? 'اضغط خلية مظللة حتى تشوف الملف والمرجع وتلغي أو تضيف تصحيحها، واضغط أي خلية ثانية بالصف (أو اضغط مطولاً) حتى تشوف الشخص كامل.'
-                  : 'اضغط خلية مظللة حتى تشوف الملف والمرجع وتلغي أو تضيف تصحيحها، واضغط رقم الصف حتى تشوف الشخص كامل.',
+                  ? 'اضغط خلية مظللة لترى قيمة الملف والمرجع وتلغي تصحيحها أو تضيفه، واضغط أي خلية أخرى في الصف (أو اضغط مطولاً) لترى الشخص كاملاً.'
+                  : 'اضغط خلية مظللة لترى قيمة الملف والمرجع وتلغي تصحيحها أو تضيفه، واضغط رقم الصف لترى الشخص كاملاً.',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ),
         const SizedBox(height: 6),
@@ -934,10 +934,10 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                'راح تتغير $count خلية بكل الملفات'
-                '${widget.excluded.isEmpty ? '' : ' • لغيت ${widget.excluded.length}'}'
-                '${widget.forced.isEmpty ? '' : ' • ضفت ${widget.forced.length}'}'
-                '${missing == 0 ? '' : ' • $missing مو بالمرجع'}',
+                'ستتغير $count خلية في كل الملفات'
+                '${widget.excluded.isEmpty ? '' : ' • ألغيت ${widget.excluded.length}'}'
+                '${widget.forced.isEmpty ? '' : ' • أضفت ${widget.forced.length}'}'
+                '${missing == 0 ? '' : ' • $missing غير موجود في المرجع'}',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),

@@ -306,7 +306,7 @@ Future<({PageGeom geom, List<PdfTextBlock> blocks})> loadTextBlocks(PdfDocument 
     final h = m.doc, pageIndex = m.arg;
     final p = _p;
     final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
-    if (page == ffi.nullptr) throw StateError('ما انفتحت الصفحة ${pageIndex + 1}');
+    if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${pageIndex + 1}');
     final tp = p.FPDFText_LoadPage(page);
     try {
       final g = _geom(p, page);
@@ -678,7 +678,7 @@ Future<PdfEditResult> applyPdfEdits(Uint8List source, List<PdfEdit> edits, PdfFo
           final h = m.doc, pageIndex = m.arg.page, list = m.arg.edits;
           final p = _p;
           final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(h), pageIndex);
-          if (page == ffi.nullptr) throw StateError('ما انفتحت الصفحة ${pageIndex + 1}');
+          if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${pageIndex + 1}');
           try {
             final g = _geom(p, page);
             final n = p.FPDFPage_CountObjects(page);
@@ -799,7 +799,7 @@ int _ringColor(_Snap s, DRect r) {
   buf.asTypedList(source.length).setAll(0, source);
   final d = p.FPDF_LoadMemDocument64(buf.cast(), source.length, ffi.nullptr);
   try {
-    if (d == ffi.nullptr) throw StateError('ما انفتح الملف');
+    if (d == ffi.nullptr) throw StateError('تعذّر فتح الملف');
     var page = p.FPDF_LoadPage(d, pageIndex);
     final before = _render(p, page, g);
     if (remove.isEmpty) {
@@ -862,13 +862,13 @@ int _ringColor(_Snap s, DRect r) {
               final src = p.FPDF_LoadMemDocument64(buf.cast(), data.length, ffi.nullptr);
               if (src == ffi.nullptr) {
                 malloc.free(buf);
-                throw StateError('ما انبنت طبقة التعديل');
+                throw StateError('تعذّر بناء طبقة التعديل');
               }
               keep.add((buf: buf.address, doc: src.address));
               for (var k = 0; k < overlay.$2.length; k++) {
                 final m = overlay.$2[k];
                 final xo = p.FPDF_NewXObjectFromPage(dest, src, k);
-                if (xo == ffi.nullptr) throw StateError('ما انضافت طبقة التعديل');
+                if (xo == ffi.nullptr) throw StateError('تعذّرت إضافة طبقة التعديل');
                 final form = p.FPDF_NewFormObjectFromXObject(xo);
                 p.FPDFPageObj_Transform(form, m[0], m[1], m[2], m[3], m[4], m[5]);
                 if (k < coverCount) {
@@ -880,7 +880,7 @@ int _ringColor(_Snap s, DRect r) {
                 p.FPDF_CloseXObject(xo);
               }
             }
-            if (p.FPDFPage_GenerateContent(page) == 0) throw StateError('ما انحفظت الصفحة ${pageIndex + 1}');
+            if (p.FPDFPage_GenerateContent(page) == 0) throw StateError('تعذّر حفظ الصفحة ${pageIndex + 1}');
           } finally {
             p.FPDF_ClosePage(page);
           }

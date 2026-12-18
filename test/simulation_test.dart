@@ -205,11 +205,11 @@ void main() {
     // نشيل الرقم الإحصائي: لازم يطلع سبب واضح والزر يتعطل
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الاحصائي').first);
     await tester.pump();
-    expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsOneWidget);
+    expect(find.text('اختر حقل المطابقة في الخطوة ٢ (مثلاً الرقم الإحصائي)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byWidgetPredicate((w) => w is FilledButton).last).onPressed, isNull);
     await tester.tap(find.widgetWithText(FilterChip, 'الرقم الاحصائي').first);
     await tester.pump();
-    expect(find.text('اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'), findsNothing);
+    expect(find.text('اختر حقل المطابقة في الخطوة ٢ (مثلاً الرقم الإحصائي)'), findsNothing);
     await tester.tap(find.text('دقّق'));
     await tester.pumpAndSettle();
     expect(got, isNotNull);

@@ -186,9 +186,9 @@ class GroqClient {
         final wait = after != null ? (after * 1000).round().clamp(500, 20000) : 1500 * i * i;
         await Future<void>.delayed(Duration(milliseconds: wait));
       } on TimeoutException {
-        if (i >= tries) throw GroqException('الخدمة ما ردّت (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
+        if (i >= tries) throw GroqException('لم تردّ الخدمة (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
       } on SocketException {
-        if (i >= tries) throw GroqException('ماكو اتصال بالإنترنت');
+        if (i >= tries) throw GroqException('لا يوجد اتصال بالإنترنت');
         await Future<void>.delayed(Duration(seconds: 2 * i));
       }
     }

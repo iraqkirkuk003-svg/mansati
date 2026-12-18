@@ -168,7 +168,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     }
   }
 
-  /// يعرض شنو بالورقة (العنوان، المكتوب، أعمدة الجدول) ويختار شنو ياخذ منها.
+  /// يعرض محتوى الورقة (العنوان، المكتوب، أعمدة الجدول) ويختار شنو ياخذ منها.
   /// إذا ما انفهمت الورقة يعرض حقول جاهزة.
   Future<List<String>?> _askImageFields(int count,
       ({String title, String notes, List<String> columns, List<String> requested})? paper) {
@@ -183,7 +183,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(count == 1 ? 'شنو بالورقة' : 'شنو بالورقة ($count صورة)'),
+          title: Text(count == 1 ? 'محتوى الورقة' : 'محتوى الورقة ($count صورة)'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (paper != null && paper.title.isNotEmpty)
@@ -199,8 +199,8 @@ class _CheckerScreenState extends State<CheckerScreen> {
               ],
               const SizedBox(height: 8),
               Text(fromPaper
-                  ? 'أعمدة جدول الورقة (كلها راح تنقرا، شيل الي ما تحتاجه):'
-                  : 'ما گدرنا نفهم الورقة. اختر الأعمدة الي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
+                  ? 'أعمدة جدول الورقة (ستُقرأ كلها، أزل ما لا تحتاجه):'
+                  : 'لم نتمكن من فهم الورقة. اختر الأعمدة التي تحتاجها (القراءة أسرع وأدق كلما قلّت):'),
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final f in options)
@@ -962,7 +962,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           value: _conflicts,
                           onChanged: (v) => setState(() => _conflicts = v ?? false),
                           controlAffinity: ListTileControlAffinity.leading,
-                          title: const Text('حتى الحالات البرتقالية'),
+                          title: const Text('بما فيها الحالات البرتقالية'),
                         ),
                       ),
                     ]),
@@ -985,8 +985,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         controlAffinity: ListTileControlAffinity.leading,
                         value: _fileMore,
                         onChanged: (v) => setState(() => _fileMore = v ?? false),
-                        title: Text('حتى الي بالملف أكمل من المرجع ($_moreCount)'),
-                        subtitle: const Text('مثلاً اسم الأم ثلاثي بالملف وثنائي بالمرجع: إذا أشّرت يتقصّر مثل المرجع'),
+                        title: Text('بما فيها ما هو في الملف أكمل من المرجع ($_moreCount)'),
+                        subtitle: const Text('مثلاً اسم الأم ثلاثي في الملف وثنائي في المرجع: إذا أشّرت عليه يُختصر مثل المرجع'),
                       ),
                     if (_doubtCount > 0)
                       CheckboxListTile(
@@ -996,7 +996,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         controlAffinity: ListTileControlAffinity.leading,
                         value: _doubtful,
                         onChanged: (v) => setState(() => _doubtful = v ?? false),
-                        title: Text('حتى القراءات المشكوك فيها من صور المرجع ($_doubtCount)'),
+                        title: Text('بما فيها القراءات المشكوك فيها من صور المرجع ($_doubtCount)'),
                         subtitle: const Text('فرق حرف أو حرفين قد يكون خطأ في قراءة الصورة وليس في ملفك؛ راجعها قبل تفعيلها'),
                       ),
                     Padding(
@@ -1017,9 +1017,9 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         child: Row(children: [
                           Expanded(
                             child: Text(
-                              'من المعاينة: ${_excluded.isEmpty ? '' : 'لغيت ${_excluded.length} خلية'}'
+                              'من المعاينة: ${_excluded.isEmpty ? '' : 'ألغيت ${_excluded.length} خلية'}'
                               '${_excluded.isNotEmpty && _forced.isNotEmpty ? ' • ' : ''}'
-                              '${_forced.isEmpty ? '' : 'ضفت ${_forced.length} خلية'}',
+                              '${_forced.isEmpty ? '' : 'أضفت ${_forced.length} خلية'}',
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
@@ -1028,7 +1028,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                               _excluded.clear();
                               _forced.clear();
                             }),
-                            child: const Text('رجّعها'),
+                            child: const Text('أرجِعها'),
                           ),
                         ]),
                       ),
@@ -1095,7 +1095,7 @@ class _RowCard extends StatelessWidget {
               dense: true,
               title: Text(d.label +
                   (d.fileMore
-                      ? ' (الملف أكمل من المرجع، ما يتصحح)'
+                      ? ' (الملف أكمل من المرجع، لا يُصحَّح)'
                       : d.spellingOnly
                           ? ' (كتابة فقط)'
                           : (d.doubtful ? ' (قراءة مشكوك فيها من الصورة)' : ''))),
@@ -1155,7 +1155,7 @@ void showFullTable(BuildContext context, String title, TableSheet s) {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: Text(
               fr.headerRow < 0
-                  ? 'ما لگينا صف عناوين بهذا الجدول'
+                  ? 'لم نجد صف عناوين في هذا الجدول'
                   : '${dataRowCount(s)} صف • الحقول: ${known.join('، ')}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -1329,7 +1329,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(t.sheet.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(
-                  fr.headerRow < 0 ? 'ما بيه جدول بعناوين' : '${t.count} صف • ${names.join('، ')}',
+                  fr.headerRow < 0 ? 'لا يحتوي على جدول بعناوين' : '${t.count} صف • ${names.join('، ')}',
                   style: theme.textTheme.bodySmall,
                 ),
               ]),
@@ -1353,7 +1353,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           section('١. المرجع (الصحيح)',
-              'كل جداول المرجع وحقولها. إذا المرجع مقسوم على أكثر من ملف، كل شخص ياخذ حقوله من كلهم (على ${labelOf(_keys.firstOrNull ?? 'stat')})', [
+              'كل جداول المرجع وحقولها. إذا كان المرجع مقسوماً على أكثر من ملف، يأخذ كل شخص حقوله منها جميعاً (المطابقة على ${labelOf(_keys.firstOrNull ?? 'stat')})', [
             for (final f in widget.refs) ...[
               Text(prettyName(f.name), style: theme.textTheme.labelLarge),
               if (f.note.isNotEmpty)
@@ -1373,9 +1373,9 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
               Text('حقول المرجع: ${refFields.values.join('، ')}', style: theme.textTheme.bodySmall),
           ]),
           section('٢. المطابقة على',
-              'الحقل الي يميّز الشخص بالملفين (الأفضل الرقم الإحصائي). إذا الرقم غلط بالملف، يدور على الشخص بالاسم الكامل', [
+              'الحقل الذي يميّز الشخص في الملفين (الأفضل الرقم الإحصائي). إذا كان الرقم خاطئاً في الملف، يُبحث عن الشخص بالاسم الكامل', [
             if (commonAll.isEmpty)
-              Text('ما اكو أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة بالخطوة ٤.', style: TextStyle(color: theme.colorScheme.error)),
+              Text('لا توجد أعمدة مشتركة بين المرجع وملفاتك. اربط الأعمدة في الخطوة ٤.', style: TextStyle(color: theme.colorScheme.error)),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final c in commonAll)
                 FilterChip(
@@ -1385,12 +1385,12 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                 ),
             ]),
             if (_keys.length > 1)
-              Text('لازم كلهم يتطابقون سوة: ${_keys.map(labelOf).join(' + ')}\n'
-                  '⚠️ إذا واحد منهم مختلف، الشخص يطلع "غير موجود" وما يتصحح.',
+              Text('يجب أن تتطابق كلها معاً: ${_keys.map(labelOf).join(' + ')}\n'
+                  '⚠️ إذا اختلف أحدها، يظهر الشخص "غير موجود" ولا يُصحَّح.',
                   style: TextStyle(color: theme.colorScheme.error, height: 1.5)),
           ]),
-          section('٣. الملفات وشنو يتصحح بكل ملف',
-              'كل ملف بجداوله: اختار الجداول، وكل جدول على أي جدول من المرجع يتدقق، وأشّر الحقول الي تتصحح بهذا الملف', [
+          section('٣. الملفات وما يُصحَّح في كل ملف',
+              'كل ملف بجداوله: اختر الجداول، وعلى أي جدول من المرجع يُدقَّق كل جدول، وأشّر على الحقول التي تُصحَّح في هذا الملف', [
             for (final f in widget.targets) ...[
               Builder(builder: (context) {
                 final common = _commonFor(f, refIds);
@@ -1412,7 +1412,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                           extra: t.sheet.frame.headerRow < 0 || usedRefTables.length < 2
                               ? null
                               : Row(children: [
-                                  Text('يتدقق على: ', style: theme.textTheme.bodySmall),
+                                  Text('يُدقَّق على: ', style: theme.textTheme.bodySmall),
                                   Expanded(
                                     child: DropdownButton<String?>(
                                       isExpanded: true,
@@ -1428,10 +1428,10 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                                 ]),
                         ),
                       const SizedBox(height: 4),
-                      Text('شنو يتصحح بهذا الملف:', style: theme.textTheme.labelLarge),
+                      Text('ما يُصحَّح في هذا الملف:', style: theme.textTheme.labelLarge),
                       const SizedBox(height: 4),
                       if (common.isEmpty)
-                        Text('ما اكو حقول مشتركة ويّا المرجع.', style: TextStyle(color: theme.colorScheme.error)),
+                        Text('لا توجد حقول مشتركة مع المرجع.', style: TextStyle(color: theme.colorScheme.error)),
                       Wrap(spacing: 6, runSpacing: 6, children: [
                         for (final c in common)
                           FilterChip(
@@ -1448,7 +1448,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                              '${chosen.where(_keys.contains).map(labelOf).join('، ')}: يتصحح بس للي انلگى بالاسم الكامل مطابق حرفياً ووحيد بالمرجع',
+                              '${chosen.where(_keys.contains).map(labelOf).join('، ')}: يُصحَّح فقط لمن عُثر عليه بالاسم الكامل مطابقاً حرفياً ووحيداً في المرجع',
                               style: theme.textTheme.bodySmall),
                         ),
                     ]),
@@ -1458,7 +1458,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
             ],
           ]),
           if (unmatched.isNotEmpty)
-            section('٤. ربط الأعمدة (اختياري)', 'أعمدة بملفاتك ما لگينا مثلها بالمرجع. إذا نفس المعلومة باسم ثاني اربطها', [
+            section('٤. ربط الأعمدة (اختياري)', 'أعمدة في ملفاتك لم نجد مثلها في المرجع. إذا كانت المعلومة نفسها باسم آخر فاربطها', [
               for (final c in unmatched.values)
                 Row(children: [
                   Expanded(child: Text(c.$2)),
@@ -1490,12 +1490,12 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   _sheets.isEmpty
-                      ? 'اختار جدول واحد على الأقل من المرجع (الخطوة ١)'
+                      ? 'اختر جدولاً واحداً على الأقل من المرجع (الخطوة ١)'
                       : _keys.isEmpty
-                          ? 'اختار حقل المطابقة بالخطوة ٢ (مثلاً الرقم الإحصائي)'
+                          ? 'اختر حقل المطابقة في الخطوة ٢ (مثلاً الرقم الإحصائي)'
                           : _targets.isEmpty
-                              ? 'اختار جدول واحد على الأقل من ملفاتك (الخطوة ٣)'
-                              : 'أشّر حقل واحد على الأقل يتصحح (الخطوة ٣)',
+                              ? 'اختر جدولاً واحداً على الأقل من ملفاتك (الخطوة ٣)'
+                              : 'أشّر على حقل واحد على الأقل ليُصحَّح (الخطوة ٣)',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w700),
                 ),

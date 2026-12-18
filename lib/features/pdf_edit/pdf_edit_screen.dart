@@ -302,10 +302,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تعديلات غير محفوظة'),
-        content: const Text('تريد تخرج بدون حفظ؟'),
+        content: const Text('هل تريد الخروج دون حفظ؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بدون حفظ')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج دون حفظ')),
         ],
       ),
     );
@@ -387,10 +387,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               switch (_mode) {
-                _Mode.text => 'اضغط على أي نص بالصفحة حتى تعدله',
-                _Mode.add => 'اضغط بالمكان الي تريد تكتب بيه',
-                _Mode.image => 'اضغط بالمكان الي تريد تحط بيه الصورة',
-                _Mode.erase => 'اسحب مربع على الشي الي تريد تمسحه',
+                _Mode.text => 'اضغط على أي نص في الصفحة لتعديله',
+                _Mode.add => 'اضغط في المكان الذي تريد الكتابة فيه',
+                _Mode.image => 'اضغط في المكان الذي تريد وضع الصورة فيه',
+                _Mode.erase => 'اسحب مربعاً على ما تريد مسحه',
               },
               style: Theme.of(context).textTheme.bodySmall,
             ),
