@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/checker/checker.dart';
+import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
+import '../../core/ooxml/xlsx_parser.dart' show colName;
+import '../../core/normalize.dart' show normalizeText;
+import '../../core/tables/table_source.dart' show SourceKind;
 
 /// معاينة الملف المدقق قبل التطبيق: الجدول كامل (من ت 1 لآخر صف وكل الأعمدة)، والخلايا المختلفة مظللة.
 /// الضغط على خلية يعرض الملف والمرجع ويخليك تلغي أو تضيف تصحيحها هي بس؛
@@ -131,7 +135,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       return (d.spellingOnly ? Colors.yellow.withValues(alpha: 0.18) : Colors.yellow.withValues(alpha: 0.42), Colors.amber.shade700);
     }
     if (d.doubtful || r.status == RowStatus.conflict) return (Colors.orange.withValues(alpha: 0.18), Colors.orange);
-    return (cs.surfaceContainerHighest.withValues(alpha: 0.5), cs.outline); // فرق ما يتصحح
+    return (const Color(0xFFE3E3E3), const Color(0xFF8A8A8A)); // فرق ما يتصحح
   }
 
   Future<void> _cellSheet(RowResult r, CellDiff d) async {
@@ -230,13 +234,228 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
     );
   }
 
+  static const _gridLine = Color(0xFFD4D4D4);
+
+  bool get _isWord => _s.file.kind == SourceKind.docx;
+
+  // ─── شكل إكسل: شبكة بيضاء، حروف الأعمدة فوك، أرقام الصفوف، وتبويبات الأوراق جوه ───
+  Widget _excelView(Widget Function(int, int) cellBox, Widget Function(int) rowNum, List<int> visible, double total) {
+    final sameFile = [
+      for (var i = 0; i < _sheets.length; i++)
+        if (_sheets[i].file == _s.file) i,
+    ];
+    Widget colHead(String t, double w) => Container(
+          width: w,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: Color(0xFFF2F2F2),
+            border: Border(left: BorderSide(color: Color(0xFFBFBFBF), width: 0.6), bottom: BorderSide(color: Color(0xFFBFBFBF), width: 0.6)),
+          ),
+          child: Text(t, style: const TextStyle(color: Color(0xFF444444), fontSize: 12)),
+        );
+    return Container(
+      color: Colors.white,
+      child: Column(children: [
+        // شريط إكسل الأخضر
+        Container(
+          height: 30,
+          color: const Color(0xFF217346),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            const Icon(Icons.grid_on_rounded, size: 16, color: Colors.white),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_s.file.name, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ),
+          ]),
+        ),
+        Expanded(
+          child: Scrollbar(
+            controller: _h,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _h,
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: total,
+                child: Column(children: [
+                  Row(children: [
+                    colHead('', _numW),
+                    for (var c = 0; c < _widths.length; c++) colHead(colName(_s.sheet.colOffset + c), _widths[c]),
+                  ]),
+                  Expanded(
+                    child: ListView.builder(
+                      key: const Key('preview_table'),
+                      itemCount: visible.length,
+                      itemExtent: _rowH,
+                      itemBuilder: (context, i) {
+                        final r = visible[i];
+                        return Row(children: [
+                          rowNum(r),
+                          for (var c = 0; c < _widths.length; c++) cellBox(r, c),
+                        ]);
+                      },
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        // تبويبات الأوراق مثل إكسل
+        Container(
+          height: 34,
+          decoration: const BoxDecoration(color: Color(0xFFF2F2F2), border: Border(top: BorderSide(color: Color(0xFFBFBFBF)))),
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final i in sameFile)
+              InkWell(
+                onTap: () => setState(() {
+                  _sheet = i;
+                  _index();
+                }),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i == _sheet ? Colors.white : null,
+                    border: i == _sheet ? const Border(bottom: BorderSide(color: Color(0xFF217346), width: 3)) : null,
+                  ),
+                  child: Text(_sheets[i].sheet.name,
+                      style: TextStyle(color: i == _sheet ? const Color(0xFF217346) : Colors.black87, fontWeight: i == _sheet ? FontWeight.w700 : null)),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  // ─── شكل وورد: صفحة بيضاء بيها فقرات المستند والجداول بخطوطها، والجدول المدقق بخلاياه المظللة ───
+  final Map<String, DocxDocument?> _docs = {};
+  DocxDocument? get _doc => _docs.putIfAbsent(_s.file.name, () {
+        try {
+          return parseDocx(_s.file.bytes);
+        } catch (_) {
+          return null;
+        }
+      });
+
+  static String _sig(List<List<String>> rows) =>
+      [for (final r in rows.take(3)) r.map((c) => normalizeText(c).replaceAll(RegExp(r'\s'), '')).join('|')].join('#');
+
+  Widget _wordView(Widget Function(int, int) cellBox, List<int> visible) {
+    final doc = _doc;
+    final mine = _sig(_s.sheet.rows);
+    var placed = false;
+    Widget para(DocParagraph p) {
+      final t = p.plainText;
+      final bold = p.runs.any((r) => r.bold) || p.headingLevel > 0;
+      final size = p.runs.map((r) => r.sizePt ?? 0).fold<double>(0, math.max);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Text(
+          t,
+          textAlign: switch (p.align) {
+            DocAlign.center => TextAlign.center,
+            DocAlign.end => TextAlign.end,
+            DocAlign.justify => TextAlign.justify,
+            _ => TextAlign.start,
+          },
+          textDirection: (p.rtl ?? startsRtl(t)) ? TextDirection.rtl : TextDirection.ltr,
+          style: TextStyle(color: Colors.black, fontWeight: bold ? FontWeight.w700 : null, fontSize: size > 0 ? (size * 1.1).clamp(10, 26).toDouble() : 13),
+        ),
+      );
+    }
+
+    Widget plainTable(DocTable t) => Table(
+          border: TableBorder.all(color: Colors.black54, width: 0.7),
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          children: [
+            for (final r in t.rows)
+              TableRow(children: [
+                for (var c = 0; c < t.gridCount; c++)
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Text(
+                      r.where((x) => x.gridStart == c).map((x) => x.plainText).join(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black, fontSize: 12),
+                    ),
+                  ),
+              ]),
+          ],
+        );
+
+    Widget checkedTable() {
+      placed = true;
+      final cols = _widths.length;
+      return Table(
+        key: const Key('preview_table'),
+        border: TableBorder.all(color: Colors.black54, width: 0.7),
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          for (final r in visible)
+            TableRow(children: [for (var c = 0; c < cols; c++) cellBox(r, c)]),
+        ],
+      );
+    }
+
+    final blocks = <Widget>[];
+    for (final b in doc?.blocks ?? const <DocBlock>[]) {
+      switch (b) {
+        case DocParagraph p:
+          blocks.add(para(p));
+        case DocTable t:
+          final rows = [
+            for (final r in t.rows)
+              [
+                for (var c = 0; c < t.gridCount; c++) r.where((x) => x.gridStart == c).map((x) => x.plainText).join(),
+              ],
+          ];
+          blocks.add(Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: !placed && _sig(rows) == mine ? checkedTable() : plainTable(t),
+          ));
+      }
+    }
+    if (!placed) blocks.add(checkedTable()); // ما انطابق: الجدول المدقق بآخر الصفحة
+
+    return Container(
+      color: const Color(0xFFE7E9EE),
+      child: Scrollbar(
+        controller: _h,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _h,
+          scrollDirection: Axis.horizontal,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 595),
+              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 36),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 2))],
+                border: Border.all(color: const Color(0xFFD0D0D0)),
+              ),
+              child: IntrinsicWidth(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: blocks),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final rows = _s.sheet.rows;
     final visible = _visibleRows;
     final header = _s.sheet.frame.headerRow;
-    final border = BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6), width: 0.6);
     final total = _numW + _widths.fold<double>(0, (a, b) => a + b);
     final count = _applied.length;
     final missing = _s.rows.where((r) => r.status == RowStatus.missing).length;
@@ -252,47 +471,54 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
         if (_after && _isApplied(hit.$1, hit.$2)) text = hit.$2.reference;
       }
       final box = Container(
-        width: _widths[c],
-        height: _rowH,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: AlignmentDirectional.centerStart,
+        width: _isWord ? null : _widths[c],
+        height: _isWord ? null : _rowH,
+        constraints: _isWord ? const BoxConstraints(minHeight: 30) : null,
+        padding: EdgeInsets.symmetric(horizontal: 6, vertical: _isWord ? 4 : 0),
+        alignment: _isWord ? Alignment.center : AlignmentDirectional.centerStart,
         decoration: BoxDecoration(
-          color: isHeader ? cs.surfaceContainerHighest : bg,
+          color: hit != null ? Color.alphaBlend(bg ?? Colors.transparent, Colors.white) : (isHeader && !_isWord ? const Color(0xFFF2F2F2) : null),
           border: hit != null
-              ? Border.all(color: edge ?? cs.outline, width: 1.2)
-              : Border(right: border, bottom: border),
+              ? Border.all(color: edge ?? _gridLine, width: 1.4)
+              : (_isWord ? null : const Border(left: BorderSide(color: _gridLine, width: 0.6), bottom: BorderSide(color: _gridLine, width: 0.6))),
         ),
         child: Text(
           text,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          maxLines: _isWord ? null : 2,
+          overflow: _isWord ? null : TextOverflow.ellipsis,
+          textAlign: _isWord ? TextAlign.center : null,
           textDirection: startsRtl(text) ? TextDirection.rtl : TextDirection.ltr,
           style: TextStyle(
-            fontSize: 13,
+            color: Colors.black,
+            fontSize: _isWord ? 12 : 13,
             fontWeight: isHeader ? FontWeight.w700 : null,
             decoration: hit != null && !_after && _isApplied(hit.$1, hit.$2) ? TextDecoration.lineThrough : null,
           ),
         ),
       );
-      if (hit == null) return box;
-      return InkWell(onTap: () => _cellSheet(hit.$1, hit.$2), child: box);
+      if (hit == null) {
+        // بالوورد ماكو عمود أرقام صفوف: الضغط على أي خلية بالصف يعرض الشخص كامل
+        final rr = _rowResults[r];
+        return rr == null ? box : InkWell(onTap: () => _rowSheet(rr), child: box);
+      }
+      return InkWell(onTap: () => _cellSheet(hit.$1, hit.$2), onLongPress: () => _rowSheet(hit.$1), child: box);
     }
 
     Widget rowNum(int r) {
       final rr = _rowResults[r];
       final color = switch (rr?.status) {
-        RowStatus.missing => Colors.red.withValues(alpha: 0.35),
-        RowStatus.conflict => Colors.orange.withValues(alpha: 0.30),
-        RowStatus.diff => Colors.yellow.withValues(alpha: 0.30),
-        RowStatus.match => Colors.green.withValues(alpha: 0.18),
-        _ => cs.surfaceContainerHighest,
+        RowStatus.missing => const Color(0xFFF4B4B4),
+        RowStatus.conflict => const Color(0xFFFAD7A8),
+        RowStatus.diff => const Color(0xFFFFF1A8),
+        RowStatus.match => const Color(0xFFD5EDD9),
+        _ => const Color(0xFFF2F2F2),
       };
       final box = Container(
         width: _numW,
         height: _rowH,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: color, border: Border(right: border, bottom: border)),
-        child: Text('${r + 1}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+        decoration: BoxDecoration(color: color, border: const Border(left: BorderSide(color: Color(0xFFBFBFBF), width: 0.6), bottom: BorderSide(color: Color(0xFFBFBFBF), width: 0.6))),
+        child: Text('${r + 1}', style: const TextStyle(color: Color(0xFF444444), fontWeight: FontWeight.w600, fontSize: 12)),
       );
       return rr == null ? box : InkWell(onTap: () => _rowSheet(rr), child: box);
     }
@@ -368,41 +594,20 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           child: Wrap(spacing: 12, runSpacing: 4, children: [
             _Legend(color: Colors.yellow.withValues(alpha: 0.42), edge: Colors.amber.shade700, text: 'يتصحح'),
             _Legend(color: Colors.orange.withValues(alpha: 0.18), edge: Colors.orange, text: 'مشكوك / يحتاج قرارك'),
-            _Legend(color: cs.surfaceContainerHighest.withValues(alpha: 0.5), edge: cs.outline, text: 'مختلف وما يتصحح'),
+            _Legend(color: const Color(0xFFE3E3E3), edge: const Color(0xFF8A8A8A), text: 'مختلف وما يتصحح'),
             _Legend(color: Colors.red.withValues(alpha: 0.35), text: 'رقم الصف: مو بالمرجع'),
           ]),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('اضغط خلية مظللة حتى تشوف الملف والمرجع وتلغي أو تضيف تصحيحها، واضغط رقم الصف حتى تشوف الشخص كامل.',
+          child: Text(
+              _isWord
+                  ? 'اضغط خلية مظللة حتى تشوف الملف والمرجع وتلغي أو تضيف تصحيحها، واضغط أي خلية ثانية بالصف (أو اضغط مطولاً) حتى تشوف الشخص كامل.'
+                  : 'اضغط خلية مظللة حتى تشوف الملف والمرجع وتلغي أو تضيف تصحيحها، واضغط رقم الصف حتى تشوف الشخص كامل.',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
         ),
         const SizedBox(height: 6),
-        Expanded(
-          child: Scrollbar(
-            controller: _h,
-            thumbVisibility: true,
-            child: SingleChildScrollView(
-              controller: _h,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: total,
-                child: ListView.builder(
-                  key: const Key('preview_table'),
-                  itemCount: visible.length,
-                  itemExtent: _rowH,
-                  itemBuilder: (context, i) {
-                    final r = visible[i];
-                    return Row(children: [
-                      rowNum(r),
-                      for (var c = 0; c < _widths.length; c++) cellBox(r, c),
-                    ]);
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: _isWord ? _wordView(cellBox, visible) : _excelView(cellBox, rowNum, visible, total)),
         SafeArea(
           top: false,
           child: Padding(
