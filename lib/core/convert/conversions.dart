@@ -17,6 +17,7 @@ import '../text_decode.dart';
 import 'fonts.dart';
 import 'office_convert.dart';
 import 'pdf_builder.dart';
+import 'pdf_to_docx.dart';
 import 'pdf_tools.dart';
 
 /// ملف داخل للتحويل.
@@ -97,10 +98,10 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
             final text = [for (var i = 0; i < pages.length; i++) '— صفحة ${i + 1} —\n${pages[i]}'].join('\n\n');
             return [('${_base(f.name)}.txt', Uint8List.fromList(utf8.encode(text)))];
           })));
-      out.add(Conversion('pdf_docx', 'PDF ← وورد (النص قابل للتعديل)', (files) => _each(files, (f) async {
-            final pages = await pdfToText(f.path);
-            _needText(pages);
-            return [('${_base(f.name)}.docx', pagesToDocx('', pages))];
+      out.add(Conversion('pdf_docx', 'PDF ← وورد (بنفس الشكل: فقرات وعناوين وصور)', (files) => _each(files, (f) async {
+            final docx = await pdfToRichDocx(f.path);
+            if (docx == null) _needText(const ['']);
+            return [('${_base(f.name)}.docx', docx!)];
           })));
       out.add(Conversion('pdf_xlsx', 'PDF ← إكسل (كل سطر صف)', (files) => _each(files, (f) async {
             final pages = await pdfToText(f.path);

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -5,10 +6,13 @@ import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../pdf/pdf_geometry.dart';
+import '../pdf/pdf_layout.dart';
 import 'doc_translate.dart';
 
 /// ترجمة PDF مع الحفاظ على شكله: كل صفحة تنرسم صورة (الرسومات والصور والجداول تبقى)،
-/// وكل سطر نص ينمسح من مكانه (بلون خلفيته) وتنكتب ترجمته بنفس المكان والحجم واللون.
+/// والأسطر تتجمع فقرات كاملة تتترجم سوة (المعنى ما ينقطع)، وكل فقرة تنكتب بمكانها
+/// بحجم خطها الحقيقي ولونها، والعناوين عريضة.
 ///
 /// الصفحات المصورة (سكانر، ما بيها نص) ترجع بـ [scannedPages] حتى تتترجم بالذكاء بطريقة ثانية.
 class PdfTranslateResult {
@@ -32,79 +36,86 @@ Future<PdfTranslateResult> translatePdf(
   required bool toArabic,
   required pw.Font font,
   pw.Font? arabicFont,
+  pw.Font? arabicBold,
   double scale = 2.0,
 }) async {
   await pdfrxFlutterInitialize();
   final doc = await PdfDocument.openFile(path);
   try {
-    // 1) النصوص ومواقعها لكل صفحة
-    final pageLines = <List<PdfLine>>[];
-    for (final page in doc.pages) {
-      final t = await page.loadStructuredText(ensureLoaded: true);
-      pageLines.add(linesFromText(t.fullText, [for (final r in t.charRects) (r.left, r.top, r.right, r.bottom)]));
+    // 1) شكل كل صفحة: فقرات كاملة (مو سطر سطر) + أماكن الصور
+    final rasters = <img.Image?>[];
+    final layouts = <PageLayout>[];
+    for (var p = 0; p < doc.pages.length; p++) {
+      final raster = await renderPage(doc.pages[p], scale);
+      rasters.add(raster);
+      layouts.add(await analyzePage(doc, p, raster: raster));
     }
-    // 2) الترجمة كلها سوة (المكرر يترجم مرة)
-    final all = [for (final ls in pageLines) for (final l in ls) l.text];
+    // 2) ترجمة كل فقرة كاملة (المعنى يبقى متصل)
+    final all = [for (final l in layouts) for (final p in l.paras) p.text];
     final translated = await tr(all);
-    // 3) نبني الصفحات
+    // 3) نبني الصفحات: صورة الصفحة بدون النص الأصلي، والترجمة فوكها بمكان كل فقرة
     final out = pw.Document();
     final scanned = <int>[];
     var k = 0;
     for (var p = 0; p < doc.pages.length; p++) {
-      final page = doc.pages[p];
-      final lines = pageLines[p];
-      final w = (page.width * scale).round(), h = (page.height * scale).round();
-      final raster = await page.render(
-          fullWidth: w.toDouble(), fullHeight: h.toDouble(), width: w, height: h, backgroundColor: 0xFFFFFFFF);
-      if (raster == null) continue;
-      final im = img.Image.fromBytes(
-        width: raster.width,
-        height: raster.height,
-        bytes: Uint8List.fromList(raster.pixels).buffer,
-        order: img.ChannelOrder.bgra,
-        numChannels: 4,
-      );
-      raster.dispose();
-      if (lines.isEmpty) scanned.add(p);
-      final boxes = <(PdfLine, String, PdfColor)>[];
-      for (final l in lines) {
-        final tx = translated[k++];
-        if (!needsTranslation(l.text)) continue;
-        final x0 = (l.left * scale).floor() - 1, x1 = (l.right * scale).ceil() + 1;
-        final y0 = ((page.height - l.top) * scale).floor() - 1, y1 = ((page.height - l.bottom) * scale).ceil() + 1;
-        final bg = _borderColor(im, x0, y0, x1, y1);
-        final fg = _inkColor(im, x0, y0, x1, y1, bg);
-        img.fillRect(im, x1: x0, y1: y0, x2: x1, y2: y1, color: img.ColorRgb8(bg.$1, bg.$2, bg.$3));
-        boxes.add((l, tx, PdfColor.fromInt(0xFF000000 | (fg.$1 << 16) | (fg.$2 << 8) | fg.$3)));
+      final im = rasters[p];
+      final lay = layouts[p];
+      if (im == null) {
+        k += lay.paras.length;
+        continue;
       }
-      final jpg = img.encodeJpg(img.Image.from(im).convert(numChannels: 3), quality: 88);
-      final pageH = page.height;
+      if (lay.paras.isEmpty) scanned.add(p);
+      final s = im.width / lay.width;
+      // حافة النص بالصفحة (حتى الترجمة العربية تصطف على اليمين والإنجليزية على اليسار)
+      final body = [for (final q in lay.paras) if (!q.inImage) q.rect];
+      final contentLeft = body.isEmpty ? 0.0 : body.map((r) => r.left).reduce(math.min);
+      final contentRight = body.isEmpty ? lay.width : body.map((r) => r.right).reduce(math.max);
+      final items = <(LayoutPara, String, DRect, double)>[];
+      for (final q in lay.paras) {
+        final tx = translated[k++];
+        if (!needsTranslation(q.text)) continue;
+        for (final l in q.lines) {
+          final x0 = ((l.rect.left - 1) * s).floor(), x1 = ((l.rect.right + 1) * s).ceil();
+          final y0 = ((l.rect.top - 1) * s).floor(), y1 = ((l.rect.bottom + 1) * s).ceil();
+          final bg = _borderColor(im, x0, y0, x1, y1);
+          img.fillRect(im, x1: x0, y1: y0, x2: x1, y2: y1, color: img.ColorRgb8(bg.$1, bg.$2, bg.$3));
+        }
+        var box = q.rect;
+        if (q.inImage || q.align == LayoutAlign.center) {
+          // عنوان بالنص أو كتابة على رسمة: يتوسع للجهتين
+          final grow = q.inImage ? box.width * 0.3 : (lay.width - 2 * contentLeft - box.width).clamp(0.0, double.infinity) / 2;
+          box = DRect(math.max(2, box.left - grow), box.top, math.min(lay.width - 2, box.right + grow), box.bottom);
+        } else if (toArabic) {
+          box = DRect(box.left, box.top, math.max(box.right, contentRight), box.bottom);
+        } else {
+          box = DRect(math.min(box.left, contentLeft), box.top, box.right, box.bottom);
+        }
+        // المساحة المتاحة للأسفل لحد الشي الي تحته
+        var room = lay.height - 4 - box.bottom;
+        for (final o in [for (final x in lay.paras) if (x != q) x.rect, ...lay.images]) {
+          if (o.top >= box.bottom - 1 && o.left < box.right && o.right > box.left) room = math.min(room, o.top - box.bottom - 2);
+        }
+        final extra = room.clamp(0.0, box.height * 0.8 + q.size * 2);
+        items.add((q, tx, box, box.height + extra));
+      }
+      final jpg = img.encodeJpg(im, quality: 88);
       out.addPage(pw.Page(
-        pageFormat: PdfPageFormat(page.width, page.height, marginAll: 0),
+        pageFormat: PdfPageFormat(lay.width, lay.height, marginAll: 0),
         build: (ctx) => pw.Stack(fit: pw.StackFit.expand, children: [
           pw.Positioned.fill(child: pw.Image(pw.MemoryImage(jpg), fit: pw.BoxFit.fill)),
-          for (final (l, tx, color) in boxes)
+          for (final (q, tx, box, h) in items)
             pw.Positioned(
-              left: l.left,
-              top: pageH - l.top,
+              left: box.left,
+              top: box.top - 1,
               child: pw.SizedBox(
-                width: l.width + 2,
-                height: l.height + 1,
+                width: box.width + 2,
+                height: h + 2,
                 child: pw.FittedBox(
                   fit: pw.BoxFit.scaleDown,
-                  alignment: toArabic ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
-                  child: pw.Text(
-                    tx,
-                    textDirection: toArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
-                    style: pw.TextStyle(
-                      // العربي بخط نوتو نسخ (أشكال الحروف كاملة) والإنجليزي بتجوال
-                      font: toArabic && arabicFont != null ? arabicFont : font,
-                      fontFallback: [font],
-                      fontSize: l.height * 0.82,
-                      color: color,
-                      wordSpacing: toArabic ? arabicWordSpacing : 1,
-                    ),
-                  ),
+                  alignment: q.align == LayoutAlign.center || q.inImage
+                      ? pw.Alignment.topCenter
+                      : (toArabic ? pw.Alignment.topRight : pw.Alignment.topLeft),
+                  child: pw.SizedBox(width: box.width + 2, child: _paraText(q, tx, toArabic, font, arabicFont, arabicBold)),
                 ),
               ),
             ),
@@ -115,6 +126,37 @@ Future<PdfTranslateResult> translatePdf(
   } finally {
     await doc.dispose();
   }
+}
+
+/// نص الفقرة المترجمة بحجمها ولونها، والعنوان/العريض بخط عريض. «ملاحظة:» العريضة بالأصل تبقى عريضة.
+pw.Widget _paraText(LayoutPara q, String tx, bool toArabic, pw.Font font, pw.Font? arabicFont, pw.Font? arabicBold) {
+  final regular = toArabic && arabicFont != null ? arabicFont : font;
+  final bold = toArabic && arabicBold != null ? arabicBold : regular;
+  final color = PdfColor.fromInt(0xFF000000 | (q.color & 0xFFFFFF));
+  pw.TextStyle st(bool b) => pw.TextStyle(
+        font: b ? bold : regular,
+        fontFallback: [font],
+        fontSize: q.size,
+        color: color,
+        wordSpacing: toArabic ? arabicWordSpacing : 1,
+        lineSpacing: q.size * 0.15,
+      );
+  final align = q.align == LayoutAlign.center || q.inImage
+      ? pw.TextAlign.center
+      : (toArabic ? pw.TextAlign.right : pw.TextAlign.left);
+  final dir = toArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+  final colon = tx.indexOf(RegExp(r'[:：]'));
+  if (!q.bold && q.boldPrefix > 0 && colon > 0 && colon < 40) {
+    return pw.RichText(
+      textAlign: align,
+      textDirection: dir,
+      text: pw.TextSpan(children: [
+        pw.TextSpan(text: tx.substring(0, colon + 1), style: st(true)),
+        pw.TextSpan(text: tx.substring(colon + 1), style: st(false)),
+      ]),
+    );
+  }
+  return pw.Text(tx, textAlign: align, textDirection: dir, style: st(q.bold || q.heading));
 }
 
 /// مكتبة PDF ترسم ذيل الحرف الأخير (ر، و، د...) فوك المسافة فتبين الكلمات ملزوگة؛ نوسع المسافة شوية.
@@ -255,20 +297,4 @@ final Map<int, String> _forms = () {
   if (rs.isEmpty) return (255, 255, 255);
   int med(List<int> v) => (v..sort())[v.length ~/ 2];
   return (med(rs), med(gs), med(bs));
-}
-
-(int, int, int) _inkColor(img.Image im, int x0, int y0, int x1, int y1, (int, int, int) bg) {
-  var best = (0, 0, 0);
-  var bestD = -1;
-  for (var y = y0 < 0 ? 0 : y0; y <= y1 && y < im.height; y++) {
-    for (var x = x0 < 0 ? 0 : x0; x <= x1 && x < im.width; x++) {
-      final p = im.getPixel(x, y);
-      final d = (p.r.toInt() - bg.$1).abs() + (p.g.toInt() - bg.$2).abs() + (p.b.toInt() - bg.$3).abs();
-      if (d > bestD) {
-        bestD = d;
-        best = (p.r.toInt(), p.g.toInt(), p.b.toInt());
-      }
-    }
-  }
-  return bestD < 60 ? (0, 0, 0) : best;
 }

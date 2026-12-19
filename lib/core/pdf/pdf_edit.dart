@@ -944,3 +944,64 @@ List<String> _debugCharsIn(({int doc, ({int page, int limit}) arg}) m) {
       p.FPDF_ClosePage(page);
     }
 }
+
+/// حرف بالصفحة لتحليل الشكل (فقرات، عناوين، صور): مكانه بإحداثيات العرض (الأعلى = 0)،
+/// حجم خطه الحقيقي، عريض؟، ولونه. الحرف 10 = نهاية سطر بالملف.
+typedef LayoutCharData = ({int code, double l, double t, double r, double b, double size, bool bold, int color});
+
+/// كل حروف الصفحة بترتيبها بالملف (مع نهايات الأسطر) لتحليل الشكل.
+Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutChars(PdfDocument doc, int pageIndex) =>
+    _inWorker(doc, _layoutCharsIn, pageIndex);
+
+({double width, double height, List<LayoutCharData> chars}) _layoutCharsIn(({int doc, int arg}) m) {
+  final p = _p;
+  final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(m.doc), m.arg);
+  if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${m.arg + 1}');
+  final tp = p.FPDFText_LoadPage(page);
+  final l = calloc<ffi.Double>(), r = calloc<ffi.Double>(), b = calloc<ffi.Double>(), t = calloc<ffi.Double>();
+  final mx = calloc<pb.FS_MATRIX>();
+  final name = calloc<ffi.Uint8>(256);
+  final flags = calloc<ffi.Int>();
+  try {
+    final g = _geom(p, page);
+    final out = <LayoutCharData>[];
+    final colorOf = <int, int>{};
+    final n = p.FPDFText_CountChars(tp);
+    for (var i = 0; i < n; i++) {
+      final c = p.FPDFText_GetUnicode(tp, i);
+      if (c == 0x0A || c == 0x0D) {
+        if (out.isEmpty || out.last.code != 0x0A) out.add((code: 0x0A, l: 0, t: 0, r: 0, b: 0, size: 0, bold: false, color: 0));
+        continue;
+      }
+      if (c < 0x20 || c == 0xFFFE || c == 0xFFFF) continue;
+      if (p.FPDFText_GetCharBox(tp, i, l, r, b, t) == 0) continue;
+      var size = p.FPDFText_GetFontSize(tp, i);
+      if (p.FPDFText_GetMatrix(tp, i, mx) != 0) {
+        final s = math.sqrt((mx.ref.a * mx.ref.d - mx.ref.b * mx.ref.c).abs());
+        if (s > 0.01 && s.isFinite) size *= s;
+      }
+      var bold = false;
+      final len = p.FPDFText_GetFontInfo(tp, i, name.cast(), 255, flags);
+      if (len > 0) {
+        final bytes = name.asTypedList(math.min(len, 255));
+        final fn = String.fromCharCodes(bytes.takeWhile((x) => x != 0));
+        bold = RegExp(r'bold|black|heavy|semibold|demi', caseSensitive: false).hasMatch(fn);
+      }
+      final o = p.FPDFText_GetTextObject(tp, i);
+      final color = colorOf[o.address] ??= _fillColor(p, o);
+      final rect = g.rectToDisplay(l.value, math.min(b.value, t.value), r.value, math.max(b.value, t.value));
+      out.add((code: c, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom, size: size, bold: bold, color: color));
+    }
+    return (width: g.displayWidth, height: g.displayHeight, chars: out);
+  } finally {
+    calloc.free(l);
+    calloc.free(r);
+    calloc.free(b);
+    calloc.free(t);
+    calloc.free(mx);
+    calloc.free(name);
+    calloc.free(flags);
+    p.FPDFText_ClosePage(tp);
+    p.FPDF_ClosePage(page);
+  }
+}
