@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ffi' as ffi;
 import 'dart:math' as math;
 import 'dart:typed_data';

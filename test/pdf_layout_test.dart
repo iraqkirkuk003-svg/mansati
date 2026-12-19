@@ -8,7 +8,7 @@ import 'package:nexa/core/convert/pdf_builder.dart' show PdfFonts;
 import 'package:nexa/core/convert/pdf_to_docx.dart';
 import 'package:nexa/core/pdf/pdf_layout.dart';
 import 'package:nexa/core/translate/pdf_translate.dart';
-import 'package:pdf/pdf.dart';
+import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
