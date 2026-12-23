@@ -7,6 +7,7 @@ import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_learn.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
@@ -338,5 +339,55 @@ void main() {
     final y = s.years.firstWhere((y) => y.year == 2019);
     expect(s.foldersOfYear(y.id).map((f) => f.number).toSet(), {'1/1', '1/2/1'});
     expect(learnFromFilledIndex(s, idx).newFolders, 0, reason: 'ما يكرر');
+  });
+
+  test('المزامنة: حزمة من جهاز تندمج بجهاز ثاني بدون تكرار، والسنوات والاضابير تتطابق بأرقامها', () async {
+    final a = await ArchiveStore.open(root);
+    final ya = a.addYear(2026);
+    final fa = a.addFolder(a.addSection(ya.id, 'الادارة').id, 'تعاميم', '1/2/2');
+    final d1 = await a.addDoc(fa, DocKind.incoming, [page1, page2], number: '٤٧٩٩', fileRef: '1/2/2', date: '2026/12/21', subject: 'نسبة تكامل', unit: 'دائرة الخدمات العامة');
+    d1.inRef = '7544';
+    a.approve(d1);
+    a.addUnit('دائرة الخدمات العامة');
+    a.learnGrade('محدود', 'ج');
+    await a.save();
+    final zip = await exportArchiveZip(a);
+
+    // الجهاز الثاني: نفس السنة والاضبارة مسوية بإيده (معرّفات مختلفة) + وثيقة خاصة بيه
+    final rootB = Directory.systemTemp.createTempSync('archiveB');
+    final b = await ArchiveStore.open(rootB);
+    final yb = b.addYear(2026);
+    final fb = b.addFolder(b.addSection(yb.id, 'الادارة').id, 'تعاميم الادارة', '١/٢/٢');
+    b.approve(await b.addDoc(fb, DocKind.outgoing, [page1], number: '٩٠٠', date: '2026/12/22', subject: 'رد', unit: 'وحدة'));
+
+    final r = await mergeArchiveZip(b, zip);
+    expect(r.years, 0);
+    expect(r.folders, 0, reason: 'الاضبارة نفسها بالرقم');
+    expect(r.docs, 1);
+    expect(b.folders.length, 1);
+    final got = b.docs.firstWhere((d) => d.id == d1.id);
+    expect(got.folderId, fb.id);
+    expect(got.inRef, '7544');
+    expect(got.pages.length, 2);
+    for (final p in got.pages) {
+      expect(File('${rootB.path}${Platform.pathSeparator}$p').existsSync(), isTrue, reason: 'الصفحات انكتبت بمكانها: $p');
+      expect(p, startsWith(b.folderPath(fb)));
+    }
+    expect(b.approvedOf(fb).length, 2);
+    expect(b.units.length, 1);
+    expect(b.gradeFromText('محدود'), 'ج', reason: 'التعلم ينتقل');
+
+    // مرة ثانية: ما يتكرر شي
+    final r2 = await mergeArchiveZip(b, zip);
+    expect(r2.docs, 0);
+    expect(r2.updated, 0);
+    expect(b.docs.length, 2);
+
+    // تعديل لاحق بالجهاز الأول يوصل
+    a.trash(d1);
+    final r3 = await mergeArchiveZip(b, await exportArchiveZip(a));
+    expect(r3.updated, 1);
+    expect(b.approvedOf(fb).length, 1, reason: 'الحذف انتقل');
+    expect(localPath(r'2026\الادارة/ملف.jpg'), '2026${Platform.pathSeparator}الادارة${Platform.pathSeparator}ملف.jpg');
   });
 }

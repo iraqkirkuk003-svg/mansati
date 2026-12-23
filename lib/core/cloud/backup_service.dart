@@ -12,6 +12,8 @@ const backupSettingsKeys = ['theme_mode', 'id_templates_v1', 'persons_v1'];
 
 const kAutoDrive = 'auto_drive_backup';
 const kLastDrive = 'last_drive_backup';
+// الأرشيف إله نسخته الخاصة (مجلد «نيكسا - الأرشيف» بالدرايف) لأنه ممكن يكون كبير؛
+// تنرفع تلقائياً مع النسخ اليومي من شاشة الأرشيف، ويدويّاً من زر المزامنة.
 const autoPrefix = 'نيكسا - نسخة تلقائية';
 const keepAuto = 10;
 

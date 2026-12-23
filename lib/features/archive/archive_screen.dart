@@ -9,6 +9,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import 'archive_ctx.dart';
+import 'archive_sync_ui.dart';
 import 'folder_screen.dart';
 import 'reference_screen.dart';
 
@@ -24,6 +25,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   bool _loading = true;
   String? _yearId;
   String _query = '';
+  List<File> _received = const [];
 
   @override
   void initState() {
@@ -39,6 +41,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _loading = false;
       _yearId = saved?.store.years.isNotEmpty == true ? saved!.store.years.first.id : null;
     });
+    _checkReceived();
+    if (saved != null) autoArchiveDrive(saved);
+  }
+
+  /// أرشيف وصل من الجهاز الثاني بالواي فاي: يطلع تنبيه للدمج.
+  Future<void> _checkReceived() async {
+    final r = await receivedArchives();
+    if (mounted) setState(() => _received = r);
+  }
+
+  Future<void> _sync() async {
+    final c = _ctx;
+    if (c == null) return;
+    final msg = await archiveSyncSheet(context, c);
+    if (!mounted) return;
+    setState(() {});
+    if (msg != null) _snack(msg);
+    _checkReceived();
   }
 
   Future<ArchiveCtx?> _tryOpen(String root) async {
@@ -203,6 +223,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               setState(() {});
             },
           ),
+          IconButton(key: const Key('archive_sync'), tooltip: 'المزامنة والنسخ', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
           PopupMenuButton<String>(
             key: const Key('archive_menu'),
             onSelected: (v) async {
@@ -231,6 +252,28 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       body: ListView(padding: const EdgeInsets.all(12), children: [
         Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 8),
+        for (final f in _received)
+          Card(
+            key: const Key('archive_received'),
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.move_to_inbox_rounded),
+              title: const Text('وصل أرشيف من جهاز ثاني'),
+              subtitle: Text(f.uri.pathSegments.last),
+              trailing: FilledButton(
+                onPressed: () async {
+                  try {
+                    final m = await mergeReceived(c, f);
+                    _snack(m);
+                  } catch (e) {
+                    _snack('تعذّر الدمج: ${friendlyError(e)}');
+                  }
+                  await _checkReceived();
+                },
+                child: const Text('دمج'),
+              ),
+            ),
+          ),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final y in s.years)
             ChoiceChip(

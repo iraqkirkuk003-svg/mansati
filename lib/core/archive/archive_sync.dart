@@ -1,0 +1,263 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+
+import 'archive_store.dart';
+import 'archive_text.dart';
+
+/// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
+/// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
+/// والاضابير بأرقامها، والوثيقة الموجودة بالجهتين تبقى الأحدث (المعتمدة تغلب الجديدة).
+
+const archiveZipPrefix = 'نيكسا - أرشيف';
+
+String archiveZipName([DateTime? at]) {
+  final d = at ?? DateTime.now();
+  String two(int x) => x.toString().padLeft(2, '0');
+  return '$archiveZipPrefix ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}.zip';
+}
+
+/// مسار نسبي بفواصل الجهاز الحالي (الويندوز «\» والأندرويد «/»).
+String localPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), Platform.pathSeparator);
+
+/// مسار نسبي موحد داخل الحزمة (دائماً «/»).
+String zipPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), '/');
+
+/// حزمة الأرشيف كامل (البيانات + كل الملفات). النسخ المؤقتة (.tmp) ما تنحط.
+Future<Uint8List> exportArchiveZip(ArchiveStore s) async {
+  await s.save();
+  final out = Archive();
+  final root = s.root.path;
+  await for (final e in s.root.list(recursive: true, followLinks: false)) {
+    if (e is! File) continue;
+    final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
+    if (rel.endsWith('.tmp')) continue;
+    out.add(ArchiveFile.bytes(zipPath(rel), await e.readAsBytes()));
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+class MergeReport {
+  int years = 0, sections = 0, folders = 0, docs = 0, updated = 0, units = 0, files = 0;
+  final changedFolders = <ArchiveFolder>{};
+  @override
+  String toString() {
+    final p = [
+      if (years > 0) '$years سنة',
+      if (sections > 0) '$sections قسم',
+      if (folders > 0) '$folders اضبارة',
+      if (docs > 0) '$docs وثيقة جديدة',
+      if (updated > 0) '$updated وثيقة تحدّثت',
+      if (units > 0) '$units وحدة للمرجع',
+    ];
+    return p.isEmpty ? 'ما بيه شي جديد (الأرشيف مطابق)' : 'انضاف: ${p.join('، ')}';
+  }
+}
+
+/// يدمج حزمة أرشيف من جهاز ثاني بالأرشيف الحالي. ما يحذف ولا يكتب فوق ملف موجود.
+Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
+  final zip = ZipDecoder().decodeBytes(bytes);
+  final dbEntry = zip.findFile('.nexa_archive/archive.json');
+  if (dbEntry == null) throw const FormatException('هذا الملف مو حزمة أرشيف من نيكسا');
+  final j = jsonDecode(utf8.decode(dbEntry.readBytes()!)) as Map<String, dynamic>;
+  final rep = MergeReport();
+  final sep = Platform.pathSeparator;
+
+  Uint8List? entry(String rel) => zip.findFile(zipPath(rel))?.readBytes();
+  Future<bool> writeIfMissing(String relLocal, Uint8List? data) async {
+    if (data == null) return false;
+    final f = File('${s.root.path}$sep$relLocal');
+    if (await f.exists()) return false;
+    await f.parent.create(recursive: true);
+    await f.writeAsBytes(data, flush: true);
+    rep.files++;
+    return true;
+  }
+
+  // السنوات بالرقم
+  final yearMap = <String, String>{};
+  for (final x in (j['years'] as List? ?? [])) {
+    final y = ArchiveYear.fromJson(Map<String, dynamic>.from(x));
+    final local = s.years.where((l) => l.year == y.year).firstOrNull;
+    if (local != null) {
+      yearMap[y.id] = local.id;
+    } else {
+      s.years.add(y);
+      yearMap[y.id] = y.id;
+      rep.years++;
+    }
+  }
+  s.years.sort((a, b) => b.year.compareTo(a.year));
+  // الأقسام بالاسم داخل السنة
+  final secMap = <String, String>{};
+  for (final x in (j['sections'] as List? ?? [])) {
+    final sec = ArchiveSection.fromJson(Map<String, dynamic>.from(x));
+    final yid = yearMap[sec.yearId] ?? sec.yearId;
+    final local = s.sections.where((l) => l.yearId == yid && arabicKey(l.name) == arabicKey(sec.name)).firstOrNull ??
+        s.sections.where((l) => l.id == sec.id).firstOrNull;
+    if (local != null) {
+      secMap[sec.id] = local.id;
+    } else {
+      s.sections.add(ArchiveSection(id: sec.id, yearId: yid, name: sec.name));
+      secMap[sec.id] = sec.id;
+      rep.sections++;
+    }
+  }
+  // الاضابير برقمها داخل السنة
+  final folderMap = <String, String>{};
+  for (final x in (j['folders'] as List? ?? [])) {
+    final f = ArchiveFolder.fromJson(Map<String, dynamic>.from(x));
+    final sid = secMap[f.sectionId] ?? f.sectionId;
+    final sec = s.sections.where((l) => l.id == sid).firstOrNull;
+    if (sec == null) continue;
+    final local = s.foldersOfYear(sec.yearId).where((l) => numberKey(l.number) == numberKey(f.number)).firstOrNull ??
+        s.folders.where((l) => l.id == f.id).firstOrNull;
+    if (local != null) {
+      folderMap[f.id] = local.id;
+      // نموذج خاص بالجهاز الثاني والمحلي بدونه: ينجاب
+      if (local.template.file.isEmpty && f.template.file.isNotEmpty) {
+        final rel = localPath(f.template.file);
+        await writeIfMissing(rel, entry(f.template.file));
+        f.template.file = rel;
+        local.template = f.template;
+      }
+    } else {
+      f.template.file = localPath(f.template.file);
+      if (f.template.file.isNotEmpty) await writeIfMissing(f.template.file, entry(f.template.file));
+      s.folders.add(ArchiveFolder(id: f.id, sectionId: sid, name: f.name, number: f.number, template: f.template));
+      folderMap[f.id] = f.id;
+      rep.folders++;
+      await s.dir(s.folderPath(s.folders.last)).create(recursive: true);
+    }
+  }
+  // الوثائق: بالمعرّف
+  for (final x in (j['docs'] as List? ?? [])) {
+    final d = ArchiveDoc.fromJson(Map<String, dynamic>.from(x));
+    final fid = folderMap[d.folderId] ?? d.folderId;
+    if (!s.folders.any((f) => f.id == fid)) continue;
+    final local = s.docs.where((l) => l.id == d.id).firstOrNull;
+    final incomingPages = [...d.pages];
+    if (local == null) {
+      d.folderId = fid;
+      d.pages.clear();
+      s.docs.add(d);
+      // الصفحات تنكتب بمكان الوثيقة الصحيح بهذا الجهاز (حتى لو اسم الاضبارة مختلف)
+      final dir = s.docPath(d);
+      for (final p in incomingPages) {
+        final name = zipPath(p).split('/').last;
+        final rel = '$dir$sep$name';
+        await writeIfMissing(rel, entry(p));
+        d.pages.add(rel);
+      }
+      rep.docs++;
+      rep.changedFolders.add(s.folderOf(d));
+      continue;
+    }
+    // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد)
+    final localAt = local.deletedAt ?? local.approvedAt ?? local.createdAt;
+    final inAt = d.deletedAt ?? d.approvedAt ?? d.createdAt;
+    final newer = (d.status == DocStatus.approved && local.status == DocStatus.pending) || inAt.isAfter(localAt);
+    if (!newer) continue;
+    final before = s.folderOf(local);
+    local
+      ..kind = d.kind
+      ..number = d.number
+      ..fileRef = d.fileRef
+      ..date = d.date
+      ..subject = d.subject
+      ..unit = d.unit
+      ..grade = d.grade
+      ..gradeText = d.gradeText
+      ..inRef = d.inRef
+      ..status = d.status
+      ..approvedAt = d.approvedAt
+      ..deletedAt = d.deletedAt
+      ..folderId = fid;
+    local.doubts
+      ..clear()
+      ..addAll(d.doubts);
+    // صفحات ناقصة (مرفق انضاف بالجهاز الثاني)
+    final have = {for (final p in local.pages) zipPath(p).split('/').last};
+    final dir = local.pages.isEmpty ? s.docPath(local) : File(local.pages.first).parent.path;
+    for (final p in incomingPages) {
+      final name = zipPath(p).split('/').last;
+      if (have.contains(name)) continue;
+      final rel = '$dir$sep$name';
+      await writeIfMissing(rel, entry(p));
+      local.pages.add(rel);
+    }
+    rep.updated++;
+    rep.changedFolders
+      ..add(before)
+      ..add(s.folderOf(local));
+  }
+  // المرجع
+  for (final x in (j['units'] as List? ?? [])) {
+    final u = RefUnit.fromJson(Map<String, dynamic>.from(x));
+    final local = s.units.where((l) => l.id == u.id || arabicKey(l.name) == arabicKey(u.name)).firstOrNull;
+    if (local == null) {
+      s.units.add(u);
+      rep.units++;
+    } else {
+      for (final c in u.codes) {
+        if (!local.codes.any((lc) => arabicKey(lc) == arabicKey(c))) local.codes.add(c);
+      }
+    }
+  }
+  // السجل
+  final seen = {for (final l in s.log) '${l.at.toIso8601String()}|${l.action}|${l.details}'};
+  for (final x in (j['log'] as List? ?? [])) {
+    final l = LogEntry.fromJson(Map<String, dynamic>.from(x));
+    if (seen.add('${l.at.toIso8601String()}|${l.action}|${l.details}')) s.log.add(l);
+  }
+  s.log.sort((a, b) => a.at.compareTo(b.at));
+  if (s.ownUnit.isEmpty) s.ownUnit = j['ownUnit'] ?? '';
+  await _mergeExtra(s, Map<String, dynamic>.from(j['extra'] as Map? ?? {}), writeIfMissing, entry);
+  return rep;
+}
+
+/// التعلم من الجهاز الثاني ينضاف: المواضع، أشكال الأرقام، كلمات التصنيف، ربط العناوين، النماذج.
+Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> Function(String, Uint8List?) write,
+    Uint8List? Function(String) entry) async {
+  final e = s.extra;
+  // مواضع القراءة: بالمعرّف
+  final layouts = [...(e['layouts'] as List? ?? [])];
+  final ids = {for (final l in layouts) (l as Map)['id']};
+  for (final l in (inc['layouts'] as List? ?? [])) {
+    if (!ids.contains((l as Map)['id'])) layouts.add(l);
+  }
+  e['layouts'] = layouts;
+  // أشكال الأرقام: اتحاد بدون تكرار
+  final digits = [...(e['digits'] as List? ?? [])];
+  final keys = {for (final g in digits) '${(g as Map)['l']}|${g['b']}'};
+  for (final g in (inc['digits'] as List? ?? [])) {
+    if (keys.add('${(g as Map)['l']}|${g['b']}')) digits.add(g);
+  }
+  e['digits'] = digits;
+  for (final k in ['gradeWords', 'learnedHeaders']) {
+    e[k] = {...Map<String, dynamic>.from(inc[k] as Map? ?? {}), ...Map<String, dynamic>.from(e[k] as Map? ?? {})};
+  }
+  // نماذج الأصناف والفهرس: الناقص ينجاب وياه ملفه
+  final gt = Map<String, dynamic>.from(e['gradeTemplates'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['gradeTemplates'] as Map? ?? {}).entries) {
+    if (gt.containsKey(x.key)) continue;
+    final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
+    final rel = localPath(m.file);
+    await write(rel, entry(m.file));
+    m.file = rel;
+    gt[x.key] = m.toJson();
+  }
+  e['gradeTemplates'] = gt;
+  final it = Map<String, dynamic>.from(e['indexTemplates'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['indexTemplates'] as Map? ?? {}).entries) {
+    if (it.containsKey(x.key)) continue;
+    final rel = localPath('${x.value}');
+    await write(rel, entry('${x.value}'));
+    it[x.key] = rel;
+  }
+  e['indexTemplates'] = it;
+  if ((e['formation'] as String? ?? '').isEmpty && inc['formation'] != null) e['formation'] = inc['formation'];
+  e['lastGrade'] ??= inc['lastGrade'];
+}

@@ -39,12 +39,16 @@ Future<Directory> receiveFolder() async {
 
 /// المزامنة والنقل بين الهاتف واللابتوب بالواي فاي.
 class TransferScreen extends StatelessWidget {
-  const TransferScreen({super.key});
+  const TransferScreen({super.key, this.initialFiles = const []});
+
+  /// ملفات جاهزة للإرسال (مثل حزمة الأرشيف): تفتح الشاشة على «إرسال» وبيها زر إرسالها.
+  final List<File> initialFiles;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
+      initialIndex: initialFiles.isEmpty ? 0 : 1,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('النقل عبر الواي فاي'),
@@ -53,7 +57,7 @@ class TransferScreen extends StatelessWidget {
             Tab(icon: Icon(Icons.upload_rounded), text: 'إرسال'),
           ]),
         ),
-        body: const TabBarView(children: [_Receive(), _Send()]),
+        body: TabBarView(children: [const _Receive(), _Send(initialFiles: initialFiles)]),
       ),
     );
   }
@@ -183,7 +187,8 @@ class _ReceiveState extends State<_Receive> {
 }
 
 class _Send extends StatefulWidget {
-  const _Send();
+  const _Send({this.initialFiles = const []});
+  final List<File> initialFiles;
   @override
   State<_Send> createState() => _SendState();
 }
@@ -352,6 +357,15 @@ class _SendState extends State<_Send> {
           decoration: const InputDecoration(labelText: 'الرمز'),
         ),
         const SizedBox(height: 16),
+        if (widget.initialFiles.isNotEmpty) ...[
+          FilledButton.icon(
+            key: const Key('send_initial'),
+            icon: const Icon(Icons.send_rounded),
+            label: Text('إرسال: ${widget.initialFiles.map((f) => f.uri.pathSegments.last).join('، ')}'),
+            onPressed: _busy ? null : () => _sendAll([for (final f in widget.initialFiles) (f.uri.pathSegments.last, null, f.readAsBytes)]),
+          ),
+          const SizedBox(height: 16),
+        ],
         const Text('ماذا ترسل؟', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         GridView(
