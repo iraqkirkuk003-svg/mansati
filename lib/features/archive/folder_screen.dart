@@ -123,13 +123,12 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       if (paths.isEmpty) return;
       if (src == 'withAtt') {
-        // كتاب ويه مرفقاته: كلشي وثيقة وحدة (الأول الأصل)
+        // كتاب ويه مرفقاته: كلشي وثيقة وحدة، وبشاشة التحديد تختار أي صفحة الأصل (⭐)
         groups.add(await pagesFromFiles(paths));
-        await _ingest(kind, groups);
-        return;
-      }
-      for (final p in paths) {
-        groups.add(await pagesFromFiles([p]));
+      } else {
+        for (final p in paths) {
+          groups.add(await pagesFromFiles([p]));
+        }
       }
       // كتاب واحد أو عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
       if (src == 'single' || src == 'files') {
@@ -147,6 +146,7 @@ class _FolderScreenState extends State<FolderScreen> {
               builder: (_) => GroupPagesScreen(
                     groups: groups,
                     kind: kind,
+                    oneDoc: src == 'withAtt',
                     ownNames: s.ownNames,
                     textReader: (f) async {
                       final e = await widget.ctx.engine();
@@ -161,9 +161,11 @@ class _FolderScreenState extends State<FolderScreen> {
     await _ingest(kind, groups);
   }
 
-  Future<String> _pageText(OcrEngine engine, File f) async {
+  Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
+
+  Future<OcrResult> _pageOcr(OcrEngine engine, File f) async {
     final im = img.decodeImage(await f.readAsBytes());
-    return im == null ? '' : readPageText(engine, img.bakeOrientation(im));
+    return im == null ? OcrResult('', 0) : readPageOcr(engine, img.bakeOrientation(im));
   }
 
   /// كل وثيقة لحالها: تنحفظ، تنقرى حسب الشكل المتعلّم (إذا موجود)، وتبقى «جديدة» لحد الاعتماد.
@@ -181,9 +183,15 @@ class _FolderScreenState extends State<FolderScreen> {
       try {
         // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته
         List<String>? texts;
+        var conf = 0.0;
         if (engine != null) {
           try {
-            texts = [for (final p in pages) await _pageText(engine, p)];
+            texts = [];
+            for (var i = 0; i < pages.length; i++) {
+              final o = await _pageOcr(engine, pages[i]);
+              texts.add(o.text);
+              if (i == 0) conf = o.confidence;
+            }
           } catch (_) {
             texts = null;
           }
@@ -193,20 +201,27 @@ class _FolderScreenState extends State<FolderScreen> {
           if (o > 0) {
             pages = [pages[o], ...pages.where((p) => p != pages[o])];
             texts = [texts[o], ...[for (var i = 0; i < texts.length; i++) if (i != o) texts[i]]];
+            conf = -1; // ثقة الأصل الجديد تنحسب من جديد تحت
           }
         }
         final d = await s.addDoc(widget.folder, kind, pages);
+        if (conf < 0 && engine != null) conf = (await _pageOcr(engine, File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'))).confidence;
+        // تعبئة تلقائية من نص الكتاب كامل (حتى بدون تعليم مواضع)
+        final fromText = texts == null ? null : readFromText(s, texts.first, conf, kind: kind);
+        ReadResult? best;
         if (layouts.isNotEmpty) {
           final page = await loadPage(s, d);
           if (page != null) {
             // أكثر من شكل للواردة: نختار الي يطلع بأقل شك
-            ReadResult? best;
             for (final l in layouts.take(4)) {
               final r = await readDocument(s, page, l, engine, digits, kind: kind);
               if (best == null || r.doubts.length < best.doubts.length) best = r;
             }
-            await applyRead(s, d, best!);
           }
+        }
+        final read = best != null && fromText != null ? mergeReads(best, fromText) : (best ?? fromText);
+        if (read != null) {
+          await applyRead(s, d, read);
         } else {
           d.doubts.addAll(['number', 'date', 'subject', if (kind == DocKind.incoming) 'unit']);
         }
@@ -531,9 +546,12 @@ class _TemplateMapDialogState extends State<TemplateMapDialog> {
 /// تحديد الأساسي والمرفق: كل صفحة إما «أساسية» (وثيقة جديدة) أو «مرفق» للوثيقة الي قبلها.
 /// الافتراضي: كل ملف مختار وثيقة (وصفحات الـPDF الوحد وياه)، والماسح وثيقة وحدة. يتذكر آخر اختيار عام.
 class GroupPagesScreen extends StatefulWidget {
-  const GroupPagesScreen({super.key, required this.groups, required this.kind, this.textReader, this.ownNames = const []});
+  const GroupPagesScreen({super.key, required this.groups, required this.kind, this.textReader, this.ownNames = const [], this.oneDoc = false});
   final List<List<File>> groups;
   final DocKind kind;
+
+  /// «كتاب ويه مرفقاته»: كلها وثيقة وحدة، والبرنامج يقترح بس أي صفحة الأصل.
+  final bool oneDoc;
 
   /// نص الصفحة (بدون إنترنت) حتى يقترح الترتيب؛ null = ما يقترح.
   final Future<String?> Function(File page)? textReader;
@@ -574,7 +592,17 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
       texts.clear();
     }
     if (!mounted) return;
-    final plan = texts.length == _pages.length ? suggestGroups(texts, widget.ownNames, outgoing: widget.kind == DocKind.outgoing) : null;
+    List<List<int>>? plan;
+    if (texts.length == _pages.length) {
+      if (widget.oneDoc) {
+        final o = pickOriginal(texts, widget.ownNames, outgoing: widget.kind == DocKind.outgoing);
+        plan = [
+          [o, for (var i = 0; i < _pages.length; i++) if (i != o) i]
+        ];
+      } else {
+        plan = suggestGroups(texts, widget.ownNames, outgoing: widget.kind == DocKind.outgoing);
+      }
+    }
     setState(() {
       _reading = false;
       if (plan != null) {
@@ -595,6 +623,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
   }
 
   Future<void> _applySaved() async {
+    if (widget.oneDoc) return;
     final mode = (await SharedPreferences.getInstance()).getString(_prefKey);
     if (!mounted || mode == null) return;
     setState(() => _setAll(mode));
@@ -604,6 +633,18 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     for (var i = 0; i < _main.length; i++) {
       _main[i] = i == 0 || mode == 'all';
     }
+  }
+
+  /// الصفحة [i] تصير أصل وثيقتها: تتبادل مكانها ويه أول صفحة بالوثيقة (الأصل القديم يصير مرفق).
+  void _makeOriginal(int i) {
+    var start = i;
+    while (start > 0 && !(_main[start])) {
+      start--;
+    }
+    final p = _pages[i];
+    _pages[i] = _pages[start];
+    _pages[start] = p;
+    _suggest = 'صارت الصفحة الأصل، والمجلد راح يكون باسم رقمها.';
   }
 
   Future<void> _remember(String mode) async => (await SharedPreferences.getInstance()).setString(_prefKey, mode);
@@ -655,7 +696,8 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(_suggest!, style: const TextStyle(fontWeight: FontWeight.w700))),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text('اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها.', style: TextStyle(fontSize: 12)),
+          child: Text('اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها. ⭐ على المرفق = هو الكتاب الأصلي.',
+              style: TextStyle(fontSize: 12)),
         ),
         Expanded(
           child: GridView.builder(
@@ -675,7 +717,22 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
                   ),
                   padding: const EdgeInsets.all(4),
                   child: Column(children: [
-                    Expanded(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
+                    Expanded(
+                      child: Stack(children: [
+                        Positioned.fill(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
+                        if (!main)
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            child: IconButton.filledTonal(
+                              key: Key('group_make_original_$i'),
+                              tooltip: 'هذا الكتاب الأصلي',
+                              icon: const Icon(Icons.star_rounded, size: 18),
+                              onPressed: () => setState(() => _makeOriginal(i)),
+                            ),
+                          ),
+                      ]),
+                    ),
                     const SizedBox(height: 4),
                     Text(labels[i],
                         textAlign: TextAlign.center,

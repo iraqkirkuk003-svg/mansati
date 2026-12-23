@@ -9,6 +9,7 @@ import 'package:nexa/core/archive/archive_learn.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/reader.dart';
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
@@ -510,6 +511,48 @@ void main() {
     expect(d.doubts, isEmpty);
     s.approve(d);
     expect(s.gradeFromText('كلمة جديدة'), d.grade);
+  });
+
+  test('تعبئة تلقائية من نص الكتاب بدون تعليم مواضع، والشك بس بالي مو واضح', () async {
+    final s = await ArchiveStore.open(root);
+    s.ownUnit = 'وحدة الاختبار الأولى';
+    final y = s.addYear(2026);
+    s.addFolder(s.addSection(y.id, 'الادارة').id, 'تعاميم', '1/2/1');
+    s.addUnit('دائرة الخدمات العامة');
+    const incoming = 'بسم الله الرحمن الرحيم\nمحدود\nالقيادة العامة\nدائرة الخدمات العامة\n(الادارة)\nالعدد/ ١/٢/١/ ٤٧٩٩\nالتاريخ : ٢٠٢٦/١٢/٢١\n'
+        'إلى/ و ت١\nالموضـوع / نقل مراتب\nنص';
+    final r = readFromText(s, incoming, 85, kind: DocKind.incoming);
+    expect(r.subject, 'نقل مراتب');
+    expect(r.date, '2026/12/21');
+    expect(plainNumber(r.number), anyOf('٤٧٩٩', '4799'));
+    expect(r.fileRef, '1/2/1');
+    expect(r.unit, 'دائرة الخدمات العامة', reason: 'سطر الترويسة يطابق المرجع');
+    expect(r.doubts.intersection({'subject', 'date', 'number', 'unit', 'fileRef'}), isEmpty);
+    expect(r.gradeText, 'محدود');
+    expect(r.doubts.contains('grade'), isTrue, reason: 'كلمة تصنيف أول مرة: اختار الصنف');
+
+    // جهة جديدة + تاريخ بخط اليد ما انقرى + ثقة قليلة
+    const unknown = 'جهة جديدة للاختبار\nالعدد/ ٣/٦١/ ----\nالتاريخ : ٢٠٢٦/١٢/<<\nالموضوع / نشر\n';
+    final u = readFromText(s, unknown, 50, kind: DocKind.incoming);
+    expect(u.unit, 'جهة جديدة للاختبار');
+    expect(u.doubts, containsAll(['unit', 'date', 'number', 'subject']));
+    expect(u.number, isEmpty, reason: 'الشرطات مو رقم، وما ياخذ رقم الاضبارة بداله');
+
+    // الدمج: المواضع المتعلّمة تغلب، والفارغ من النص
+    final a = ReadResult()..subject = 'من المواضع';
+    a.doubts.add('date');
+    final m = mergeReads(a, r);
+    expect(m.subject, 'من المواضع');
+    expect(m.date, '2026/12/21');
+    expect(m.doubts.contains('date'), isFalse, reason: 'التاريخ جاي من النص وهو واضح');
+
+    // الاعتماد يحفظ الجهة الجديدة بالمرجع
+    final f = s.folders.first;
+    final d = await s.addDoc(f, DocKind.incoming, [page1], number: '9', date: '2026/12/01', subject: 'م', unit: 'جهة جديدة للاختبار');
+    s.approve(d);
+    expect(s.matchUnit('جهة جديدة للاختبار').exact, isNotNull);
+    s.addUnit('جهة جديدة للاختبار');
+    expect(s.units.where((x) => x.name == 'جهة جديدة للاختبار').length, 1, reason: 'ما يتكرر');
   });
 }
 

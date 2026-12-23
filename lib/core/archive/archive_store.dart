@@ -537,6 +537,8 @@ class ArchiveStore {
     if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
     if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);
     learnGrade(d.gradeText, d.grade);
+    // الجهة الي اعتمدتها بالوارد تنحفظ بالمرجع (حتى المرة الجاية يعرفها بدون تنبيه)
+    if (d.kind == DocKind.incoming && d.unit.trim().isNotEmpty && matchUnit(d.unit).exact == null) addUnit(d.unit.trim());
     d.status = DocStatus.approved;
     d.approvedAt = DateTime.now();
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
@@ -704,6 +706,14 @@ class ArchiveStore {
   // ───────── المرجع ─────────
 
   RefUnit addUnit(String name, [List<String> codes = const []]) {
+    // نفس الاسم موجود: ما يتكرر (الرموز الجديدة تنضاف له)
+    final same = units.where((u) => arabicKey(u.name) == arabicKey(name)).firstOrNull;
+    if (same != null) {
+      for (final c in codes) {
+        if (c.trim().isNotEmpty && !same.codes.any((x) => arabicKey(x) == arabicKey(c))) same.codes.add(c.trim());
+      }
+      return same;
+    }
     final u = RefUnit(id: newId(), name: name.trim(), codes: [for (final c in codes) if (c.trim().isNotEmpty) c.trim()]);
     units.add(u);
     _log('إضافة وحدة للمرجع', u.name);

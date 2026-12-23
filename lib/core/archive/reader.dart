@@ -584,11 +584,145 @@ int learnFromApproved(DigitReader digits, img.Image page, DocLayout layout, Arch
 }
 
 /// نص الصفحة كامل (بدون إنترنت) بحجم معقول حتى القراءة بالهاتف تبقى سريعة.
-Future<String> readPageText(OcrEngine engine, img.Image page) async {
+Future<String> readPageText(OcrEngine engine, img.Image page) async => (await readPageOcr(engine, page)).text;
+
+Future<OcrResult> readPageOcr(OcrEngine engine, img.Image page) async {
   final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;
-  final o = await engine.recognize(_png(img.grayscale(img.Image.from(scaled))), psm: 4);
-  return o.text;
+  return engine.recognize(_png(img.grayscale(img.Image.from(scaled))), psm: 4);
 }
 
 /// قائمة المرفقات من صفحة الكتاب الأصلي ← [parseAttachmentList].
 Future<List<String>?> readAttachmentList(OcrEngine engine, img.Image page) async => parseAttachmentList(await readPageText(engine, page));
+
+/// تعبئة تلقائية من نص الكتاب كامل (بدون تعليم مواضع): «العدد»، «التاريخ»، «الموضوع»، الترويسة
+/// (الجهة)، والختم (الصنف). الي ينقرى واضح ينملي بدون شك؛ الي مو واضح ينملي إذا ممكن ويصير ⚠️
+/// حتى تأكده، وما يخمن شي ما لكاه. [conf] ثقة القراءة الكلية (أقل من [textConfidence] = شك بالنصوص).
+ReadResult readFromText(ArchiveStore store, String text, double conf, {required DocKind kind}) {
+  final r = ReadResult();
+  final lines = [for (final l in text.split(RegExp(r'\r?\n'))) l.replaceAll('ـ', '').replaceAll(RegExp('[\u200E\u200F]'), '').trim()];
+  String after(String line) {
+    final m = RegExp(r'[/:]').firstMatch(line);
+    return m == null ? line.replaceFirst(RegExp(r'^\S+\s*'), '') : line.substring(m.end);
+  }
+
+  final folders = [for (final f in store.folders) f.number];
+  var headerEnd = lines.length;
+  for (var i = 0; i < lines.length; i++) {
+    final k = arabicKey(lines[i]);
+    if (k.isEmpty) continue;
+    if (r.subject.isEmpty && RegExp(r'^ال?موضوع').hasMatch(k)) {
+      r.subject = cleanSubject(after(lines[i]));
+      if (r.subject.isEmpty || conf < textConfidence) r.doubts.add('subject');
+    } else if (r.date.isEmpty && k.startsWith('التاريخ')) {
+      final m = RegExp(r'(\d{1,4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,4})').firstMatch(westernDigits(after(lines[i])));
+      final d = m == null ? '' : normalizeDate(m[0]!);
+      if (d.isNotEmpty) {
+        r.date = d;
+      } else {
+        r.doubts.add('date');
+        r.notes['date'] = 'التاريخ ما انقرى واضح (ممكن بخط اليد): اكتبه';
+      }
+    } else if (r.number.isEmpty && k.startsWith('العدد')) {
+      if (headerEnd > i) headerEnd = i;
+      final raw = after(lines[i]);
+      final p = issueParts(raw.replaceAll(RegExp(r'[^0-9٠-٩/\s\-–.]'), ' '));
+      if (kind == DocKind.incoming) {
+        r.number = p.isEmpty ? '' : p.last;
+        r.fileRef = p.length > 1 ? (matchFolderNumber(p.take(p.length - 1).join('/'), folders) ?? p.take(p.length - 1).join('/')) : '';
+      } else {
+        final sp = splitIssueNumber(raw, fileParts: store.fileRefParts, folders: folders);
+        r.fileRef = sp.fileRef;
+        r.number = RegExp(r'^[0-9٠-٩/]+$').hasMatch(sp.docNumber) ? sp.docNumber : '';
+      }
+      // آخر جزء بعد الخط المائل مو رقم (شرطات أو خط يد ما انقرى) = رقم الوثيقة ما انقرى، ما ناخذ رقم الاضبارة بداله
+      final segs = [for (final x in westernDigits(raw).split('/')) x.trim()];
+      final last = segs.lastWhere((x) => x.isNotEmpty, orElse: () => '');
+      if (!RegExp(r'^\d+$').hasMatch(last)) {
+        if (kind == DocKind.incoming && r.number.isNotEmpty) {
+          final all = issueParts(raw.replaceAll(RegExp(r'[^0-9٠-٩/\s\-–.]'), ' '));
+          r.fileRef = matchFolderNumber(all.join('/'), folders) ?? all.join('/');
+        }
+        r.number = '';
+      }
+      // رقم الوثيقة غالباً بخط اليد: إذا ما انقرى رقم واضح = شك
+      if (r.number.isEmpty || !RegExp(r'^[0-9٠-٩]+$').hasMatch(r.number)) {
+        r.doubts.add('number');
+        r.notes['number'] = 'رقم الوثيقة (بخط اليد) ما انقرى واضح: اكتبه، والبرنامج يتعلم خطك من تعلّم مكانه';
+      }
+      if (r.fileRef.isEmpty || matchFolderNumber(r.fileRef, folders) == null) r.doubts.add('fileRef');
+    } else if (RegExp(r'^(الي|الى)\s*[/:]').hasMatch(k) && headerEnd > i) {
+      headerEnd = i;
+    }
+    // الصنف: ختم بسطر لحاله فوق (محدود/سري/مكتوم…)
+    if (r.gradeText.isEmpty && i < 6 && RegExp(r'^(محدود|سري|سري جدا|سري للغايه|مكتوم|شخصي)$').hasMatch(k)) {
+      r.gradeText = lines[i];
+      final g = store.gradeFromText(r.gradeText);
+      if (g != null) {
+        r.grade = g;
+      } else {
+        r.doubts.add('grade');
+        r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
+      }
+    }
+  }
+  if (r.subject.isEmpty) r.doubts.add('subject');
+  if (r.date.isEmpty) r.doubts.add('date');
+  if (r.number.isEmpty) r.doubts.add('number');
+  // الجهة بالوارد: سطر بالترويسة يطابق المرجع، والا آخر سطر بالترويسة (مو بين قوسين) كاقتراح للتأكيد
+  if (kind == DocKind.incoming) {
+    final head = lines.take(headerEnd).where((l) {
+      final k = arabicKey(l);
+      return k.length >= 4 &&
+          !RegExp(r'^(بسم الله|محدود|سري|مكتوم|الجيش|سور الوطن|نصر من الله|العدد|التاريخ)').hasMatch(k) &&
+          !RegExp(r'^\(.*\)$').hasMatch(l);
+    }).toList();
+    for (final l in head.reversed) {
+      final m = store.matchUnit(l);
+      if (m.exact != null) {
+        r.unit = m.exact!.name;
+        break;
+      }
+    }
+    if (r.unit.isEmpty) {
+      if (head.isNotEmpty) r.unit = cleanUnit(head.last);
+      r.doubts.add('unit');
+      final m = store.matchUnit(r.unit);
+      r.unitSuggestions = m.suggestions;
+      r.notes['unit'] = r.unit.isEmpty ? 'ما لكيت اسم الجهة بالترويسة: اكتبه' : 'تأكد من اسم الجهة (ما موجود بالمرجع بعد)';
+    }
+  }
+  return r;
+}
+
+/// يدمج قراءتين: الأولى (المواضع المتعلّمة) تغلب، والفارغ ينملي من الثانية (النص كامل).
+ReadResult mergeReads(ReadResult first, ReadResult second) {
+  final r = ReadResult()..layout = first.layout;
+  String pick(String a, String b) => a.isNotEmpty ? a : b;
+  r
+    ..fileRef = pick(first.fileRef, second.fileRef)
+    ..number = pick(first.number, second.number)
+    ..date = pick(first.date, second.date)
+    ..subject = pick(first.subject, second.subject)
+    ..unit = pick(first.unit, second.unit)
+    ..grade = pick(first.grade, second.grade)
+    ..gradeText = pick(first.gradeText, second.gradeText)
+    ..inRef = pick(first.inRef, second.inRef)
+    ..unitSuggestions = first.unitSuggestions.isNotEmpty ? first.unitSuggestions : second.unitSuggestions;
+  for (final f in {...first.doubts, ...second.doubts}) {
+    final fromFirst = switch (f) {
+      'fileRef' => first.fileRef.isNotEmpty,
+      'number' => first.number.isNotEmpty,
+      'date' => first.date.isNotEmpty,
+      'subject' => first.subject.isNotEmpty,
+      'unit' => first.unit.isNotEmpty,
+      'grade' => first.grade.isNotEmpty || first.gradeText.isNotEmpty,
+      _ => true,
+    };
+    // الحقل جاي من القراءة الأولى: شكّه منها؛ والا من الثانية
+    if (fromFirst ? first.doubts.contains(f) : second.doubts.contains(f)) r.doubts.add(f);
+  }
+  r.notes
+    ..addAll(second.notes)
+    ..addAll(first.notes);
+  return r;
+}
