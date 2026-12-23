@@ -219,7 +219,7 @@ String folderTitle(String name, String number) {
   var n = westernDigits(name).trim();
   final num = westernDigits(plainNumber(number));
   if (num.isNotEmpty) {
-    final pn = plainNumber(n);
+    final pn = plainNumber(n).replaceAll(RegExp(r'[\s)）]+$'), '');
     if (pn.endsWith(num)) n = pn.substring(0, pn.length - num.length).trim();
     n = n.replaceAll(RegExp(r'[\s(（-]+$'), '').trim();
   }
