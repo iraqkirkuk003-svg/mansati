@@ -72,7 +72,7 @@ if 'tesseract4android' not in gs:
     gs += '''
 
 dependencies {
-    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")
 }
 '''
     g.write_text(gs, encoding='utf-8')
