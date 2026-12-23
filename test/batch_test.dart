@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/batch/batch_edit.dart';
@@ -60,5 +62,33 @@ void main() {
     expect(replaceNormalized('فاطمة وفاطمه', 'فاطمه', 'زينب'), 'زينب وزينب');
     expect(replaceNormalized('رقم ١٢٣ هنا', '123', '456'), 'رقم 456 هنا');
     expect(replaceNormalized('عريف', 'نقيب', 'رائد'), isNull);
+  });
+
+  test('سيناريو كامل: تغييرين سوة على إكسل ووورد وCSV، وكل ملف ينحفظ بنوعه ويتقرا صح', () {
+    final csv = loadTableFile('list.csv',
+        Uint8List.fromList(utf8.encode('الاسم,الرتبة,المحافظة\nزيد خالد,نقيب,بغداد\nعلي حسن,جندي,بغداد\n')));
+    final files = [load('target.xlsx'), load('target.docx'), csv];
+    var total = 0;
+    for (final f in files) {
+      final hits = [
+        ...findReplace(f, 'نقيب', 'رائد'),
+        ...findReplace(f, 'بغداد', 'البصرة'),
+      ];
+      total += hits.length;
+      final bytes = applyEdits(f, hitsToEdits(hits));
+      final ext = outputExtension(f, bytes);
+      final back = loadTableFile('out.$ext', bytes);
+      final cells = [for (final sh in back.sheets) for (final r in sh.rows) ...r];
+      if (hits.any((h) => h.before == 'نقيب')) {
+        expect(cells.contains('نقيب'), isFalse, reason: '${f.name}: نقيب كلها تغيرت');
+        expect(cells.contains('رائد'), isTrue);
+      }
+      if (f == csv) {
+        expect(ext, 'csv');
+        expect(back.sheets.first.rows[1], ['زيد خالد', 'رائد', 'البصرة']);
+        expect(back.sheets.first.rows[2], ['علي حسن', 'جندي', 'البصرة']);
+      }
+    }
+    expect(total, greaterThanOrEqualTo(5));
   });
 }
