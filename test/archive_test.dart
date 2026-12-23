@@ -316,7 +316,7 @@ void main() {
     final reg = File('assets/templates/register_c.xlsx').readAsBytesSync();
     final idx = File('assets/templates/index.docx').readAsBytesSync();
     // النماذج بالبرنامج ما بيها بيانات: بس العناوين
-    final cells = loadTableFile('r.xlsx', reg).sheets.first.rows.expand((r) => r).where((v) => v.trim().isNotEmpty).toList();
+    final cells = loadTableFile('r.xlsx', reg).sheets.first.rows.expand((r) => r).map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
     expect(cells, ['ت', 'اسم الدائرة التي انشأت الوثيقة', 'رقم الوثيقة', 'تاريخ الاصدار', 'الموضوع', 'الملاحظات']);
     expect(await installBuiltinTemplates(s, reg, idx), isTrue);
     expect(await installBuiltinTemplates(s, reg, idx), isFalse, reason: 'مرة وحدة');
