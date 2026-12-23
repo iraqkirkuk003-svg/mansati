@@ -397,6 +397,9 @@ class ReadResult {
 
   /// رقم الوارد المكتوب باليد (الواردة).
   String inRef = '';
+
+  /// القراءة الأصلية للموضوع والجهة (قبل التصحيح) حتى يتعلم منها وقت الاعتماد.
+  String readSubject = '', readUnit = '';
   final doubts = <String>{};
   final notes = <String, String>{};
   List<RefUnit> unitSuggestions = const [];
@@ -533,7 +536,9 @@ String cleanSubject(String s) => s
     .replaceAll(RegExp(r'^\s*ال?موضوع\s*[/:،]?\s*'), '')
     .replaceAll(RegExp(r'\s*\n\s*'), ' ')
     .replaceAll(RegExp(r'\s+'), ' ')
-    .replaceAll(RegExp(r'^[\s./]+|[\s.]+$'), '')
+    // وسخ القراءة بالآخر: رموز أو حرف/رقم منفرد (مثل « 0 |»)
+    .replaceAll(RegExp(r'(\s+[|\\/_\-–.،,:;0Oo©®™"`~^*]{1,2})+\s*$'), '')
+    .replaceAll(RegExp(r'^[\s./|]+|[\s.|]+$'), '')
     .trim();
 
 /// اسم الجهة: الأسطر تنضم، وبدون «إلى/» والتطويل.
@@ -605,16 +610,31 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
     return m == null ? line.replaceFirst(RegExp(r'^\S+\s*'), '') : line.substring(m.end);
   }
 
+  // الكلمة المفتاحية ممكن قبلها كم حرف وسخ من القراءة (ختم، خط): ناخذ الي من الكلمة وبعد
+  String? from(String line, RegExp key) {
+    final m = key.firstMatch(line);
+    return m == null ? null : line.substring(m.start);
+  }
+
+  final subjectKey = RegExp(r'ال?موضو\s*ع');
+  final dateKey = RegExp(r'التار\s*يخ');
+  final issueKey = RegExp(r'العد\s*د\s*[/:]');
+
   final folders = [for (final f in store.folders) f.number];
   var headerEnd = lines.length;
   for (var i = 0; i < lines.length; i++) {
     final k = arabicKey(lines[i]);
     if (k.isEmpty) continue;
-    if (r.subject.isEmpty && RegExp(r'^ال?موضوع').hasMatch(k)) {
-      r.subject = cleanSubject(after(lines[i]));
-      if (r.subject.isEmpty || conf < textConfidence) r.doubts.add('subject');
-    } else if (r.date.isEmpty && k.startsWith('التاريخ')) {
-      final m = RegExp(r'(\d{1,4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,4})').firstMatch(westernDigits(after(lines[i])));
+    final subjLine = r.subject.isEmpty && !k.startsWith('كتاب') ? from(lines[i], subjectKey) : null;
+    final dateLine = r.date.isEmpty ? from(lines[i], dateKey) : null;
+    final issueLine = r.number.isEmpty && r.fileRef.isEmpty ? from(lines[i], issueKey) : null;
+    if (subjLine != null && subjLine.indexOf(RegExp(r'[/:]')) >= 0 && subjLine.indexOf(RegExp(r'[/:]')) < 14) {
+      r.subject = store.applyWordFixes(cleanSubject(after(subjLine)));
+      r.readSubject = r.subject;
+      // موثوق: القراءة واضحة، أو كل كلماته معروفة من مواضيعك السابقة
+      if (r.subject.isEmpty || (conf < textConfidence && !store.allKnown(r.subject))) r.doubts.add('subject');
+    } else if (dateLine != null) {
+      final m = RegExp(r'(\d{1,4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,4})').firstMatch(westernDigits(after(dateLine)));
       final d = m == null ? '' : normalizeDate(m[0]!);
       if (d.isNotEmpty) {
         r.date = d;
@@ -622,9 +642,9 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
         r.doubts.add('date');
         r.notes['date'] = 'التاريخ ما انقرى واضح (ممكن بخط اليد): اكتبه';
       }
-    } else if (r.number.isEmpty && k.startsWith('العدد')) {
+    } else if (issueLine != null) {
       if (headerEnd > i) headerEnd = i;
-      final raw = after(lines[i]);
+      final raw = after(issueLine);
       final p = issueParts(raw.replaceAll(RegExp(r'[^0-9٠-٩/\s\-–.]'), ' '));
       if (kind == DocKind.incoming) {
         r.number = p.isEmpty ? '' : p.last;
@@ -666,16 +686,25 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
     }
   }
   if (r.subject.isEmpty) r.doubts.add('subject');
+  if (r.fileRef.isEmpty) r.doubts.add('fileRef');
   if (r.date.isEmpty) r.doubts.add('date');
   if (r.number.isEmpty) r.doubts.add('number');
-  // الجهة بالوارد: سطر بالترويسة يطابق المرجع، والا آخر سطر بالترويسة (مو بين قوسين) كاقتراح للتأكيد
+  // الترويسة: أسطر قبل «العدد/إلى» بدون البسملة والختم والشعارات والقسم بين قوسين
+  final head = lines.take(headerEnd).where((l) {
+    final k = arabicKey(l);
+    return k.length >= 4 &&
+        !RegExp(r'^(بسم الله|محدود|سري|مكتوم|الجيش|سور الوطن|ودرعه|نصر من الله|العدد|التاريخ)').hasMatch(k) &&
+        !RegExp(r'^\(.*\)$').hasMatch(l);
+  }).toList();
+  // الصادر بدون اسم وحدتي بالمرجع: اقتراح من الترويسة للتأكيد (يثبت بعد أول اعتماد)
+  if (kind == DocKind.outgoing && store.ownUnit.trim().isEmpty && head.isNotEmpty) {
+    r.unit = cleanUnit(head.last);
+    r.readUnit = r.unit;
+    r.doubts.add('unit');
+    r.notes['unit'] = 'هذا اسم وحدتك؟ صححه إذا يحتاج؛ بعد الاعتماد يتثبت بالمرجع وما ينسأل بعد';
+  }
+  // الجهة بالوارد: سطر بالترويسة يطابق المرجع (اسم أو رمز متعلّم)، والا آخر سطر كاقتراح للتأكيد
   if (kind == DocKind.incoming) {
-    final head = lines.take(headerEnd).where((l) {
-      final k = arabicKey(l);
-      return k.length >= 4 &&
-          !RegExp(r'^(بسم الله|محدود|سري|مكتوم|الجيش|سور الوطن|نصر من الله|العدد|التاريخ)').hasMatch(k) &&
-          !RegExp(r'^\(.*\)$').hasMatch(l);
-    }).toList();
     for (final l in head.reversed) {
       final m = store.matchUnit(l);
       if (m.exact != null) {
@@ -685,6 +714,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
     }
     if (r.unit.isEmpty) {
       if (head.isNotEmpty) r.unit = cleanUnit(head.last);
+      r.readUnit = r.unit;
       r.doubts.add('unit');
       final m = store.matchUnit(r.unit);
       r.unitSuggestions = m.suggestions;
@@ -707,6 +737,8 @@ ReadResult mergeReads(ReadResult first, ReadResult second) {
     ..grade = pick(first.grade, second.grade)
     ..gradeText = pick(first.gradeText, second.gradeText)
     ..inRef = pick(first.inRef, second.inRef)
+    ..readSubject = pick(first.readSubject, second.readSubject)
+    ..readUnit = pick(first.readUnit, second.readUnit)
     ..unitSuggestions = first.unitSuggestions.isNotEmpty ? first.unitSuggestions : second.unitSuggestions;
   for (final f in {...first.doubts, ...second.doubts}) {
     final fromFirst = switch (f) {

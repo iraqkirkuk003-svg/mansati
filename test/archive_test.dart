@@ -554,5 +554,35 @@ void main() {
     s.addUnit('جهة جديدة للاختبار');
     expect(s.units.where((x) => x.name == 'جهة جديدة للاختبار').length, 1, reason: 'ما يتكرر');
   });
+
+  test('يتعلم من تصحيحك: كلمة الموضوع، شكل اسم الجهة، واسم وحدتي من أول صادرة', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '3/61');
+    // صادرة: القراءة «نشر ضيفيسة 0 |» ← الوسخ ينشال، وأنت تصحح الكلمة
+    expect(cleanSubject('الموضوع / نشر ضيفيسة 0 |'), 'نشر ضيفيسة');
+    final d = await s.addDoc(f, DocKind.outgoing, [page1], number: '2901', date: '2026/12/22', subject: 'نشر ضيفية', unit: 'وحدة الاختبار الأولى');
+    d.readVals = {'subject': 'نشر ضيفيسة', 'unit': 'وحدة الاختبار الاولى'};
+    s.approve(d);
+    expect(s.applyWordFixes('نشر ضيفيسة'), 'نشر ضيفية', reason: 'المرة الجاية يصححها وحده');
+    expect(s.ownUnit, 'وحدة الاختبار الأولى', reason: 'أول صادرة تعتمدها تثبّت اسم وحدتك');
+    expect(s.allKnown('نشر ضيفية'), isTrue);
+    // بعد التعلم: نفس القراءة بثقة قليلة ما تنبّه (كلماتها معروفة)
+    final r = readFromText(s, 'العدد/ ٣/٦١/ ٢٩٠٢\nالتاريخ : ٢٠٢٦/١٢/٢٣\nإلى/ جهة\nالموضوع / نشر ضيفيسة 0 |\n', 50, kind: DocKind.outgoing);
+    expect(r.subject, 'نشر ضيفية');
+    expect(r.doubts.contains('subject'), isFalse);
+    expect(r.fileRef, '3/61');
+    expect(plainNumber(r.number), anyOf('٢٩٠٢', '2902'));
+
+    // وارد: الجهة انقرت بشكل، وأنت اعتمدتها باسمها الكامل ← الشكل المقروء يصير رمز إلها
+    final i = await s.addDoc(f, DocKind.incoming, [page1], number: '7', date: '2026/12/01', subject: 'م', unit: 'دائرة الخدمات العامة');
+    i.readVals = {'unit': 'دائرة الخدمات'};
+    s.approve(i);
+    expect(s.matchUnit('دائرة الخدمات').exact?.name, 'دائرة الخدمات العامة');
+    // كلمة وسخ قبل «العدد» أو «الموضوع» ما تضيّعها
+    final n = readFromText(s, 'دائرة الخدمات\n© العدد/ ٣/٦١/ ٥\n' 'x الموضوع / م\n', 90, kind: DocKind.incoming);
+    expect(n.unit, 'دائرة الخدمات العامة');
+    expect(n.subject, 'م');
+    expect(n.fileRef, '3/61');
+  });
 }
 

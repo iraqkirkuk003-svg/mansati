@@ -95,6 +95,7 @@ class ArchiveDoc {
     this.gradeText = '',
     this.inRef = '',
     this.attachNames,
+    Map<String, String>? readVals,
     List<String>? pages,
     this.status = DocStatus.pending,
     Set<String>? doubts,
@@ -102,6 +103,7 @@ class ArchiveDoc {
     this.approvedAt,
     this.deletedAt,
   })  : pages = pages ?? [],
+        readVals = readVals ?? {},
         doubts = doubts ?? {};
   final String id;
   String folderId;
@@ -116,6 +118,9 @@ class ArchiveDoc {
 
   /// المرفقات حسب ما مكتوب بالكتاب الأصلي («المرفقات: (١) براءة ذمة»)، null = ما انقرى.
   List<String>? attachNames;
+
+  /// الي قراه البرنامج أول مرة (قبل تصحيحك): منه يتعلم وقت الاعتماد شنو صححت.
+  Map<String, String> readVals;
 
   /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
   final List<String> pages;
@@ -141,6 +146,7 @@ class ArchiveDoc {
         'gradeText': gradeText,
         'inRef': inRef,
         'attachNames': attachNames,
+        'readVals': readVals,
         'pages': pages,
         'status': status.name,
         'doubts': doubts.toList(),
@@ -161,6 +167,7 @@ class ArchiveDoc {
         gradeText: j['gradeText'] ?? '',
         inRef: j['inRef'] ?? '',
         attachNames: j['attachNames'] == null ? null : [for (final x in j['attachNames'] as List) '$x'],
+        readVals: {for (final e in ((j['readVals'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'},
         pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
         status: j['status'] == 'approved' ? DocStatus.approved : DocStatus.pending,
         doubts: {for (final d in (j['doubts'] as List? ?? [])) '$d'},
@@ -537,8 +544,7 @@ class ArchiveStore {
     if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
     if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);
     learnGrade(d.gradeText, d.grade);
-    // الجهة الي اعتمدتها بالوارد تنحفظ بالمرجع (حتى المرة الجاية يعرفها بدون تنبيه)
-    if (d.kind == DocKind.incoming && d.unit.trim().isNotEmpty && matchUnit(d.unit).exact == null) addUnit(d.unit.trim());
+    learnFromCorrections(d);
     d.status = DocStatus.approved;
     d.approvedAt = DateTime.now();
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
@@ -562,6 +568,63 @@ class ArchiveStore {
     if (compactKey(a).length < 3 || compactKey(a).length > 60) return;
     if (ownNames.any((n) => compactKey(n) == compactKey(a))) return;
     ownCodes = [...ownCodes, a];
+  }
+
+  // ───────── التعلم من التصحيح (وقت الاعتماد) ─────────
+
+  /// تصحيحات كلمات القراءة: كلمة انقرت غلط ← الصحيحة (مثل «ضيفيسة» ← «ضيفية»).
+  Map<String, String> get wordFixes => {for (final e in ((extra['wordFix'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
+
+  /// كلمات المواضيع المعتمدة: موضوع كل كلماته معروفة = قراءة موثوقة.
+  Set<String> get vocab => {for (final w in (extra['vocab'] as List? ?? const [])) '$w'};
+
+  /// يطبّق التصحيحات المتعلّمة على نص مقروء.
+  String applyWordFixes(String s) {
+    final fx = wordFixes;
+    if (fx.isEmpty) return s;
+    return s.split(' ').map((w) => fx[arabicKey(w)] ?? w).join(' ');
+  }
+
+  /// كل كلمات النص معروفة من مواضيع سابقة معتمدة.
+  bool allKnown(String s) {
+    final v = vocab;
+    final ws = arabicKey(s).split(' ').where((w) => w.length > 1);
+    return ws.isNotEmpty && ws.every(v.contains);
+  }
+
+  /// وقت الاعتماد: يقارن الي قراه ويه الي اعتمدته ويتعلم:
+  /// كلمات الموضوع المصححة، كلمات المواضيع، الجهة (الشكل المقروء يصير رمز إلها بالمرجع)، واسم وحدتي.
+  void learnFromCorrections(ArchiveDoc d) {
+    // كلمات الموضوع
+    final v = vocab..addAll(arabicKey(d.subject).split(' ').where((w) => w.length > 1));
+    extra['vocab'] = (v.toList()..sort()).take(5000).toList();
+    final read = d.readVals['subject'] ?? '';
+    if (read.isNotEmpty && arabicKey(read) != arabicKey(d.subject)) {
+      final a = arabicKey(read).split(' ').where((w) => w.isNotEmpty).toList();
+      final b = arabicKey(d.subject).split(' ').where((w) => w.isNotEmpty).toList();
+      // الكلمة الصحيحة تنحفظ مثل ما كتبتها (بالتاء المربوطة والهمزة…)
+      final orig = d.subject.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+      if (a.length == b.length && orig.length == b.length) {
+        final fx = wordFixes;
+        for (var i = 0; i < a.length; i++) {
+          if (a[i] != b[i] && _charSimilar(a[i], b[i]) >= 0.6) fx[a[i]] = orig[i];
+        }
+        extra['wordFix'] = fx;
+      }
+    }
+    // الجهة
+    final unit = d.unit.trim();
+    if (unit.isEmpty) return;
+    final readUnit = (d.readVals['unit'] ?? '').trim();
+    if (d.kind == DocKind.incoming) {
+      final u = matchUnit(unit).exact ?? addUnit(unit);
+      if (readUnit.isNotEmpty && arabicKey(readUnit) != arabicKey(u.name) && !u.codes.any((c) => arabicKey(c) == arabicKey(readUnit))) {
+        u.codes.add(readUnit); // المرة الجاية نفس القراءة تنعرف مباشرة
+      }
+    } else {
+      if (ownUnit.trim().isEmpty) ownUnit = unit; // أول صادرة تعتمدها تثبّت اسم وحدتك
+      if (readUnit.isNotEmpty && arabicKey(readUnit) != arabicKey(ownUnit)) learnOwnCode(readUnit);
+    }
   }
 
   // ───────── درجة التصنيف (أ/ب/ج) ─────────
@@ -747,4 +810,21 @@ double _similar(String a, String b) {
   final common = wa.intersection(wb).length;
   if (common == min(wa.length, wb.length)) return 0.6 + 0.4 * common / max(wa.length, wb.length);
   return common / max(wa.length, wb.length);
+}
+
+/// تشابه حروف بين كلمتين (0..1) — مسافة التحرير.
+double _charSimilar(String a, String b) {
+  if (a == b) return 1;
+  if (a.isEmpty || b.isEmpty) return 0;
+  final prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    var diag = prev[0];
+    prev[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final tmp = prev[j];
+      prev[j] = min(min(prev[j] + 1, prev[j - 1] + 1), diag + (a[i - 1] == b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return 1 - prev[b.length] / max(a.length, b.length);
 }

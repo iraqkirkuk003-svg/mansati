@@ -470,6 +470,10 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
   if (r.unit.isNotEmpty) d.unit = r.unit;
   d.gradeText = r.gradeText;
   if (r.inRef.isNotEmpty) d.inRef = r.inRef;
+  d.readVals = {
+    if (r.readSubject.isNotEmpty) 'subject': r.readSubject,
+    if (r.readUnit.isNotEmpty) 'unit': r.readUnit,
+  };
   if (r.grade.isNotEmpty) d.grade = r.grade;
   d.doubts
     ..clear()
