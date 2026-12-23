@@ -61,8 +61,16 @@ class ArchiveCtx {
       if (Platform.isAndroid) {
         _engine = ChannelTesseract(tessdata);
       } else if (Platform.isWindows) {
-        final exe = File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}tesseract${Platform.pathSeparator}tesseract.exe');
-        if (await exe.exists()) _engine = ProcessTesseract(exe.path, tessdata);
+        // المرفق مع البرنامج أولاً، وإذا ما موجود (نسخة تطوير) المنصّب بالجهاز
+        for (final exe in [
+          File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}tesseract${Platform.pathSeparator}tesseract.exe'),
+          File('${Platform.environment['ProgramFiles'] ?? r'C:\Program Files'}\\Tesseract-OCR\\tesseract.exe'),
+        ]) {
+          if (await exe.exists()) {
+            _engine = ProcessTesseract(exe.path, tessdata);
+            break;
+          }
+        }
       } else {
         final r = await Process.run('which', ['tesseract']);
         if (r.exitCode == 0) _engine = ProcessTesseract('${r.stdout}'.trim(), tessdata);

@@ -7,6 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nexa/app_state.dart';
+import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/reader.dart';
 import 'package:nexa/core/convert/conversions.dart';
 import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/file_kind.dart';
@@ -14,6 +16,8 @@ import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/update/android_update.dart';
 import 'package:nexa/core/update/installer.dart';
 import 'package:nexa/core/update/update_check.dart';
+import 'package:nexa/features/archive/archive_ctx.dart';
+import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:nexa/features/pdf_edit/pdf_edit_screen.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
@@ -313,5 +317,71 @@ void main() {
     expect(ok, isTrue);
     expect(took.inSeconds, lessThan(10), reason: 'ما ينتظر البرنامج الثاني');
     other.kill();
+  });
+
+  testWidgets('الأرشفة على الجهاز: قارئ العربي بدون إنترنت + شاشات القسم (اضبارة، وثيقة، تعليم المواضع)', (tester) async {
+    step('archive: open store');
+    final root = Directory('${(await getTemporaryDirectory()).path}/archive_it_${DateTime.now().millisecondsSinceEpoch}');
+    final ctx = await ArchiveCtx.open(root.path);
+    final s = ctx.store;
+    // كتاب اختبار (بيانات وهمية) يتصنع على الجهاز نفسه
+    final fonts = await loadPdfFonts();
+    final d = pw.Document();
+    d.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.Stack(children: [
+        pw.Positioned(
+            left: 150,
+            top: 250,
+            child: pw.Text('الموضوع / تعميم اداري', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: fonts.bold, fontSize: 18))),
+        pw.Positioned(
+            left: 60,
+            top: 150,
+            child: pw.Text('٨١٢/٢/٤٥', textDirection: pw.TextDirection.ltr, style: pw.TextStyle(font: fonts.bold, fontSize: 16))),
+      ]),
+    ));
+    final pdf = await PdfDocument.openData(await d.save(), sourceName: 'it_letter');
+    final p = pdf.pages.first;
+    final w = (p.width * 2.5).round(), h = (p.height * 2.5).round();
+    final r = (await p.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), width: w, height: h, backgroundColor: 0xFFFFFFFF))!;
+    final page = img.Image.fromBytes(width: r.width, height: r.height, bytes: Uint8List.fromList(r.pixels).buffer, order: img.ChannelOrder.bgra, numChannels: 4)
+        .convert(numChannels: 3);
+    r.dispose();
+    await pdf.dispose();
+    final pageFile = File('${root.path}/letter.png')..writeAsBytesSync(img.encodePng(page));
+
+    step('archive: offline arabic OCR on device');
+    final engine = await ctx.engine();
+    expect(engine, isNotNull, reason: 'قارئ العربي لازم يكون موجود على الجهاز');
+    final crop = Zone('subject', 120 / 595, 244 / 842, 440 / 595, 282 / 842).crop(page);
+    final o = await engine!.recognize(Uint8List.fromList(img.encodePng(crop)), psm: 6);
+    step('archive: ocr="${o.text}" conf=${o.confidence}');
+    expect(cleanSubject(o.text), contains('تعميم'));
+    expect(o.confidence, greaterThan(50));
+
+    step('archive: screens');
+    s.ownUnit = 'وحدة الاختبار';
+    final y = s.addYear(2026);
+    final f = s.addFolder(s.addSection(y.id, 'الادارة').id, 'تعاميم', '٤٥/٢');
+    final doc = await s.addDoc(f, DocKind.incoming, [pageFile], doubts: {'number', 'date', 'subject', 'unit'});
+    await ctx.commit();
+    await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('تعاميم'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('archive_add_out')), findsOneWidget);
+    expect(find.byKey(const Key('archive_add_in')), findsOneWidget);
+    await tester.tap(find.byKey(Key('archive_doc_${doc.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('archive_approve')), findsOneWidget);
+    // تعليم المواضع ينفتح على صورة الوثيقة
+    await tester.ensureVisible(find.byKey(const Key('archive_teach')));
+    await tester.tap(find.byKey(const Key('archive_teach')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('archive_zone_canvas')), findsOneWidget);
+    step('archive: done');
+    ArchiveCtx.close();
   });
 }
