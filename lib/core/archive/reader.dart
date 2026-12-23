@@ -890,10 +890,10 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
     }
 
     final startX = ((k.l * sx).round() - 2).clamp(0, map.width - 1);
-    final g = (map.width * 0.03).round();
+    final g = (map.width * 0.05).round();
     var x = startX, left = -1, run = 0;
-    // نتخطى الفراغ بعد الكلمة لحد أول حبر
-    while (x > 0 && !col(x) && startX - x < map.width * 0.06) {
+    // نتخطى الفراغ والنقطتين «:» بعد الكلمة لحد أول حبر حقيقي
+    while (x > 0 && !col(x) && startX - x < map.width * 0.1) {
       x--;
     }
     while (x >= 0 && run < g && startX - x < map.width * 0.45) {
