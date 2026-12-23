@@ -33,7 +33,7 @@ Future<Uint8List> exportArchiveZip(ArchiveStore s) async {
   await for (final e in s.root.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
-    if (rel.endsWith('.tmp')) continue;
+    if (rel.endsWith('.tmp') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
     out.add(ArchiveFile.bytes(zipPath(rel), await e.readAsBytes()));
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
@@ -144,13 +144,8 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
       d.pages.clear();
       s.docs.add(d);
       // الصفحات تنكتب بمكان الوثيقة الصحيح بهذا الجهاز (حتى لو اسم الاضبارة مختلف)
-      final dir = s.docPath(d);
-      for (final p in incomingPages) {
-        final name = zipPath(p).split('/').last;
-        final rel = '$dir$sep$name';
-        await writeIfMissing(rel, entry(p));
-        d.pages.add(rel);
-      }
+      await s.putPages(d, await _temps(incomingPages, entry));
+      rep.files += d.pages.length;
       rep.docs++;
       rep.changedFolders.add(s.folderOf(d));
       continue;
@@ -179,14 +174,10 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
       ..clear()
       ..addAll(d.doubts);
     // صفحات ناقصة (مرفق انضاف بالجهاز الثاني)
-    final have = {for (final p in local.pages) zipPath(p).split('/').last};
-    final dir = local.pages.isEmpty ? s.docPath(local) : File(local.pages.first).parent.path;
-    for (final p in incomingPages) {
-      final name = zipPath(p).split('/').last;
-      if (have.contains(name)) continue;
-      final rel = '$dir$sep$name';
-      await writeIfMissing(rel, entry(p));
-      local.pages.add(rel);
+    if (incomingPages.length > local.pages.length) {
+      await s.putPages(local, await _temps(incomingPages.sublist(local.pages.length), entry));
+    } else {
+      await s.place(local);
     }
     rep.updated++;
     rep.changedFolders
@@ -216,6 +207,21 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   if (s.ownUnit.isEmpty) s.ownUnit = j['ownUnit'] ?? '';
   await _mergeExtra(s, Map<String, dynamic>.from(j['extra'] as Map? ?? {}), writeIfMissing, entry);
   return rep;
+}
+
+/// ملفات مؤقتة من صفحات الحزمة (بالترتيب).
+Future<List<File>> _temps(List<String> pages, Uint8List? Function(String) entry) async {
+  final out = <File>[];
+  for (var i = 0; i < pages.length; i++) {
+    final data = entry(pages[i]);
+    if (data == null) continue;
+    final name = zipPath(pages[i]).split('/').last;
+    final ext = name.contains('.') ? name.substring(name.lastIndexOf('.')) : '.jpg';
+    final f = File('${Directory.systemTemp.path}${Platform.pathSeparator}merge_${DateTime.now().microsecondsSinceEpoch}_$i$ext');
+    await f.writeAsBytes(data, flush: true);
+    out.add(f);
+  }
+  return out;
 }
 
 /// التعلم من الجهاز الثاني ينضاف: المواضع، أشكال الأرقام، كلمات التصنيف، ربط العناوين، النماذج.

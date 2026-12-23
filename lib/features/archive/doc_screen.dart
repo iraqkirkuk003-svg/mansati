@@ -8,6 +8,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_builder.dart' show imagesToPdf, ImageFit;
 import '../../core/errors.dart';
+import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'folder_screen.dart' show applyRead, fieldName;
@@ -215,9 +216,9 @@ class _DocScreenState extends State<DocScreen> {
   Future<void> _toPdf() async {
     final imgs = [for (final p in d.pages) await File('${s.root.path}${Platform.pathSeparator}$p').readAsBytes()];
     final pdf = await imagesToPdf(imgs, fit: ImageFit.original);
-    final out = File('${s.dir(s.docPath(d)).path}${Platform.pathSeparator}${safeName(d.number.isEmpty ? 'وثيقة' : d.number)}.pdf');
-    await out.writeAsBytes(pdf, flush: true);
-    _snack('انحفظ PDF بمجلد الوثيقة (الصور الأصلية باقية)');
+    if (!mounted) return;
+    // ينحفظ أو يتشارك وين ما تريد (ما ينضاف ملف داخل الأرشيف حتى يبقى ترتيبه: ملف أو مجلد باسم الرقم)
+    await deliverOutputs(context, [('${safeName(d.number.isEmpty ? 'وثيقة' : d.number)} (${d.kind.label}).pdf', pdf)], title: 'PDF الوثيقة');
   }
 
   /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.

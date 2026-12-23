@@ -328,7 +328,8 @@ class ArchiveStore {
     return _sep(_sep('${yearOf(s).year}', safeName(s.name)), safeName('${f.name} - ${f.number}'));
   }
 
-  /// مجلد الوثيقة: باسم رقمها (وإذا ما عندها رقم بعد: «بدون رقم» + معرّفها).
+  /// اسم الوثيقة بالاضبارة: رقمها والنوع (وإذا ما عندها رقم بعد: «بدون رقم» + معرّفها).
+  /// كتاب بدون مرفقات = ملف بهذا الاسم مباشرة بالاضبارة؛ ويه مرفقات = مجلد بهذا الاسم بيه الأصل والمرفقات.
   String docPath(ArchiveDoc d) {
     final base = d.number.trim().isEmpty ? 'بدون رقم ${d.id.substring(0, 6)}' : safeName(d.number);
     return _sep(folderPath(folderOf(d)), '$base (${d.kind.label})');
@@ -367,49 +368,107 @@ class ArchiveStore {
   }
 
   Future<void> _storePages(ArchiveDoc d, List<File> pages) async {
-    final rel = docPath(d);
-    final target = dir(rel);
-    await target.create(recursive: true);
-    for (var i = 0; i < pages.length; i++) {
-      final src = pages[i];
-      final ext = src.path.contains('.') ? src.path.substring(src.path.lastIndexOf('.')) : '.jpg';
-      final name = i == 0 ? 'الصفحة الأولى$ext' : 'مرفق $i$ext';
-      await src.copy(_sep(target.path, name));
-      d.pages.add(_sep(rel, name));
+    await _stage(d, pages);
+    await place(d);
+  }
+
+  /// يضيف صفحات لوثيقة (للدمج من جهاز ثاني) ويرتبها بمكانها.
+  Future<void> putPages(ArchiveDoc d, List<File> files) async {
+    await _stage(d, files);
+    await place(d);
+  }
+
+  /// نسخ الملفات لمكان مؤقت داخل الأرشيف (الأصل ما يتغير)، والترتيب النهائي يسويه [place].
+  Future<void> _stage(ArchiveDoc d, List<File> files) async {
+    final tmp = dir(_sep('.nexa_archive', 'staging'));
+    await tmp.create(recursive: true);
+    for (final src in files) {
+      final name = '${newId()}${_ext(src.path)}';
+      await src.copy(_sep(tmp.path, name));
+      d.pages.add(_sep(_sep('.nexa_archive', 'staging'), name));
     }
+  }
+
+  static String _ext(String path) {
+    final base = path.split(RegExp(r'[\\/]')).last;
+    final i = base.lastIndexOf('.');
+    return i > 0 ? base.substring(i) : '.jpg';
+  }
+
+  /// المسارات المطلوبة لصفحات الوثيقة حسب القاعدة: بدون مرفقات ← «812 (صادرة).jpg» بالاضبارة؛
+  /// ويه مرفقات ← مجلد «812 (صادرة)» بيه «812.jpg» (الأصل) و«مرفق 1.jpg»…
+  List<String> layoutFor(ArchiveDoc d) {
+    final base = docPath(d);
+    if (d.pages.length <= 1) return [for (final p in d.pages) '$base${_ext(p)}'];
+    final name = d.number.trim().isEmpty ? 'الكتاب' : safeName(d.number);
+    return [for (var i = 0; i < d.pages.length; i++) _sep(base, i == 0 ? '$name${_ext(d.pages[i])}' : 'مرفق $i${_ext(d.pages[i])}')];
+  }
+
+  /// يرتب ملفات الوثيقة بمكانها حسب القاعدة (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الاضبارة).
+  /// ما يكتب فوق ملف ثاني: إذا الاسم مأخوذ يصير «(2)».
+  Future<void> place(ArchiveDoc d) async {
+    final want = layoutFor(d);
+    final oldDirs = <String>{for (final p in d.pages) File(p).parent.path};
+    final moving = <int, File>{};
+    for (var i = 0; i < d.pages.length; i++) {
+      if (d.pages[i] == want[i]) continue;
+      final src = File(_sep(root.path, d.pages[i]));
+      if (!await src.exists()) continue;
+      // مرحلتين حتى ما يتصادم اسم جديد ويه اسم قديم بنفس الوثيقة
+      final tmp = dir(_sep('.nexa_archive', 'staging'));
+      await tmp.create(recursive: true);
+      moving[i] = await src.rename(_sep(tmp.path, 'mv_${newId()}${_ext(src.path)}'));
+    }
+    for (final e in moving.entries) {
+      var rel = want[e.key];
+      var dst = File(_sep(root.path, rel));
+      var n = 2;
+      while (await dst.exists()) {
+        final ext = _ext(want[e.key]);
+        rel = '${want[e.key].substring(0, want[e.key].length - ext.length)} ($n)$ext';
+        dst = File(_sep(root.path, rel));
+        n++;
+      }
+      await dst.parent.create(recursive: true);
+      await e.value.rename(dst.path);
+      d.pages[e.key] = rel;
+    }
+    // مجلد قديم صار فارغ (مثلاً الوثيقة انتقلت، أو ما بقى بيها مرفقات) ينشال
+    final keep = {for (final f in folders) folderPath(f)};
+    for (final o in oldDirs) {
+      if (keep.contains(o) || o.startsWith('.nexa_archive')) continue;
+      final dd = dir(o);
+      try {
+        if (await dd.exists() && await dd.list().isEmpty) await dd.delete();
+      } catch (_) {}
+    }
+  }
+
+  /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).
+  Future<void> relayoutAll() async {
+    if (extra['layoutV'] == 2) return;
+    for (final d in docs) {
+      try {
+        await place(d);
+      } catch (_) {}
+    }
+    extra['layoutV'] = 2;
+    await save();
   }
 
   /// يضيف مرفقات لوثيقة موجودة (كتاب مرفق، صورة كتاب…): تنحفظ ويه الأصل بنفس مجلد الوثيقة
   /// «مرفق n» بالتسلسل بعد آخر مرفق.
   Future<int> addAttachments(ArchiveDoc d, List<File> files) async {
     if (files.isEmpty) return 0;
-    final rel = d.pages.isEmpty ? docPath(d) : File(d.pages.first).parent.path;
-    final target = dir(rel);
-    await target.create(recursive: true);
-    var n = 0;
-    for (final p in d.pages) {
-      final m = RegExp(r'مرفق (\d+)').firstMatch(p.split(RegExp(r'[\\/]')).last);
-      if (m != null && int.parse(m[1]!) > n) n = int.parse(m[1]!);
-    }
-    if (d.pages.isEmpty) {
-      await _storePages(d, files);
-      return files.length;
-    }
-    for (final src in files) {
-      n++;
-      final ext = src.path.contains('.') ? src.path.substring(src.path.lastIndexOf('.')) : '.jpg';
-      final name = 'مرفق $n$ext';
-      await src.copy(_sep(target.path, name));
-      d.pages.add(_sep(rel, name));
-    }
-    _log('إضافة مرفق', '${rtlNumber(d.number)}: ${files.length}');
+    await _stage(d, files);
+    await place(d);
+    _log('إضافة مرفق', '${d.number.isEmpty ? d.id : rtlNumber(d.number)}: ${files.length}');
     return files.length;
   }
 
   /// تعديل حقول وثيقة. إذا تغير رقمها أو اضبارتها أو نوعها، مجلدها ينتقل معها.
   Future<void> updateDoc(ArchiveDoc d,
       {String? number, String? fileRef, String? date, String? subject, String? unit, DocKind? kind, ArchiveFolder? folder}) async {
-    final before = docPath(d);
     final changes = <String>[];
     void ch(String field, String old, String now) {
       if (old != now) changes.add('$field: «$old» ← «$now»');
@@ -449,26 +508,8 @@ class ArchiveStore {
       d.folderId = folder.id;
       d.doubts.remove('folder');
     }
-    final after = docPath(d);
-    if (after != before) await _move(d, before, after);
+    await place(d);
     if (changes.isNotEmpty) _log('تعديل وثيقة', changes.join('، '));
-  }
-
-  Future<void> _move(ArchiveDoc d, String from, String to) async {
-    final src = dir(from), dst = dir(to);
-    if (!await src.exists()) return;
-    var target = dst;
-    var n = 2;
-    while (await target.exists()) {
-      target = Directory('${dst.path} ($n)');
-      n++;
-    }
-    await target.parent.create(recursive: true);
-    await src.rename(target.path);
-    final rel = target.path.substring(root.path.length + 1);
-    for (var i = 0; i < d.pages.length; i++) {
-      d.pages[i] = d.pages[i].replaceFirst(from, rel);
-    }
   }
 
   /// الحقول الي لازم تكتمل قبل الاعتماد.
@@ -594,8 +635,12 @@ class ArchiveStore {
         ? [only]
         : [for (final d in trashed) if (t.difference(d.deletedAt!).inDays >= trashDays) d];
     for (final d in gone) {
+      for (final p in d.pages) {
+        final f = File(_sep(root.path, p));
+        if (await f.exists()) await f.delete();
+      }
       final folder = dir(docPath(d));
-      if (await folder.exists()) await folder.delete(recursive: true);
+      if (await folder.exists() && await folder.list().isEmpty) await folder.delete();
       docs.remove(d);
       _log('حذف نهائي', d.number.isEmpty ? d.id : rtlNumber(d.number));
     }

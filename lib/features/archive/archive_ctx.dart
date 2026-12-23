@@ -33,6 +33,7 @@ class ArchiveCtx {
   static Future<ArchiveCtx> open(String root) async {
     final s = await ArchiveStore.open(Directory(root));
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
+    await s.relayoutAll(); // الترتيب الجديد: ملف وحده إذا بدون مرفقات، ومجلد إذا وياه مرفقات
     await (await SharedPreferences.getInstance()).setString(_key, root);
     return _current = ArchiveCtx._(s);
   }

@@ -77,10 +77,17 @@ void main() {
     expect(out.unit, 'وحدة الاختبار الأولى');
     expect(out.pages.length, 2);
     expect(File('${root.path}/${out.pages.first}').existsSync(), isTrue);
-    expect(out.pages.first, contains('الصفحة الأولى'));
-    expect(out.pages[1], contains('مرفق 1'));
+    // ويه مرفق: مجلد باسم رقم الوثيقة بيه الأصل باسم الرقم + المرفق
+    final sep = Platform.pathSeparator;
+    expect(out.pages.first, '${s.docPath(out)}$sep٨١٢.jpg');
+    expect(out.pages[1], '${s.docPath(out)}${sep}مرفق 1.jpg');
+    expect(s.docPath(out), endsWith('٨١٢ (صادرة)'));
     expect(page1.existsSync(), isTrue, reason: 'الأصل ما يتغير');
     final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '٥٣٠', subject: 'طلب', unit: 'دائرة الخدمات', doubts: {'date'});
+    // بدون مرفق: ملف وحده بالاضبارة باسم رقمه، بدون مجلد
+    expect(inc.pages.single, '${s.docPath(inc)}.jpg');
+    expect(Directory('${root.path}$sep${s.docPath(inc)}').existsSync(), isFalse);
+    expect(File('${root.path}$sep${inc.pages.single}').existsSync(), isTrue);
     expect(s.seqOf(out), 0, reason: 'ما معتمدة بعد');
     expect(() => s.approve(inc), throwsStateError, reason: 'التاريخ ناقص');
     await s.updateDoc(inc, date: '2026/12/20');
@@ -107,10 +114,10 @@ void main() {
     s.restore(list[1]);
     expect(s.seqOf(list[1]), 4, reason: 'ترجع بآخر التسلسل');
     s.trash(list[0]);
-    final folder = Directory('${root.path}/${s.docPath(list[0])}');
-    expect(folder.existsSync(), isTrue);
+    final file = File('${root.path}/${list[0].pages.single}');
+    expect(file.existsSync(), isTrue);
     expect(await s.purge(now: DateTime.now().add(const Duration(days: 31))), 1);
-    expect(folder.existsSync(), isFalse);
+    expect(file.existsSync(), isFalse);
     expect(s.docs.length, 3);
   });
 
@@ -400,7 +407,22 @@ void main() {
     final d = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
     expect(await s.addAttachments(d, [page1, page2]), 2);
     final names = [for (final p in d.pages) p.split(RegExp(r'[\\/]')).last];
-    expect(names, ['الصفحة الأولى.jpg', 'مرفق 1.jpg', 'مرفق 2.jpg', 'مرفق 3.jpg']);
+    expect(names, ['812.jpg', 'مرفق 1.jpg', 'مرفق 2.jpg', 'مرفق 3.jpg']);
+    // كتاب بدون مرفق، وبعدين ينضافله مرفق: يتحول من ملف وحده لمجلد
+    final single = await s.addDoc(f, DocKind.incoming, [page1], number: '45');
+    final was = File('${root.path}${Platform.pathSeparator}${single.pages.single}');
+    expect(single.pages.single, '${s.docPath(single)}.jpg');
+    await s.addAttachments(single, [page2]);
+    expect(was.existsSync(), isFalse);
+    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}45.jpg');
+    expect(single.pages[1], '${s.docPath(single)}${Platform.pathSeparator}مرفق 1.jpg');
+    for (final p in single.pages) {
+      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
+    }
+    // تغيير الرقم: المجلد والأصل يتسمون، والمجلد القديم الفارغ ينشال
+    await s.updateDoc(single, number: '46');
+    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}46.jpg');
+    expect(Directory('${root.path}${Platform.pathSeparator}${s.folderPath(f)}${Platform.pathSeparator}45 (واردة)').existsSync(), isFalse);
     for (final p in d.pages) {
       expect(p, startsWith(s.docPath(d)));
       expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
