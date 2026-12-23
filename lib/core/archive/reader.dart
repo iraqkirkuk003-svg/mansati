@@ -704,7 +704,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
         !dateKey.hasMatch(l) &&
         !issueKey.hasMatch(l) &&
         !l.contains(RegExp(r'[()]')) && // القسم بين قوسين مثل «(الحركات)»
-        RegExp(r'^[\u0600-\u06FF\s]+$').hasMatch(l));
+        RegExp(r'^[\u0600-\u06FF\s]+$').hasMatch(l);
   }).toList();
   // الجهة تنكتب بس إذا سطر بالترويسة يطابق المرجع (اسم أو شكل متعلّم من تصحيح سابق).
   // غير هيج تبقى فارغة + تنبيه (ما نكتب قراءة مو أكيدة)، والسطر المقروء ينحفظ حتى يتعلم من تصحيحك.
