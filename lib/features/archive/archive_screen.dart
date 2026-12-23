@@ -78,7 +78,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               leading: const Icon(Icons.drive_folder_upload_rounded),
               title: const Text('اختار أي مكان (مثل هارد خارجي)'),
               onTap: () async {
-                final p = await FilePicker.platform.getDirectoryPath(dialogTitle: 'اختار مجلد الأرشيف');
+                final p = await FilePicker.getDirectoryPath(dialogTitle: 'اختار مجلد الأرشيف');
                 if (ctx.mounted) Navigator.pop(ctx, p);
               },
             ),

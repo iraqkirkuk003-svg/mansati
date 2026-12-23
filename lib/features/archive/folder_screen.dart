@@ -82,13 +82,13 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       groups.add(files);
     } else {
-      final r = await FilePicker.platform.pickFiles(
+      final r = await FilePicker.pickFiles(
         allowMultiple: true,
         type: FileType.custom,
         allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
         dialogTitle: 'اختار الوثائق',
       );
-      final paths = [for (final f in r?.files ?? const <PlatformFile>[]) if (f.path != null) f.path!];
+      final paths = <String>[for (final f in r?.files ?? const <PlatformFile>[]) if (f.path != null) f.path!];
       if (paths.isEmpty) return;
       if (src == 'one') {
         groups.add(await pagesFromFiles(paths));
@@ -141,7 +141,7 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   Future<void> _template() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
+    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
     final p = r?.files.firstOrNull;
     if (p?.path == null || !mounted) return;
     final bytes = await File(p!.path!).readAsBytes();
