@@ -82,7 +82,9 @@ void main() {
       final crop = layout.zone('subject')!.crop(page1);
       File('${out.path}/subject_crop.png').writeAsBytesSync(img.encodePng(crop));
       final raw = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata']);
-      expect(r1.subject, contains('تعميم'), reason: 'الموضوع المطبوع: ${r1.subject} | مباشر: ${raw.stdout} | ${raw.stderr}');
+      final ver = await Process.run(tesseract!, ['--list-langs', '--tessdata-dir', 'assets/tessdata']);
+      expect(r1.subject, contains('تعميم'),
+          reason: 'الموضوع المطبوع: ${r1.subject} | مباشر: ${raw.exitCode} «${raw.stdout}» «${raw.stderr}» | لغات: ${ver.stdout} ${ver.stderr} | ${Directory.current.path}');
     }
 
     // ٢) المستخدم يكتب القيم الصحيحة ويعتمد ← القارئ يتعلم
