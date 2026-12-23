@@ -88,11 +88,11 @@ TemplateMap defaultTemplateMap(String file) => TemplateMap(
 /// قيمة حقل بالسجل (الأرقام بين الخطوط المائلة تبقى من اليمين مثل الورقة).
 String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch (field) {
       'seq' => '$seq',
-      'unit' => westernDigits(d.unit),
+      'unit' => d.unit,
       // أرقام إنكليزية (1 2 3) مثل النموذج، وبترتيب الورقة من اليمين لليسار
       'number' => rtlNumber(westernDigits(d.number)),
       'date' => d.date,
-      'subject' => westernDigits(d.subject),
+      'subject' => d.subject,
       'kind' => d.kind.label,
       'fileRef' => rtlNumber(westernDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
       _ => '',
