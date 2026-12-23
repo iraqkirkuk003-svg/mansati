@@ -375,9 +375,12 @@ void main() {
     expect(find.byKey(const Key('archive_add_in')), findsOneWidget);
     await tester.tap(find.byKey(Key('archive_doc_${doc.id}')));
     await tester.pumpAndSettle();
+    // بالهاتف الأزرار تحت القائمة: ننزل مثل المستخدم
+    final list = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(find.byKey(const Key('archive_approve')), 250, scrollable: list);
     expect(find.byKey(const Key('archive_approve')), findsOneWidget);
     // تعليم المواضع ينفتح على صورة الوثيقة
-    await tester.ensureVisible(find.byKey(const Key('archive_teach')));
+    await tester.scrollUntilVisible(find.byKey(const Key('archive_teach')), -250, scrollable: list);
     await tester.tap(find.byKey(const Key('archive_teach')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('archive_zone_canvas')), findsOneWidget);
