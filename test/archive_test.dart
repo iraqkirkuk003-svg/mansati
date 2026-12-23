@@ -500,5 +500,16 @@ void main() {
     final names = newDir.listSync().whereType<File>().map((e) => e.uri.pathSegments.last).where((n) => n.startsWith('اضبارة ')).toList();
     expect(names, [now.uri.pathSegments.last], reason: 'السجل باسمه القديم انشال');
   });
+
+  test('تأكيد الصنف نفسه يرفع الشك (حتى ما ينقفل الاعتماد)', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
+    final d = await s.addDoc(f, DocKind.outgoing, [page1], number: '5', date: '2026/12/01', subject: 'م', unit: 'و', doubts: {'grade'});
+    d.gradeText = 'كلمة جديدة';
+    s.setGrade(d, d.grade);
+    expect(d.doubts, isEmpty);
+    s.approve(d);
+    expect(s.gradeFromText('كلمة جديدة'), d.grade);
+  });
 }
 

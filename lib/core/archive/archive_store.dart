@@ -614,10 +614,12 @@ class ArchiveStore {
 
   /// يغيّر صنف وثيقة (مع سجل).
   void setGrade(ArchiveDoc d, String grade) {
-    if (!grades.contains(grade) || d.grade == grade) return;
+    if (!grades.contains(grade)) return;
+    // حتى لو نفس الصنف: اختياره = تأكيد (يرفع الشك)
+    d.doubts.remove('grade');
+    if (d.grade == grade) return;
     _log('تغيير الصنف', '${rtlNumber(d.number)}: «${d.grade}» ← «$grade»');
     d.grade = grade;
-    d.doubts.remove('grade');
   }
 
   /// الوثائق المعتمدة لاضبارة بالتسلسل (1 لآخر وحدة)، صادرة وواردة بنفس الجدول.

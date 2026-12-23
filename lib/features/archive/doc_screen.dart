@@ -509,7 +509,12 @@ class _DocScreenState extends State<DocScreen> {
           onSelectionChanged: (v) => setState(() => s.setGrade(d, v.first)),
         ),
         if (d.doubts.contains('grade')) ...[
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
+          IconButton(
+              key: const Key('archive_grade_ok'),
+              tooltip: 'تأكيد الصنف',
+              icon: const Icon(Icons.check_circle_outline_rounded),
+              onPressed: () => setState(() => s.setGrade(d, d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade))),
           Expanded(child: Text(_notes['grade'] ?? 'اختار الصنف', style: TextStyle(color: Theme.of(context).colorScheme.error))),
         ],
       ]),
