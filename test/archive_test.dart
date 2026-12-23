@@ -534,7 +534,8 @@ void main() {
     // جهة جديدة + تاريخ بخط اليد ما انقرى + ثقة قليلة
     const unknown = 'جهة جديدة للاختبار\nالعدد/ ٣/٦١/ ----\nالتاريخ : ٢٠٢٦/١٢/<<\nالموضوع / نشر\n';
     final u = readFromText(s, unknown, 50, kind: DocKind.incoming);
-    expect(u.unit, 'جهة جديدة للاختبار');
+    expect(u.unit, isEmpty, reason: 'جهة مو بالمرجع: ما تنكتب قراءة مو أكيدة');
+    expect(u.readUnit, 'جهة جديدة للاختبار', reason: 'تنحفظ حتى يتعلم من تصحيحك');
     expect(u.doubts, containsAll(['unit', 'date', 'number', 'subject']));
     expect(u.number, isEmpty, reason: 'الشرطات مو رقم، وما ياخذ رقم الاضبارة بداله');
 
@@ -583,6 +584,31 @@ void main() {
     expect(n.unit, 'دائرة الخدمات العامة');
     expect(n.subject, 'م');
     expect(n.fileRef, '3/61');
+  });
+
+  test('قراءة حقيقية بوسخ (تطويل انقرى «س»): ما يكتب شي غلط', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '3/61');
+    // شكل القراءة الحقيقي من كتاب مطبوع بخط عريض صغير
+    const text = 'نيسادة عمليسسات الاختبار\nفوج المشسة الثانسي\nالحركات)\nالعسدد/ 1/6 ا المي2>\nالشاريسخ :7.51/15\n'
+        'إلى/ جهة للاختبار\nالموضوع / نشر ضيفية\n';
+    final r = readFromText(s, text, 60, kind: DocKind.outgoing);
+    expect(r.unit, isEmpty, reason: 'ما ياخذ سطر التاريخ الغلط كاسم وحدة');
+    expect(r.fileRef, isEmpty, reason: '1/6 ما يطابق اضبارة: ما ينكتب');
+    expect(r.number, isEmpty);
+    expect(r.date, isEmpty, reason: 'تاريخ ناقص = فارغ');
+    expect(r.doubts, containsAll(['fileRef', 'number', 'date', 'unit']));
+    expect(r.subject, 'نشر ضيفية');
+    expect(r.readUnit, 'فوج المشسة الثانسي');
+    expect(r.notes['teach'], isNotNull);
+    // بعد ما تكتب اسم وحدتك وتعتمد: يتعلم وتنكتب وحدها
+    final d = await s.addDoc(f, DocKind.outgoing, [page1], number: '2901', date: '2026/12/22', subject: 'نشر ضيفية', unit: 'فوج المشاة الثاني');
+    d.readVals = {'unit': r.readUnit, 'subject': r.subject};
+    s.approve(d);
+    expect(s.ownUnit, 'فوج المشاة الثاني');
+    expect(s.ownCodes, contains('فوج المشسة الثانسي'));
+    expect(fuzzyKeyword('العدد').hasMatch('العسدد/'), isTrue);
+    expect(fuzzyKeyword('التاريخ').hasMatch('التاريسخ :'), isTrue);
   });
 }
 

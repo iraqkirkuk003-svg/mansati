@@ -616,9 +616,10 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
     return m == null ? null : line.substring(m.start);
   }
 
-  final subjectKey = RegExp(r'ال?موضو\s*ع');
-  final dateKey = RegExp(r'التار\s*يخ');
-  final issueKey = RegExp(r'العد\s*د\s*[/:]');
+  // القراءة تحوّل التطويل (ـــ) لحرف «س» أحياناً («العسدد»، «الشاريسخ»): الكلمات المفتاحية تتحمله
+  final subjectKey = fuzzyKeyword('الموضوع');
+  final dateKey = RegExp('(${fuzzyKeyword('التاريخ').pattern}|${fuzzyKeyword('الشاريخ').pattern})');
+  final issueKey = RegExp('${fuzzyKeyword('العدد').pattern}[\\s]*[/:]');
 
   final folders = [for (final f in store.folders) f.number];
   var headerEnd = lines.length;
@@ -634,7 +635,9 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       // موثوق: القراءة واضحة، أو كل كلماته معروفة من مواضيعك السابقة
       if (r.subject.isEmpty || (conf < textConfidence && !store.allKnown(r.subject))) r.doubts.add('subject');
     } else if (dateLine != null) {
-      final m = RegExp(r'(\d{1,4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,4})').firstMatch(westernDigits(after(dateLine)));
+      // تاريخ كامل بسنة 4 أرقام بس (رقم ناقص أو خط يد ما انقرى = فارغ + تنبيه، بدون تخمين)
+      final m = RegExp(r'(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?!\d)|(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})')
+          .firstMatch(westernDigits(after(dateLine)));
       final d = m == null ? '' : normalizeDate(m[0]!);
       if (d.isNotEmpty) {
         r.date = d;
@@ -648,11 +651,14 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       final p = issueParts(raw.replaceAll(RegExp(r'[^0-9٠-٩/\s\-–.]'), ' '));
       if (kind == DocKind.incoming) {
         r.number = p.isEmpty ? '' : p.last;
+        // الوارد: رقم اضبارة الجهة المرسلة (مو اضبارتنا) — ينحفظ إذا مقروء أرقام بس
         r.fileRef = p.length > 1 ? (matchFolderNumber(p.take(p.length - 1).join('/'), folders) ?? p.take(p.length - 1).join('/')) : '';
       } else {
+        // الصادر: رقم الاضبارة لازم يطابق اضبارة موجودة عندك، والا ما ينكتب (ممكن مقروء غلط)
         final sp = splitIssueNumber(raw, fileParts: store.fileRefParts, folders: folders);
-        r.fileRef = sp.fileRef;
-        r.number = RegExp(r'^[0-9٠-٩/]+$').hasMatch(sp.docNumber) ? sp.docNumber : '';
+        final matched = matchFolderNumber(sp.fileRef, folders) != null;
+        r.fileRef = matched ? sp.fileRef : '';
+        r.number = matched && RegExp(r'^[0-9٠-٩]+$').hasMatch(sp.docNumber) ? sp.docNumber : '';
       }
       // آخر جزء بعد الخط المائل مو رقم (شرطات أو خط يد ما انقرى) = رقم الوثيقة ما انقرى، ما ناخذ رقم الاضبارة بداله
       final segs = [for (final x in westernDigits(raw).split('/')) x.trim()];
@@ -664,8 +670,8 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
         }
         r.number = '';
       }
-      // رقم الوثيقة غالباً بخط اليد: إذا ما انقرى رقم واضح = شك
-      if (r.number.isEmpty || !RegExp(r'^[0-9٠-٩]+$').hasMatch(r.number)) {
+      // رقم الوثيقة غالباً بخط اليد: إذا ما انقرى رقم واضح، أو القراءة مو قوية = شك
+      if (r.number.isEmpty || !RegExp(r'^[0-9٠-٩]+$').hasMatch(r.number) || conf < 80) {
         r.doubts.add('number');
         r.notes['number'] = 'رقم الوثيقة (بخط اليد) ما انقرى واضح: اكتبه، والبرنامج يتعلم خطك من تعلّم مكانه';
       }
@@ -689,21 +695,19 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
   if (r.fileRef.isEmpty) r.doubts.add('fileRef');
   if (r.date.isEmpty) r.doubts.add('date');
   if (r.number.isEmpty) r.doubts.add('number');
-  // الترويسة: أسطر قبل «العدد/إلى» بدون البسملة والختم والشعارات والقسم بين قوسين
+  // الترويسة: أسطر كلمات بس قبل «العدد/إلى» (بدون البسملة والختم والشعارات والقسم بين قوسين،
+  // وبدون أي سطر بيه أرقام أو رموز — مثل سطر تاريخ انقرى غلط)
   final head = lines.take(headerEnd).where((l) {
     final k = arabicKey(l);
     return k.length >= 4 &&
-        !RegExp(r'^(بسم الله|محدود|سري|مكتوم|الجيش|سور الوطن|ودرعه|نصر من الله|العدد|التاريخ)').hasMatch(k) &&
-        !RegExp(r'^\(.*\)$').hasMatch(l);
+        !RegExp(r'^(بسم الله|محدود|سري|مكتوم|الجيش|سور الوطن|ودرعه|نصر من الله)').hasMatch(k) &&
+        !dateKey.hasMatch(l) &&
+        !issueKey.hasMatch(l) &&
+        !l.contains(RegExp(r'[()]')) && // القسم بين قوسين مثل «(الحركات)»
+        RegExp(r'^[\u0600-\u06FF\s]+$').hasMatch(l));
   }).toList();
-  // الصادر بدون اسم وحدتي بالمرجع: اقتراح من الترويسة للتأكيد (يثبت بعد أول اعتماد)
-  if (kind == DocKind.outgoing && store.ownUnit.trim().isEmpty && head.isNotEmpty) {
-    r.unit = cleanUnit(head.last);
-    r.readUnit = r.unit;
-    r.doubts.add('unit');
-    r.notes['unit'] = 'هذا اسم وحدتك؟ صححه إذا يحتاج؛ بعد الاعتماد يتثبت بالمرجع وما ينسأل بعد';
-  }
-  // الجهة بالوارد: سطر بالترويسة يطابق المرجع (اسم أو رمز متعلّم)، والا آخر سطر كاقتراح للتأكيد
+  // الجهة تنكتب بس إذا سطر بالترويسة يطابق المرجع (اسم أو شكل متعلّم من تصحيح سابق).
+  // غير هيج تبقى فارغة + تنبيه (ما نكتب قراءة مو أكيدة)، والسطر المقروء ينحفظ حتى يتعلم من تصحيحك.
   if (kind == DocKind.incoming) {
     for (final l in head.reversed) {
       final m = store.matchUnit(l);
@@ -713,13 +717,20 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       }
     }
     if (r.unit.isEmpty) {
-      if (head.isNotEmpty) r.unit = cleanUnit(head.last);
-      r.readUnit = r.unit;
+      if (head.isNotEmpty) r.readUnit = cleanUnit(head.last);
       r.doubts.add('unit');
-      final m = store.matchUnit(r.unit);
-      r.unitSuggestions = m.suggestions;
-      r.notes['unit'] = r.unit.isEmpty ? 'ما لكيت اسم الجهة بالترويسة: اكتبه' : 'تأكد من اسم الجهة (ما موجود بالمرجع بعد)';
+      r.unitSuggestions = head.isEmpty ? const [] : store.matchUnit(head.last).suggestions;
+      r.notes['unit'] = 'اكتب اسم الجهة (أو اختاره من الاقتراحات): بعد الاعتماد يتعلم شكلها بالكتاب ويعرفها المرة الجاية';
     }
+  } else {
+    if (head.isNotEmpty) r.readUnit = cleanUnit(head.last);
+    if (store.ownUnit.trim().isEmpty) {
+      r.doubts.add('unit');
+      r.notes['unit'] = 'اكتب اسم وحدتك مرة وحدة: بعد الاعتماد يتثبت بالمرجع وينكتب وحده بكل صادرة';
+    }
+  }
+  if (r.doubts.any(const {'number', 'date', 'fileRef'}.contains)) {
+    r.notes['teach'] = 'الأرقام الصغيرة وخط اليد ما تنقرى زين من الصفحة كاملة: «علّم المواضع» مرة وحدة لهذا الشكل حتى يقراها ويتعلمها';
   }
   return r;
 }
@@ -758,3 +769,20 @@ ReadResult mergeReads(ReadResult first, ReadResult second) {
     ..addAll(first.notes);
   return r;
 }
+
+/// كلمة مفتاحية تتحمل أخطاء القراءة الشائعة: تطويل انقرى «س» أو فراغ بين الحروف، والهمزات.
+RegExp fuzzyKeyword(String word) {
+  final norm = word.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ى', 'ي');
+  final parts = <String>[];
+  for (final ch in norm.split('')) {
+    final c = switch (ch) {
+      'ا' => '[اأإآ]',
+      'ي' => '[يى]',
+      'ه' => '[هة]',
+      _ => RegExp.escape(ch),
+    };
+    parts.add(c);
+  }
+  return RegExp(parts.join(r'[سـ\s]*'));
+}
+
