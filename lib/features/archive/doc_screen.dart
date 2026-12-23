@@ -399,7 +399,7 @@ class _DocScreenState extends State<DocScreen> {
     final m = s.matchUnit(_unit.text);
     final inRef = m.exact != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _field('unit', d.kind == DocKind.outgoing ? 'القسم/الوحدة (من المرجع)' : 'القسم/الوحدة (الجهة المرسلة)', _unit),
+      _field('unit', d.kind == DocKind.outgoing ? 'اسم الوحدة الصادر منها الكتاب' : 'اسم الوحدة الوارد منها الكتاب', _unit),
       if (_unit.text.trim().isNotEmpty && !inRef)
         Card(
           color: Theme.of(context).colorScheme.secondaryContainer,
