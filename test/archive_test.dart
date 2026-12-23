@@ -438,6 +438,7 @@ void main() {
     expect(parseAttachmentList('نص الكتاب\nالمرافقات\n(١)بـــراءة ذمة.\n\nنسخة الى'), ['براءة ذمة']);
     expect(parseAttachmentList('المرفقات :\n١- كشف بالاسماء\n٢- صورة كتاب\nنسخة الى'), ['كشف بالاسماء', 'صورة كتاب']);
     expect(parseAttachmentList('المرفقات\nلا يوجد'), isEmpty);
+    expect(parseAttachmentList('المرفقات\n)١(\u200f صورة كتاب.\n(؟) قائمة الاسماء.\nنسخة الى'), ['صورة كتاب', 'قائمة الاسماء'], reason: 'قراءة الجهاز: قوسين مقلوبة ورقم ما انقرى');
     expect(parseAttachmentList('نرفق لكم المرفقات الخاصة بالموضوع'), isNull, reason: 'كلمة بنص الكتاب مو عنوان');
     expect(parseAttachmentList('الموضوع / نقل'), isNull);
 

@@ -127,14 +127,15 @@ List<String>? parseAttachmentList(String text) {
   final bracketed = RegExp(r'[\(\)\[\]]\s*([0-9]+)\s*[\(\)\[\]]');
   final leading = RegExp(r'^([0-9]+)\s*[-–.)]\s*');
   for (var i = head + 1; i < lines.length && i <= head + 12; i++) {
-    final l = westernDigits(lines[i]).replaceAll('ـ', '');
+    final l = westernDigits(lines[i]).replaceAll('ـ', '').replaceAll(RegExp('[\u200E\u200F]'), '').trim();
     if (l.isEmpty) {
       if (out.isEmpty) continue;
       break;
     }
     final k = arabicKey(l);
     if (out.isEmpty && RegExp(r'^(لا يوجد|لايوجد|بلا|لا شيء|لاشيء)').hasMatch(k)) return const [];
-    final m = bracketed.firstMatch(l) ?? leading.firstMatch(l);
+    // بعد أول بند: رقم انقرى غلط بين قوسين («(؟)» بدل «(٢)») يبقى بند
+    final m = bracketed.firstMatch(l) ?? leading.firstMatch(l) ?? (out.isEmpty ? null : RegExp(r'^[\(\)\[\]]\s*\S\s*[\(\)\[\]]').firstMatch(l));
     if (m == null) break;
     final name = l.replaceFirst(m[0]!, ' ').replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'^[\s.،\-]+|[\s.،\-]+$'), '').trim();
     out.add(name);
