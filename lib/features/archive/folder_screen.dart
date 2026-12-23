@@ -82,13 +82,18 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       groups.add(files);
     } else {
-      final r = await FilePicker.pickFiles(
-        allowMultiple: true,
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
         dialogTitle: 'اختار الوثائق',
       );
-      final paths = <String>[for (final f in r?.files ?? const <PlatformFile>[]) if (f.path != null) f.path!];
+      // نسخة مؤقتة من كل ملف (الأصل ما يتغير، وبعض الأجهزة ما تعطي مسار مباشر)
+      final paths = <String>[];
+      for (final pf in picked) {
+        final t = File('${Directory.systemTemp.path}${Platform.pathSeparator}in_${DateTime.now().microsecondsSinceEpoch}_${safeName(pf.name)}');
+        await t.writeAsBytes(await pf.readAsBytes());
+        paths.add(t.path);
+      }
       if (paths.isEmpty) return;
       if (src == 'one') {
         groups.add(await pagesFromFiles(paths));
@@ -141,10 +146,11 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   Future<void> _template() async {
-    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
-    final p = r?.files.firstOrNull;
-    if (p?.path == null || !mounted) return;
-    final bytes = await File(p!.path!).readAsBytes();
+    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
+    final p = picked.firstOrNull;
+    if (p == null || !mounted) return;
+    final bytes = await p.readAsBytes();
+    if (!mounted) return;
     TemplateMap? m;
     try {
       m = detectTemplate(p.name, bytes);
