@@ -583,10 +583,12 @@ int learnFromApproved(DigitReader digits, img.Image page, DocLayout layout, Arch
   return n;
 }
 
-/// يقرا قائمة المرفقات من صفحة الكتاب الأصلي (بدون إنترنت): النص الكامل ← [parseAttachmentList].
-Future<List<String>?> readAttachmentList(OcrEngine engine, img.Image page) async {
-  // نص الصفحة كامل بحجم معقول (القراءة بالهاتف تبقى سريعة)
+/// نص الصفحة كامل (بدون إنترنت) بحجم معقول حتى القراءة بالهاتف تبقى سريعة.
+Future<String> readPageText(OcrEngine engine, img.Image page) async {
   final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;
   final o = await engine.recognize(_png(img.grayscale(img.Image.from(scaled))), psm: 4);
-  return parseAttachmentList(o.text);
+  return o.text;
 }
+
+/// قائمة المرفقات من صفحة الكتاب الأصلي ← [parseAttachmentList].
+Future<List<String>?> readAttachmentList(OcrEngine engine, img.Image page) async => parseAttachmentList(await readPageText(engine, page));

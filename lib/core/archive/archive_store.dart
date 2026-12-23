@@ -547,6 +547,21 @@ class ArchiveStore {
     if (d.doubts.remove(field)) _log('تأكيد حقل', '${rtlNumber(d.number)}: $field');
   }
 
+  // ───────── أسماء وحدتي (لمعرفة الكتاب الأصلي من «إلى/» و«نسخة إلى») ─────────
+
+  /// اسم وحدتي + اختصاراتها كما تنكتب بالكتب (مثل «ف مش٢ ل مش٣٧»).
+  List<String> get ownCodes => [for (final c in (extra['ownCodes'] as List? ?? const [])) '$c'];
+  set ownCodes(List<String> v) => extra['ownCodes'] = [for (final c in v) if (c.trim().isNotEmpty) c.trim()];
+  List<String> get ownNames => [if (ownUnit.trim().isNotEmpty) ownUnit, ...ownCodes];
+
+  /// يتعلم شكل كتابة وحدتي من «إلى/» بكتاب أكّد المستخدم إنه الأصل.
+  void learnOwnCode(String addressee) {
+    final a = addressee.trim();
+    if (compactKey(a).length < 3 || compactKey(a).length > 60) return;
+    if (ownNames.any((n) => compactKey(n) == compactKey(a))) return;
+    ownCodes = [...ownCodes, a];
+  }
+
   // ───────── درجة التصنيف (أ/ب/ج) ─────────
 
   static const grades = ['أ', 'ب', 'ج'];

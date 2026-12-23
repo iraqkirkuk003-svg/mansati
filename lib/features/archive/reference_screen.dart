@@ -21,6 +21,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   ArchiveStore get s => widget.ctx.store;
   late final _own = TextEditingController(text: s.ownUnit);
   late final _formation = TextEditingController(text: formationOf(s));
+  late final _codes = TextEditingController(text: s.ownCodes.join('\n'));
   late String? _year = widget.yearId ?? (s.years.isEmpty ? null : s.years.first.id);
   String _q = '';
 
@@ -28,6 +29,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   void dispose() {
     _own.dispose();
     _formation.dispose();
+    _codes.dispose();
     super.dispose();
   }
 
@@ -90,6 +92,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             onPressed: () async {
               s.ownUnit = _own.text.trim();
               s.extra['formation'] = _formation.text.trim();
+              s.ownCodes = _codes.text.split('\n');
               await s.save();
               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ')));
             },
@@ -101,6 +104,18 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             decoration: const InputDecoration(labelText: 'التشكيل (يطلع بعنوان فهرس الأضابير)'),
             onSubmitted: (v) async {
               s.extra['formation'] = v.trim();
+              await s.save();
+            }),
+        TextField(
+            key: const Key('archive_own_codes'),
+            controller: _codes,
+            minLines: 1,
+            maxLines: 4,
+            decoration: const InputDecoration(
+                labelText: 'شلون تنكتب وحدتي بالكتب (اختصارات، سطر لكل وحدة)',
+                helperText: 'مثل «ف مش٢ ل مش٣٧». منها يعرف الكتاب الأصلي من «إلى/» و«نسخة إلى»، ويتعلمها وحده من تحدد الأصل'),
+            onSubmitted: (v) async {
+              s.ownCodes = v.split('\n');
               await s.save();
             }),
         const SizedBox(height: 8),

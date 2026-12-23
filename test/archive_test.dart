@@ -449,4 +449,38 @@ void main() {
     expect(d.pages[1].split(RegExp(r'[\\/]')).last, 'مرفق 1 - براءة ذمة.jpg');
     expect(File('${root.path}${Platform.pathSeparator}${d.pages[1]}').existsSync(), isTrue);
   });
+
+  test('الكتاب الأصلي يعرفه من «إلى/» و«نسخة إلى» حتى لو انضاف بعد مرفقه، والمرفقات تنربط بكتابها', () {
+    const own = ['وحدة الاختبار الأولى', 'و ت١'];
+    const incoming = 'دائرة الخدمات العامة\nالعدد/ ٤/٢/٧\nإلى/ و ت١\nالموضوع/ نقل\nنص\nالمرافقات\n(١) كشف.\n\nنسخة إلى\nالارشيف';
+    const list = 'قائمة اسماء\nت الاسم الرتبة\n١ س ص';
+    expect(compactKey(addresseeOf(incoming)), compactKey('و ت١'));
+    expect(pickOriginal([list, incoming], own), 1, reason: 'الكتاب الموجّه لوحدتي هو الأصل');
+    expect(pickOriginal([list, 'كشف ثاني'], own), 0, reason: 'ماكو دليل: الترتيب يبقى');
+    // وحدتي بس بـ«نسخة إلى»
+    const copyOnly = 'دائرة\nالعدد/ ٩\nإلى/ جهة ثانية\nنص\nنسخة الى\nو ت١ / للاطلاع';
+    expect(pickOriginal(['ورقة', copyOnly], own), 1);
+    // صادر: الأصل ترويسته وحدتي، ورسالتهم الموجّهة إلنا مرفق
+    const ours = 'وحدة الاختبار الأولى\nالعدد/ ٣/٦١/٢٢\nإلى/ كتيبة الاختبار\nالموضوع/ نشر\nنسخة إلى\nجهة / للاطلاع';
+    const theirs = 'كتيبة الاختبار\nالعدد/ ١٩٦\nإلى/ و ت١\nالموضوع/ طلب';
+    expect(pickOriginal([theirs, ours], own, outgoing: true), 1);
+    // التقسيم: كتابين، الأول يذكر مرفق واحد، والقائمة جاية قبله
+    final g = suggestGroups([list, incoming, copyOnly], own)!;
+    expect(g, [
+      [1, 0],
+      [2]
+    ]);
+    expect(suggestGroups(['ورقة', 'ورقة ثانية'], own), isNull, reason: 'ما يخمن');
+    expect(compactKey('ف مش٢ ل مش٣٧'), compactKey('ف/مش2 ل/مش37'));
+  });
+
+  test('يتعلم شلون تنكتب وحدتي من «إلى/»', () async {
+    final s = await ArchiveStore.open(root);
+    s.ownUnit = 'وحدة الاختبار الأولى';
+    s.learnOwnCode('و ت١ ق ت٣');
+    s.learnOwnCode('و ت١ ق ت٣');
+    expect(s.ownCodes, ['و ت١ ق ت٣']);
+    expect(mentionsUnit('الى/ و ت١ ق ت٣ (الادارة)', s.ownNames), isTrue);
+  });
 }
+

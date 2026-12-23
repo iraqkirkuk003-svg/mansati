@@ -141,3 +141,128 @@ List<String>? parseAttachmentList(String text) {
   }
   return out;
 }
+
+/// مفتاح مقارنة مضغوط (بدون فراغات وعلامات): «ف مش٢ ل مش٣٧» = «ف/مش2 ل/مش37».
+String compactKey(String s) => arabicKey(s).replaceAll(RegExp(r'[\s/\\:\-_.()]'), '');
+
+/// السطر بعد «إلى/» بالكتاب (الجهة المرسل إليها)، أو ''.
+String addresseeOf(String text) {
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    final k = arabicKey(line);
+    final m = RegExp(r'^(الي|الى)\s*[/:]\s*(.+)$').firstMatch(k);
+    if (m != null) return m[2]!.trim();
+  }
+  return '';
+}
+
+/// أسطر «نسخة إلى» (الجهات الي تنرسلها نسخة).
+List<String> copyListOf(String text) {
+  final lines = text.split(RegExp(r'\r?\n'));
+  final out = <String>[];
+  var on = false;
+  for (final line in lines) {
+    final k = arabicKey(line);
+    if (!on) {
+      if (RegExp(r'^نسخه\s*(الي|الى)').hasMatch(k)) {
+        on = true;
+        final rest = k.replaceFirst(RegExp(r'^نسخه\s*(الي|الى)\s*[/:]?'), '').trim();
+        if (rest.isNotEmpty) out.add(rest);
+      }
+      continue;
+    }
+    if (k.isEmpty) continue;
+    out.add(k);
+  }
+  return out;
+}
+
+/// هل [text] (إلى/ أو نسخة إلى) يذكر وحدتي بأي اسم أو اختصار من [names].
+bool mentionsUnit(String text, Iterable<String> names) {
+  final t = compactKey(text);
+  if (t.isEmpty) return false;
+  for (final n in names) {
+    final k = compactKey(n);
+    if (k.length >= 3 && t.contains(k)) return true;
+  }
+  return false;
+}
+
+/// الترويسة: الأسطر قبل «إلى/» (فيها اسم الجهة الي أنشأت الكتاب).
+String headerOf(String text) {
+  final out = <String>[];
+  for (final line in text.split(RegExp(r'\r?\n'))) {
+    if (RegExp(r'^(الي|الى)\s*[/:]').hasMatch(arabicKey(line))) break;
+    out.add(line);
+  }
+  return out.join('\n');
+}
+
+/// أي صفحة هي الكتاب الأصلي بين صفحات وثيقة وحدة:
+/// - **وارد:** الي «إلى/» بيه وحدتي (أقوى دليل)، أو «نسخة إلى» بيها وحدتي.
+/// - **صادر:** الي ترويسته وحدتي، والكتاب الموجّه إلنا (إلى/ وحدتي) يكون مرفق مو أصل.
+/// وبعدها الي بيه «العدد» و«المرفقات». يرجع 0 إذا ما بيه دليل (الترتيب يبقى مثل ما انضاف).
+int pickOriginal(List<String> texts, Iterable<String> ownNames, {bool outgoing = false}) {
+  var best = 0, bestScore = 0;
+  for (var i = 0; i < texts.length; i++) {
+    final t = texts[i];
+    final toUs = mentionsUnit(addresseeOf(t), ownNames);
+    final copyUs = copyListOf(t).any((c) => mentionsUnit(c, ownNames));
+    final fromUs = mentionsUnit(headerOf(t), ownNames);
+    var score = 0;
+    if (outgoing) {
+      if (fromUs) score += 4;
+      if (toUs) score -= 3;
+    } else {
+      if (toUs) score += 4;
+      if (copyUs) score += 2;
+    }
+    if (hasIssueLine(t)) score += 1;
+    if (parseAttachmentList(t)?.isNotEmpty == true) score += 1;
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/// صفحة تبين كتاب (بيها «إلى/» أو «العدد» أو «المرفقات»)، مو مرفق مثل كشف أو قائمة.
+bool looksLikeLetter(String text) => addresseeOf(text).isNotEmpty || hasIssueLine(text) || parseAttachmentList(text) != null;
+
+/// سطر يبدي بـ«العدد» (رقم الكتاب).
+bool hasIssueLine(String text) => text.split(RegExp(r'\r?\n')).any((l) => arabicKey(l).startsWith('العدد'));
+
+/// اقتراح تقسيم صفحات لوثائق من نصوصها: الكتب أصول، وكل كتاب ياخذ عدد مرفقاته المكتوب
+/// (أو الصفحات غير الكتب الي جنبه إذا ما مكتوب عدد). يرجع مجموعات أرقام الصفحات (الأصل أول)،
+/// أو null إذا ما بيه أي كتاب واضح (حتى ما يخمن).
+List<List<int>>? suggestGroups(List<String> texts, Iterable<String> ownNames, {bool outgoing = false}) {
+  final letters = <int>[for (var i = 0; i < texts.length; i++) if (looksLikeLetter(texts[i])) i];
+  if (letters.isEmpty) return null;
+  // كتاب موجّه إلنا داخل صادر = مرفق (رسالتهم الي نرد عليها)، إلا إذا هو الكتاب الوحيد
+  if (outgoing && letters.length > 1) {
+    final ours = [for (final i in letters) if (!mentionsUnit(addresseeOf(texts[i]), ownNames)) i];
+    if (ours.isNotEmpty) letters.retainWhere(ours.contains);
+  }
+  final need = {for (final i in letters) i: parseAttachmentList(texts[i])?.length};
+  final groups = {for (final i in letters) i: <int>[i]};
+  final rest = [for (var i = 0; i < texts.length; i++) if (!letters.contains(i)) i];
+  for (final p in rest) {
+    // أقرب كتاب قبله بعده مكان، والا أقرب كتاب بعده بعده مكان، والا أقرب كتاب
+    // أول شي الكتاب الي يذكر مرفقات وباقي إله (قبله ثم بعده)، والا أقرب كتاب قبله، والا بعده
+    bool room(int l) => groups[l]!.length - 1 < (need[l] ?? 0);
+    final before = letters.where((l) => l < p && room(l)).toList();
+    final after = letters.where((l) => l > p && room(l)).toList();
+    final prev = letters.where((l) => l < p).toList();
+    final target = before.isNotEmpty
+        ? before.last
+        : after.isNotEmpty
+            ? after.first
+            : prev.isNotEmpty
+                ? prev.last
+                : letters.first;
+    groups[target]!.add(p);
+  }
+  final keys = groups.keys.toList()..sort();
+  return [for (final k in keys) groups[k]!];
+}
+

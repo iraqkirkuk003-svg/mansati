@@ -100,6 +100,31 @@ class _DocScreenState extends State<DocScreen> {
     Navigator.pop(context);
   }
 
+  /// المستخدم يحدد أي صفحة هي الكتاب الأصلي: تصير أول، والملفات تتسمّى، والبرنامج يتعلم
+  /// شلون تنكتب وحدتي بـ«إلى/» (للوارد) حتى المرة الجاية يعرف الأصل وحده.
+  Future<void> _makeOriginal() async {
+    setState(() => _busy = true);
+    try {
+      final p = d.pages.removeAt(_page);
+      d.pages.insert(0, p);
+      final engine = await widget.ctx.engine();
+      final page = await loadPage(s, d);
+      if (engine != null && page != null) {
+        final text = await readPageText(engine, page);
+        if (d.kind == DocKind.incoming) s.learnOwnCode(addresseeOf(text));
+        d.attachNames = parseAttachmentList(text);
+      }
+      await s.place(d);
+      await widget.ctx.commit(registers: [s.folderOf(d)]);
+      _page = 0;
+      _snack('صارت الأصل، والمجلد باسم رقم هذا الكتاب. اقرأ من جديد إذا تريد يقرا بياناته.');
+    } catch (e) {
+      _snack('تعذّر: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// الكتاب يذكر «المرفقات» وعددها يختلف عن المرفقات المضافة: تنبيه + زر إضافة مرفق.
   Widget _attachWarning() {
     final names = d.attachNames;
@@ -450,7 +475,14 @@ class _DocScreenState extends State<DocScreen> {
             if (d.pages.length > 1)
               Wrap(spacing: 6, children: [
                 for (var i = 0; i < d.pages.length; i++)
-                  ChoiceChip(label: Text(i == 0 ? 'الأولى' : 'مرفق $i'), selected: i == _page, onSelected: (_) => setState(() => _page = i)),
+                  ChoiceChip(label: Text(i == 0 ? 'الأصل' : 'مرفق $i'), selected: i == _page, onSelected: (_) => setState(() => _page = i)),
+                if (_page > 0)
+                  ActionChip(
+                    key: const Key('archive_make_original'),
+                    avatar: const Icon(Icons.star_rounded, size: 18),
+                    label: const Text('هذا الأصل'),
+                    onPressed: _busy ? null : _makeOriginal,
+                  ),
               ]),
           ]);
     final form = ListView(key: const Key('archive_doc_form'), padding: const EdgeInsets.all(12), children: [

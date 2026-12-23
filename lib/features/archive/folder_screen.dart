@@ -120,11 +120,10 @@ class _FolderScreenState extends State<FolderScreen> {
               builder: (_) => GroupPagesScreen(
                     groups: groups,
                     kind: kind,
-                    attachReader: (f) async {
+                    ownNames: s.ownNames,
+                    textReader: (f) async {
                       final e = await widget.ctx.engine();
-                      if (e == null) return null;
-                      final im = img.decodeImage(await f.readAsBytes());
-                      return im == null ? null : readAttachmentList(e, img.bakeOrientation(im));
+                      return e == null ? null : _pageText(e, f);
                     },
                   )));
       if (regrouped == null || regrouped.isEmpty) return;
@@ -133,6 +132,11 @@ class _FolderScreenState extends State<FolderScreen> {
         ..addAll(regrouped);
     }
     await _ingest(kind, groups);
+  }
+
+  Future<String> _pageText(OcrEngine engine, File f) async {
+    final im = img.decodeImage(await f.readAsBytes());
+    return im == null ? '' : readPageText(engine, img.bakeOrientation(im));
   }
 
   /// كل وثيقة لحالها: تنحفظ، تنقرى حسب الشكل المتعلّم (إذا موجود)، وتبقى «جديدة» لحد الاعتماد.
@@ -145,9 +149,25 @@ class _FolderScreenState extends State<FolderScreen> {
     final engine = await c.engine();
     final digits = c.digits;
     final layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
-    for (final pages in groups) {
+    for (var pages in groups) {
       if (pages.isEmpty) continue;
       try {
+        // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته
+        List<String>? texts;
+        if (engine != null) {
+          try {
+            texts = [for (final p in pages) await _pageText(engine, p)];
+          } catch (_) {
+            texts = null;
+          }
+        }
+        if (texts != null && pages.length > 1) {
+          final o = pickOriginal(texts, s.ownNames, outgoing: kind == DocKind.outgoing);
+          if (o > 0) {
+            pages = [pages[o], ...pages.where((p) => p != pages[o])];
+            texts = [texts[o], ...[for (var i = 0; i < texts.length; i++) if (i != o) texts[i]]];
+          }
+        }
         final d = await s.addDoc(widget.folder, kind, pages);
         if (layouts.isNotEmpty) {
           final page = await loadPage(s, d);
@@ -164,14 +184,9 @@ class _FolderScreenState extends State<FolderScreen> {
           d.doubts.addAll(['number', 'date', 'subject', if (kind == DocKind.incoming) 'unit']);
         }
         // «المرفقات» المكتوبة بالكتاب الأصلي: أسماء المرفقات وعددها (للتنبيه إذا ناقص)
-        if (engine != null) {
-          try {
-            final page = await loadPage(s, d);
-            if (page != null) {
-              d.attachNames = await readAttachmentList(engine, page);
-              await s.place(d);
-            }
-          } catch (_) {}
+        if (texts != null) {
+          d.attachNames = parseAttachmentList(texts.first);
+          await s.place(d);
         }
         ok++;
       } catch (e) {
@@ -387,12 +402,13 @@ class _TemplateMapDialogState extends State<TemplateMapDialog> {
 /// تحديد الأساسي والمرفق: كل صفحة إما «أساسية» (وثيقة جديدة) أو «مرفق» للوثيقة الي قبلها.
 /// الافتراضي: كل ملف مختار وثيقة (وصفحات الـPDF الوحد وياه)، والماسح وثيقة وحدة. يتذكر آخر اختيار عام.
 class GroupPagesScreen extends StatefulWidget {
-  const GroupPagesScreen({super.key, required this.groups, required this.kind, this.attachReader});
+  const GroupPagesScreen({super.key, required this.groups, required this.kind, this.textReader, this.ownNames = const []});
   final List<List<File>> groups;
   final DocKind kind;
 
-  /// يقرا «المرفقات» المكتوبة بالكتاب (null = ما بيه قسم مرفقات).
-  final Future<List<String>?> Function(File page)? attachReader;
+  /// نص الصفحة (بدون إنترنت) حتى يقترح الترتيب؛ null = ما يقترح.
+  final Future<String?> Function(File page)? textReader;
+  final List<String> ownNames;
   @override
   State<GroupPagesScreen> createState() => _GroupPagesScreenState();
 }
@@ -414,42 +430,41 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     _applySaved().then((_) => _autoSuggest());
   }
 
-  /// يقترح من الكتب نفسها: كتاب مكتوب بيه «المرفقات: (١)… (٢)…» ← الصفحات الي بعده بعددها مرفقات،
-  /// والي بعدها كتاب جديد. تقدر تغيّر أي صفحة بعدها.
+  /// يقترح من الكتب نفسها: كل صفحة تبين كتاب (إلى/، العدد، المرفقات) = أصل، والكشوفات والقوائم
+  /// = مرفقات للكتاب الي يذكرها بـ«المرفقات» (حتى لو انضافت قبله). الأصل ينحط أول. تقدر تغيّر بعدها.
   Future<void> _autoSuggest() async {
-    final reader = widget.attachReader;
+    final reader = widget.textReader;
     if (reader == null || _pages.length < 2) return;
     setState(() => _reading = true);
-    final main = List<bool>.filled(_pages.length, true);
-    var found = 0;
+    final texts = <String>[];
     try {
-      var i = 0;
-      while (i < _pages.length) {
-        main[i] = true;
-        final names = await reader(_pages[i]);
-        final k = names?.length ?? 0;
-        if (names != null) found++;
-        for (var j = 1; j <= k && i + j < _pages.length; j++) {
-          main[i + j] = false;
-        }
-        i += 1 + k;
+      for (final p in _pages) {
+        texts.add(await reader(p) ?? '');
       }
     } catch (_) {
-      found = 0;
+      texts.clear();
     }
     if (!mounted) return;
+    final plan = texts.length == _pages.length ? suggestGroups(texts, widget.ownNames, outgoing: widget.kind == DocKind.outgoing) : null;
     setState(() {
       _reading = false;
-      if (found > 0) {
-        for (var i = 0; i < _main.length; i++) {
-          _main[i] = main[i];
-        }
-        _suggest = 'رتّبها البرنامج حسب «المرفقات» المكتوبة بالكتب. راجعها وغيّر إذا تريد.';
+      if (plan != null) {
+        final order = [for (final g in plan) ...g];
+        final pages = [for (final i in order) _pages[i]];
+        _pages
+          ..clear()
+          ..addAll(pages);
+        _main
+          ..clear()
+          ..addAll([
+            for (final g in plan)
+              for (var j = 0; j < g.length; j++) j == 0,
+          ]);
+        _suggest = 'رتّبها البرنامج: الكتاب الأصلي أول (من «إلى/» و«نسخة إلى») ومرفقاته وراه حسب «المرفقات» المكتوبة. راجعها وغيّر إذا تريد.';
       }
     });
   }
 
-  /// يتعلم: إذا آخر مرة اخترت «كلها أساسية» أو «الأولى بس أساسية» يبدي بيها.
   Future<void> _applySaved() async {
     final mode = (await SharedPreferences.getInstance()).getString(_prefKey);
     if (!mounted || mode == null) return;
