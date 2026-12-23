@@ -562,6 +562,18 @@ class ArchiveStore {
   set ownCodes(List<String> v) => extra['ownCodes'] = [for (final c in v) if (c.trim().isNotEmpty) c.trim()];
   List<String> get ownNames => [if (ownUnit.trim().isNotEmpty) ownUnit, ...ownCodes];
 
+  /// النص المقروء (من الترويسة) هو اسم وحدتي أو شكل متعلّم منه (يتحمل أخطاء قراءة بسيطة).
+  bool isOwnUnitText(String text) {
+    final t = arabicKey(text).replaceAll('ـ', '');
+    if (t.isEmpty) return false;
+    for (final n in ownNames) {
+      final k = arabicKey(n);
+      if (k.isEmpty) continue;
+      if (t == k || t.contains(k) || _charSimilar(t, k) >= 0.75) return true;
+    }
+    return false;
+  }
+
   /// يتعلم شكل كتابة وحدتي من «إلى/» بكتاب أكّد المستخدم إنه الأصل.
   void learnOwnCode(String addressee) {
     final a = addressee.trim();
@@ -623,7 +635,10 @@ class ArchiveStore {
       }
     } else {
       if (ownUnit.trim().isEmpty) ownUnit = unit; // أول صادرة تعتمدها تثبّت اسم وحدتك
-      if (readUnit.isNotEmpty && arabicKey(readUnit) != arabicKey(ownUnit)) learnOwnCode(readUnit);
+      // شكل اسم وحدتي مثل ما انقرى بالترويسة: يتعلمه بس إذا يشبه الاسم (مو سطر ثاني من الترويسة)
+      if (readUnit.isNotEmpty && arabicKey(readUnit) != arabicKey(ownUnit) && arabicKey(unit) == arabicKey(ownUnit) && _charSimilar(arabicKey(readUnit), arabicKey(ownUnit)) >= 0.5) {
+        learnOwnCode(readUnit);
+      }
     }
   }
 

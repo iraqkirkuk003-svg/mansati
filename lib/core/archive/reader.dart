@@ -368,12 +368,18 @@ const zoneFields = {
 
 /// مكان معلومة بالصفحة الأولى (نسب من 0 لـ 1 حتى ما تتأثر بحجم الصورة).
 class Zone {
-  Zone(this.field, this.l, this.t, this.r, this.b);
+  Zone(this.field, this.l, this.t, this.r, this.b, {this.key, this.off});
   final String field;
   final double l, t, r, b;
-  Map<String, dynamic> toJson() => {'f': field, 'l': l, 't': t, 'r': r, 'b': b};
-  static Zone fromJson(Map<String, dynamic> j) =>
-      Zone(j['f'], (j['l'] as num).toDouble(), (j['t'] as num).toDouble(), (j['r'] as num).toDouble(), (j['b'] as num).toDouble());
+
+  /// مربوط بكلمة («العدد»/«التاريخ»/«الموضوع»): مكانه يمشي ويا الكلمة بكل كتاب، حتى لو الترويسة
+  /// أطول أو الصورة مزاحة. [off] = يسار/فوق/يمين/تحت نسبة لزاوية الكلمة (يمين-فوق) بوحدة ارتفاع الكلمة.
+  final String? key;
+  final List<double>? off;
+  Map<String, dynamic> toJson() => {'f': field, 'l': l, 't': t, 'r': r, 'b': b, if (key != null) 'k': key, if (off != null) 'o': off};
+  static Zone fromJson(Map<String, dynamic> j) => Zone(
+      j['f'], (j['l'] as num).toDouble(), (j['t'] as num).toDouble(), (j['r'] as num).toDouble(), (j['b'] as num).toDouble(),
+      key: j['k'] as String?, off: j['o'] == null ? null : [for (final v in j['o'] as List) (v as num).toDouble()]);
 
   img.Image crop(img.Image page) {
     final x = (l * page.width).floor().clamp(0, page.width - 1), y = (t * page.height).floor().clamp(0, page.height - 1);
@@ -432,6 +438,10 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
     {required DocKind kind}) async {
   final r = ReadResult()..layout = layout;
   final issue = layout.zone('issue');
+  // الكلمة ما انلكت بهالكتاب: الحقل يبقى للمراجعة (ما نقرا بمكان ثابت ونخمن)
+  if (issue == null) r.doubts.addAll(['number', 'fileRef']);
+  if (layout.zone('date') == null) r.doubts.add('date');
+  if (layout.zone('subject') == null) r.doubts.add('subject');
   if (issue != null) {
     final d = digits.read(_prep(issue.crop(page)));
     final folders = [for (final f in store.folders) f.number];
@@ -483,10 +493,17 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       r.readUnit = text;
       if (r.unit.isEmpty && text.isNotEmpty) {
         r.unit = text;
-        r.notes['unit'] = 'هذا الي انقرى من الترويسة: صححه إذا يحتاج، وبعد الاعتماد يتثبت اسم وحدتك';
+        r.notes['unit'] = 'هذا الي انقرى من الترويسة: صححه واضغط «ثبّته اسم وحدتي» (أو يتثبت وحده وقت الاعتماد)';
+      } else if (r.unit.isNotEmpty && text.isNotEmpty && !store.isOwnUnitText(text)) {
+        // الترويسة ما تشبه اسم وحدتي المثبّت: تنبيه (يمكن كتاب مو من وحدتك، أو قراءة غلط)
+        r.doubts.add('unit');
+        r.notes['unit'] = 'بالترويسة انقرى «$text» وما يشبه اسم وحدتك: إذا الكتاب من وحدتك اضغط ✓ (ويتعلم هالشكل)، والا صحّح';
       }
     }
-    if (store.ownUnit.isEmpty) r.doubts.add('unit');
+    if (store.ownUnit.isEmpty) {
+      r.doubts.add('unit');
+      r.notes['unit'] ??= 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابت لكل الصادرة';
+    }
   } else {
     final u = layout.zone('unit');
     if (u != null && engine != null) {
@@ -859,11 +876,73 @@ int seedDigits(ArchiveStore s, List<(Uint8List, String)> strips) {
 /// تحديد المواضع تلقائياً من الكلمات: يلكى «العدد» و«التاريخ» و«الموضوع» بالصفحة (حتى لو انقرت
 /// بتطويل «س»)، ويحدد المكان جنبها: الأرقام يسار «العدد/» و«التاريخ:» (ويا خط اليد)، وسطر الموضوع،
 /// واسم الوحدة (السطر فوق «العدد» بنفس العمود). يرجع null إذا ما لكى ولا كلمة (ما يخمن).
-Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKind kind, InkMap? ink}) async {
+Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKind kind, InkMap? ink}) async =>
+    (await scanPage(page, engine, kind: kind, ink: ink)).layout;
+
+/// نتيجة فحص الصفحة: مكان الكلمات المفتاحية (بنقاط الصفحة المصغّرة [w]×[h]) والمواضع التلقائية.
+class PageScan {
+  PageScan(this.keys, this.w, this.h, this.layout);
+  final Map<String, OcrWord> keys;
+  final double w, h;
+  final DocLayout? layout;
+}
+
+/// يربط كل مربع بأقرب كلمة مفتاحية بهالصفحة (حقله نفسه أولاً)، حتى بالكتب الجاية يمشي وياها.
+Zone anchorZone(Zone z, PageScan s) {
+  String? key = s.keys.containsKey(z.field) ? z.field : null;
+  if (key == null && s.keys.isNotEmpty) {
+    final cy = (z.t + z.b) / 2 * s.h;
+    key = (s.keys.entries.toList()..sort((a, b) => (a.value.cy - cy).abs().compareTo((b.value.cy - cy).abs()))).first.key;
+  }
+  if (key == null) return Zone(z.field, z.l, z.t, z.r, z.b);
+  final k = s.keys[key]!;
+  final kh = math.max(k.h, 1).toDouble();
+  return Zone(z.field, z.l, z.t, z.r, z.b,
+      key: key, off: [(z.l * s.w - k.r) / kh, (z.t * s.h - k.t) / kh, (z.r * s.w - k.r) / kh, (z.b * s.h - k.t) / kh]);
+}
+
+DocLayout anchorLayout(DocLayout l, PageScan? s) => s == null || s.keys.isEmpty
+    ? l
+    : DocLayout(id: l.id, kind: l.kind, name: l.name, uses: l.uses, zones: [for (final z in l.zones) anchorZone(z, s)]);
+
+/// شكل الوثيقة على هالصفحة بالذات: المربع المربوط بكلمة يروح وين ما الكلمة هسه، والمربع القديم
+/// (بدون ربط) ينبدل بالتلقائي من الكلمات. إذا الكلمة ما موجودة بهالكتاب الحقل يبقى فارغ للمراجعة.
+/// صفحة بلا ولا كلمة مفتاحية: يبقى الشكل المتعلّم مثل ما هو.
+DocLayout placeLayout(DocLayout l, PageScan? s) {
+  if (s == null || s.keys.isEmpty) return l;
+  const keyed = {'issue', 'date', 'subject', 'unit'};
+  final out = <Zone>[];
+  for (final f in zoneFields.keys) {
+    final z = l.zone(f);
+    final a = s.layout?.zone(f);
+    final k = z?.key == null ? null : s.keys[z!.key];
+    if (z != null && k != null && z.off != null && z.off!.length == 4) {
+      final kh = math.max(k.h, 1).toDouble(), o = z.off!;
+      double cx(double v) => (v / s.w).clamp(0.0, 1.0);
+      double cy(double v) => (v / s.h).clamp(0.0, 1.0);
+      final nl = cx(k.r + o[0] * kh), nr = cx(k.r + o[2] * kh), nt = cy(k.t + o[1] * kh), nb = cy(k.t + o[3] * kh);
+      if (nr - nl > 0.005 && nb - nt > 0.002) out.add(Zone(f, nl, nt, nr, nb, key: z.key, off: o));
+    } else if (a != null && (z == null || z.key == null || keyed.contains(f))) {
+      out.add(a);
+    } else if (z != null && z.key == null && !keyed.contains(f)) {
+      out.add(z);
+    }
+  }
+  return DocLayout(id: l.id, kind: l.kind, name: l.name, zones: out, uses: l.uses);
+}
+
+/// الشكل المتعلّم محطوط على هالصفحة (فحص وحدة بالقارئ). بدون قارئ يرجع مثل ما هو.
+Future<DocLayout> layoutOnPage(DocLayout l, img.Image page, OcrEngine? engine, {required DocKind kind}) async {
+  if (engine == null) return l;
+  return placeLayout(l, await scanPage(page, engine, kind: kind));
+}
+
+Future<PageScan> scanPage(img.Image page, OcrEngine engine, {required DocKind kind, InkMap? ink}) async {
   final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;
   final o = await engine.recognize(_png(img.grayscale(img.Image.from(scaled))), psm: 4, words: true);
-  if (o.words.isEmpty) return null;
   final pw = scaled.width.toDouble(), ph = scaled.height.toDouble();
+  final keys = <String, OcrWord>{};
+  if (o.words.isEmpty) return PageScan(keys, pw, ph, null);
   final map = ink ?? InkMap.fromImage(scaled);
   final sx = map.width / pw, sy = map.height / ph;
   OcrWord? find(List<RegExp> keys, {double maxY = 0.6}) {
@@ -923,23 +1002,33 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
 
   final zones = <Zone>[];
   final issueW = find([fuzzyKeyword('العدد')]);
+  Zone? issueZ;
   if (issueW != null) {
+    keys['issue'] = issueW;
     final z = leftOf(issueW);
-    if (z != null) zones.add(Zone('issue', z.l, z.t, z.r, z.b));
+    if (z != null) zones.add(issueZ = Zone('issue', z.l, z.t, z.r, z.b));
   }
   final dateW = find([fuzzyKeyword('التاريخ'), fuzzyKeyword('الشاريخ')]);
   if (dateW != null) {
+    keys['date'] = dateW;
     final z = leftOf(dateW);
     if (z != null) zones.add(Zone('date', z.l, z.t, z.r, z.b));
   }
   final subjW = find([fuzzyKeyword('الموضوع')], maxY: 0.8);
   if (subjW != null) {
+    keys['subject'] = subjW;
     final z = leftOf(subjW, includeKey: true);
     if (z != null) zones.add(Zone('subject', z.l, z.t, z.r, z.b));
   }
-  // اسم الوحدة: السطر الي فوق «العدد» بنفس العمود (مو بين قوسين)
+  // اسم الوحدة: أقرب سطر كتابة عربية فوق «العدد» بنفس عمود العدد (مو بين قوسين، ومو الشعار أو صورة):
+  // الكلمات لازم وسطها بين بداية أرقام العدد ونهاية كلمة «العدد»، والسطر كلمتين عربي واضحات على الأقل.
   if (issueW != null) {
-    final above = o.words.where((w) => w.b < issueW.t && w.t > issueW.t - issueW.h * 6 && w.r > issueW.l - pw * 0.2 && w.l < issueW.r + pw * 0.2).toList();
+    final colL = issueZ != null ? issueZ.l * pw - pw * 0.03 : issueW.l - pw * 0.15;
+    final colR = issueW.r + pw * 0.03;
+    final above = o.words.where((w) {
+      final cx = (w.l + w.r) / 2;
+      return w.b < issueW.t && w.t > issueW.t - issueW.h * 6 && cx >= colL && cx <= colR;
+    }).toList();
     // نجمع الكلمات بأسطر حسب الارتفاع
     final rows = <List<OcrWord>>[];
     for (final w in above..sort((a, b) => b.cy.compareTo(a.cy))) {
@@ -951,9 +1040,12 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
       }
     }
     for (final row in rows) {
+      row.sort((a, b) => b.l.compareTo(a.l));
       final text = row.map((w) => w.text).join(' ');
       if (text.contains('(') || text.contains(')')) continue;
-      if (!RegExp(r'[\u0621-\u064A]{2}').hasMatch(text)) continue;
+      if (!looksLikeName(text)) continue;
+      final conf = row.map((w) => w.conf).reduce((a, b) => a + b) / row.length;
+      if (conf < 20) continue; // الخط العريض بتطويل ينقرى بثقة قليلة، بس الشعار ينشال بالعمود
       final l = row.map((w) => w.l).reduce(math.min), r = row.map((w) => w.r).reduce(math.max);
       final t = row.map((w) => w.t).reduce(math.min), b = row.map((w) => w.b).reduce(math.max);
       final pad = (b - t) * 0.3;
@@ -961,6 +1053,19 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
       break;
     }
   }
-  if (!zones.any((z) => z.field == 'issue' || z.field == 'date' || z.field == 'subject')) return null;
-  return DocLayout(id: 'auto_${DateTime.now().microsecondsSinceEpoch}', kind: kind, name: 'تلقائي', zones: zones, uses: 0);
+  if (!zones.any((z) => z.field == 'issue' || z.field == 'date' || z.field == 'subject')) return PageScan(keys, pw, ph, null);
+  final scan = PageScan(keys, pw, ph, null);
+  final lay = DocLayout(id: 'auto_${DateTime.now().microsecondsSinceEpoch}', kind: kind, name: 'تلقائي', zones: zones, uses: 0);
+  return PageScan(keys, pw, ph, anchorLayout(lay, scan));
+}
+
+/// سطر يشبه اسم جهة: كلمتين عربي (كل وحدة حرفين أو أكثر) والحروف العربية أغلب الكتابة
+/// (مو رموز أو أرقام أو قراءة شعار).
+bool looksLikeName(String text) {
+  final t = text.replaceAll('ـ', '');
+  final words = t.split(RegExp(r'\s+')).where((w) => RegExp(r'^[\u0621-\u064A]{2,}$').hasMatch(w.replaceAll(RegExp(r'[^\u0621-\u064A]'), '')) && w.replaceAll(RegExp(r'[\u0621-\u064A]'), '').length <= 1).toList();
+  if (words.length < 2) return false;
+  final letters = RegExp(r'[\u0621-\u064A]').allMatches(t).length;
+  final other = t.replaceAll(RegExp(r'[\u0621-\u064A\s]'), '').length;
+  return letters >= 6 && other * 5 <= letters;
 }

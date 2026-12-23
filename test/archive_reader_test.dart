@@ -28,7 +28,16 @@ void main() {
   });
 
   /// كتاب A4: العدد والتاريخ (الأرقام مرسومة مثل ما تبين بالورقة من اليسار)، والموضوع.
-  Future<img.Image> letter({required String issueVisual, required String dateVisual, required String subject, List<String> attachments = const []}) async {
+  /// [dy] = ينزّل كل شي من «العدد» لتحت (ترويسة أطول)، [header] = أسطر الترويسة فوق «العدد» (الأقرب أول)،
+  /// [logo] = شعار بكتابة جوه يمين «العدد» (مثل الكتب الحقيقية).
+  Future<img.Image> letter(
+      {required String issueVisual,
+      required String dateVisual,
+      required String subject,
+      List<String> attachments = const [],
+      double dy = 0,
+      List<String> header = const [],
+      bool logo = false}) async {
     final d = pw.Document();
     pw.Widget at(double x, double y, String t, {double size = 16, bool rtl = true}) => pw.Positioned(
         left: x,
@@ -40,12 +49,23 @@ void main() {
       build: (_) => pw.Stack(children: [
         at(240, 40, 'بسم الله الرحمن الرحيم'),
         at(380, 90, 'دائرة الاختبار العامة'),
-        at(60, 150, issueVisual, rtl: false),
-        at(160, 150, 'العدد/'),
-        at(60, 180, dateVisual, rtl: false),
-        at(160, 180, 'التاريخ :'),
-        at(150, 250, 'الموضوع / $subject', size: 18),
-        at(60, 300, 'نص الكتاب للاختبار فقط ولا يحتوي اي بيانات حقيقية', size: 14),
+        for (var i = 0; i < header.length; i++) at(75, 150 + dy - 26.0 * (i + 1), header[i], size: 15),
+        if (logo)
+          pw.Positioned(
+              left: 250,
+              top: 60 + dy,
+              child: pw.Container(
+                  width: 90,
+                  height: 90,
+                  alignment: pw.Alignment.center,
+                  decoration: pw.BoxDecoration(shape: pw.BoxShape.circle, border: pw.Border.all(width: 4)),
+                  child: pw.Text('الله اكبر', textDirection: pw.TextDirection.rtl, style: pw.TextStyle(font: font, fontSize: 13)))),
+        at(60, 150 + dy, issueVisual, rtl: false),
+        at(160, 150 + dy, 'العدد/'),
+        at(60, 180 + dy, dateVisual, rtl: false),
+        at(160, 180 + dy, 'التاريخ :'),
+        at(150, 250 + dy, 'الموضوع / $subject', size: 18),
+        at(60, 300 + dy, 'نص الكتاب للاختبار فقط ولا يحتوي اي بيانات حقيقية', size: 14),
         if (attachments.isNotEmpty) at(470, 420, 'المرفقات', size: 16),
         for (var i = 0; i < attachments.length; i++) at(380, 450.0 + i * 28, attachments[i], size: 16),
         at(380, 600, 'نسخة الى', size: 14),
@@ -188,6 +208,91 @@ void main() {
     expect(await readZoneText(page, date, engine, digitsOf(s)), contains('٢٠٢٦'));
     final subj = await readZoneText(page, lay.zone('subject')!, engine, digitsOf(s));
     expect(subj, contains('تعميم'));
+  });
+
+  test('سطر يشبه اسم جهة (مو قراءة شعار أو رموز)', () {
+    expect(looksLikeName('كتيبة الاختبار الثانية'), isTrue);
+    expect(looksLikeName('فوج المشسة الثانسي'), isTrue);
+    expect(looksLikeName('ظ الل اغ4---'), isFalse);
+    expect(looksLikeName('مقر'), isFalse);
+    expect(looksLikeName('/٢/١ ٧٨٧٦'), isFalse);
+  });
+
+  test('المربع المربوط بكلمة: إذا الكلمة ما بهالكتاب الحقل يبقى للمراجعة (ما يقرا بمكان ثابت)', () async {
+    const issue = OcrWord('العدد/', 400, 300, 480, 330, 90);
+    const subj = OcrWord('الموضوع', 380, 500, 480, 530, 90);
+    final scanA = PageScan({'issue': issue, 'subject': subj}, 1000, 1400, null);
+    final taught = anchorLayout(
+        DocLayout(id: 'x', kind: DocKind.outgoing, name: 'ش', zones: [Zone('issue', 0.1, 0.21, 0.39, 0.24), Zone('subject', 0.2, 0.35, 0.48, 0.38)]), scanA);
+    expect(taught.zone('issue')!.key, 'issue');
+    expect(taught.zone('subject')!.key, 'subject');
+    // كتاب ثاني: «العدد» نازل ٨٠ نقطة، وما بي «الموضوع»
+    final scanB = PageScan({'issue': const OcrWord('العدد/', 400, 380, 480, 410, 90)}, 1000, 1400, null);
+    final placed = placeLayout(taught, scanB);
+    expect(placed.zone('issue')!.t, closeTo(0.21 + 80 / 1400, 1e-6), reason: 'نزل ويا الكلمة');
+    expect(placed.zone('issue')!.l, closeTo(0.1, 1e-6));
+    expect(placed.zone('subject'), isNull, reason: 'ما يقرا الموضوع بمكان الكتاب القديم');
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('anch'));
+    final r = await readDocument(s, img.Image(width: 1000, height: 1400), placed, null, DigitReader(), kind: DocKind.outgoing);
+    expect(r.doubts, contains('subject'));
+    // ترجع من الحفظ مربوطة
+    final back = Zone.fromJson(taught.zone('issue')!.toJson());
+    expect(back.key, 'issue');
+    expect(back.off, taught.zone('issue')!.off);
+    // صفحة بلا ولا كلمة: يبقى الشكل المتعلّم مثل ما هو
+    expect(placeLayout(taught, PageScan({}, 1000, 1400, null)).zone('subject'), isNotNull);
+  });
+
+  test('اسم الوحدة التلقائي: السطر فوق «العدد» بعموده، مو الشعار ولا السطر بين قوسين', () async {
+    if (tesseract == null) return;
+    final engine = ProcessTesseract(tesseract!, 'assets/tessdata');
+    final page = await letter(
+        issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل مراتب', header: ['(الحركات)', 'كتيبة الاختبار الثانية', 'مقر'], logo: true);
+    File('${out.path}/letter_logo.png').writeAsBytesSync(img.encodePng(page));
+    final lay = await autoLayout(page, engine, kind: DocKind.outgoing);
+    final u = lay?.zone('unit');
+    expect(u, isNotNull, reason: '${lay?.zones.map((z) => z.field)}');
+    expect(u!.r, lessThan(250 / 595), reason: 'ما يوصل للشعار (يبدي من 250)');
+    final t = await readZoneText(page, u, engine, DigitReader());
+    expect(t, contains('كتيبة'), reason: 'انقرى: $t');
+  });
+
+  test('ترويسة أطول بالكتاب الثاني: المواضع تمشي ويا «العدد/التاريخ/الموضوع»', () async {
+    if (tesseract == null) return;
+    final engine = ProcessTesseract(tesseract!, 'assets/tessdata');
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('shift'));
+    seedDigits(s, [for (final (a, t) in digitSeedAssets) (File(a).readAsBytesSync(), t)]);
+    final digits = digitsOf(s);
+    final a = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل مراتب', header: ['(مكتب الادارة)', 'كتيبة الاختبار الثانية']);
+    final scanA = await scanPage(a, engine, kind: DocKind.outgoing);
+    expect(scanA.keys.keys, containsAll(['issue', 'date', 'subject']));
+    // المستخدم علّم التاريخ بيده على الكتاب الأول ← ينربط بكلمة «التاريخ»
+    final taught = anchorLayout(
+        DocLayout(id: 't', kind: DocKind.outgoing, name: 'ش', zones: [
+          Zone('date', 50 / 595, 176 / 842, 158 / 595, 208 / 842),
+          ...scanA.layout!.zones.where((z) => z.field != 'date'),
+        ]),
+        scanA);
+    final b = await letter(
+        issueVisual: '٨١٢/٢/٤٥',
+        dateVisual: '٢٠٢٦/١٢/٢٥',
+        subject: 'نشر ضيفية',
+        dy: 70,
+        header: ['(الحركات)', 'كتيبة الاختبار الثانية', 'مقر', 'لواء الاختبار السابع'],
+        logo: true);
+    File('${out.path}/letter_shift.png').writeAsBytesSync(img.encodePng(b));
+    final scanB = await scanPage(b, engine, kind: DocKind.outgoing);
+    final placed = placeLayout(taught, scanB);
+    final date = placed.zone('date')!;
+    expect(date.t, closeTo((176 + 70) / 842, 10 / 842), reason: 'نزل ٧٠ نقطة ويا كلمة التاريخ');
+    expect(await readZoneText(b, date, engine, digits), contains('٢٠٢٦'));
+    expect(await readZoneText(b, placed.zone('subject')!, engine, digits), contains('ضيفية'));
+    // شكل قديم بمكان ثابت (بدون ربط): ينبدل بالتلقائي بهالكتاب
+    final legacy = placeLayout(layout, scanB);
+    expect(legacy.zone('date')!.t, greaterThan(220 / 842));
+    final unit = placed.zone('unit');
+    expect(unit, isNotNull);
+    expect(await readZoneText(b, unit!, engine, digits), contains('كتيبة'));
   });
 }
 

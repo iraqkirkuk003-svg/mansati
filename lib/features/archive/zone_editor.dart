@@ -12,7 +12,10 @@ import '../../core/archive/reader.dart';
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
 class ZoneEditor extends StatefulWidget {
-  const ZoneEditor({super.key, required this.image, required this.kind, this.existing, this.preview, this.autoDetect});
+  const ZoneEditor({super.key, required this.image, required this.kind, this.existing, this.preview, this.autoDetect, this.initialField});
+
+  /// الحقل المختار أول ما تنفتح الشاشة (مثل «اسم الوحدة» من زر «دلّه من وين ياخذ»).
+  final String? initialField;
 
   /// تحديد تلقائي: يلكى «العدد/التاريخ/الموضوع» بالصفحة ويحدد المواضع (null = ما لكى).
   final Future<DocLayout?> Function()? autoDetect;
@@ -30,7 +33,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
   late final Map<String, Rect> _zones = {
     for (final z in widget.existing?.zones ?? const <Zone>[]) z.field: Rect.fromLTRB(z.l, z.t, z.r, z.b),
   };
-  late String _field = _fields.first;
+  late String _field = _fields.contains(widget.initialField) ? widget.initialField! : _fields.first;
   Offset? _start;
   Rect? _drag;
   final _read = <String, String>{};

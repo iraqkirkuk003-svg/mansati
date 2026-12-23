@@ -89,7 +89,8 @@ class _DocScreenState extends State<DocScreen> {
     }
     // القارئ يتعلم أشكال أرقام العدد والتاريخ من الوثيقة المعتمدة
     final page = await loadPage(s, d);
-    final lay = _layoutFor();
+    final stored = _layoutFor();
+    final lay = page == null || stored == null ? null : await layoutOnPage(stored, page, await widget.ctx.engine(), kind: d.kind);
     if (page != null && lay != null) {
       final r = widget.ctx.digits;
       if (learnFromApproved(r, page, lay, d, s.fileRefParts) > 0) saveDigits(s, r);
@@ -209,24 +210,33 @@ class _DocScreenState extends State<DocScreen> {
     return all.firstOrNull;
   }
 
-  Future<void> _teach() async {
+  Future<void> _teach([String? field]) async {
     final page = await loadPage(s, d);
     if (page == null || !mounted) return;
     final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
-    final lay = await Navigator.push<DocLayout>(
+    // المربعات تطلع بمكانها بهالكتاب (تمشي ويا «العدد/التاريخ/الموضوع») مو بمكان الكتاب القديم
+    final engine = await widget.ctx.engine();
+    final scan = engine == null ? null : await scanPage(page, engine, kind: d.kind);
+    final stored = _layoutFor();
+    final existing = stored == null ? null : placeLayout(stored, scan);
+    if (!mounted) return;
+    final taught = await Navigator.push<DocLayout>(
         context,
         MaterialPageRoute(
             builder: (_) => ZoneEditor(
                   image: f,
                   kind: d.kind,
-                  existing: _layoutFor(),
+                  initialField: field,
+                  existing: existing,
                   preview: (z) async => readZoneText(page, z, await widget.ctx.engine(), widget.ctx.digits),
                   autoDetect: () async {
                     final e = await widget.ctx.engine();
                     return e == null ? null : autoLayout(page, e, kind: d.kind);
                   },
                 )));
-    if (lay == null) return;
+    if (taught == null) return;
+    // كل مربع ينربط بكلمته، حتى بالكتب الجاية يلكى مكانه حتى لو الترويسة أطول
+    final lay = anchorLayout(taught, scan);
     final all = layoutsOf(s)..removeWhere((l) => l.id == lay.id);
     all.add(lay);
     saveLayouts(s, all);
@@ -244,7 +254,8 @@ class _DocScreenState extends State<DocScreen> {
     try {
       final page = await loadPage(s, d);
       if (page == null) return;
-      final r = await readDocument(s, page, l, await widget.ctx.engine(), widget.ctx.digits, kind: d.kind);
+      final engine = await widget.ctx.engine();
+      final r = await readDocument(s, page, await layoutOnPage(l, page, engine, kind: d.kind), engine, widget.ctx.digits, kind: d.kind);
       await applyRead(s, d, r);
       _notes
         ..clear()
@@ -402,9 +413,59 @@ class _DocScreenState extends State<DocScreen> {
   Widget _unitField() {
     final m = s.matchUnit(_unit.text);
     final inRef = m.exact != null;
+    final out = d.kind == DocKind.outgoing;
+    final text = _unit.text.trim();
+    final isOwn = s.ownUnit.trim().isNotEmpty && arabicKey(text) == arabicKey(s.ownUnit);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _field('unit', d.kind == DocKind.outgoing ? 'اسم الوحدة الصادر منها الكتاب' : 'اسم الوحدة الوارد منها الكتاب', _unit),
-      if (_unit.text.trim().isNotEmpty && !inRef)
+      _field('unit', out ? 'اسم الوحدة الصادر منها الكتاب' : 'اسم الوحدة الوارد منها الكتاب', _unit),
+      // الصادرة: اسم وحدتي ثابت من المرجع؛ إذا مختلف أو ما مثبّت بعد: أزرار التثبيت
+      if (out)
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          if (isOwn)
+            const Chip(avatar: Icon(Icons.verified_rounded, size: 16), label: Text('اسم وحدتك (ثابت من المرجع)'))
+          else ...[
+            if (s.ownUnit.trim().isNotEmpty)
+              ActionChip(
+                key: const Key('archive_unit_use_own'),
+                avatar: const Icon(Icons.home_work_rounded, size: 16),
+                label: Text('وحدتي: ${s.ownUnit}'),
+                onPressed: () => setState(() => _unit.text = s.ownUnit),
+              ),
+            if (text.isNotEmpty)
+              ActionChip(
+                key: const Key('archive_unit_set_own'),
+                avatar: const Icon(Icons.push_pin_rounded, size: 16),
+                label: const Text('ثبّته اسم وحدتي'),
+                onPressed: () async {
+                  final ok = s.ownUnit.trim().isEmpty ||
+                      await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                    title: const Text('تغيير اسم وحدتك؟'),
+                                    content: Text('من «${s.ownUnit}» إلى «$text»: ينكتب بكل الصادرة الجاية.'),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير')),
+                                    ],
+                                  )) ==
+                          true;
+                  if (!ok) return;
+                  s.ownUnit = text;
+                  await _saveFields();
+                  s.confirmField(d, 'unit');
+                  await s.save();
+                  if (mounted) setState(() {});
+                },
+              ),
+          ],
+          ActionChip(
+            key: const Key('archive_unit_teach'),
+            avatar: const Icon(Icons.touch_app_rounded, size: 16),
+            label: const Text('دلّه من وين ياخذ الاسم'),
+            onPressed: _busy ? null : () => _teach('unit'),
+          ),
+        ]),
+      if (!out && text.isNotEmpty && !inRef)
         Card(
           color: Theme.of(context).colorScheme.secondaryContainer,
           child: Padding(

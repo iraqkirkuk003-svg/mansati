@@ -210,21 +210,22 @@ class _FolderScreenState extends State<FolderScreen> {
         final fromText = texts == null ? null : readFromText(s, texts.first, conf, kind: kind);
         ReadResult? best;
         // أول كتاب من هذا النوع: يحدد المواضع وحده من «العدد/التاريخ/الموضوع» ويحفظها (تتصحح بعدين)
-        if (layouts.isEmpty && engine != null) {
-          final page = await loadPage(s, d);
-          final auto = page == null ? null : await autoLayout(page, engine, kind: kind);
-          if (auto != null) {
-            final all = layoutsOf(s)..add(auto);
-            saveLayouts(s, all);
-            layouts = [auto];
-          }
+        final page = engine == null ? null : await loadPage(s, d);
+        // فحص الصفحة مرة وحدة: وين «العدد» و«التاريخ» و«الموضوع» بهالكتاب بالذات
+        final scan = page == null ? null : await scanPage(page, engine!, kind: kind);
+        if (layouts.isEmpty && scan?.layout != null) {
+          final auto = scan!.layout!;
+          final all = layoutsOf(s)..add(auto);
+          saveLayouts(s, all);
+          layouts = [auto];
         }
         if (layouts.isNotEmpty) {
-          final page = await loadPage(s, d);
-          if (page != null) {
-            // أكثر من شكل للواردة: نختار الي يطلع بأقل شك
+          final pg = page ?? await loadPage(s, d);
+          if (pg != null) {
+            // أكثر من شكل للواردة: نختار الي يطلع بأقل شك. كل شكل ينحط على هالصفحة حسب مكان الكلمات
+            // (مو بمكان ثابت)، حتى لو الترويسة أطول أو الصورة مزاحة
             for (final l in layouts.take(4)) {
-              final r = await readDocument(s, page, l, engine, digits, kind: kind);
+              final r = await readDocument(s, pg, placeLayout(l, scan), engine, digits, kind: kind);
               if (best == null || r.doubts.length < best.doubts.length) best = r;
             }
           }

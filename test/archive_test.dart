@@ -607,6 +607,18 @@ void main() {
     s.approve(d);
     expect(s.ownUnit, 'فوج المشاة الثاني');
     expect(s.ownCodes, contains('فوج المشسة الثانسي'));
+    // اسم وحدتي يبقى ثابت: سطر ثاني من الترويسة (مو اسم وحدتي) ما يتعلمه كشكل منه
+    final d2 = await s.addDoc(f, DocKind.outgoing, [page1], number: '2902', date: '2026/12/22', subject: 'نشر ضيفية', unit: 'فوج المشاة الثاني');
+    d2.readVals = {'unit': 'لواء الاختبار السابع فرقة الاختبار العاشرة'};
+    s.approve(d2);
+    expect(s.ownCodes, isNot(contains('لواء الاختبار السابع فرقة الاختبار العاشرة')));
+    expect(s.ownUnit, 'فوج المشاة الثاني');
+    // يعرف اسم وحدتي من الترويسة حتى بأخطاء قراءة بسيطة، ويشك بالاسم الغريب
+    expect(s.isOwnUnitText('فوج المشاة الثاني'), isTrue);
+    expect(s.isOwnUnitText('فوج المشسة الثانسي'), isTrue);
+    expect(s.isOwnUnitText('فوج المشاه الثانى'), isTrue);
+    expect(s.isOwnUnitText('لواء الاختبار السابع فرقة الاختبار العاشرة'), isFalse);
+    expect(s.isOwnUnitText(''), isFalse);
     expect(fuzzyKeyword('العدد').hasMatch('العسدد/'), isTrue);
     expect(fuzzyKeyword('التاريخ').hasMatch('التاريسخ :'), isTrue);
   });
