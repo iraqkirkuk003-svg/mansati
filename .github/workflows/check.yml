@@ -43,6 +43,7 @@ jobs:
         run: |
           f=build/test_out/archive/subject_crop.png
           [ -f $f ] || exit 0
+          pip install -q pillow
           python3 -c "from PIL import Image; im=Image.open('$f'); print(im.mode, im.size); im.convert('L').save('/tmp/g.png'); im.convert('RGB').save('/tmp/c.jpg'); Image.open('$f').convert('L').point(lambda p: 255 if p>128 else 0).save('/tmp/bw.tif')"
           for x in $f /tmp/g.png /tmp/c.jpg /tmp/bw.tif; do echo "== $x"; tesseract $x stdout -l ara --psm 6 --tessdata-dir assets/tessdata 2>&1 | head -2; done
           python3 -c "from PIL import Image, ImageDraw; im=Image.new('L',(400,80),255); d=ImageDraw.Draw(im); d.text((10,20),'HELLO WORLD 123',fill=0); im=im.resize((1200,240)); im.save('/tmp/en.png')"
