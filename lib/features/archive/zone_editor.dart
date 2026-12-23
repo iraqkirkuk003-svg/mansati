@@ -120,6 +120,11 @@ class _ZoneEditorState extends State<ZoneEditor> {
     super.dispose();
   }
 
+  /// اسم الحقل حسب النوع: بالصادر «الصادر منها الكتاب»، وبالوارد «الوارد منها الكتاب».
+  String _label(String f) => f == 'unit'
+      ? (widget.kind == DocKind.outgoing ? 'اسم الوحدة الصادر منها الكتاب' : 'اسم الوحدة الوارد منها الكتاب')
+      : zoneFields[f]!;
+
   String _hint(String f) => switch (f) {
         'issue' => 'ارسم على الأرقام بعد «العدد/» (رقم الاضبارة والرقم المكتوب باليد) بدون كلمة العدد',
         'date' => 'ارسم على أرقام التاريخ بس',
@@ -169,7 +174,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
               ChoiceChip(
                 key: Key('archive_zone_$f'),
                 avatar: Icon(_zones.containsKey(f) ? Icons.check_circle_rounded : Icons.crop_free_rounded, size: 18, color: _colors[f]),
-                label: Text(zoneFields[f]!),
+                label: Text(_label(f)),
                 selected: _field == f,
                 onSelected: (_) => setState(() => _field = f),
               ),
@@ -180,7 +185,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
           child: Text(
               _zoom
                   ? '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين اضغط «رسم» وارسم'
-                  : '① ${zoneFields[_field]}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان. بعدها تكدر تسحبه من داخله حتى تحركه، أو من دوائر الزوايا حتى تغيّر حجمه.',
+                  : '① ${_label(_field)}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان. بعدها تكدر تسحبه من داخله حتى تحركه، أو من دوائر الزوايا حتى تغيّر حجمه.',
               style: Theme.of(context).textTheme.bodySmall),
         ),
         Padding(
