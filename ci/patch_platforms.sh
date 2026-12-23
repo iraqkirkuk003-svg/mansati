@@ -80,6 +80,11 @@ print('tesseract4android added')
 # فحص lint الإجباري بالإصدار ينهار داخل إضافة image_picker (خلل بأداة lint نفسها)، فنوقفه
 r = pathlib.Path('android/build.gradle.kts')
 rs = r.read_text(encoding='utf-8')
+# مكتبة قارئ العربي (tesseract4android) منشورة على JitPack
+if 'jitpack.io' not in rs:
+    rs = rs.replace('mavenCentral()', 'mavenCentral()\n        maven { url = uri("https://jitpack.io") }', 1)
+    r.write_text(rs, encoding='utf-8')
+print('jitpack added' if 'jitpack.io' in rs else 'jitpack NOT added')
 if 'lintVital' not in rs:
     rs += '''
 
