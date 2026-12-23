@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/line_fit.dart';
 import 'package:nexa/core/archive/reader.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
@@ -148,6 +149,24 @@ void main() {
     final z = Zone('date', 50 / 595, 176 / 842, 158 / 595, 208 / 842);
     final t = await readZoneText(page, z, null, digitsOf(s));
     expect(t, contains('٢٠٢٦'), reason: 'انقرى: $t');
+  });
+
+  test('التحديد باللمس: لمسة على التاريخ تحدد سطره بس (مو سطر العدد فوقه)', () async {
+    final page = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل مراتب');
+    final m = InkMap.fromImage(page);
+    final r = m.fitAt(95 / 595, 189 / 842)!;
+    expect(r.t, greaterThan(168 / 842), reason: 'ما يلزم سطر العدد: $r');
+    expect(r.b, lessThan(215 / 842));
+    expect(r.l, lessThan(65 / 595));
+    // والقراءة من المربع الملموس تطلع التاريخ
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('tap'));
+    seedDigits(s, [for (final (a, t) in digitSeedAssets) (File(a).readAsBytesSync(), t)]);
+    final t = await readZoneText(page, Zone('date', r.l, r.t, r.r, r.b), null, digitsOf(s));
+    expect(t, contains('٢٠٢٦'), reason: 'انقرى: $t');
+    // لمسة على الموضوع تاخذ العبارة كاملة
+    final sj = m.fitAt(250 / 595, 259 / 842)!;
+    expect(sj.r - sj.l, greaterThan(100 / 595));
+    expect(m.fitAt(560 / 595, 700 / 842), isNull, reason: 'مكان فارغ');
   });
 }
 

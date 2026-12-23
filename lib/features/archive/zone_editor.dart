@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 
 import '../../core/archive/archive_store.dart';
+import '../../core/archive/line_fit.dart';
 import '../../core/archive/reader.dart';
 
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
@@ -60,7 +63,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
           ..addAll(prev);
         _read.removeWhere((k, _) => !_zones.containsKey(k));
       });
-  bool _zoom = false;
+  /// طريقة التحديد: 'tap' لمسة على السطر (الأسهل، الافتراضي)، 'draw' رسم يدوي، 'zoom' تكبير وتحريك.
+  String _mode = 'tap';
+  bool get _zoom => _mode == 'zoom';
+  InkMap? _inkMap;
   final _tc = TransformationController();
   late final _name = TextEditingController(text: widget.existing?.name ?? (widget.kind == DocKind.outgoing ? 'كتب وحدتي الصادرة' : 'كتب واردة'));
   Size? _imgSize;
@@ -88,6 +94,38 @@ class _ZoneEditorState extends State<ZoneEditor> {
     d.dispose();
     buf.dispose();
     if (mounted) setState(() => _imgSize = s);
+    // خريطة الحبر للتحديد باللمس (بخيط منفصل حتى الشاشة ما تعلك)
+    final path = widget.image.path;
+    try {
+      final m = await Isolate.run(() {
+        final im = img.decodeImage(File(path).readAsBytesSync());
+        return im == null ? null : InkMap.fromImage(img.bakeOrientation(im));
+      });
+      if (mounted) setState(() => _inkMap = m);
+    } catch (_) {}
+  }
+
+  /// لمسة على كلمة/رقم: يحدد السطر حولها وحده. لاسم الوحدة (أكثر من سطر) كل لمسة تضيف سطر.
+  void _tapAt(Offset n) {
+    final m = _inkMap;
+    if (m == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لحظة… يجهز الصفحة')));
+      return;
+    }
+    final f = m.fitAt(n.dx, n.dy);
+    if (f == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما بيه كتابة هنا: اضغط على الكلمة أو الرقم نفسه')));
+      return;
+    }
+    var rect = Rect.fromLTRB(f.l, f.t, f.r, f.b);
+    final field = _field;
+    final old = _zones[field];
+    if (field == 'unit' && old != null && !old.overlaps(rect)) rect = old.expandToInclude(rect);
+    setState(() {
+      _snapshot();
+      _zones[field] = rect;
+    });
+    _done(field, rect);
   }
 
   static const _colors = {
@@ -183,22 +221,27 @@ class _ZoneEditorState extends State<ZoneEditor> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Text(
-              _zoom
-                  ? '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين اضغط «رسم» وارسم'
-                  : '① ${_label(_field)}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان. بعدها تكدر تسحبه من داخله حتى تحركه، أو من دوائر الزوايا حتى تغيّر حجمه.',
+              switch (_mode) {
+                'zoom' => '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين ارجع لـ«لمس»',
+                'draw' => '① ${_label(_field)}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان.',
+                _ => '① اختار الحقل فوق  ② ${_hint(_field).replaceFirst('ارسم على', 'اضغط على')}، ويحدد السطر وحده'
+                    '${_field == 'unit' ? ' (لكل سطر من الاسم لمسة)' : ''}. تعديل؟ اسحب المربع أو دوائر زواياه.',
+              },
               style: Theme.of(context).textTheme.bodySmall),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, children: [
-            SegmentedButton<bool>(
+            SegmentedButton<String>(
               key: const Key('archive_zone_mode'),
+              showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: false, icon: Icon(Icons.edit_rounded), label: Text('رسم')),
-                ButtonSegment(value: true, icon: Icon(Icons.zoom_in_rounded), label: Text('تكبير')),
+                ButtonSegment(value: 'tap', icon: Icon(Icons.touch_app_rounded), label: Text('لمس')),
+                ButtonSegment(value: 'draw', icon: Icon(Icons.edit_rounded), label: Text('رسم')),
+                ButtonSegment(value: 'zoom', icon: Icon(Icons.zoom_in_rounded), label: Text('تكبير')),
               ],
-              selected: {_zoom},
-              onSelectionChanged: (v) => setState(() => _zoom = v.first),
+              selected: {_mode},
+              onSelectionChanged: (v) => setState(() => _mode = v.first),
             ),
             const SizedBox(width: 4),
             IconButton(key: const Key('archive_zone_zoom_in'), tooltip: 'تكبير', icon: const Icon(Icons.add_circle_outline_rounded), onPressed: () => _scale(1.5)),
@@ -268,6 +311,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                       height: h,
                       child: GestureDetector(
                         key: const Key('archive_zone_canvas'),
+                        onTapUp: _mode == 'tap' ? (d) => _tapAt(norm(d.localPosition)) : null,
                         onPanStart: _zoom
                             ? null
                             : (d) => setState(() {
@@ -292,7 +336,8 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                       _edit = 'move';
                                     }
                                   }
-                                  _drag = _edit.isEmpty ? Rect.fromPoints(_start!, _start!) : o;
+                                  // بوضع اللمس: السحب بس يحرك/يكبّر مربع موجود (ما يرسم جديد بالغلط)
+                                  _drag = _edit.isEmpty ? (_mode == 'tap' ? null : Rect.fromPoints(_start!, _start!)) : o;
                                 }),
                         onPanUpdate: _zoom
                             ? null
@@ -300,6 +345,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                   final p = norm(d.localPosition);
                                   final o = _orig;
                                   if (_edit.isEmpty || o == null) {
+                                    if (_mode == 'tap') return;
                                     _drag = Rect.fromPoints(_start!, p);
                                   } else if (_edit == 'move') {
                                     final dx = (p.dx - _start!.dx).clamp(-o.left, 1 - o.right);
@@ -321,6 +367,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                 final r = _drag;
                                 final editing = _edit.isNotEmpty;
                                 setState(() => _drag = null);
+                                if (r == null) return;
                                 // مربع حقيقي بس (مو سحبة طولية أو لمسة): عرضه أكبر من ارتفاعه شوية على الأقل
                                 if (r == null || r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
                                   if (!editing) {
