@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:nexa/core/edit/docx_edit.dart';
 import 'package:nexa/core/edit/inpaint.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/features/image_edit/image_edit_screen.dart' show fitForEdit, maxEditSide;
 
 void main() {
   final out = Directory('build/test_out')..createSync(recursive: true);
@@ -92,6 +93,41 @@ void main() {
     expect(sw.elapsedMilliseconds, lessThan(15000));
     expect(res.width, 4000);
     expect(res.getPixel(1300, 1050).r.toInt(), closeTo(200, 3));
+  });
+
+  test('شيين بزاويتين متباعدتين بصورة كبيرة: كل واحد ينعالج لحاله (ذاكرة قليلة) والاثنين ينمسحون', () {
+    final im = img.Image(width: 4096, height: 3072);
+    img.fill(im, color: img.ColorRgb8(200, 210, 220));
+    img.fillRect(im, x1: 100, y1: 100, x2: 300, y2: 160, color: img.ColorRgb8(0, 0, 0));
+    img.fillRect(im, x1: 3700, y1: 2850, x2: 3900, y2: 2910, color: img.ColorRgb8(0, 0, 0));
+    final mask = maskFromStrokes(4096, 3072, [
+      [(90 / 4096, 130 / 3072), (310 / 4096, 130 / 3072)],
+      [(3690 / 4096, 2880 / 3072), (3910 / 4096, 2880 / 3072)],
+    ], 0.03);
+    final regions = maskRegions(mask, 4096, 3072);
+    expect(regions.length, 2);
+    for (final (x0, y0, x1, y1) in regions) {
+      expect((x1 - x0) * (y1 - y0), lessThan(4096 * 3072 ~/ 20), reason: 'مربع صغير مو الصورة كلها');
+    }
+    final sw = Stopwatch()..start();
+    final res = inpaint(im, mask);
+    expect(sw.elapsedMilliseconds, lessThan(15000));
+    expect(res.getPixel(200, 130).r.toInt(), closeTo(200, 4));
+    expect(res.getPixel(3800, 2880).r.toInt(), closeTo(200, 4));
+  });
+
+  test('صورة هاتف كبيرة (50 ميگابكسل) تتصغر للتعديل لـ 4096 والصغيرة تبقى مثل ما هي', () {
+    final big = img.Image(width: 8160, height: 6120);
+    img.fill(big, color: img.ColorRgb8(90, 120, 150));
+    final (b, shrunk) = fitForEdit(Uint8List.fromList(img.encodeJpg(big, quality: 70)));
+    expect(shrunk, isTrue);
+    final d = img.decodeImage(b)!;
+    expect(d.width, maxEditSide);
+    expect(d.height, closeTo(6120 * maxEditSide / 8160, 2));
+    final small = Uint8List.fromList(img.encodePng(img.Image(width: 800, height: 600)));
+    final (s2, shrunk2) = fitForEdit(small);
+    expect(shrunk2, isFalse);
+    expect(identical(s2, small), isTrue);
   });
 
   test('مسح كتابة فوق خط جدول: الخط يرجع متصل، وما يطلع ظل رمادي من الخطوط القريبة', () {

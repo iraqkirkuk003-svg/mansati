@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +29,39 @@ Uint8List eraseStrokes(_EraseJob j) {
   final mask = maskFromStrokes(src.width, src.height, j.strokes, j.brush);
   final out = inpaint(src, mask);
   return Uint8List.fromList(img.encodePng(out));
+}
+
+/// أبعاد الصورة من رأس الملف بس (بدون فك الصورة)، وتنحفظ لكل صورة.
+/// (قبل: الصورة كلها تنفك من جديد مع كل حركة إصبع أثناء التلوين وما تتحرر، فالذاكرة تخلص ويطلع البرنامج)
+final _sizes = Expando<Future<Size>>();
+Future<Size> imageSizeOf(Uint8List bytes) => _sizes[bytes] ??= _readSize(bytes);
+
+Future<Size> _readSize(Uint8List bytes) async {
+  final buf = await ui.ImmutableBuffer.fromUint8List(bytes);
+  final d = await ui.ImageDescriptor.encoded(buf);
+  final size = Size(d.width.toDouble(), d.height.toDouble());
+  d.dispose();
+  buf.dispose();
+  return size;
+}
+
+/// أكبر ضلع لصورة التعديل. صور الهاتف (50–200 ميگابكسل) تتصغر لهذا الحد حتى ما تخلص ذاكرة
+/// الهاتف ويطلع البرنامج (4096 ≈ 12–16 ميگابكسل، دقة عالية للطباعة والمشاركة).
+const maxEditSide = 4096;
+
+/// يجهّز الصورة للتعديل: يعدّل اتجاهها، ويصغّرها إذا أكبر من [maxEditSide]. يرجع الصورة وهل تصغرت.
+(Uint8List, bool) fitForEdit(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw const FormatException('تعذّرت قراءة الصورة');
+  final big = math.max(decoded.width, decoded.height) > maxEditSide;
+  if (!big && decoded.exif.isEmpty) return (bytes, false);
+  var im = img.bakeOrientation(decoded);
+  if (big) {
+    im = decoded.width >= decoded.height
+        ? img.copyResize(im, width: maxEditSide, interpolation: img.Interpolation.average)
+        : img.copyResize(im, height: maxEditSide, interpolation: img.Interpolation.average);
+  }
+  return (Uint8List.fromList(img.encodeJpg(im, quality: 95)), big);
 }
 
 /// للاختبار: نفس الدالة مع وسائط عادية.
@@ -76,8 +111,27 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   Future<void> _pick() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
     if (f.isEmpty) return;
-    final b = await File(f.first.path).readAsBytes();
+    final raw = await File(f.first.path).readAsBytes();
+    if (!mounted) return;
+    setState(() => _busy = true);
+    Uint8List b;
+    bool shrunk;
+    try {
+      (b, shrunk) = await compute(fitForEdit, raw);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر فتح الصورة: ${friendlyError(e)}')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (shrunk) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('الصورة كبيرة جداً، فصُغّرت للتعديل إلى $maxEditSide بكسل (دقة عالية) حتى لا تنفد ذاكرة الجهاز.')));
+    }
     setState(() {
+      _busy = false;
       _img = b;
       _name = baseName(f.first.name);
       _jpg = RegExp(r'\.(jpe?g)$', caseSensitive: false).hasMatch(f.first.name);
@@ -90,6 +144,8 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   void _push(Uint8List next) {
     setState(() {
       _history.add(_img!);
+      // نحتفظ بآخر 6 خطوات للتراجع بس (كل خطوة صورة كاملة بالذاكرة)
+      if (_history.length > 6) _history.removeAt(0);
       _img = next;
       _strokes = [];
       _dirty = true;
@@ -315,7 +371,7 @@ class _Canvas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Size>(
-      future: decodeImageFromList(image).then((i) => Size(i.width.toDouble(), i.height.toDouble())),
+      future: imageSizeOf(image),
       builder: (context, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final isz = snap.data!;
@@ -338,7 +394,11 @@ class _Canvas extends StatelessWidget {
                       : (d) => onChanged(
                           [...strokes.sublist(0, strokes.length - 1), [...strokes.last, norm(d.localPosition)]]),
                   child: Stack(fit: StackFit.expand, children: [
-                    Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true),
+                    Image.memory(image,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                        // العرض بدقة الشاشة (×2 للتكبير) بدل فك الصورة كلها بذاكرة الرسوم
+                        cacheWidth: (w * MediaQuery.devicePixelRatioOf(context) * 2).round()),
                     CustomPaint(painter: _StrokePainter(strokes, brush * w)),
                   ]),
                 ),

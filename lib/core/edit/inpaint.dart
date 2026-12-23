@@ -12,9 +12,84 @@ import 'package:image/image.dart' as img;
 ///    فالفراغ الكبير ياخذ لون الخلفية المحيطة كلها مو بس الحافة.
 /// 4. تنعيم داخل الفراغ حتى ما يبين تقطيع، وحبيبات خفيفة بنفس خشونة الورق/الخلفية.
 /// [mask]: غير صفر = امسح، بنفس أبعاد الصورة (عرض × ارتفاع). البكسلات برا القناع ما تتغير.
+/// يمسح المناطق المؤشرة بالقناع. كل منطقة منفصلة (مثلاً شيين بزاويتين متباعدتين) تنعالج لحالها
+/// بمربعها الصغير، حتى الذاكرة تبقى قليلة حتى بصور الهاتف الكبيرة (المربع الواحد الي يجمعهم
+/// كان يصير بحجم الصورة كلها ويطلّع البرنامج).
 img.Image inpaint(img.Image src, Uint8List mask, {int grow = 2, int seed = 7}) {
   final w = src.width, h = src.height;
   final out = img.Image.from(src);
+  final regions = maskRegions(mask, w, h);
+  if (regions.length <= 1) return _inpaintOne(src, out, mask, grow: grow, seed: seed);
+  for (final (x0, y0, x1, y1) in regions) {
+    final sub = Uint8List(w * h);
+    for (var y = y0; y <= y1; y++) {
+      final row = y * w;
+      for (var x = x0; x <= x1; x++) {
+        sub[row + x] = mask[row + x];
+      }
+    }
+    _inpaintOne(src, out, sub, grow: grow, seed: seed);
+  }
+  return out;
+}
+
+/// مناطق القناع المنفصلة (المربعات). القريبة من بعض (أقل من ~64 بكسل) تنحسب منطقة وحدة.
+List<(int, int, int, int)> maskRegions(Uint8List mask, int w, int h) {
+  const cell = 32;
+  final gw = (w + cell - 1) ~/ cell, gh = (h + cell - 1) ~/ cell;
+  final on = List<bool>.filled(gw * gh, false);
+  for (var y = 0; y < h; y++) {
+    final row = y * w, gy = y ~/ cell;
+    for (var x = 0; x < w; x++) {
+      if (mask[row + x] != 0) on[gy * gw + x ~/ cell] = true;
+    }
+  }
+  final grown = List<bool>.filled(gw * gh, false);
+  for (var y = 0; y < gh; y++) {
+    for (var x = 0; x < gw; x++) {
+      if (!on[y * gw + x]) continue;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          final yy = y + dy, xx = x + dx;
+          if (yy >= 0 && yy < gh && xx >= 0 && xx < gw) grown[yy * gw + xx] = true;
+        }
+      }
+    }
+  }
+  final seen = List<bool>.filled(gw * gh, false);
+  final out = <(int, int, int, int)>[];
+  for (var i = 0; i < gw * gh; i++) {
+    if (!grown[i] || seen[i]) continue;
+    var minX = gw, minY = gh, maxX = -1, maxY = -1;
+    final stack = [i];
+    seen[i] = true;
+    while (stack.isNotEmpty) {
+      final k = stack.removeLast();
+      final x = k % gw, y = k ~/ gw;
+      if (on[k]) {
+        minX = math.min(minX, x);
+        maxX = math.max(maxX, x);
+        minY = math.min(minY, y);
+        maxY = math.max(maxY, y);
+      }
+      for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+        final xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= gw || yy >= gh) continue;
+        final j = yy * gw + xx;
+        if (grown[j] && !seen[j]) {
+          seen[j] = true;
+          stack.add(j);
+        }
+      }
+    }
+    if (maxX < 0) continue;
+    out.add((minX * cell, minY * cell, math.min(w - 1, (maxX + 1) * cell - 1), math.min(h - 1, (maxY + 1) * cell - 1)));
+  }
+  return out;
+}
+
+img.Image _inpaintOne(img.Image src, img.Image out, Uint8List mask, {int grow = 2, int seed = 7}) {
+  final w = src.width, h = src.height;
   var x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (var y = 0; y < h; y++) {
     final row = y * w;
