@@ -9,10 +9,13 @@ import '../../core/archive/reader.dart';
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
 class ZoneEditor extends StatefulWidget {
-  const ZoneEditor({super.key, required this.image, required this.kind, this.existing});
+  const ZoneEditor({super.key, required this.image, required this.kind, this.existing, this.preview});
   final File image;
   final DocKind kind;
   final DocLayout? existing;
+
+  /// يقرا المربع فوراً (حتى تتأكد إنه بمكانه): الحقل + المربع ← النص المقروء.
+  final Future<String> Function(Zone zone)? preview;
   @override
   State<ZoneEditor> createState() => _ZoneEditorState();
 }
@@ -24,6 +27,9 @@ class _ZoneEditorState extends State<ZoneEditor> {
   late String _field = _fields.first;
   Offset? _start;
   Rect? _drag;
+  final _read = <String, String>{};
+  bool _zoom = false;
+  final _tc = TransformationController();
   late final _name = TextEditingController(text: widget.existing?.name ?? (widget.kind == DocKind.outgoing ? 'كتب وحدتي الصادرة' : 'كتب واردة'));
   Size? _imgSize;
 
@@ -44,11 +50,33 @@ class _ZoneEditorState extends State<ZoneEditor> {
     if (mounted) setState(() => _imgSize = s);
   }
 
-  static const _colors = {'issue': Colors.red, 'date': Colors.blue, 'subject': Colors.green, 'unit': Colors.purple};
+  static const _colors = {
+    'issue': Colors.red,
+    'date': Colors.blue,
+    'subject': Colors.green,
+    'unit': Colors.purple,
+    'grade': Colors.orange,
+    'fileHand': Colors.teal,
+  };
+
+  /// بعد ما ترسم: يقرا المربع ويعرض الي انقرى، وينتقل للحقل الجاي.
+  Future<void> _done(String field, Rect r) async {
+    final p = widget.preview;
+    if (p == null) return;
+    setState(() => _read[field] = '…يقرا');
+    String t;
+    try {
+      t = await p(Zone(field, r.left, r.top, r.right, r.bottom));
+    } catch (_) {
+      t = '';
+    }
+    if (mounted) setState(() => _read[field] = t.isEmpty ? '(ما انقرى شي: كبّر وارسم المربع على المكان بالضبط)' : t);
+  }
 
   @override
   void dispose() {
     _name.dispose();
+    _tc.dispose();
     super.dispose();
   }
 
@@ -56,6 +84,8 @@ class _ZoneEditorState extends State<ZoneEditor> {
         'issue' => 'ارسم على الأرقام بعد «العدد/» (رقم الاضبارة والرقم المكتوب باليد) بدون كلمة العدد',
         'date' => 'ارسم على أرقام التاريخ بس',
         'subject' => 'ارسم على سطر الموضوع (ممكن يشمل كلمة «الموضوع»)',
+        'grade' => 'ارسم على كلمة الختم فوق (محدود، سري…)',
+        'fileHand' => 'ارسم على رقم الاضبارة المكتوب باليد فوق الكتاب (جنبه رقم الوارد)',
         _ => 'ارسم على اسم الجهة المرسلة (رأس الكتاب)',
       };
 
@@ -97,7 +127,44 @@ class _ZoneEditorState extends State<ZoneEditor> {
               ),
           ]),
         ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), child: Text(_hint(_field), style: Theme.of(context).textTheme.bodySmall)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Text(
+              _zoom
+                  ? '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين اضغط «رسم» وارسم'
+                  : '① ${zoneFields[_field]}: ${_hint(_field)}\n② اسحب إصبعك مائل من زاوية لزاوية فوق المكان (مو طولي). الخط صغير؟ اضغط «تكبير» أول.',
+              style: Theme.of(context).textTheme.bodySmall),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            SegmentedButton<bool>(
+              key: const Key('archive_zone_mode'),
+              segments: const [
+                ButtonSegment(value: false, icon: Icon(Icons.edit_rounded), label: Text('رسم')),
+                ButtonSegment(value: true, icon: Icon(Icons.zoom_in_rounded), label: Text('تكبير')),
+              ],
+              selected: {_zoom},
+              onSelectionChanged: (v) => setState(() => _zoom = v.first),
+            ),
+            const Spacer(),
+            if (_zones.containsKey(_field))
+              TextButton.icon(
+                key: const Key('archive_zone_clear'),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('مسح المربع'),
+                onPressed: () => setState(() {
+                  _zones.remove(_field);
+                  _read.remove(_field);
+                }),
+              ),
+          ]),
+        ),
+        if (_read[_field] != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Text('انقرى: ${_read[_field]}', key: const Key('archive_zone_read'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
         if (widget.kind == DocKind.incoming)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -110,32 +177,44 @@ class _ZoneEditorState extends State<ZoneEditor> {
                   final sc = [c.maxWidth / isz.width, c.maxHeight / isz.height].reduce((a, b) => a < b ? a : b);
                   final w = isz.width * sc, h = isz.height * sc;
                   Offset norm(Offset p) => Offset((p.dx / w).clamp(0.0, 1.0), (p.dy / h).clamp(0.0, 1.0));
-                  return Center(
+                  return InteractiveViewer(
+                    transformationController: _tc,
+                    panEnabled: _zoom,
+                    scaleEnabled: _zoom,
+                    maxScale: 6,
+                    child: Center(
                     child: SizedBox(
                       width: w,
                       height: h,
                       child: GestureDetector(
                         key: const Key('archive_zone_canvas'),
-                        onPanStart: (d) => setState(() {
+                        onPanStart: _zoom ? null : (d) => setState(() {
                           _start = norm(d.localPosition);
                           _drag = Rect.fromPoints(_start!, _start!);
                         }),
-                        onPanUpdate: (d) => setState(() => _drag = Rect.fromPoints(_start!, norm(d.localPosition))),
-                        onPanEnd: (_) => setState(() {
-                          if (_drag != null && _drag!.width > 0.01 && _drag!.height > 0.005) {
-                            _zones[_field] = _drag!;
-                            // ينتقل للحقل الجاي الي ما تعلّم
-                            final next = _fields.where((f) => !_zones.containsKey(f));
-                            if (next.isNotEmpty) _field = next.first;
-                          }
-                          _drag = null;
-                        }),
+                        onPanUpdate: _zoom ? null : (d) => setState(() => _drag = Rect.fromPoints(_start!, norm(d.localPosition))),
+                        onPanEnd: _zoom
+                            ? null
+                            : (_) {
+                                final r = _drag;
+                                setState(() => _drag = null);
+                                // مربع حقيقي بس (مو سحبة طولية أو لمسة): عرضه أكبر من ارتفاعه شوية على الأقل
+                                if (r == null || r.width < 0.03 || r.height < 0.008 || r.height > r.width * 1.5) {
+                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                      content: Text('ما انرسم: اسحب مائل من زاوية لزاوية فوق المكان (عرض أكثر من الطول)')));
+                                  return;
+                                }
+                                final f = _field;
+                                setState(() => _zones[f] = r);
+                                _done(f, r);
+                              },
                         child: Stack(fit: StackFit.expand, children: [
                           Image.file(widget.image, fit: BoxFit.fill, cacheWidth: 1600),
                           CustomPaint(painter: _ZonePainter({..._zones, if (_drag != null) '_drag': _drag!}, _colors)),
                         ]),
                       ),
                     ),
+                  ),
                   );
                 }),
         ),

@@ -386,6 +386,7 @@ void main() {
     await tester.tap(find.byKey(const Key('archive_teach')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('archive_zone_canvas')), findsOneWidget);
+    expect(find.byKey(const Key('archive_zone_mode')), findsOneWidget, reason: 'رسم/تكبير');
     // مربع رقم الاضبارة بخط اليد موجود للواردة بس
     expect(find.textContaining('بخط اليد'), doc.kind == DocKind.incoming ? findsWidgets : findsNothing);
     await tester.pageBack();

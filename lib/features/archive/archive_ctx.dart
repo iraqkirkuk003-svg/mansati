@@ -144,10 +144,30 @@ Future<List<File>> pagesFromFiles(List<String> paths) async {
         out.add(f);
       }
     } else {
-      out.add(File(p));
+      out.add(await _uprightJpeg(File(p), tmp));
     }
   }
   return out;
+}
+
+/// صورة كاميرا مخزّنة مقلوبة ويه علامة اتجاه (EXIF): تنحفظ معدّلة، حتى العرض والقراءة
+/// ومواضع المربعات تكون على نفس الصورة بالضبط.
+Future<File> _uprightJpeg(File f, Directory tmp) async {
+  final low = f.path.toLowerCase();
+  if (!low.endsWith('.jpg') && !low.endsWith('.jpeg')) return f;
+  try {
+    final bytes = await f.readAsBytes();
+    final exif = img.decodeJpgExif(bytes);
+    final o = exif?.imageIfd.orientation ?? 1;
+    if (o == 1) return f;
+    final im = img.decodeJpg(bytes);
+    if (im == null) return f;
+    final out = File('${tmp.path}${Platform.pathSeparator}upright_${DateTime.now().microsecondsSinceEpoch}.jpg');
+    await out.writeAsBytes(img.encodeJpg(img.bakeOrientation(im), quality: 92));
+    return out;
+  } catch (_) {
+    return f;
+  }
 }
 
 /// صورة الصفحة الأولى للقراءة.

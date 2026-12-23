@@ -214,7 +214,14 @@ class _DocScreenState extends State<DocScreen> {
     if (page == null || !mounted) return;
     final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
     final lay = await Navigator.push<DocLayout>(
-        context, MaterialPageRoute(builder: (_) => ZoneEditor(image: f, kind: d.kind, existing: _layoutFor())));
+        context,
+        MaterialPageRoute(
+            builder: (_) => ZoneEditor(
+                  image: f,
+                  kind: d.kind,
+                  existing: _layoutFor(),
+                  preview: (z) async => readZoneText(page, z, await widget.ctx.engine(), widget.ctx.digits),
+                )));
     if (lay == null) return;
     final all = layoutsOf(s)..removeWhere((l) => l.id == lay.id);
     all.add(lay);

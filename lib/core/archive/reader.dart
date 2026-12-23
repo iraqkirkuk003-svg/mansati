@@ -786,3 +786,22 @@ RegExp fuzzyKeyword(String word) {
   return RegExp(parts.join(r'[سـ\s]*'));
 }
 
+/// معاينة مربع وقت التعليم: يقرا المربع مثل ما راح يقراه بعدين (الأرقام بقارئ الأرقام المتعلّم،
+/// والنص بقارئ النص) حتى تشوف فوراً إذا المربع بمكانه الصح.
+Future<String> readZoneText(img.Image page, Zone z, OcrEngine? engine, DigitReader digits) async {
+  final crop = z.crop(page);
+  if (z.field == 'issue' || z.field == 'date' || z.field == 'fileHand') {
+    final d = digits.read(_prep(crop));
+    final t = d.text.trim();
+    if (t.isNotEmpty && d.unknown == 0) return t;
+    if (engine != null) {
+      final o = await engine.recognize(_png(crop), psm: 7);
+      final s = o.text.trim();
+      if (s.isNotEmpty) return d.unknown > 0 ? '$s (أرقام جديدة: يتعلمها من تكتبها وتعتمد)' : s;
+    }
+    return t.isEmpty ? '' : '$t (بيه أرقام ما يعرفها بعد)';
+  }
+  if (engine == null) return '';
+  final o = await engine.recognize(_png(crop), psm: z.field == 'subject' ? 6 : 7);
+  return o.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
