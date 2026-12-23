@@ -267,6 +267,7 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
       }
     }
   }
+  blankSignatureBoxes(doc);
   final archive = ZipDecoder().decodeBytes(bytes);
   final out = Archive();
   for (final f in archive.files) {
@@ -278,6 +279,35 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
+
+/// مربع توقيع: أسطر (الرتبة، الاسم، …) وآخرها عنوان المنصب، وما بيها «:» (مو مثل «الوحدة :»).
+bool isSignatureBox(List<String> lines) {
+  final l = [for (final x in lines) if (x.trim().isNotEmpty) x];
+  return l.length >= 2 && !l.any((x) => x.contains(':') || x.contains('：'));
+}
+
+/// يفرّغ مجموعة التواقيع بالنموذج: الرتبة والاسم ينشالون (السطر يبقى فارغ للتوقيع)، ويبقى بس
+/// عنوان المنصب (مثل «امر الوحدة المباشر»). [boxes] = عناصر مربعات النص، [paraName] = اسم الفقرة.
+int blankSignatureLines(Iterable<XmlElement> boxes) {
+  var n = 0;
+  for (final box in boxes) {
+    final ps = descendantsNamed(box, 'p').toList();
+    final texts = [for (final p in ps) descendantsNamed(p, 't').map((t) => t.innerText).join()];
+    if (!isSignatureBox(texts)) continue;
+    final last = texts.lastIndexWhere((t) => t.trim().isNotEmpty);
+    for (var i = 0; i < last; i++) {
+      for (final t in descendantsNamed(ps[i], 't')) {
+        if (t.innerText.isEmpty) continue;
+        t.children.clear();
+        n++;
+      }
+    }
+  }
+  return n;
+}
+
+/// وورد: مربعات النص (التواقيع تحت الفهرس أو السجل).
+int blankSignatureBoxes(XmlDocument doc) => blankSignatureLines(descendantsNamed(doc, 'txbxContent'));
 
 /// مسار فهرس السنة: بمجلد السنة نفسه.
 String indexPath(ArchiveYear y, {String? grade}) =>

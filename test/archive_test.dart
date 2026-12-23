@@ -10,9 +10,11 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/reader.dart';
+import 'package:nexa/core/ooxml/package.dart' show descendantsNamed;
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
+import 'package:xml/xml.dart';
 
 /// قسم الأرشفة والترحيل: السنة والأقسام والاضبارات، الوثائق الصادرة والواردة بنفس الاضبارة،
 /// التسلسل بعد الحذف، منع الخلط بين الاضبارات، التكرار، المرجع، وسجل الإكسل.
@@ -216,6 +218,43 @@ void main() {
     expect(rows[1][1], 'جهة ١');
   });
 
+  test('نموذج الترحيل بمربعات نص (رقم النموذج، التواقيع): ينكتب نفسه، واسم ورقم الاضبارة وسنتها حسب الاضبارة، والتواقيع تنزل تحت الجدول', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'الاجازات للاختبار', '1/19/1');
+    final tpl = File('test/fixtures/archive_register_drawing.xlsx').readAsBytesSync();
+    final m = detectTemplate('t.xlsx', tpl)!;
+    await attachGradeTemplate(s, 'ج', 'نموذج صنف ج.xlsx', tpl, m);
+    for (var i = 0; i < 5; i++) {
+      final d = await s.addDoc(f, DocKind.outgoing, [page1], number: '${40 + i}', date: '2026/12/${10 + i}', subject: 'موضوع $i', unit: 'وحدة الاختبار الأولى');
+      d.grade = 'ج';
+      s.approve(d);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    final out = (await writeRegisters(s, f)).single;
+    final z = ZipDecoder().decodeBytes(out.readAsBytesSync());
+    final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
+    String texts(String x) => RegExp(r'<a:t>([^<]*)</a:t>').allMatches(x).map((m) => m[1]).join('|');
+    final t = texts(dr);
+    expect(t, contains('اسم ورقم الاضبارة الاجازات للاختبار (1/19/1) لسنة 2026'), reason: t);
+    expect(t, isNot(contains('اضبارة قديمة')));
+    expect(t, contains('نموذج رقم (2)'), reason: 'رقم النموذج يبقى');
+    expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'), reason: 'الوحدة مثل النموذج');
+    expect(t, contains('الملحق: ( ط )'));
+    expect(t, contains('الصنف:    ج'));
+    expect(t, contains('امر الوحدة للاختبار'), reason: 'عنوان المنصب يبقى');
+    expect(t, isNot(contains('العقيد')), reason: 'الرتبة تنشال (مجموعة التواقيع فارغة)');
+    expect(t, isNot(contains('اسم وهمي للاختبار')), reason: 'الاسم ينشال');
+    expect(t, contains('المصادقة'));
+    expect(t, contains('التاريخ:      /      / 2026'), reason: 'سنة الاضبارة');
+    // النموذج بي ٣ صفوف بيانات و٥ وثائق: المصادقة (صف 5) والتواقيع (صف 8) تنزل صفين، والعنوان بمكانه
+    final rows = RegExp(r'<xdr:from><xdr:col>\d+</xdr:col><xdr:colOff>\d+</xdr:colOff><xdr:row>(\d+)</xdr:row>').allMatches(dr).map((m) => int.parse(m[1]!)).toList();
+    expect(rows, [0, 0, 0, 0, 7, 10]);
+    final cells = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
+    expect(cells[6][4], 'موضوع 4');
+    expect(cells[2][1], 'وحدة الاختبار الأولى', reason: 'البيانات القديمة بالنموذج انمسحت وانكتبت الجديدة');
+    expect(cells.expand((r) => r).any((v) => v.contains('جهة قديمة')), isFalse);
+  });
+
   test('نموذج ترحيل بعنوان مدموج: يتعرف على «اسم الدائرة…» و«تاريخ الاصدار» و«الملاحظات»، والتاريخ ينكتب تاريخ حقيقي', () async {
     final s = await ArchiveStore.open(root);
     final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/19/1');
@@ -268,6 +307,18 @@ void main() {
     expect(gB.length, 2);
     expect(plainNumber(gB[1][2]), anyOf('١', '1'));
     expect(gB[1].first, anyOf('1', '١'), reason: 'تسلسل كل سجل من 1');
+  });
+
+  test('مجموعة التواقيع بنموذج وورد: الرتبة والاسم فارغين ويبقى عنوان المنصب', () {
+    String box(List<String> lines) =>
+        '<w:txbxContent>${lines.map((l) => '<w:p><w:r><w:t>$l</w:t></w:r></w:p>').join()}</w:txbxContent>';
+    final doc = XmlDocument.parse('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+        '<w:p><w:r><w:t>الوحدة : وحدة الاختبار</w:t></w:r></w:p>'
+        '${box(['العميد', 'اسم وهمي اول', 'مدير الاختبار', ''])}${box(['الوحدة : وحدة', 'التشكيل: تشكيل'])}'
+        '</w:body></w:document>');
+    expect(blankSignatureBoxes(doc), 2);
+    final t = descendantsNamed(doc, 't').map((e) => e.innerText).where((x) => x.isNotEmpty).toList();
+    expect(t, ['الوحدة : وحدة الاختبار', 'مدير الاختبار', 'الوحدة : وحدة', 'التشكيل: تشكيل']);
   });
 
   test('فهرس الأضابير السنوي: عدد الصادرة والواردة لكل اضبارة حسب الصنف، والمجموع، ونموذج المستخدم ينملي', () async {

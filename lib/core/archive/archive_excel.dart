@@ -11,6 +11,7 @@ import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
 import '../tables/table_writer.dart';
 import '../tables/xlsx_builder.dart';
+import 'archive_index.dart' show blankSignatureLines, blankSignatureBoxes;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -97,7 +98,8 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
 
 /// سجل ترحيل: من النموذج نفسه (بتنسيقه وعناوينه ومعادلاته)، و[docs] صف لكل وثيقة بعد العناوين
 /// بالتسلسل. ينبني من جديد كل مرة (فالحذف يعيد الترقيم صح).
-Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes) {
+/// [folder] و[grade]: تنكتب بمربعات النص بالنموذج («اسم ورقم الاضبارة … لسنة …» و«الصنف:»).
+Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes, {ArchiveFolder? folder, String grade = ''}) {
   final word = isDocxTemplate(m.file);
   // وورد: جدول النموذج يتوسع بنسخ صف بنفس تنسيقه لكل وثيقة
   if (word) templateBytes = ensureDocxRows(templateBytes, m.sheet, m.headerRow + 1 + docs.length);
@@ -111,6 +113,15 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
   }
   // نموذج فيه صفوف قديمة معبّاة: اللي بعد آخر وثيقة تنمسح (القيم بس، التنسيق يبقى)
   final sh = t.sheets.where((x) => x.index == m.sheet).firstOrNull;
+  // كم صف بيانات بالنموذج نفسه (المربعات الي تحتها، مثل المصادقة والتواقيع، تنزل إذا الوثائق أكثر)
+  var tplRows = 0;
+  if (sh != null) {
+    for (var r = m.headerRow + 1; r < sh.rows.length; r++) {
+      final row = sh.rows[r];
+      if (row.any((v) => arabicKey(v) == 'المجموع')) break;
+      if (m.cols.values.any((c) => c >= 0 && c < row.length && row[c].trim().isNotEmpty)) tplRows = r - m.headerRow;
+    }
+  }
   if (sh != null) {
     for (var r = m.headerRow + 1 + docs.length; r < sh.rows.length; r++) {
       final row = sh.rows[r];
@@ -122,10 +133,143 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
       }
     }
   }
-  if (edits.isEmpty) return templateBytes;
-  final out = applyEdits(t, edits, highlight: false);
-  if (word) return out;
-  return finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, m.cols['date'] ?? -1);
+  var out = edits.isEmpty ? templateBytes : applyEdits(t, edits, highlight: false);
+  if (word) {
+    if (folder == null) return out;
+    return finishDocxRegister(out,
+        folderName: folder.name, folderNumber: westernDigits(plainNumber(folder.number)), year: s.yearOf(s.sectionOf(folder)).year, grade: grade);
+  }
+  out = finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, m.cols['date'] ?? -1);
+  if (folder == null) return out;
+  final dataEnd = m.headerRow + 1 + (tplRows < 1 ? 1 : tplRows);
+  return finishXlsxDrawing(out, m.sheet,
+      folderName: folder.name,
+      folderNumber: westernDigits(plainNumber(folder.number)),
+      year: s.yearOf(s.sectionOf(folder)).year,
+      grade: grade,
+      shiftFrom: dataEnd,
+      shift: docs.length > tplRows ? docs.length - tplRows : 0);
+}
+
+/// أسطر العنوان بالنموذج (إكسل أو وورد): «اسم ورقم الاضبارة <الاسم> (<الرقم>) لسنة <السنة>»،
+/// «الصنف: <الصنف>»، و«التاريخ: / / <السنة>». الباقي ما يتغير. يرجع كم سطر تغيّر.
+int fillHeaderLines(Iterable<XmlElement> paras, {required String folderName, required String folderNumber, required int year, String grade = ''}) {
+  final nameRe = RegExp(r'^(\s*اسم\s*ورقم\s*ال?[اأإ]ضبار[ةه]\s*)');
+  final yearRe = RegExp(r'(لسنة|لعام|سنة|عام)\s*\(?\s*\d{4}');
+  final gradeRe = RegExp(r'^(\s*الصنف\s*[:：]\s*)');
+  final dateRe = RegExp(r'^(\s*التاريخ\s*[:：][\s/]*)(\d{4})(\s*)$');
+  var n = 0;
+  for (final p in paras.toList()) {
+    final ts = descendantsNamed(p, 't').toList();
+    if (ts.isEmpty) continue;
+    final text = ts.map((t) => t.innerText).join();
+    String? next;
+    final nm = nameRe.firstMatch(text);
+    if (nm != null && folderName.trim().isNotEmpty) {
+      final y = yearRe.firstMatch(text);
+      next = '${nm[1]}${folderName.trim()} ($folderNumber)${y == null ? '' : ' ${y[1]} $year'}';
+    }
+    final gm = gradeRe.firstMatch(text);
+    if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';
+    final dm = dateRe.firstMatch(text);
+    if (next == null && dm != null) next = '${dm[1]}$year${dm[3]}';
+    if (next == null || next == text) continue;
+    ts.first.children
+      ..clear()
+      ..add(XmlText(next));
+    for (final t in ts.skip(1)) {
+      t.children.clear();
+    }
+    n++;
+  }
+  return n;
+}
+
+/// سجل وورد: نفس أسطر العنوان ومجموعة التواقيع.
+Uint8List finishDocxRegister(Uint8List bytes, {required String folderName, required String folderNumber, required int year, String grade = ''}) {
+  final pkg = OoxmlPackage(bytes);
+  const path = 'word/document.xml';
+  final doc = pkg.xml(path);
+  if (doc == null) return bytes;
+  final a = fillHeaderLines(descendantsNamed(doc, 'p'), folderName: folderName, folderNumber: folderNumber, year: year, grade: grade);
+  final b = blankSignatureBoxes(doc);
+  if (a + b == 0) return bytes;
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final out = Archive();
+  for (final f in archive.files) {
+    out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// مسار ورقة إكسل [sheet] داخل الملف.
+String? _sheetPath(OoxmlPackage pkg, int sheet) {
+  const wbPath = 'xl/workbook.xml';
+  final wb = pkg.xml(wbPath);
+  if (wb == null) return null;
+  final sheets = descendantsNamed(wb, 'sheet').toList();
+  if (sheet >= sheets.length) return null;
+  String? rid;
+  for (final a in sheets[sheet].attributes) {
+    if (a.name.local == 'id') rid = a.value;
+  }
+  return rid == null ? null : pkg.rels(wbPath)[rid];
+}
+
+/// مربعات النص بالنموذج: «اسم ورقم الاضبارة <الاسم> (<الرقم>) لسنة <السنة>» و«الصنف: <الصنف>» تنكتب
+/// حسب الاضبارة الي تشتغل بيها؛ وكل شي غيرها (رقم النموذج، الوحدة، التشكيل، الملحق، التواقيع) يبقى
+/// مثل النموذج حرفياً. والمربعات الي تبدي من صف [shiftFrom] (تحت الجدول) تنزل [shift] صف حتى
+/// الجدول ما يغطي المصادقة والتواقيع.
+Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
+    {required String folderName, required String folderNumber, required int year, String grade = '', int shiftFrom = -1, int shift = 0}) {
+  final pkg = OoxmlPackage(bytes);
+  final sp = _sheetPath(pkg, sheet);
+  final sx = sp == null ? null : pkg.xml(sp);
+  if (sp == null || sx == null) return bytes;
+  final dr = descendantsNamed(sx, 'drawing').firstOrNull;
+  String? rid;
+  for (final a in dr?.attributes ?? const <XmlAttribute>[]) {
+    if (a.name.local == 'id') rid = a.value;
+  }
+  final path = rid == null ? null : pkg.rels(sp)[rid];
+  final doc = path == null ? null : pkg.xml(path);
+  if (path == null || doc == null) return bytes;
+  var changed = false;
+  // ٠) مجموعة التواقيع (المربعات تحت الجدول): تبقى عناوين المناصب بس، والرتب والأسماء فارغة
+  if (shiftFrom >= 0) {
+    final below = [
+      for (final anchor in doc.rootElement.childElements)
+        if ((int.tryParse(childrenNamed(childrenNamed(anchor, 'from').firstOrNull ?? anchor, 'row').firstOrNull?.innerText.trim() ?? '') ?? -1) >= shiftFrom) anchor
+    ];
+    if (blankSignatureLines(below) > 0) changed = true;
+  }
+  // ١) المربعات تحت الجدول تنزل
+  if (shift > 0 && shiftFrom >= 0) {
+    for (final anchor in doc.rootElement.childElements) {
+      final from = childrenNamed(anchor, 'from').firstOrNull;
+      final fr = from == null ? null : childrenNamed(from, 'row').firstOrNull;
+      final r0 = int.tryParse(fr?.innerText.trim() ?? '');
+      if (fr == null || r0 == null || r0 < shiftFrom) continue;
+      for (final edge in [from!, ...childrenNamed(anchor, 'to')]) {
+        final row = childrenNamed(edge, 'row').firstOrNull;
+        final v = int.tryParse(row?.innerText.trim() ?? '');
+        if (row == null || v == null) continue;
+        row.children
+          ..clear()
+          ..add(XmlText('${v + shift}'));
+      }
+      changed = true;
+    }
+  }
+  // ٢) اسم ورقم الاضبارة وسنتها، والصنف، وسنة التاريخ
+  if (fillHeaderLines(descendantsNamed(doc, 'p'), folderName: folderName, folderNumber: folderNumber, year: year, grade: grade) > 0) changed = true;
+  if (!changed) return bytes;
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final out = Archive();
+  for (final f in archive.files) {
+    out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
 
 /// نماذج الترحيل العامة حسب الصنف (أ/ب/ج): تنطبق على كل الاضبارات الي ما عدها نموذج خاص.
@@ -348,7 +492,7 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
     final suffix = groups.length > 1 ? 'صنف ${(grades.toList()..sort()).join('،')}' : '';
     final file = File('${s.root.path}$sep${registerPath(s, f, template: m, suffix: suffix)}');
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(renderRegister(s, list, m, tpl), flush: true);
+    await file.writeAsBytes(renderRegister(s, list, m, tpl, folder: f, grade: grades.length == 1 ? grades.first : ''), flush: true);
     out.add(file);
   }
   // سجلات قديمة لنفس الاضبارة (قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما تتلخبط
