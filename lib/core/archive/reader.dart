@@ -906,6 +906,7 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
       if (w >= minW) break;
       x -= w;
     }
+    final firstInk = x; // بداية الكتابة الحقيقية (بدون «:» و«/» الي بعد الكلمة)
     while (x >= 0 && run < g && startX - x < map.width * 0.45) {
       if (col(x)) {
         left = x;
@@ -916,7 +917,7 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
       x--;
     }
     if (left < 0) return null;
-    final right = includeKey ? (k.r * sx).round() + 3 : startX;
+    final right = includeKey ? (k.r * sx).round() + 3 : (firstInk + 4).clamp(0, map.width - 1);
     return (l: (left - 3) / map.width, t: top / map.height, r: right / map.width, b: bottom / map.height);
   }
 
