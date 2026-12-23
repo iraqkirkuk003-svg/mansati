@@ -33,6 +33,13 @@ class ArchiveCtx {
     final s = await ArchiveStore.open(Directory(root));
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
     await s.relayoutAll(); // الترتيب الجديد: ملف وحده إذا بدون مرفقات، ومجلد إذا وياه مرفقات
+    // الأرقام المطبوعة من أول كتاب (بذرة مرة وحدة)
+    if (s.extra['digitsSeeded'] != 1) {
+      try {
+        seedDigits(s, [for (final (a, t) in digitSeedAssets) ((await rootBundle.load(a)).buffer.asUint8List(), t)]);
+        await s.save();
+      } catch (_) {}
+    }
     await (await SharedPreferences.getInstance()).setString(_key, root);
     return _current = ArchiveCtx._(s);
   }

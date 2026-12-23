@@ -143,10 +143,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
       appBar: AppBar(
         title: const Text('تعليم المواضع'),
         actions: [
-          IconButton(
+          TextButton.icon(
             key: const Key('archive_zone_undo'),
-            tooltip: 'تراجع خطوة',
             icon: const Icon(Icons.undo_rounded),
+            label: const Text('تراجع'),
             onPressed: _history.isEmpty ? null : _undo,
           ),
           TextButton(
@@ -233,9 +233,17 @@ class _ZoneEditorState extends State<ZoneEditor> {
           ]),
         ),
         if (_read[_field] != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-            child: Text('انقرى: ${_read[_field]}', key: const Key('archive_zone_read'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Container(
+            key: const Key('archive_zone_read'),
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: (_colors[_field] ?? Colors.orange).withValues(alpha: 0.15),
+              border: Border.all(color: _colors[_field] ?? Colors.orange),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text('${_label(_field)} ← انقرى: ${_read[_field]}', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         if (widget.kind == DocKind.incoming)
           Padding(
@@ -269,7 +277,8 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                   final o = _orig;
                                   if (o != null) {
                                     // الزوايا (مقبض بحجم إصبع) ثم داخل المربع
-                                    final tol = Offset(24 / w, 24 / h);
+                                    final z = _tc.value.getMaxScaleOnAxis();
+                                    final tol = Offset(18 / z / w, 18 / z / h);
                                     bool near(Offset a) => (a.dx - _start!.dx).abs() <= tol.dx && (a.dy - _start!.dy).abs() <= tol.dy;
                                     if (near(o.topLeft)) {
                                       _edit = 'tl';
@@ -333,7 +342,8 @@ class _ZoneEditorState extends State<ZoneEditor> {
                           CustomPaint(
                               painter: _ZonePainter(
                                   {..._zones, if (_drag != null) (_edit.isEmpty ? '_drag' : _field): _drag!}, _colors,
-                                  selected: _zoom ? null : _field)),
+                                  selected: _zoom ? null : _field,
+                                  zoom: _tc.value.getMaxScaleOnAxis())),
                         ]),
                       ),
                     ),
@@ -347,7 +357,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
 }
 
 class _ZonePainter extends CustomPainter {
-  _ZonePainter(this.zones, this.colors, {this.selected});
+  _ZonePainter(this.zones, this.colors, {this.selected, this.zoom = 1});
+
+  /// التكبير الحالي: المقابض والخطوط تبقى بنفس الحجم على الشاشة.
+  final double zoom;
   final Map<String, Rect> zones;
   final Map<String, Color> colors;
 
@@ -363,14 +376,14 @@ class _ZonePainter extends CustomPainter {
       canvas.drawRect(r, Paint()
         ..color = c
         ..style = PaintingStyle.stroke
-        ..strokeWidth = e.key == selected ? 3 : 2);
+        ..strokeWidth = (e.key == selected ? 2.5 : 1.5) / zoom);
       if (e.key == selected) {
         for (final p in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
-          canvas.drawCircle(p, 9, Paint()..color = Colors.white);
-          canvas.drawCircle(p, 9, Paint()
+          canvas.drawCircle(p, 6 / zoom, Paint()..color = Colors.white);
+          canvas.drawCircle(p, 6 / zoom, Paint()
             ..color = c
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 3);
+            ..strokeWidth = 2 / zoom);
         }
       }
     }

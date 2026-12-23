@@ -803,17 +803,38 @@ RegExp fuzzyKeyword(String word) {
 Future<String> readZoneText(img.Image page, Zone z, OcrEngine? engine, DigitReader digits) async {
   final crop = z.crop(page);
   if (z.field == 'issue' || z.field == 'date' || z.field == 'fileHand') {
+    // الأرقام بقارئ الأرقام بس (قارئ النص العام يطلع رموز غلط على الأرقام العربية)
     final d = digits.read(_prep(crop));
-    final t = d.text.trim();
-    if (t.isNotEmpty && d.unknown == 0) return t;
-    if (engine != null) {
-      final o = await engine.recognize(_png(crop), psm: 7);
-      final s = o.text.trim();
-      if (s.isNotEmpty) return d.unknown > 0 ? '$s (أرقام جديدة: يتعلمها من تكتبها وتعتمد)' : s;
-    }
-    return t.isEmpty ? '' : '$t (بيه أرقام ما يعرفها بعد)';
+    final t = d.text.replaceAll('?', '؟').trim();
+    if (t.isEmpty) return '';
+    return d.unknown == 0 ? t : '$t   (؟ = رقم ما يعرفه بعد: اكتب الرقم الصحيح بالحقل واعتمد، ويتعلمه)';
   }
   if (engine == null) return '';
   final o = await engine.recognize(_png(crop), psm: z.field == 'subject' ? 6 : 7);
   return o.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// بذرة الأرقام المطبوعة (٠-٩ و«/» بخطوط عربية شائعة) حتى القارئ يعرف الأرقام المطبوعة من أول كتاب.
+/// خط اليد يتعلمه بعدين من كل وثيقة معتمدة (والأحدث يغلب لأن البذرة تطلع أول ما يمتلي كل حرف).
+const digitSeedAssets = [
+  ('assets/digits/seed_0.png', '0123456789'),
+  ('assets/digits/seed_1.png', '0123456789'),
+  ('assets/digits/seed_2.png', '0123456789'),
+  ('assets/digits/slash_0.png', '1/2'),
+  ('assets/digits/slash_1.png', '1/2'),
+  ('assets/digits/slash_2.png', '1/2'),
+];
+
+/// يزرع البذرة مرة وحدة بالأرشيف (يرجع عدد الصور الي اتعلمت).
+int seedDigits(ArchiveStore s, List<(Uint8List, String)> strips) {
+  if (s.extra['digitsSeeded'] == 1) return 0;
+  final r = digitsOf(s);
+  var n = 0;
+  for (final (bytes, truth) in strips) {
+    final im = img.decodeImage(bytes);
+    if (im != null && r.learn(im, truth)) n++;
+  }
+  saveDigits(s, r);
+  s.extra['digitsSeeded'] = 1;
+  return n;
 }

@@ -138,4 +138,16 @@ void main() {
     final none = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل');
     expect(await readAttachmentList(engine, none), isNull, reason: 'كتاب بلا قسم مرفقات');
   });
+
+  test('بذرة الأرقام المطبوعة: يقرا تاريخ مطبوع من أول كتاب بدون تعليم', () async {
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('seed'));
+    final n = seedDigits(s, [for (final (a, t) in digitSeedAssets) (File(a).readAsBytesSync(), t)]);
+    expect(n, digitSeedAssets.length, reason: 'كل صور البذرة انقسمت أرقام صح');
+    expect(seedDigits(s, const []), 0, reason: 'مرة وحدة بس');
+    final page = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل');
+    final z = Zone('date', 50 / 595, 176 / 842, 158 / 595, 208 / 842);
+    final t = await readZoneText(page, z, null, digitsOf(s));
+    expect(t, contains('٢٠٢٦'), reason: 'انقرى: $t');
+  });
 }
+

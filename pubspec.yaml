@@ -54,6 +54,7 @@ flutter:
     - assets/fonts/NotoNaskhArabic-Bold.ttf
     - assets/certs/cacert.pem
     - assets/tessdata/ara.traineddata
+    - assets/digits/
   fonts:
     - family: Tajawal
       fonts:
