@@ -8,6 +8,7 @@ import 'package:xml/xml.dart';
 import '../ooxml/package.dart';
 import '../tables/table_source.dart' show docxRowCells, docxCellText;
 import '../tables/table_writer.dart' show setDocxCellText;
+import 'archive_excel.dart' show fillHeaderLines, unitLineOf;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -194,7 +195,8 @@ IndexLayout detectIndexLayout(XmlElement tbl) {
 /// يملي نموذج الفهرس مال المستخدم: يشيل صفوف السنة القديمة ويكتب صف لكل اضبارة بنفس تنسيق
 /// أول صف بيانات، ويحدّث صف المجموع، ويغيّر السنة بالعنوان («لعام (2019)» ← السنة الحالية).
 /// يرجع null إذا ما فهم الجدول (حتى ينطلع الافتراضي).
-Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> rows) {
+/// [unit] و[formation] ينكتبون بس إذا سطورهم فارغة بالنموذج (النموذج المرجعي).
+Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> rows, {String unit = '', String formation = ''}) {
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
@@ -268,6 +270,8 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
     }
   }
   blankSignatureBoxes(doc);
+  fillHeaderLines(descendantsNamed(doc, 'p').where((p) => !p.ancestors.any((a) => a is XmlElement && a.name.local == 'tbl')),
+      folderName: '', folderNumber: '', year: year.year, unit: unit, formation: formation);
   final archive = ZipDecoder().decodeBytes(bytes);
   final out = Archive();
   for (final f in archive.files) {
@@ -325,7 +329,8 @@ Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
     final t = tpls[scope];
     if (t != null && await File('${s.root.path}$sep$t').exists()) {
       try {
-        bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows);
+        bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows,
+            unit: unitLineOf(s, rows.map((r) => r.folder)), formation: formationOf(s));
       } catch (_) {}
     }
     bytes ??= defaultIndexDocx(s, y, rows, grade: grade);

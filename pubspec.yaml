@@ -55,6 +55,7 @@ flutter:
     - assets/certs/cacert.pem
     - assets/tessdata/ara.traineddata
     - assets/digits/
+    - assets/templates/
   fonts:
     - family: Tajawal
       fonts:

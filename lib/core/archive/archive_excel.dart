@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -11,7 +12,7 @@ import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
 import '../tables/table_writer.dart';
 import '../tables/xlsx_builder.dart';
-import 'archive_index.dart' show blankSignatureLines, blankSignatureBoxes;
+import 'archive_index.dart' show attachIndexTemplate, blankSignatureBoxes, blankSignatureLines, indexTemplates;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -113,15 +114,6 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
   }
   // نموذج فيه صفوف قديمة معبّاة: اللي بعد آخر وثيقة تنمسح (القيم بس، التنسيق يبقى)
   final sh = t.sheets.where((x) => x.index == m.sheet).firstOrNull;
-  // كم صف بيانات بالنموذج نفسه (المربعات الي تحتها، مثل المصادقة والتواقيع، تنزل إذا الوثائق أكثر)
-  var tplRows = 0;
-  if (sh != null) {
-    for (var r = m.headerRow + 1; r < sh.rows.length; r++) {
-      final row = sh.rows[r];
-      if (row.any((v) => arabicKey(v) == 'المجموع')) break;
-      if (m.cols.values.any((c) => c >= 0 && c < row.length && row[c].trim().isNotEmpty)) tplRows = r - m.headerRow;
-    }
-  }
   if (sh != null) {
     for (var r = m.headerRow + 1 + docs.length; r < sh.rows.length; r++) {
       final row = sh.rows[r];
@@ -134,26 +126,39 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
     }
   }
   var out = edits.isEmpty ? templateBytes : applyEdits(t, edits, highlight: false);
+  final unitLine = folder == null ? '' : unitLineOf(s, [folder]);
+  final formation = (s.extra['formation'] as String?) ?? '';
   if (word) {
     if (folder == null) return out;
     return finishDocxRegister(out,
-        folderName: folder.name, folderNumber: westernDigits(plainNumber(folder.number)), year: s.yearOf(s.sectionOf(folder)).year, grade: grade);
+        folderName: folder.name,
+        folderNumber: westernDigits(plainNumber(folder.number)),
+        year: s.yearOf(s.sectionOf(folder)).year,
+        grade: grade,
+        unit: unitLine,
+        formation: formation);
   }
   out = finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, m.cols['date'] ?? -1);
   if (folder == null) return out;
-  final dataEnd = m.headerRow + 1 + (tplRows < 1 ? 1 : tplRows);
   return finishXlsxDrawing(out, m.sheet,
       folderName: folder.name,
       folderNumber: westernDigits(plainNumber(folder.number)),
       year: s.yearOf(s.sectionOf(folder)).year,
       grade: grade,
-      shiftFrom: dataEnd,
-      shift: docs.length > tplRows ? docs.length - tplRows : 0);
+      unit: unitLine,
+      formation: formation,
+      firstDataRow: m.headerRow + 1,
+      count: docs.length);
 }
 
 /// أسطر العنوان بالنموذج (إكسل أو وورد): «اسم ورقم الاضبارة <الاسم> (<الرقم>) لسنة <السنة>»،
 /// «الصنف: <الصنف>»، و«التاريخ: / / <السنة>». الباقي ما يتغير. يرجع كم سطر تغيّر.
-int fillHeaderLines(Iterable<XmlElement> paras, {required String folderName, required String folderNumber, required int year, String grade = ''}) {
+/// [unit] و[formation]: ينكتبون بس إذا سطر «الوحدة :» أو «التشكيل:» فارغ بالنموذج (نموذج مرجعي مفرّغ)؛
+/// إذا النموذج بيه اسم مكتوب يبقى مثل ما هو.
+int fillHeaderLines(Iterable<XmlElement> paras,
+    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = ''}) {
+  final unitRe = RegExp(r'^(\s*الوح[ـ]*دة\s*[:：]\s*)$');
+  final formRe = RegExp(r'^(\s*التشكيل\s*[:：]\s*)$');
   final nameRe = RegExp(r'^(\s*اسم\s*ورقم\s*ال?[اأإ]ضبار[ةه]\s*)');
   final yearRe = RegExp(r'(لسنة|لعام|سنة|عام)\s*\(?\s*\d{4}');
   final gradeRe = RegExp(r'^(\s*الصنف\s*[:：]\s*)');
@@ -173,6 +178,10 @@ int fillHeaderLines(Iterable<XmlElement> paras, {required String folderName, req
     if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';
     final dm = dateRe.firstMatch(text);
     if (next == null && dm != null) next = '${dm[1]}$year${dm[3]}';
+    final um = unitRe.firstMatch(text);
+    if (next == null && um != null && unit.trim().isNotEmpty) next = '${um[1]}${unit.trim()}';
+    final fm = formRe.firstMatch(text);
+    if (next == null && fm != null && formation.trim().isNotEmpty) next = '${fm[1]}${formation.trim()}';
     if (next == null || next == text) continue;
     ts.first.children
       ..clear()
@@ -186,12 +195,14 @@ int fillHeaderLines(Iterable<XmlElement> paras, {required String folderName, req
 }
 
 /// سجل وورد: نفس أسطر العنوان ومجموعة التواقيع.
-Uint8List finishDocxRegister(Uint8List bytes, {required String folderName, required String folderNumber, required int year, String grade = ''}) {
+Uint8List finishDocxRegister(Uint8List bytes,
+    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = ''}) {
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
   if (doc == null) return bytes;
-  final a = fillHeaderLines(descendantsNamed(doc, 'p'), folderName: folderName, folderNumber: folderNumber, year: year, grade: grade);
+  final a = fillHeaderLines(descendantsNamed(doc, 'p'),
+      folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation);
   final b = blankSignatureBoxes(doc);
   if (a + b == 0) return bytes;
   final archive = ZipDecoder().decodeBytes(bytes);
@@ -200,6 +211,25 @@ Uint8List finishDocxRegister(Uint8List bytes, {required String folderName, requi
     out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// سطر الوحدة بالنموذج: «اسم وحدتي  (القسم)» (القسم إذا كل الاضابير بنفس القسم).
+String unitLineOf(ArchiveStore s, Iterable<ArchiveFolder> folders) {
+  final unit = s.ownUnit.trim();
+  if (unit.isEmpty) return '';
+  final secs = {for (final f in folders) s.sectionOf(f).name.trim()}..remove('');
+  return secs.length == 1 ? '$unit  (${secs.single})' : unit;
+}
+
+/// النماذج المرجعية (مفرّغة من البيانات: بدون أسماء ولا صفوف قديمة) تنضاف مرة وحدة للأرشيف:
+/// نموذج الترحيل رقم (2) لصنف ج، ونموذج فهرس الأضابير. إذا المستخدم ضايف نموذجه قبلها يبقى نموذجه.
+Future<bool> installBuiltinTemplates(ArchiveStore s, Uint8List register, Uint8List index) async {
+  if (s.extra['builtinTemplates'] == 1) return false;
+  final m = detectTemplate('نموذج ترحيل صنف ج.xlsx', register);
+  if (m != null && !gradeTemplates(s).containsKey('ج')) await attachGradeTemplate(s, 'ج', 'نموذج ترحيل صنف ج.xlsx', register, m);
+  if (!indexTemplates(s).containsKey('all')) await attachIndexTemplate(s, 'all', 'نموذج فهرس الأضابير.docx', index);
+  s.extra['builtinTemplates'] = 1;
+  return true;
 }
 
 /// مسار ورقة إكسل [sheet] داخل الملف.
@@ -221,7 +251,14 @@ String? _sheetPath(OoxmlPackage pkg, int sheet) {
 /// مثل النموذج حرفياً. والمربعات الي تبدي من صف [shiftFrom] (تحت الجدول) تنزل [shift] صف حتى
 /// الجدول ما يغطي المصادقة والتواقيع.
 Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
-    {required String folderName, required String folderNumber, required int year, String grade = '', int shiftFrom = -1, int shift = 0}) {
+    {required String folderName,
+    required String folderNumber,
+    required int year,
+    String grade = '',
+    String unit = '',
+    String formation = '',
+    int firstDataRow = -1,
+    int count = 0}) {
   final pkg = OoxmlPackage(bytes);
   final sp = _sheetPath(pkg, sheet);
   final sx = sp == null ? null : pkg.xml(sp);
@@ -235,12 +272,16 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
   final doc = path == null ? null : pkg.xml(path);
   if (path == null || doc == null) return bytes;
   var changed = false;
+  int rowOf(XmlElement anchor) =>
+      int.tryParse(childrenNamed(childrenNamed(anchor, 'from').firstOrNull ?? anchor, 'row').firstOrNull?.innerText.trim() ?? '') ?? -1;
+  // المربعات تحت الجدول (المصادقة والتواقيع): أول وحدة منها تحدد كم صف بالجدول بالنموذج
+  final shiftFrom = firstDataRow < 0
+      ? -1
+      : doc.rootElement.childElements.map(rowOf).where((r) => r >= firstDataRow).fold<int>(-1, (a, b) => a < 0 || b < a ? b : a);
+  final shift = shiftFrom < 0 ? 0 : math.max(0, count - (shiftFrom - firstDataRow));
   // ٠) مجموعة التواقيع (المربعات تحت الجدول): تبقى عناوين المناصب بس، والرتب والأسماء فارغة
   if (shiftFrom >= 0) {
-    final below = [
-      for (final anchor in doc.rootElement.childElements)
-        if ((int.tryParse(childrenNamed(childrenNamed(anchor, 'from').firstOrNull ?? anchor, 'row').firstOrNull?.innerText.trim() ?? '') ?? -1) >= shiftFrom) anchor
-    ];
+    final below = [for (final anchor in doc.rootElement.childElements) if (rowOf(anchor) >= shiftFrom) anchor];
     if (blankSignatureLines(below) > 0) changed = true;
   }
   // ١) المربعات تحت الجدول تنزل
@@ -262,7 +303,11 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
     }
   }
   // ٢) اسم ورقم الاضبارة وسنتها، والصنف، وسنة التاريخ
-  if (fillHeaderLines(descendantsNamed(doc, 'p'), folderName: folderName, folderNumber: folderNumber, year: year, grade: grade) > 0) changed = true;
+  if (fillHeaderLines(descendantsNamed(doc, 'p'),
+          folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation) >
+      0) {
+    changed = true;
+  }
   if (!changed) return bytes;
   final archive = ZipDecoder().decodeBytes(bytes);
   final out = Archive();

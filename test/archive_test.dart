@@ -309,6 +309,51 @@ void main() {
     expect(gB[1].first, anyOf('1', '١'), reason: 'تسلسل كل سجل من 1');
   });
 
+  test('النماذج المرجعية (ترحيل صنف ج + الفهرس) مفرّغة وتنضاف مرة وحدة، وتنملي حسب الاضبارة والسنة ووحدتي', () async {
+    final s = await ArchiveStore.open(root);
+    s.ownUnit = 'وحدة الاختبار الأولى';
+    s.extra['formation'] = 'تشكيل الاختبار';
+    final reg = File('assets/templates/register_c.xlsx').readAsBytesSync();
+    final idx = File('assets/templates/index.docx').readAsBytesSync();
+    // النماذج بالبرنامج ما بيها بيانات: بس العناوين
+    final cells = loadTableFile('r.xlsx', reg).sheets.first.rows.expand((r) => r).where((v) => v.trim().isNotEmpty).toList();
+    expect(cells, ['ت', 'اسم الدائرة التي انشأت الوثيقة', 'رقم الوثيقة', 'تاريخ الاصدار', 'الموضوع', 'الملاحظات']);
+    expect(await installBuiltinTemplates(s, reg, idx), isTrue);
+    expect(await installBuiltinTemplates(s, reg, idx), isFalse, reason: 'مرة وحدة');
+    expect(gradeTemplates(s).keys, contains('ج'));
+    expect(indexTemplates(s).keys, contains('all'));
+    final y = s.addYear(2026);
+    final f = s.addFolder(s.addSection(y.id, 'الادارة').id, 'اضبارة الاختبار', '1/19/1');
+    for (var i = 0; i < 8; i++) {
+      final d = await s.addDoc(f, i.isEven ? DocKind.outgoing : DocKind.incoming, [page1],
+          number: '${70 + i}', date: '2026/12/${10 + i}', subject: 'موضوع $i', unit: 'وحدة الاختبار الأولى');
+      d.grade = 'ج';
+      s.approve(d);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    final out = (await writeRegisters(s, f)).single;
+    final z = ZipDecoder().decodeBytes(out.readAsBytesSync());
+    final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
+    final t = RegExp(r'<a:t>([^<]*)</a:t>').allMatches(dr).map((m) => m[1]!.trim()).where((x) => x.isNotEmpty).toList();
+    expect(t, contains('اسم ورقم الاضبارة  اضبارة الاختبار (1/19/1) لسنة 2026'), reason: '$t');
+    expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'));
+    expect(t, contains('التشكيل: تشكيل الاختبار'));
+    expect(t, contains('نموذج رقم (2)'));
+    expect(t, contains('امر الوحدة المباشر'));
+    expect(t, contains('المصادقة'));
+    final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
+    expect(rows[9][4], 'موضوع 7', reason: '8 وثائق (النموذج بي 6 صفوف)');
+    final ix = await writeIndex(s, y);
+    final xml = utf8.decode(ZipDecoder().decodeBytes(ix.single.readAsBytesSync()).findFile('word/document.xml')!.readBytes()!);
+    final words = RegExp(r'<w:t(?: [^>]*)?>([^<]*)</w:t>').allMatches(xml).map((m) => m[1]!).join();
+    expect(words, contains('الوحدة : وحدة الاختبار الأولى  (الادارة)'));
+    expect(words, contains('التشكيل: تشكيل الاختبار'));
+    expect(words, contains('اضبارة الاختبار'));
+    expect(words, contains('2026'));
+    expect(words, isNot(contains('2019')));
+    expect(words, contains('مدير شعبة الوثائق العسكرية'));
+  });
+
   test('مجموعة التواقيع بنموذج وورد: الرتبة والاسم فارغين ويبقى عنوان المنصب', () {
     String box(List<String> lines) =>
         '<w:txbxContent>${lines.map((l) => '<w:p><w:r><w:t>$l</w:t></w:r></w:p>').join()}</w:txbxContent>';

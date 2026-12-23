@@ -40,6 +40,14 @@ class ArchiveCtx {
         await s.save();
       } catch (_) {}
     }
+    // النماذج المرجعية (ترحيل صنف ج + فهرس الأضابير، مفرّغة) مرة وحدة
+    if (s.extra['builtinTemplates'] != 1) {
+      try {
+        await installBuiltinTemplates(s, (await rootBundle.load('assets/templates/register_c.xlsx')).buffer.asUint8List(),
+            (await rootBundle.load('assets/templates/index.docx')).buffer.asUint8List());
+        await s.save();
+      } catch (_) {}
+    }
     await (await SharedPreferences.getInstance()).setString(_key, root);
     return _current = ArchiveCtx._(s);
   }
