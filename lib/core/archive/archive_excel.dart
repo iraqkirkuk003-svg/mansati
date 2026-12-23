@@ -87,14 +87,14 @@ TemplateMap defaultTemplateMap(String file) => TemplateMap(
 
 /// قيمة حقل بالسجل (الأرقام بين الخطوط المائلة تبقى من اليمين مثل الورقة).
 String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch (field) {
-      'seq' => '$seq',
+      // الأرقام عربية (١٢٣) مثل الوورد والكتب، والعدد بترتيب الورقة من اليمين لليسار
+      'seq' => indicDigits('$seq'),
       'unit' => d.unit,
-      // أرقام إنكليزية (1 2 3) مثل النموذج، وبترتيب الورقة من اليمين لليسار
-      'number' => rtlNumber(westernDigits(d.number)),
-      'date' => d.date,
+      'number' => rtlNumber(indicDigits(d.number)),
+      'date' => indicDigits(d.date),
       'subject' => d.subject,
       'kind' => d.kind.label,
-      'fileRef' => rtlNumber(westernDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
+      'fileRef' => rtlNumber(indicDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
       _ => '',
     };
 
@@ -133,17 +133,18 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
     if (folder == null) return out;
     return finishDocxRegister(out,
         folderName: folder.name,
-        folderNumber: westernDigits(plainNumber(folder.number)),
+        folderNumber: indicDigits(folderNumberOnly(folder.number)),
         year: s.yearOf(s.sectionOf(folder)).year,
         grade: grade,
         unit: unitLine,
         formation: formation);
   }
-  out = finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, m.cols['date'] ?? -1);
+  // التاريخ نص بأرقام عربية (مثل الوورد)، مو رقم تاريخ إكسل الي يطلع بأرقام إنكليزية
+  out = finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, -1);
   if (folder == null) return out;
   return finishXlsxDrawing(out, m.sheet,
       folderName: folder.name,
-      folderNumber: westernDigits(plainNumber(folder.number)),
+      folderNumber: indicDigits(folderNumberOnly(folder.number)),
       year: s.yearOf(s.sectionOf(folder)).year,
       grade: grade,
       unit: unitLine,
@@ -173,12 +174,12 @@ int fillHeaderLines(Iterable<XmlElement> paras,
     final nm = nameRe.firstMatch(text);
     if (nm != null && folderName.trim().isNotEmpty) {
       final y = yearRe.firstMatch(text);
-      next = '${nm[1]}${folderTitle(folderName, folderNumber)} ($folderNumber)${y == null ? '' : ' ${y[1]} $year'}';
+      next = '${nm[1]}${folderTitle(folderName, folderNumber)} ($folderNumber)${y == null ? '' : ' ${y[1]} ${indicDigits('$year')}'}';
     }
     final gm = gradeRe.firstMatch(text);
     if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';
     final dm = dateRe.firstMatch(text);
-    if (next == null && dm != null) next = '${dm[1]}$year${dm[3]}';
+    if (next == null && dm != null) next = '${dm[1]}${indicDigits('$year')}${dm[3]}';
     final um = unitRe.firstMatch(text);
     if (next == null && um != null && unit.trim().isNotEmpty) next = '${um[1]}${unit.trim()}';
     final fm = formRe.firstMatch(text);
@@ -214,17 +215,8 @@ Uint8List finishDocxRegister(Uint8List bytes,
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
 
-/// اسم الاضبارة بالعنوان: أرقام إنكليزية، وبدون رقمها إذا مكتوب ويا الاسم (حتى ما يتكرر ويا «(الرقم)»).
-String folderTitle(String name, String number) {
-  var n = westernDigits(name).trim();
-  final num = westernDigits(plainNumber(number));
-  if (num.isNotEmpty) {
-    final pn = plainNumber(n).replaceAll(RegExp(r'[\s)）]+$'), '');
-    if (pn.endsWith(num)) n = pn.substring(0, pn.length - num.length).trim();
-    n = n.replaceAll(RegExp(r'[\s(（-]+$'), '').trim();
-  }
-  return n.isEmpty ? westernDigits(name).trim() : n;
-}
+/// اسم الاضبارة بالعنوان: بدون رقمها إذا مكتوب ويا الاسم.
+String folderTitle(String name, String number) => stripNumberFromName(name, number);
 
 /// سطر الوحدة بالنموذج: «اسم وحدتي  (القسم)» (القسم إذا كل الاضابير بنفس القسم).
 String unitLineOf(ArchiveStore s, Iterable<ArchiveFolder> folders) {

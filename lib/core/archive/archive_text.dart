@@ -18,6 +18,31 @@ String rtlNumber(String s) {
   return clean.split('/').map((p) => p.trim()).join('$_rlm/$_rlm');
 }
 
+/// أرقام عربية (هندية) ٠١٢…٩ مثل الوورد والكتب الرسمية.
+String indicDigits(String s) => s.replaceAllMapped(RegExp('[0-9\u06F0-\u06F9]'), (m) {
+      final c = m[0]!.codeUnitAt(0);
+      return String.fromCharCode(0x0660 + (c >= 0x06F0 ? c - 0x06F0 : c - 0x30));
+    });
+
+/// رقم الاضبارة بس (أرقام وشرطات) إذا انكتب ويا اسمها مثل «نقل وتعيين الضباط ١/٢/١».
+String folderNumberOnly(String number) {
+  final p = number.replaceAll(_rlm, '').replaceAll(RegExp(r'\s*/\s*'), '/').trim();
+  if (!RegExp(r'[\u0621-\u064A]').hasMatch(p)) return p;
+  final ms = RegExp(r'[0-9\u0660-\u0669\u06F0-\u06F9]+(?:/[0-9\u0660-\u0669\u06F0-\u06F9]+)*').allMatches(p).toList();
+  return ms.isEmpty ? p : ms.last[0]!;
+}
+
+/// اسم الاضبارة بدون رقمها إذا انكتب وياه بالآخر (حتى ما يتكرر ويا «(الرقم)»).
+String stripNumberFromName(String name, String number) {
+  final n = name.replaceAll(_rlm, '').replaceAll(RegExp(r'\s*/\s*'), '/').trim();
+  final num = westernDigits(folderNumberOnly(number));
+  if (num.isEmpty) return name.trim();
+  final body = n.replaceAll(RegExp(r'[\s)）]+$'), '');
+  if (!westernDigits(body).endsWith(num)) return name.trim();
+  final cut = body.substring(0, body.length - num.length).replaceAll(RegExp(r'[\s(（\-–]+$'), '').trim();
+  return cut.isEmpty ? name.trim() : cut;
+}
+
 /// يشيل علامات الاتجاه (للحفظ والمقارنة).
 String plainNumber(String s) => s.replaceAll(_rlm, '').replaceAll(RegExp(r'\s*/\s*'), '/').trim();
 

@@ -178,26 +178,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final num = await _ask('تعديل رقم الاضبارة', label: 'الرقم', initial: f.number);
     if (num == null || num.isEmpty) return;
     final c = _ctx!;
-    final clash = c.store.foldersOfYear(c.store.sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(num));
-    if (clash.isNotEmpty) {
-      _snack('الرقم مستخدم لـ «${clash.first.name}»');
+    try {
+      await c.store.renameFolder(f, name, num);
+    } on StateError catch (e) {
+      _snack(e.message);
       return;
-    }
-    final oldDir = c.store.dir(c.store.folderPath(f));
-    final oldPath = c.store.folderPath(f);
-    f
-      ..name = name
-      ..number = plainNumber(num);
-    final newPath = c.store.folderPath(f);
-    if (oldPath != newPath && await oldDir.exists()) {
-      await c.store.dir(newPath).parent.create(recursive: true);
-      await oldDir.rename(c.store.dir(newPath).path);
-      for (final d in c.store.docs.where((d) => d.folderId == f.id)) {
-        for (var i = 0; i < d.pages.length; i++) {
-          d.pages[i] = d.pages[i].replaceFirst(oldPath, newPath);
-        }
-      }
-      if (f.template.file.startsWith(oldPath)) f.template.file = f.template.file.replaceFirst(oldPath, newPath);
     }
     await c.commit(registers: [f]);
     if (mounted) setState(() {});

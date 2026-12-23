@@ -292,8 +292,9 @@ class ArchiveStore {
   }
 
   ArchiveFolder addFolder(String sectionId, String name, String number) {
-    name = name.trim();
-    number = plainNumber(number);
+    // الرقم بس (إذا انكتب ويا الاسم)، والاسم بدون الرقم
+    number = folderNumberOnly(plainNumber(number));
+    name = stripNumberFromName(name.trim(), number);
     if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
     final sec = sections.firstWhere((s) => s.id == sectionId);
     // رقم الاضبارة ما يتكرر بنفس السنة (حتى المطابقة بالرقم ما تلتبس)
@@ -459,6 +460,62 @@ class ArchiveStore {
         if (await dd.exists() && await dd.list().isEmpty) await dd.delete();
       } catch (_) {}
     }
+  }
+
+  /// تعديل اسم الاضبارة ورقمها: مجلدها ينتقل ويا الوثائق والنموذج الخاص بيها.
+  /// الرقم ينكتب أرقام بس (إذا انكتب ويا الاسم)، والاسم بدون الرقم.
+  Future<void> renameFolder(ArchiveFolder f, String name, String number) async {
+    number = folderNumberOnly(plainNumber(number));
+    name = stripNumberFromName(name.trim(), number);
+    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
+    final clash = foldersOfYear(sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(number));
+    if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
+    final oldPath = folderPath(f);
+    final oldDir = dir(oldPath);
+    f
+      ..name = name
+      ..number = number;
+    final newPath = folderPath(f);
+    if (oldPath == newPath || !await oldDir.exists()) return;
+    final target = dir(newPath);
+    if (await target.exists()) {
+      // مجلد بنفس الاسم موجود: الوثائق تنتقل وحدة وحدة
+      for (final d in docs.where((d) => d.folderId == f.id)) {
+        await place(d);
+      }
+      try {
+        await for (final e in oldDir.list()) {
+          if (e is File && RegExp(r'^اضبارة .*\.(xlsx|docx)$').hasMatch(e.uri.pathSegments.last)) await e.delete();
+        }
+        if (await oldDir.list().isEmpty) await oldDir.delete();
+      } catch (_) {}
+    } else {
+      await target.parent.create(recursive: true);
+      await oldDir.rename(target.path);
+      for (final d in docs.where((d) => d.folderId == f.id)) {
+        for (var i = 0; i < d.pages.length; i++) {
+          if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+        }
+      }
+    }
+    if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+    _log('تعديل اضبارة', '$name - $number');
+  }
+
+  /// اضابير قديمة انكتب رقمها ويا الاسم (مثل «نقل وتعيين الضباط ١/٢/١»): يتصلّح لرقم بس.
+  /// يرجع الاضابير الي تصلّحت (حتى تنكتب سجلاتها من جديد).
+  Future<List<ArchiveFolder>> fixFolderNumbers() async {
+    final fixed = <ArchiveFolder>[];
+    for (final f in folders.toList()) {
+      final num = folderNumberOnly(plainNumber(f.number));
+      final name = stripNumberFromName(f.name, num);
+      if (num == f.number && name == f.name) continue;
+      try {
+        await renameFolder(f, name, num);
+        fixed.add(f);
+      } catch (_) {}
+    }
+    return fixed;
   }
 
   /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).

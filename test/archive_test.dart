@@ -235,7 +235,7 @@ void main() {
     final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
     String texts(String x) => RegExp(r'<a:t>([^<]*)</a:t>').allMatches(x).map((m) => m[1]).join('|');
     final t = texts(dr);
-    expect(t, contains('اسم ورقم الاضبارة الاجازات للاختبار (1/19/1) لسنة 2026'), reason: t);
+    expect(t, contains('اسم ورقم الاضبارة الاجازات للاختبار (١/١٩/١) لسنة ٢٠٢٦'), reason: t);
     expect(t, isNot(contains('اضبارة قديمة')));
     expect(t, contains('نموذج رقم (2)'), reason: 'رقم النموذج يبقى');
     expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'), reason: 'الوحدة مثل النموذج');
@@ -245,7 +245,7 @@ void main() {
     expect(t, isNot(contains('العقيد')), reason: 'الرتبة تنشال (مجموعة التواقيع فارغة)');
     expect(t, isNot(contains('اسم وهمي للاختبار')), reason: 'الاسم ينشال');
     expect(t, contains('المصادقة'));
-    expect(t, contains('التاريخ:      /      / 2026'), reason: 'سنة الاضبارة');
+    expect(t, contains('التاريخ:      /      / ٢٠٢٦'), reason: 'سنة الاضبارة');
     // النموذج بي ٣ صفوف بيانات و٥ وثائق: المصادقة (صف 5) والتواقيع (صف 8) تنزل صفين، والعنوان بمكانه
     final rows = RegExp(r'<xdr:from><xdr:col>\d+</xdr:col><xdr:colOff>\d+</xdr:colOff><xdr:row>(\d+)</xdr:row>').allMatches(dr).map((m) => int.parse(m[1]!)).toList();
     expect(rows, [0, 0, 0, 0, 7, 10]);
@@ -277,9 +277,9 @@ void main() {
     final out = await writeRegister(s, f);
     expect(out.path, contains('اضبارة تعاميم 1-19-1'));
     final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
-    expect(rows[2][3], '2026-12-10', reason: 'خلية تاريخ حقيقية بتنسيق النموذج');
+    expect(rows[2][3], '٢٠٢٦/١٢/١٠', reason: 'التاريخ بأرقام عربية مثل الوورد');
     expect(rows[3][5], 'واردة');
-    expect(rows[8][3], '2026-12-16', reason: 'حتى الصفوف بعد آخر صف منسّق بالنموذج');
+    expect(rows[8][3], '٢٠٢٦/١٢/١٦', reason: 'حتى الصفوف بعد آخر صف منسّق بالنموذج');
     expect(rows[8][1], 'دائرة الخدمات العامة');
   });
 
@@ -335,7 +335,7 @@ void main() {
     final z = ZipDecoder().decodeBytes(out.readAsBytesSync());
     final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
     final t = RegExp(r'<a:t>([^<]*)</a:t>').allMatches(dr).map((m) => m[1]!.trim()).where((x) => x.isNotEmpty).toList();
-    expect(t, contains('اسم ورقم الاضبارة  اضبارة الاختبار (1/19/1) لسنة 2026'), reason: '$t');
+    expect(t, contains('اسم ورقم الاضبارة  اضبارة الاختبار (١/١٩/١) لسنة ٢٠٢٦'), reason: '$t');
     expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'));
     expect(t, contains('التشكيل: تشكيل الاختبار'));
     expect(t, contains('نموذج رقم (2)'));
@@ -343,7 +343,9 @@ void main() {
     expect(t, contains('المصادقة'));
     final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
     expect(rows[9][4], 'موضوع 7', reason: '8 وثائق (النموذج بي 6 صفوف)');
-    expect(plainNumber(rows[2][2]), '70', reason: 'أرقام إنكليزية مثل النموذج');
+    expect(plainNumber(rows[2][2]), '٧٠', reason: 'أرقام عربية مثل الوورد');
+    expect(rows[2][0], '١');
+    expect(rows[2][3], '٢٠٢٦/١٢/١٠');
     expect(folderTitle('نقل وتعيين الضباط ١/٢/١', '١/٢/١'), 'نقل وتعيين الضباط');
     expect(folderTitle('نقل وتعيين الضباط (1/2/1)', '1/2/1'), 'نقل وتعيين الضباط');
     expect(folderTitle('الاجازات', '1/19/1'), 'الاجازات');
@@ -357,6 +359,38 @@ void main() {
     expect(words, contains('2026'));
     expect(words, isNot(contains('2019')));
     expect(words, contains('مدير شعبة الوثائق العسكرية'));
+  });
+
+  test('رقم الاضبارة انكتب ويا اسمها: يتصلّح لرقم بس، والاسم بدون تكرار، والوثائق تنتقل ويا المجلد', () async {
+    expect(folderNumberOnly('نقل وتعيين الضباط ١/٢/١'), '١/٢/١');
+    expect(folderNumberOnly('1 / 19 / 1'), '1/19/1');
+    expect(folderNumberOnly('٤٥/٢'), '٤٥/٢');
+    expect(stripNumberFromName('نقل وتعيين الضباط ١/٢/١', '1/2/1'), 'نقل وتعيين الضباط');
+    expect(stripNumberFromName('نقل وتعيين الضباط - (١/٢/١)', '١/٢/١'), 'نقل وتعيين الضباط');
+    expect(stripNumberFromName('اضبارة 2026', '١/٢'), 'اضبارة 2026');
+    expect(indicDigits('2026/12/08'), '٢٠٢٦/١٢/٠٨');
+    final s = await ArchiveStore.open(root);
+    final sec = s.addSection(s.addYear(2026).id, 'الادارة').id;
+    final a = s.addFolder(sec, 'نقل الاختبار ٣/٢/١', 'نقل الاختبار ٣/٢/١');
+    expect(a.number, '٣/٢/١');
+    expect(a.name, 'نقل الاختبار');
+    // اضبارة قديمة محفوظة غلط قبل التصليح
+    final b = s.addFolder(sec, 'تعيين الاختبار', '٤/٢/١');
+    final d = await s.addDoc(b, DocKind.outgoing, [page1], number: '٥', date: '2026/12/01', subject: 'م', unit: 'و');
+    s.approve(d);
+    await writeRegisters(s, b);
+    b
+      ..name = 'تعيين الاختبار ٤/٢/١'
+      ..number = 'تعيين الاختبار ٤/٢/١';
+    await s.dir(s.folderPath(b)).create(recursive: true);
+    await s.place(d);
+    final fixed = await s.fixFolderNumbers();
+    expect(fixed.map((f) => f.id), [b.id]);
+    expect(b.number, '٤/٢/١');
+    expect(b.name, 'تعيين الاختبار');
+    expect(d.pages.first, startsWith(s.folderPath(b)));
+    expect(File('${root.path}/${d.pages.first}').existsSync(), isTrue);
+    expect(await s.fixFolderNumbers(), isEmpty, reason: 'مرة وحدة');
   });
 
   test('مجموعة التواقيع بنموذج وورد: الرتبة والاسم فارغين ويبقى عنوان المنصب', () {

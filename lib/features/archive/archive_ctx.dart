@@ -48,8 +48,16 @@ class ArchiveCtx {
         await s.save();
       } catch (_) {}
     }
+    // اضبارة رقمها انكتب ويا اسمها: يتصلّح لرقم بس، وسجلها ينكتب من جديد
+    final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
-    return _current = ArchiveCtx._(s);
+    final ctx = _current = ArchiveCtx._(s);
+    if (fixed.isNotEmpty) {
+      try {
+        await ctx.commit(registers: fixed);
+      } catch (_) {}
+    }
+    return ctx;
   }
 
   static void close() => _current = null;

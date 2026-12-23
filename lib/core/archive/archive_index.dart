@@ -235,8 +235,8 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
       setDocxCellText(c.tc, '', highlight: false);
     }
     put(tr, 'seq', '${i + 1}');
-    put(tr, 'name', r.folder.name);
-    put(tr, 'number', westernDigits(plainNumber(r.folder.number)));
+    put(tr, 'name', stripNumberFromName(r.folder.name, r.folder.number));
+    put(tr, 'number', westernDigits(folderNumberOnly(r.folder.number)));
     put(tr, 'date', '${year.year}');
     put(tr, 'count', '${r.total}');
     for (final g in ArchiveStore.grades) {
