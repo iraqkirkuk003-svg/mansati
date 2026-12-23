@@ -1,0 +1,428 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../core/archive/archive_store.dart';
+import '../../core/archive/archive_text.dart';
+import '../../core/archive/reader.dart';
+import '../../core/convert/pdf_builder.dart' show imagesToPdf, ImageFit;
+import '../../core/errors.dart';
+import 'archive_ctx.dart';
+import 'folder_screen.dart' show applyRead, fieldName;
+import 'zone_editor.dart';
+
+/// مراجعة وثيقة: الصورة، الحقول (المشكوك بيها مميزة وسبب الشك)، تنبيه التكرار، اسم الوحدة من المرجع،
+/// تعليم المواضع، والاعتماد الصريح (بعده السجل يتحدث والقارئ يتعلم).
+class DocScreen extends StatefulWidget {
+  const DocScreen({super.key, required this.ctx, required this.doc});
+  final ArchiveCtx ctx;
+  final ArchiveDoc doc;
+  @override
+  State<DocScreen> createState() => _DocScreenState();
+}
+
+class _DocScreenState extends State<DocScreen> {
+  late final _number = TextEditingController(text: widget.doc.number);
+  late final _fileRef = TextEditingController(text: widget.doc.fileRef);
+  late final _date = TextEditingController(text: widget.doc.date);
+  late final _subject = TextEditingController(text: widget.doc.subject);
+  late final _unit = TextEditingController(text: widget.doc.unit);
+  late DocKind _kind = widget.doc.kind;
+  int _page = 0;
+  bool _busy = false;
+  final _dismissedDup = <String>{};
+  final _notes = <String, String>{};
+
+  ArchiveStore get s => widget.ctx.store;
+  ArchiveDoc get d => widget.doc;
+
+  @override
+  void dispose() {
+    for (final c in [_number, _fileRef, _date, _subject, _unit]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  /// يحفظ الحقول بالوثيقة (والمعدّل ما يبقى مشكوك).
+  Future<bool> _saveFields() async {
+    final date = _date.text.trim().isEmpty ? '' : normalizeDate(_date.text);
+    if (_date.text.trim().isNotEmpty && date.isEmpty) {
+      _snack('التاريخ ما ينفهم: اكتبه مثل 2026/12/22');
+      return false;
+    }
+    String? changed(TextEditingController c, String old) => c.text.trim() == old ? null : c.text.trim();
+    await s.updateDoc(d,
+        number: changed(_number, d.number),
+        fileRef: changed(_fileRef, d.fileRef),
+        date: date == d.date ? null : date,
+        subject: changed(_subject, d.subject),
+        unit: changed(_unit, d.unit),
+        kind: _kind);
+    _date.text = d.date;
+    return true;
+  }
+
+  Future<void> _approve() async {
+    if (!await _saveFields()) return;
+    final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
+    if (dups.isNotEmpty) {
+      _snack('بيها تشابه مع وثيقة سابقة: قرّر من التنبيه أولاً');
+      setState(() {});
+      return;
+    }
+    try {
+      s.approve(d);
+    } catch (e) {
+      _snack(e is StateError ? e.message : friendlyError(e));
+      setState(() {});
+      return;
+    }
+    // القارئ يتعلم أشكال أرقام العدد والتاريخ من الوثيقة المعتمدة
+    final page = await loadPage(s, d);
+    final lay = _layoutFor();
+    if (page != null && lay != null) {
+      final r = widget.ctx.digits;
+      if (learnFromApproved(r, page, lay, d, s.fileRefParts) > 0) saveDigits(s, r);
+    }
+    await widget.ctx.commit(registers: [s.folderOf(d)]);
+    if (!mounted) return;
+    _snack('اعتمدت • تسلسلها ${s.seqOf(d)} • انحدّث سجل الترحيل');
+    Navigator.pop(context);
+  }
+
+  DocLayout? _layoutFor() {
+    final all = layoutsOf(s).where((l) => l.kind == d.kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
+    return all.firstOrNull;
+  }
+
+  Future<void> _teach() async {
+    final page = await loadPage(s, d);
+    if (page == null || !mounted) return;
+    final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
+    final lay = await Navigator.push<DocLayout>(
+        context, MaterialPageRoute(builder: (_) => ZoneEditor(image: f, kind: d.kind, existing: _layoutFor())));
+    if (lay == null) return;
+    final all = layoutsOf(s)..removeWhere((l) => l.id == lay.id);
+    all.add(lay);
+    saveLayouts(s, all);
+    await s.save();
+    await _read(lay);
+  }
+
+  Future<void> _read([DocLayout? lay]) async {
+    final l = lay ?? _layoutFor();
+    if (l == null) {
+      _snack('علّم مواضع المعلومات أولاً');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final page = await loadPage(s, d);
+      if (page == null) return;
+      final r = await readDocument(s, page, l, await widget.ctx.engine(), widget.ctx.digits, kind: d.kind);
+      await applyRead(s, d, r);
+      _notes
+        ..clear()
+        ..addAll(r.notes);
+      _number.text = d.number;
+      _fileRef.text = d.fileRef;
+      _date.text = d.date;
+      _subject.text = d.subject;
+      _unit.text = d.unit;
+      await s.save();
+    } catch (e) {
+      _snack('تعذّرت القراءة: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف الوثيقة؟'),
+        content: const Text('تنتقل لسلة المحذوفات وتبقى 30 يوم تكدر ترجعها. التسلسل يتعاد تلقائياً.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    s.trash(d);
+    await widget.ctx.commit(registers: [s.folderOf(d)]);
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _toPdf() async {
+    final imgs = [for (final p in d.pages) await File('${s.root.path}${Platform.pathSeparator}$p').readAsBytes()];
+    final pdf = await imagesToPdf(imgs, fit: ImageFit.original);
+    final out = File('${s.dir(s.docPath(d)).path}${Platform.pathSeparator}${safeName(d.number.isEmpty ? 'وثيقة' : d.number)}.pdf');
+    await out.writeAsBytes(pdf, flush: true);
+    _snack('انحفظ PDF بمجلد الوثيقة (الصور الأصلية باقية)');
+  }
+
+  /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.
+  Future<void> _moveTo() async {
+    final year = s.sectionOf(s.folderOf(d)).yearId;
+    final target = await showDialog<ArchiveFolder>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('انقل لاضبارة'),
+        children: [
+          for (final f in s.foldersOfYear(year))
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الوجهة'),
+        content: Text('من: ${s.describe(s.folderOf(d))}\nإلى: ${s.describe(target)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('انقل')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final from = s.folderOf(d);
+    await s.updateDoc(d, folder: target);
+    await widget.ctx.commit(registers: [from, target]);
+    if (mounted) setState(() {});
+  }
+
+  Widget _field(String key, String label, TextEditingController c, {int lines = 1, String? hint, bool ltrNumber = false}) {
+    final doubt = d.doubts.contains(key);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+          key: Key('archive_field_$key'),
+          controller: c,
+          minLines: 1,
+          maxLines: lines,
+          textDirection: TextDirection.rtl,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            filled: doubt,
+            fillColor: doubt ? scheme.errorContainer.withValues(alpha: 0.5) : null,
+            suffixIcon: doubt
+                ? IconButton(
+                    key: Key('archive_confirm_$key'),
+                    tooltip: 'القيمة صحيحة',
+                    icon: const Icon(Icons.check_circle_outline_rounded),
+                    onPressed: () async {
+                      await _saveFields();
+                      s.confirmField(d, key);
+                      await s.save();
+                      setState(() {});
+                    })
+                : null,
+          ),
+          onChanged: (_) {
+            if (d.doubts.contains(key)) setState(() {});
+          },
+        ),
+        if (doubt)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, right: 4),
+            child: Text('⚠️ ${_notes[key] ?? 'تحقق من ${fieldName(key)} وصحّحها أو اضغط ✓ إذا صحيحة'}',
+                style: TextStyle(color: scheme.error, fontSize: 12)),
+          ),
+      ]),
+    );
+  }
+
+  /// الوحدة: إذا ما تطابق المرجع تنبيه + اقتراحات + إضافتها للمرجع.
+  Widget _unitField() {
+    final m = s.matchUnit(_unit.text);
+    final inRef = m.exact != null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _field('unit', d.kind == DocKind.outgoing ? 'القسم/الوحدة (من المرجع)' : 'القسم/الوحدة (الجهة المرسلة)', _unit),
+      if (_unit.text.trim().isNotEmpty && !inRef)
+        Card(
+          color: Theme.of(context).colorScheme.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(m.suggestions.isEmpty ? 'الاسم ما موجود بالمرجع' : 'الاسم ناقص أو مختلف عن المرجع، تقصد:',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              Wrap(spacing: 6, children: [
+                for (final u in m.suggestions)
+                  ActionChip(
+                    label: Text(u.name),
+                    onPressed: () => setState(() {
+                      _unit.text = u.name;
+                    }),
+                  ),
+                ActionChip(
+                  key: const Key('archive_unit_add_ref'),
+                  avatar: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('أضفه للمرجع'),
+                  onPressed: () async {
+                    s.addUnit(_unit.text.trim());
+                    await s.save();
+                    setState(() {});
+                  },
+                ),
+              ]),
+            ]),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _duplicates() {
+    final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
+    if (dups.isEmpty) return const SizedBox.shrink();
+    return Card(
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('⚠️ احتمال تكرار', style: TextStyle(fontWeight: FontWeight.w700)),
+          for (final h in dups) ...[
+            const SizedBox(height: 6),
+            Text('${h.reason}\nالسابقة: ${h.doc.kind.label} رقم ${rtlNumber(h.doc.number)} • ${h.doc.date} • ${h.doc.subject}'),
+            Wrap(spacing: 6, children: [
+              TextButton(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc))),
+                child: const Text('افتح السابقة'),
+              ),
+              TextButton(key: const Key('archive_dup_keep'), onPressed: () => setState(() => _dismissedDup.add(h.doc.id)), child: const Text('مو مكررة (احتفظ بالثنتين)')),
+              TextButton(onPressed: _delete, child: const Text('احذف هذي')),
+            ]),
+          ],
+          const Text('أو عدّل الرقم/التاريخ/النوع بالأسفل إذا كانت مقروءة غلط.', style: TextStyle(fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _folderWarning() {
+    if (!d.doubts.contains('folder')) return const SizedBox.shrink();
+    final year = s.sectionOf(s.folderOf(d)).yearId;
+    final match = s.folderByNumber(year, d.fileRef);
+    return Card(
+      color: Theme.of(context).colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('⚠️ رقم الاضبارة بالوثيقة ${rtlNumber(d.fileRef)} يختلف عن هذي الاضبارة ${rtlNumber(s.folderOf(d).number)}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          Wrap(spacing: 6, children: [
+            TextButton(
+              key: const Key('archive_folder_keep'),
+              onPressed: () async {
+                s.confirmField(d, 'folder');
+                await s.save();
+                setState(() {});
+              },
+              child: const Text('خليها هنا'),
+            ),
+            if (match != null)
+              TextButton(
+                onPressed: () async {
+                  final from = s.folderOf(d);
+                  await s.updateDoc(d, folder: match);
+                  await widget.ctx.commit(registers: [from, match]);
+                  setState(() {});
+                },
+                child: Text('انقلها لـ ${match.name}'),
+              ),
+            TextButton(onPressed: _moveTo, child: const Text('اختار اضبارة')),
+          ]),
+        ]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = s.folderOf(d);
+    final pageFile = d.pages.isEmpty ? null : File('${s.root.path}${Platform.pathSeparator}${d.pages[_page.clamp(0, d.pages.length - 1)]}');
+    final wide = MediaQuery.sizeOf(context).width > 900;
+    final viewer = pageFile == null
+        ? const Center(child: Text('ماكو صفحات'))
+        : Column(children: [
+            Expanded(
+              child: InteractiveViewer(
+                maxScale: 6,
+                child: Image.file(pageFile, fit: BoxFit.contain, cacheWidth: 1600, errorBuilder: (_, __, ___) => const Center(child: Text('تعذّر عرض الصورة'))),
+              ),
+            ),
+            if (d.pages.length > 1)
+              Wrap(spacing: 6, children: [
+                for (var i = 0; i < d.pages.length; i++)
+                  ChoiceChip(label: Text(i == 0 ? 'الأولى' : 'مرفق $i'), selected: i == _page, onSelected: (_) => setState(() => _page = i)),
+              ]),
+          ]);
+    final form = ListView(padding: const EdgeInsets.all(12), children: [
+      Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
+      if (d.status == DocStatus.approved) Text('معتمدة • التسلسل ${s.seqOf(d)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+      if (d.status == DocStatus.pending) const Text('جديدة: راجعها واعتمدها', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      SegmentedButton<DocKind>(
+        segments: const [
+          ButtonSegment(value: DocKind.outgoing, label: Text('صادرة')),
+          ButtonSegment(value: DocKind.incoming, label: Text('واردة')),
+        ],
+        selected: {_kind},
+        onSelectionChanged: (v) => setState(() => _kind = v.first),
+      ),
+      const SizedBox(height: 10),
+      _folderWarning(),
+      _duplicates(),
+      _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),
+      _field('fileRef', 'رقم الاضبارة بالعدد', _fileRef, hint: 'مثل ٤٥/٢ (من اليمين)'),
+      _field('date', 'التاريخ', _date, hint: '2026/12/22'),
+      _field('subject', 'الموضوع (كامل بدون تلخيص)', _subject, lines: 4),
+      _unitField(),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        OutlinedButton.icon(key: const Key('archive_teach'), icon: const Icon(Icons.highlight_alt_rounded), label: const Text('علّم المواضع'), onPressed: _busy ? null : _teach),
+        OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
+        OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
+        OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
+        OutlinedButton.icon(key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _delete),
+      ]),
+      if (_busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        key: const Key('archive_approve'),
+        icon: const Icon(Icons.verified_rounded),
+        label: Text(d.status == DocStatus.approved ? 'حفظ التعديل' : 'اعتماد وترحيل'),
+        onPressed: _busy
+            ? null
+            : () async {
+                if (d.status == DocStatus.approved) {
+                  if (await _saveFields()) {
+                    await widget.ctx.commit(registers: [s.folderOf(d)]);
+                    _snack('انحفظ وانحدّث السجل');
+                    if (mounted) setState(() {});
+                  }
+                } else {
+                  await _approve();
+                }
+              },
+      ),
+    ]);
+    return Scaffold(
+      appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : rtlNumber(d.number)}')),
+      body: wide
+          ? Row(children: [Expanded(flex: 5, child: viewer), const VerticalDivider(width: 1), Expanded(flex: 4, child: form)])
+          : Column(children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
+    );
+  }
+}

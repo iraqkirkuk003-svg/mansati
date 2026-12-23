@@ -1,0 +1,322 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/archive/archive_store.dart';
+import '../../core/archive/archive_text.dart';
+import '../../core/errors.dart';
+import 'archive_ctx.dart';
+import 'folder_screen.dart';
+import 'reference_screen.dart';
+
+/// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
+class ArchiveScreen extends StatefulWidget {
+  const ArchiveScreen({super.key});
+  @override
+  State<ArchiveScreen> createState() => _ArchiveScreenState();
+}
+
+class _ArchiveScreenState extends State<ArchiveScreen> {
+  ArchiveCtx? _ctx;
+  bool _loading = true;
+  String? _yearId;
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    final saved = ArchiveCtx.current ?? (await ArchiveCtx.savedRoot() == null ? null : await _tryOpen((await ArchiveCtx.savedRoot())!));
+    if (!mounted) return;
+    setState(() {
+      _ctx = saved;
+      _loading = false;
+      _yearId = saved?.store.years.isNotEmpty == true ? saved!.store.years.first.id : null;
+    });
+  }
+
+  Future<ArchiveCtx?> _tryOpen(String root) async {
+    try {
+      return await ArchiveCtx.open(root);
+    } catch (e) {
+      _snack('تعذّر فتح الأرشيف: ${friendlyError(e)}');
+      return null;
+    }
+  }
+
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  /// اختيار مجلد الأرشيف: المستندات، أو أي مكان (هارد خارجي) باللابتوب.
+  Future<void> _chooseRoot() async {
+    final def = await ArchiveCtx.defaultRoot();
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('مكان الأرشيف: كل السنوات والوثائق وسجلات الترحيل تنحفظ بيه', textAlign: TextAlign.center),
+          ),
+          ListTile(
+            key: const Key('archive_root_default'),
+            leading: const Icon(Icons.folder_rounded),
+            title: Text(Platform.isAndroid ? 'داخل البرنامج (الهاتف)' : 'مجلد المستندات'),
+            subtitle: Text(def, maxLines: 2, overflow: TextOverflow.ellipsis),
+            onTap: () => Navigator.pop(ctx, def),
+          ),
+          if (!Platform.isAndroid && !Platform.isIOS)
+            ListTile(
+              key: const Key('archive_root_pick'),
+              leading: const Icon(Icons.drive_folder_upload_rounded),
+              title: const Text('اختار أي مكان (مثل هارد خارجي)'),
+              onTap: () async {
+                final p = await FilePicker.platform.getDirectoryPath(dialogTitle: 'اختار مجلد الأرشيف');
+                if (ctx.mounted) Navigator.pop(ctx, p);
+              },
+            ),
+        ]),
+      ),
+    );
+    if (choice == null) return;
+    final c = await _tryOpen(choice);
+    if (c == null || !mounted) return;
+    setState(() {
+      _ctx = c;
+      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+    });
+  }
+
+  Future<String?> _ask(String title, {String label = '', String initial = '', TextInputType? keyboard}) async {
+    final ctl = TextEditingController(text: initial);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          key: const Key('archive_ask_field'),
+          controller: ctl,
+          autofocus: true,
+          keyboardType: keyboard,
+          decoration: InputDecoration(labelText: label),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_ask_ok'), onPressed: () => Navigator.pop(ctx, ctl.text), child: const Text('حسناً')),
+        ],
+      ),
+    );
+    return r?.trim();
+  }
+
+  Future<void> _run(void Function(ArchiveStore s) fn) async {
+    final c = _ctx!;
+    try {
+      fn(c.store);
+      await c.commit();
+      await c.store.ensureFolders();
+      if (mounted) setState(() {});
+    } catch (e) {
+      _snack(e is StateError ? e.message : friendlyError(e));
+    }
+  }
+
+  Future<void> _addYear() async {
+    final v = await _ask('سنة جديدة', label: 'السنة', initial: '${DateTime.now().year}', keyboard: TextInputType.number);
+    final y = int.tryParse(westernDigits(v ?? ''));
+    if (y == null) return;
+    await _run((s) => _yearId = s.addYear(y).id);
+  }
+
+  Future<void> _addSection() async {
+    final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم');
+    if (v == null || v.isEmpty) return;
+    await _run((s) => s.addSection(_yearId!, v));
+  }
+
+  Future<void> _addFolder(ArchiveSection sec) async {
+    final name = await _ask('اضبارة جديدة بقسم «${sec.name}»', label: 'اسم الاضبارة');
+    if (name == null || name.isEmpty || !mounted) return;
+    final num = await _ask('رقم الاضبارة «$name»', label: 'الرقم مثل ما مكتوب بالعدد (من اليمين)');
+    if (num == null || num.isEmpty) return;
+    await _run((s) => s.addFolder(sec.id, name, num));
+  }
+
+  Future<void> _rename(ArchiveFolder f) async {
+    final name = await _ask('تعديل اسم الاضبارة', label: 'الاسم', initial: f.name);
+    if (name == null || name.isEmpty || !mounted) return;
+    final num = await _ask('تعديل رقم الاضبارة', label: 'الرقم', initial: f.number);
+    if (num == null || num.isEmpty) return;
+    final c = _ctx!;
+    final clash = c.store.foldersOfYear(c.store.sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(num));
+    if (clash.isNotEmpty) {
+      _snack('الرقم مستخدم لـ «${clash.first.name}»');
+      return;
+    }
+    final oldDir = c.store.dir(c.store.folderPath(f));
+    final oldPath = c.store.folderPath(f);
+    f
+      ..name = name
+      ..number = plainNumber(num);
+    final newPath = c.store.folderPath(f);
+    if (oldPath != newPath && await oldDir.exists()) {
+      await c.store.dir(newPath).parent.create(recursive: true);
+      await oldDir.rename(c.store.dir(newPath).path);
+      for (final d in c.store.docs.where((d) => d.folderId == f.id)) {
+        for (var i = 0; i < d.pages.length; i++) {
+          d.pages[i] = d.pages[i].replaceFirst(oldPath, newPath);
+        }
+      }
+      if (f.template.file.startsWith(oldPath)) f.template.file = f.template.file.replaceFirst(oldPath, newPath);
+    }
+    await c.commit(registers: [f]);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    final c = _ctx;
+    if (c == null) return _welcome();
+    final s = c.store;
+    final year = s.years.where((y) => y.id == _yearId).firstOrNull;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('الأرشفة والترحيل'),
+        actions: [
+          IconButton(
+            key: const Key('archive_reference'),
+            tooltip: 'المرجع',
+            icon: const Icon(Icons.menu_book_rounded),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ReferenceScreen(ctx: c, yearId: _yearId)));
+              setState(() {});
+            },
+          ),
+          PopupMenuButton<String>(
+            key: const Key('archive_menu'),
+            onSelected: (v) async {
+              if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
+              if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
+              if (v == 'root') await _chooseRoot();
+              if (mounted) setState(() {});
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
+              const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
+              const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
+            ],
+          ),
+        ],
+      ),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final y in s.years)
+            ChoiceChip(
+              key: Key('archive_year_${y.year}'),
+              label: Text('${y.year}'),
+              selected: y.id == _yearId,
+              onSelected: (_) => setState(() => _yearId = y.id),
+            ),
+          ActionChip(key: const Key('archive_add_year'), avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('سنة'), onPressed: _addYear),
+        ]),
+        const SizedBox(height: 12),
+        if (year == null)
+          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.')))
+        else ...[
+          TextField(
+            key: const Key('archive_search'),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم الاضبارة أو القسم', isDense: true),
+            onChanged: (v) => setState(() => _query = arabicKey(v)),
+          ),
+          const SizedBox(height: 8),
+          for (final sec in s.sectionsOf(year.id)) _sectionCard(s, sec),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('archive_add_section'),
+            icon: const Icon(Icons.add_business_rounded),
+            label: const Text('إضافة قسم/وحدة'),
+            onPressed: _addSection,
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _sectionCard(ArchiveStore s, ArchiveSection sec) {
+    final all = s.foldersOf(sec.id).toList();
+    final folders = _query.isEmpty
+        ? all
+        : [
+            for (final f in all)
+              if (arabicKey(f.name).contains(_query) || numberKey(f.number).contains(numberKey(_query)) || arabicKey(sec.name).contains(_query)) f
+          ];
+    if (_query.isNotEmpty && folders.isEmpty) return const SizedBox.shrink();
+    return Card(
+      child: ExpansionTile(
+        key: Key('archive_section_${sec.name}'),
+        initiallyExpanded: true,
+        leading: const Icon(Icons.apartment_rounded),
+        title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text('${all.length} اضبارة'),
+        children: [
+          for (final f in folders)
+            ListTile(
+              key: Key('archive_folder_${f.number}'),
+              leading: const Icon(Icons.folder_copy_rounded),
+              title: Text(f.name),
+              subtitle: Text('رقم ${rtlNumber(f.number)} • ${s.approvedOf(f).length} وثيقة'
+                  '${s.pendingOf(f).isEmpty ? '' : ' • ${s.pendingOf(f).length} جديدة تنتظر'}'),
+              trailing: IconButton(tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded), onPressed: () => _rename(f)),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => FolderScreen(ctx: _ctx!, folder: f)));
+                if (mounted) setState(() {});
+              },
+            ),
+          ListTile(
+            key: Key('archive_add_folder_${sec.name}'),
+            leading: const Icon(Icons.create_new_folder_rounded),
+            title: const Text('إضافة اضبارة'),
+            onTap: () => _addFolder(sec),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _welcome() => Scaffold(
+        appBar: AppBar(title: const Text('الأرشفة والترحيل')),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.inventory_2_rounded, size: 56),
+                const SizedBox(height: 12),
+                const Text('أرشفة الوثائق الرسمية وترحيلها لنماذج الإكسل أو الوورد', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                const Text('السنة ← القسم ← الاضبارة ← الوثائق الصادرة والواردة.\nيشتغل بدون إنترنت.', textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  key: const Key('archive_choose_root'),
+                  icon: const Icon(Icons.folder_rounded),
+                  label: const Text('اختار مكان الأرشيف'),
+                  onPressed: _chooseRoot,
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}

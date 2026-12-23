@@ -1,0 +1,143 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/archive/archive_excel.dart';
+import '../../core/archive/archive_store.dart';
+import '../../core/archive/reader.dart';
+import '../../core/convert/pdf_tools.dart';
+
+/// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
+class ArchiveCtx {
+  ArchiveCtx._(this.store);
+  final ArchiveStore store;
+  static ArchiveCtx? _current;
+  static const _key = 'archive_root';
+
+  static ArchiveCtx? get current => _current;
+
+  /// مجلد الأرشيف المحفوظ (null = ما انختار بعد).
+  static Future<String?> savedRoot() async => (await SharedPreferences.getInstance()).getString(_key);
+
+  /// المجلد الافتراضي: الهاتف = داخل البرنامج، اللابتوب = المستندات.
+  static Future<String> defaultRoot() async {
+    final base = Platform.isAndroid || Platform.isIOS ? await getApplicationDocumentsDirectory() : await getApplicationDocumentsDirectory();
+    return '${base.path}${Platform.pathSeparator}أرشيف نيكسا';
+  }
+
+  static Future<ArchiveCtx> open(String root) async {
+    final s = await ArchiveStore.open(Directory(root));
+    await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
+    await (await SharedPreferences.getInstance()).setString(_key, root);
+    return _current = ArchiveCtx._(s);
+  }
+
+  static void close() => _current = null;
+
+  /// يحفظ البيانات ويعيد كتابة سجل كل اضبارة تغيّرت (إكسل/وورد بنموذجها).
+  Future<void> commit({Iterable<ArchiveFolder> registers = const []}) async {
+    await store.save();
+    for (final f in registers.toSet()) {
+      await writeRegister(store, f);
+    }
+    await store.save();
+  }
+
+  // ───── القارئ ─────
+
+  OcrEngine? _engine;
+  bool _engineTried = false;
+
+  /// محرك قراءة العربي المحلي (بدون إنترنت): اللابتوب برنامج Tesseract المرفق، والهاتف المكتبة المدمجة.
+  Future<OcrEngine?> engine() async {
+    if (_engineTried) return _engine;
+    _engineTried = true;
+    try {
+      final tessdata = await _tessdata();
+      if (Platform.isAndroid) {
+        _engine = ChannelTesseract(tessdata);
+      } else if (Platform.isWindows) {
+        final exe = File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}tesseract${Platform.pathSeparator}tesseract.exe');
+        if (await exe.exists()) _engine = ProcessTesseract(exe.path, tessdata);
+      } else {
+        final r = await Process.run('which', ['tesseract']);
+        if (r.exitCode == 0) _engine = ProcessTesseract('${r.stdout}'.trim(), tessdata);
+      }
+    } catch (_) {
+      _engine = null;
+    }
+    return _engine;
+  }
+
+  /// ملف اللغة العربية ينسخ من داخل البرنامج لمجلد البيانات (مرة وحدة).
+  static Future<String> _tessdata() async {
+    final dir = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}tessdata');
+    final f = File('${dir.path}${Platform.pathSeparator}ara.traineddata');
+    if (!await f.exists()) {
+      await dir.create(recursive: true);
+      final data = await rootBundle.load('assets/tessdata/ara.traineddata');
+      await f.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+    }
+    return dir.path;
+  }
+
+  DigitReader get digits => digitsOf(store);
+}
+
+/// الهاتف: المكتبة المدمجة (tesseract4android) عبر قناة.
+class ChannelTesseract implements OcrEngine {
+  ChannelTesseract(this.tessdata);
+  final String tessdata;
+  static const _ch = MethodChannel('nexa/ocr');
+
+  @override
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7}) async {
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}${Platform.pathSeparator}ocr_${DateTime.now().microsecondsSinceEpoch}.png');
+    await f.writeAsBytes(png);
+    try {
+      final r = await _ch.invokeMapMethod<String, dynamic>('recognize', {
+        'path': f.path,
+        // المكتبة تريد المجلد الأب لـ tessdata
+        'dataPath': Directory(tessdata).parent.path,
+        'lang': 'ara',
+        'psm': psm,
+      });
+      return OcrResult('${r?['text'] ?? ''}', ((r?['conf'] ?? 0) as num).toDouble());
+    } finally {
+      if (await f.exists()) await f.delete();
+    }
+  }
+}
+
+/// صفحات وثيقة من ملفات (صور أو PDF): كل صفحة PDF تصير صورة، والصور مثل ما هي.
+Future<List<File>> pagesFromFiles(List<String> paths) async {
+  final tmp = await getTemporaryDirectory();
+  final out = <File>[];
+  for (final p in paths) {
+    if (p.toLowerCase().endsWith('.pdf')) {
+      final pngs = await pdfToPngs(p, dpi: 200);
+      for (var i = 0; i < pngs.length; i++) {
+        final f = File('${tmp.path}${Platform.pathSeparator}pdf_${DateTime.now().microsecondsSinceEpoch}_$i.png');
+        await f.writeAsBytes(pngs[i]);
+        out.add(f);
+      }
+    } else {
+      out.add(File(p));
+    }
+  }
+  return out;
+}
+
+/// صورة الصفحة الأولى للقراءة.
+Future<img.Image?> loadPage(ArchiveStore s, ArchiveDoc d) async {
+  if (d.pages.isEmpty) return null;
+  final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
+  if (!await f.exists()) return null;
+  final im = img.decodeImage(await f.readAsBytes());
+  return im == null ? null : img.bakeOrientation(im);
+}

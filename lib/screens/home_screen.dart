@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../features/archive/archive_screen.dart';
 import '../features/ai/ai_screen.dart';
 import '../features/backup/backup_screen.dart';
 import '../features/batch/batch_screen.dart';
@@ -141,7 +142,7 @@ class _SheetTabs extends StatelessWidget {
     Icons.folder_copy_rounded,
     Icons.fact_check_rounded,
     Icons.badge_rounded,
-    Icons.sync_lock_rounded,
+    Icons.inventory_2_rounded,
   ];
 
   @override
@@ -345,7 +346,7 @@ Widget pageFor(String title) {
   return _fullWidth.contains(title) ? p : ReadableWidth(child: p);
 }
 
-const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات PDF'};
+const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات PDF', 'الأرشفة والترحيل'};
 
 /// على الشاشات العريضة (أكثر من 900): الصفحة بعرض 860 بالنص، والجوانب بلون الخلفية.
 class ReadableWidth extends StatelessWidget {
@@ -384,6 +385,7 @@ Widget _page(String title) => switch (title) {
       'المحرر' => const EditorScreen(),
       'تعديل الصور' => const ImageEditScreen(),
       'ملفات الأشخاص' => const PersonsScreen(),
+      'الأرشفة والترحيل' => const ArchiveScreen(),
       _ => throw ArgumentError('قسم غير معروف: $title'),
     };
 

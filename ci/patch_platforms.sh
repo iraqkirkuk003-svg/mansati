@@ -67,6 +67,16 @@ gs = g.read_text(encoding='utf-8')
 gs = gs.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = maxOf(flutter.compileSdkVersion, 37)')
 g.write_text(gs, encoding='utf-8')
 print('compileSdk patched' if 'maxOf(' in gs else 'compileSdk NOT patched')
+# قارئ العربي بدون إنترنت (قسم الأرشفة): Tesseract للأندرويد
+if 'tesseract4android' not in gs:
+    gs += '''
+
+dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+}
+'''
+    g.write_text(gs, encoding='utf-8')
+print('tesseract4android added')
 # فحص lint الإجباري بالإصدار ينهار داخل إضافة image_picker (خلل بأداة lint نفسها)، فنوقفه
 r = pathlib.Path('android/build.gradle.kts')
 rs = r.read_text(encoding='utf-8')
@@ -90,9 +100,50 @@ PY
     cat > "$main_kt" <<KT
 $pkg
 
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import com.googlecode.tesseract.android.TessBaseAPI
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterFragmentActivity()
+class MainActivity : FlutterFragmentActivity() {
+    // قارئ العربي بدون إنترنت لقسم الأرشفة (القراءة بخيط ثاني حتى الواجهة ما تعلك)
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/ocr").setMethodCallHandler { call, result ->
+            if (call.method != "recognize") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val path = call.argument<String>("path") ?: ""
+            val dataPath = call.argument<String>("dataPath") ?: ""
+            val lang = call.argument<String>("lang") ?: "ara"
+            val psm = call.argument<Int>("psm") ?: 7
+            Thread {
+                val main = Handler(Looper.getMainLooper())
+                try {
+                    val api = TessBaseAPI()
+                    if (!api.init(dataPath, lang)) {
+                        main.post { result.error("init", "تعذّر تشغيل القارئ", null) }
+                        return@Thread
+                    }
+                    api.pageSegMode = psm
+                    val bmp = BitmapFactory.decodeFile(path)
+                    api.setImage(bmp)
+                    val text = api.utF8Text ?: ""
+                    val conf = api.meanConfidence()
+                    api.recycle()
+                    bmp?.recycle()
+                    main.post { result.success(mapOf("text" to text, "conf" to conf)) }
+                } catch (e: Throwable) {
+                    main.post { result.error("ocr", e.message, null) }
+                }
+            }.start()
+        }
+    }
+}
 KT
   fi
   # أيقونة نيكسا (عادية + متكيفة)

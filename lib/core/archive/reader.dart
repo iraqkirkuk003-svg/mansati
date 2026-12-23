@@ -1,0 +1,512 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+
+import 'archive_store.dart';
+import 'archive_text.dart';
+
+/// قارئ الوثائق بدون إنترنت:
+/// - المستخدم يعلّم مرة وحدة مكان كل معلومة بالوثيقة (العدد، التاريخ، الموضوع، الوحدة) ويتحفظ «شكل الوثيقة».
+/// - النص المطبوع (الموضوع، الوحدة) يقراه محرك Tesseract العربي المحلي.
+/// - الأرقام الهندية والمكتوبة باليد يقراها «قارئ أرقام يتعلم»: يحفظ شكل كل رقم من تصحيحات المستخدم،
+///   وكل ما يتصحح يتعلم أكثر. الي ما يتأكد منه يطلع «مشكوك» ويوقف للمراجعة (ما يخمن).
+
+// ═════════════════ محرك النص ═════════════════
+
+class OcrResult {
+  const OcrResult(this.text, this.confidence);
+  final String text;
+
+  /// 0..100
+  final double confidence;
+}
+
+abstract class OcrEngine {
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7});
+}
+
+/// Tesseract كبرنامج (اللابتوب، واختبارات لينكس): النتيجة TSV فيها ثقة كل كلمة.
+class ProcessTesseract implements OcrEngine {
+  ProcessTesseract(this.exe, this.tessdata);
+  final String exe;
+  final String tessdata;
+
+  @override
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7}) async {
+    final dir = await Directory.systemTemp.createTemp('nexa_ocr');
+    try {
+      final f = File('${dir.path}${Platform.pathSeparator}in.png');
+      await f.writeAsBytes(png);
+      final r = await Process.run(exe, [f.path, 'stdout', '-l', 'ara', '--psm', '$psm', '--tessdata-dir', tessdata, 'tsv'],
+          stdoutEncoding: utf8, stderrEncoding: utf8);
+      if (r.exitCode != 0) throw StateError('تعذّرت القراءة: ${r.stderr}');
+      return parseTsv('${r.stdout}');
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  }
+}
+
+/// نتيجة TSV لـ Tesseract: الكلمات بأسطرها، والثقة = متوسط ثقة الكلمات.
+OcrResult parseTsv(String tsv) {
+  final lines = <String, List<String>>{};
+  final confs = <double>[];
+  for (final row in tsv.split('\n').skip(1)) {
+    final c = row.split('\t');
+    if (c.length < 12) continue;
+    final conf = double.tryParse(c[10]) ?? -1;
+    final word = c[11].trim();
+    if (conf < 0 || word.isEmpty) continue;
+    (lines['${c[2]}-${c[3]}-${c[4]}'] ??= []).add(word);
+    confs.add(conf);
+  }
+  final text = lines.values.map((w) => w.join(' ')).join('\n');
+  return OcrResult(text, confs.isEmpty ? 0 : confs.reduce((a, b) => a + b) / confs.length);
+}
+
+// ═════════════════ قارئ الأرقام الي يتعلم ═════════════════
+
+const _side = 20;
+
+/// شكل حرف محفوظ (رقم أو /): مصفوفة 20×20 + نسبة العرض للارتفاع.
+class Glyph {
+  Glyph(this.label, this.bits, this.aspect);
+  final String label;
+  final Uint8List bits;
+  final double aspect;
+  Map<String, dynamic> toJson() => {'l': label, 'b': base64Encode(bits), 'a': aspect};
+  static Glyph fromJson(Map<String, dynamic> j) => Glyph(j['l'], base64Decode(j['b']), (j['a'] as num).toDouble());
+}
+
+class _Comp {
+  _Comp(this.x0, this.y0, this.x1, this.y1);
+  int x0, y0, x1, y1;
+  int get w => x1 - x0 + 1;
+  int get h => y1 - y0 + 1;
+}
+
+/// قراءة رقم: النص بترتيب الورقة (المجموعات من اليمين) والثقة (0..1)، وكم حرف ما انعرف.
+class DigitRead {
+  const DigitRead(this.text, this.confidence, this.unknown, this.glyphs);
+  final String text;
+  final double confidence;
+  final int unknown;
+  final int glyphs;
+}
+
+class DigitReader {
+  DigitReader([List<Glyph>? glyphs]) : glyphs = glyphs ?? [];
+  final List<Glyph> glyphs;
+
+  /// أقصى عدد أشكال محفوظة لكل حرف (الأحدث يبقى).
+  static const perLabel = 40;
+
+  /// أقصى مسافة حتى ينحسب الحرف «معروف».
+  static const threshold = 0.24;
+
+  static DigitReader fromJson(List<dynamic>? j) => DigitReader([for (final g in j ?? const []) Glyph.fromJson(g)]);
+  List<Map<String, dynamic>> toJson() => [for (final g in glyphs) g.toJson()];
+
+  /// الأشكال المكتوبة بالصورة (من اليسار لليمين): أبيض وأسود، مكونات متصلة، والشرطات الطويلة (-----) تنشال.
+  static (img.Image, List<_Comp>) segment(img.Image src) {
+    final g = img.grayscale(img.Image.from(src));
+    final w = g.width, h = g.height;
+    final lum = Uint8List(w * h);
+    final hist = List<int>.filled(256, 0);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final v = g.getPixel(x, y).r.toInt();
+        lum[y * w + x] = v;
+        hist[v]++;
+      }
+    }
+    final t = _otsu(hist, w * h);
+    final ink = Uint8List(w * h);
+    for (var i = 0; i < w * h; i++) {
+      ink[i] = lum[i] < t ? 1 : 0;
+    }
+    final seen = Uint8List(w * h);
+    final comps = <_Comp>[];
+    for (var i = 0; i < w * h; i++) {
+      if (ink[i] == 0 || seen[i] == 1) continue;
+      final c = _Comp(i % w, i ~/ w, i % w, i ~/ w);
+      final stack = [i];
+      seen[i] = 1;
+      while (stack.isNotEmpty) {
+        final k = stack.removeLast();
+        final x = k % w, y = k ~/ w;
+        if (x < c.x0) c.x0 = x;
+        if (x > c.x1) c.x1 = x;
+        if (y < c.y0) c.y0 = y;
+        if (y > c.y1) c.y1 = y;
+        for (var dy = -1; dy <= 1; dy++) {
+          for (var dx = -1; dx <= 1; dx++) {
+            final xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+            final j = yy * w + xx;
+            if (ink[j] == 1 && seen[j] == 0) {
+              seen[j] = 1;
+              stack.add(j);
+            }
+          }
+        }
+      }
+      comps.add(c);
+    }
+    if (comps.isEmpty) return (g, comps);
+    final maxH = comps.map((c) => c.h).reduce(math.max);
+    final keep = <_Comp>[
+      for (final c in comps)
+        // الصفر الهندي نقطة صغيرة فينحسب، والغبار الأصغر منه ينشال؛ والشرطات الطويلة الفاصلة تنشال
+        if (c.h >= maxH * 0.12 && c.w >= maxH * 0.08 && !(c.w > c.h * 3.2 && c.h < maxH * 0.35)) c,
+    ];
+    // أجزاء الحرف الوحد المتراكبة عمودياً (مثل رقم مقطوع) تندمج
+    keep.sort((a, b) => a.x0.compareTo(b.x0));
+    final merged = <_Comp>[];
+    for (final c in keep) {
+      if (merged.isNotEmpty) {
+        final p = merged.last;
+        final ov = math.min(p.x1, c.x1) - math.max(p.x0, c.x0);
+        if (ov > math.min(p.w, c.w) * 0.6) {
+          p
+            ..x0 = math.min(p.x0, c.x0)
+            ..x1 = math.max(p.x1, c.x1)
+            ..y0 = math.min(p.y0, c.y0)
+            ..y1 = math.max(p.y1, c.y1);
+          continue;
+        }
+      }
+      merged.add(c);
+    }
+    return (g, merged);
+  }
+
+  static (Uint8List, double) _normalize(img.Image g, _Comp c, int threshold) {
+    final s = math.max(c.w, c.h);
+    final bits = Uint8List(_side * _side);
+    final ox = c.x0 - (s - c.w) / 2, oy = c.y0 - (s - c.h) / 2;
+    for (var y = 0; y < _side; y++) {
+      for (var x = 0; x < _side; x++) {
+        // متوسط البكسلات داخل المربع الصغير
+        final sx0 = (ox + x * s / _side).floor(), sx1 = (ox + (x + 1) * s / _side).ceil();
+        final sy0 = (oy + y * s / _side).floor(), sy1 = (oy + (y + 1) * s / _side).ceil();
+        var dark = 0, n = 0;
+        for (var yy = sy0; yy < sy1; yy++) {
+          for (var xx = sx0; xx < sx1; xx++) {
+            n++;
+            if (xx < c.x0 || xx > c.x1 || yy < c.y0 || yy > c.y1) continue;
+            if (g.getPixel(xx, yy).r.toInt() < threshold) dark++;
+          }
+        }
+        bits[y * _side + x] = n > 0 && dark * 3 >= n ? 1 : 0;
+      }
+    }
+    return (bits, c.w / c.h);
+  }
+
+  static double _dist(Uint8List a, double aa, Uint8List b, double ab) {
+    var d = 0;
+    var ink = 0;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) d++;
+      if (a[i] == 1 || b[i] == 1) ink++;
+    }
+    // نسبة الاختلاف من الحبر (مو من كل المربع) + فرق الشكل (١ عمودي، / مايل وأعرض)
+    return (ink == 0 ? 0 : d / ink) * 0.8 + (math.log(aa / ab)).abs() * 0.25;
+  }
+
+  int _threshold(img.Image g) {
+    final hist = List<int>.filled(256, 0);
+    for (final p in g) {
+      hist[p.r.toInt()]++;
+    }
+    return _otsu(hist, g.width * g.height);
+  }
+
+  /// يقرا الأرقام بالصورة. المجموعات (بين /) من اليمين لليسار مثل الورقة، وأرقام كل مجموعة مثل ما مكتوبة.
+  DigitRead read(img.Image crop) {
+    final (g, comps) = segment(crop);
+    if (comps.isEmpty) return const DigitRead('', 0, 0, 0);
+    final t = _threshold(g);
+    final labels = <String>[];
+    var conf = 1.0;
+    var unknown = 0;
+    for (final c in comps) {
+      final (bits, asp) = _normalize(g, c, t);
+      String? best;
+      var bd = double.infinity;
+      for (final gl in glyphs) {
+        final d = _dist(bits, asp, gl.bits, gl.aspect);
+        if (d < bd) {
+          bd = d;
+          best = gl.label;
+        }
+      }
+      if (best == null || bd > threshold) {
+        unknown++;
+        labels.add('?');
+        conf = 0;
+      } else {
+        labels.add(best);
+        conf = math.min(conf, 1 - bd / threshold * 0.6);
+      }
+    }
+    // بترتيب الورقة: المجموعات من اليمين
+    final groups = labels.join().split('/').reversed.where((x) => x.isNotEmpty).toList();
+    return DigitRead(groups.map(_toArabicDigits).join('/'), conf, unknown, comps.length);
+  }
+
+  /// يتعلم من قيمة صحيحة (كتبها أو أكدها المستخدم): كل شكل بالصورة يتحفظ بحرفه.
+  /// يرجع true إذا عدد الأشكال طابق الحروف (وإلا ما يتعلم حتى ما يتعلم غلط).
+  bool learn(img.Image crop, String truth) {
+    final (g, comps) = segment(crop);
+    // ترتيب الحروف كما تبين بالصورة من اليسار: المجموعات معكوسة، وأرقام كل مجموعة مثل ما هي
+    final visual = plainNumber(truth).split('/').where((x) => x.trim().isNotEmpty).toList().reversed.join('/');
+    final chars = [for (final r in westernDigits(visual).runes) String.fromCharCode(r)].where((c) => c.trim().isNotEmpty).toList();
+    if (chars.isEmpty) return false;
+    final t = _threshold(g);
+    // خط مائل زايد على الطرف (مثل «العدد/» داخل المربع) ينشال
+    var list = [...comps];
+    bool slash(_Comp c) => isSlashShape(_normalize(g, c, t).$1);
+    while (list.length > chars.length && slash(list.last) && chars.last != '/') {
+      list.removeLast();
+    }
+    while (list.length > chars.length && slash(list.first) && chars.first != '/') {
+      list.removeAt(0);
+    }
+    if (chars.length != list.length) return false;
+    comps
+      ..clear()
+      ..addAll(list);
+    for (var i = 0; i < comps.length; i++) {
+      final (bits, asp) = _normalize(g, comps[i], t);
+      glyphs.add(Glyph(chars[i], bits, asp));
+      final same = glyphs.where((x) => x.label == chars[i]).toList();
+      if (same.length > perLabel) glyphs.remove(same.first);
+    }
+    return true;
+  }
+
+  int get learnedCount => glyphs.length;
+}
+
+/// شكل خط مائل «/»: الحبر بالزاوية اليمنى فوك واليسرى جوه، والزاويتين الثانيتين فارغة تقريباً.
+bool isSlashShape(Uint8List bits) {
+  int q(int x0, int y0) {
+    var n = 0;
+    for (var y = y0; y < y0 + _side ~/ 2; y++) {
+      for (var x = x0; x < x0 + _side ~/ 2; x++) {
+        n += bits[y * _side + x];
+      }
+    }
+    return n;
+  }
+
+  final tl = q(0, 0), tr = q(_side ~/ 2, 0), bl = q(0, _side ~/ 2), br = q(_side ~/ 2, _side ~/ 2);
+  final on = tr + bl, off = tl + br;
+  return on > 8 && off * 3 < on;
+}
+
+String _toArabicDigits(String s) => s.replaceAllMapped(RegExp('[0-9]'), (m) => String.fromCharCode(0x0660 + m[0]!.codeUnitAt(0) - 0x30));
+
+int _otsu(List<int> hist, int total) {
+  var sum = 0.0;
+  for (var i = 0; i < 256; i++) {
+    sum += i * hist[i];
+  }
+  var sumB = 0.0, wB = 0, best = 0.0, t = 128;
+  for (var i = 0; i < 256; i++) {
+    wB += hist[i];
+    if (wB == 0) continue;
+    final wF = total - wB;
+    if (wF == 0) break;
+    sumB += i * hist[i];
+    final mB = sumB / wB, mF = (sum - sumB) / wF;
+    final between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > best) {
+      best = between;
+      t = i;
+    }
+  }
+  return t + 1;
+}
+
+// ═════════════════ مواضع المعلومات (شكل الوثيقة) ═════════════════
+
+/// الحقول الي ممكن تتعلّم مواضعها.
+const zoneFields = {
+  'issue': 'العدد (رقم الاضبارة ورقم الوثيقة)',
+  'date': 'التاريخ',
+  'subject': 'الموضوع',
+  'unit': 'اسم الوحدة (الجهة المرسلة)',
+};
+
+/// مكان معلومة بالصفحة الأولى (نسب من 0 لـ 1 حتى ما تتأثر بحجم الصورة).
+class Zone {
+  Zone(this.field, this.l, this.t, this.r, this.b);
+  final String field;
+  final double l, t, r, b;
+  Map<String, dynamic> toJson() => {'f': field, 'l': l, 't': t, 'r': r, 'b': b};
+  static Zone fromJson(Map<String, dynamic> j) =>
+      Zone(j['f'], (j['l'] as num).toDouble(), (j['t'] as num).toDouble(), (j['r'] as num).toDouble(), (j['b'] as num).toDouble());
+
+  img.Image crop(img.Image page) {
+    final x = (l * page.width).floor().clamp(0, page.width - 1), y = (t * page.height).floor().clamp(0, page.height - 1);
+    final w = ((r - l) * page.width).ceil().clamp(1, page.width - x), h = ((b - t) * page.height).ceil().clamp(1, page.height - y);
+    return img.copyCrop(page, x: x, y: y, width: w, height: h);
+  }
+}
+
+/// شكل وثيقة متعلّم: لنوع (صادرة/واردة)، وممكن أكثر من شكل للواردة (كل جهة ترسل بشكلها).
+class DocLayout {
+  DocLayout({required this.id, required this.kind, required this.name, List<Zone>? zones, this.uses = 0}) : zones = zones ?? [];
+  final String id;
+  final DocKind kind;
+  String name;
+  final List<Zone> zones;
+  int uses;
+  Zone? zone(String field) => zones.where((z) => z.field == field).firstOrNull;
+  Map<String, dynamic> toJson() => {'id': id, 'kind': kind.key, 'name': name, 'zones': [for (final z in zones) z.toJson()], 'uses': uses};
+  static DocLayout fromJson(Map<String, dynamic> j) => DocLayout(
+      id: j['id'],
+      kind: DocKindName.parse(j['kind']),
+      name: j['name'] ?? '',
+      zones: [for (final z in j['zones'] ?? []) Zone.fromJson(z)],
+      uses: j['uses'] ?? 0);
+}
+
+List<DocLayout> layoutsOf(ArchiveStore s) => [for (final j in (s.extra['layouts'] as List? ?? [])) DocLayout.fromJson(j)];
+void saveLayouts(ArchiveStore s, List<DocLayout> l) => s.extra['layouts'] = [for (final x in l) x.toJson()];
+DigitReader digitsOf(ArchiveStore s) => DigitReader.fromJson(s.extra['digits'] as List?);
+void saveDigits(ArchiveStore s, DigitReader r) => s.extra['digits'] = r.toJson();
+
+/// نتيجة قراءة وثيقة: القيم + الحقول المشكوك بيها + اقتراحات الوحدة.
+class ReadResult {
+  String fileRef = '', number = '', date = '', subject = '', unit = '';
+  final doubts = <String>{};
+  final notes = <String, String>{};
+  List<RefUnit> unitSuggestions = const [];
+  DocLayout? layout;
+}
+
+/// الثقة الأقل من هذا = مشكوك.
+const textConfidence = 72.0;
+const digitConfidence = 0.55;
+
+/// يقرا الصفحة الأولى حسب شكل الوثيقة المتعلّم.
+Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout layout, OcrEngine? engine, DigitReader digits,
+    {required DocKind kind}) async {
+  final r = ReadResult()..layout = layout;
+  final issue = layout.zone('issue');
+  if (issue != null) {
+    final d = digits.read(_prep(issue.crop(page)));
+    final parts = splitIssueNumber(d.text, fileParts: store.fileRefParts);
+    r.fileRef = parts.fileRef;
+    r.number = parts.docNumber;
+    if (d.unknown > 0 || d.confidence < digitConfidence || r.number.isEmpty) {
+      r.doubts.add('number');
+      r.notes['number'] = digits.learnedCount == 0
+          ? 'أول مرة: اكتب العدد بنفسك والبرنامج يتعلم شكل الأرقام'
+          : 'ما متأكد من ${d.unknown > 0 ? '${d.unknown} رقم' : 'القراءة'} (خصوصاً المكتوب باليد)';
+    }
+    if (r.fileRef.isEmpty || d.unknown > 0) r.doubts.add('fileRef');
+  }
+  final date = layout.zone('date');
+  if (date != null) {
+    final d = digits.read(_prep(date.crop(page)));
+    r.date = normalizeDate(d.text);
+    if (r.date.isEmpty || d.unknown > 0 || d.confidence < digitConfidence) {
+      r.doubts.add('date');
+      r.notes['date'] = r.date.isEmpty ? 'ما انقرى تاريخ كامل' : 'ما متأكد من كل الأرقام';
+    }
+  }
+  final subj = layout.zone('subject');
+  if (subj != null && engine != null) {
+    final o = await engine.recognize(_png(subj.crop(page)), psm: 6);
+    r.subject = cleanSubject(o.text);
+    if (r.subject.isEmpty || o.confidence < textConfidence) {
+      r.doubts.add('subject');
+      r.notes['subject'] = 'وضوح القراءة ${o.confidence.round()}٪: راجع الكلمات';
+    }
+  } else if (subj != null) {
+    r.doubts.add('subject');
+  }
+  if (kind == DocKind.outgoing) {
+    r.unit = store.ownUnit;
+    if (r.unit.isEmpty) r.doubts.add('unit');
+  } else {
+    final u = layout.zone('unit');
+    if (u != null && engine != null) {
+      final o = await engine.recognize(_png(u.crop(page)), psm: 6);
+      final text = cleanUnit(o.text);
+      final m = store.matchUnit(text);
+      if (m.exact != null) {
+        r.unit = m.exact!.name;
+      } else {
+        r.unit = text;
+        r.unitSuggestions = m.suggestions;
+        r.doubts.add('unit');
+        r.notes['unit'] = m.suggestions.isEmpty
+            ? 'الاسم ما موجود بالمرجع: عدّله أو أضفه للمرجع'
+            : 'الاسم ناقص أو مختلف عن المرجع: اختار الصحيح';
+      }
+    } else {
+      r.doubts.add('unit');
+    }
+  }
+  return r;
+}
+
+/// الموضوع كامل مثل ما هو، بس بدون كلمة «الموضوع /» وتطويل الحروف.
+String cleanSubject(String s) => s
+    .replaceAll('ـ', '')
+    .replaceAll(RegExp(r'^\s*ال?موضوع\s*[/:،]?\s*'), '')
+    .replaceAll(RegExp(r'\s*\n\s*'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .replaceAll(RegExp(r'^[\s./]+|[\s.]+$'), '')
+    .trim();
+
+/// اسم الجهة: الأسطر تنضم، وبدون «إلى/» والتطويل.
+String cleanUnit(String s) => s
+    .replaceAll('ـ', '')
+    .replaceAll(RegExp(r'^\s*(إلى|الى|من)\s*[/:]?\s*'), '')
+    .replaceAll(RegExp(r'\s*\n\s*'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// تكبير الصور الصغيرة (المحرك والقارئ أدق بالحروف الكبيرة).
+img.Image _prep(img.Image c) => c.height < 60 ? img.copyResize(c, height: 60 * 2, interpolation: img.Interpolation.cubic) : c;
+
+Uint8List _png(img.Image c) {
+  final p = c.height < 40 ? img.copyResize(c, height: c.height * 3, interpolation: img.Interpolation.cubic) : c;
+  return Uint8List.fromList(img.encodePng(p));
+}
+
+/// بعد ما المستخدم يصحح/يأكد: القارئ يتعلم أشكال أرقام العدد والتاريخ من الوثيقة.
+int learnFromApproved(DigitReader digits, img.Image page, DocLayout layout, ArchiveDoc d, int fileRefParts) {
+  var n = 0;
+  final issue = layout.zone('issue');
+  if (issue != null && d.number.isNotEmpty) {
+    final fileRef = d.fileRef.isEmpty ? '' : '${plainNumber(d.fileRef)}/';
+    if (digits.learn(_prep(issue.crop(page)), '$fileRef${plainNumber(d.number)}')) n++;
+  }
+  final date = layout.zone('date');
+  if (date != null && d.date.isNotEmpty) {
+    // التاريخ بالورقة: سنة/شهر/يوم ← بترتيب الورقة من اليمين: يوم/شهر/سنة
+    final p = d.date.split('/');
+    if (p.length == 3) {
+      final day = int.parse(p[2]).toString(), month = int.parse(p[1]).toString();
+      final candidates = ['$day/$month/${p[0]}', '${p[2]}/${p[1]}/${p[0]}'];
+      for (final c in candidates) {
+        if (digits.learn(_prep(date.crop(page)), c)) {
+          n++;
+          break;
+        }
+      }
+    }
+  }
+  return n;
+}

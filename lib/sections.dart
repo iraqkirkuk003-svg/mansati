@@ -106,4 +106,13 @@ const sectionGroups = <SectionGroup>[
       tabs: ['المزامنة والنقل', 'النسخ الاحتياطي'],
     ),
   ]),
+  SectionGroup('الأرشفة', [
+    Section(
+      title: 'الأرشفة والترحيل',
+      subtitle: 'السنة ← القسم ← الاضبارة، صادرة وواردة، وترحيل للنموذج',
+      icon: Icons.inventory_2_rounded,
+      color: Color(0xFF0F766E),
+      phase: 8,
+    ),
+  ]),
 ];
