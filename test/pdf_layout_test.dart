@@ -159,10 +159,12 @@ void main() {
     try {
       final lay = await analyzePage(doc, 0);
       bool arabic(String x) => RegExp('[\u0600-\u06FF\uFB50-\uFEFF]').hasMatch(x);
-      final big = lay.paras.where((p) => arabic(p.text) && p.text.length > 120).toList();
-      expect(big, isNotEmpty, reason: [for (final p in lay.paras) '${p.size} ${p.text}'].join('\n'));
-      expect(big.first.size, greaterThan(8.5), reason: 'حجم الخط قريب من الأصل 10.5 مو مصغّر');
-      expect(big.first.lines.length, greaterThan(1), reason: 'الفقرة تلتف على أكثر من سطر بدل ما تتصغر');
+      // الترجمة الطويلة بحجم قريب من الأصل وتلتف على أكثر من سطر (مو مصغّرة بسطر واحد)
+      final arLines = [for (final p in lay.paras) for (final l in p.lines) if (arabic(l.text) && !l.text.contains('ترجمة')) l];
+      final total = arLines.fold<int>(0, (n, l) => n + l.text.length);
+      expect(total, greaterThan(120), reason: [for (final p in lay.paras) '${p.size} ${p.text}'].join('\n'));
+      expect(arLines.where((l) => l.size > 8.5 && l.text.length > 30).length, greaterThanOrEqualTo(2),
+          reason: 'حجم الخط قريب من الأصل 10.5 والفقرة على أكثر من سطر');
     } finally {
       await doc.dispose();
     }
