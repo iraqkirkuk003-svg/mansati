@@ -9,6 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/reader.dart';
 import 'package:nexa/core/convert/conversions.dart';
 import 'package:nexa/core/convert/fonts.dart';
@@ -416,6 +417,20 @@ void main() {
     final files = await writeIndex(c.store, c.store.years.first);
     expect(files.first.existsSync(), isTrue);
     step('archive: index + templates ok');
+    // المزامنة على الجهاز نفسه: حزمة كاملة وتندمج بدون تكرار
+    final zip = await exportArchiveZip(c.store);
+    final again = await mergeArchiveZip(c.store, zip);
+    expect(again.docs, 0);
+    expect(again.folders, 0);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archive_sync')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sync_lan_send')), findsOneWidget);
+    expect(find.byKey(const Key('sync_file_merge')), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    step('archive: sync ok (${zip.length} bytes)');
     step('archive: done');
     ArchiveCtx.close();
   });
