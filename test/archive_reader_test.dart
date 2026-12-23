@@ -168,5 +168,26 @@ void main() {
     expect(sj.r - sj.l, greaterThan(100 / 595));
     expect(m.fitAt(560 / 595, 700 / 842), isNull, reason: 'مكان فارغ');
   });
+
+  test('تحديد المواضع تلقائياً من الكلمات (العدد/التاريخ/الموضوع)', () async {
+    if (tesseract == null) return;
+    final engine = ProcessTesseract(tesseract!, 'assets/tessdata');
+    final page = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'تعميم اداري');
+    final lay = await autoLayout(page, engine, kind: DocKind.outgoing);
+    expect(lay, isNotNull);
+    final fields = lay!.zones.map((z) => z.field).toSet();
+    expect(fields, containsAll(['issue', 'date', 'subject']), reason: '$fields');
+    final date = lay.zone('date')!;
+    // الأرقام يسار «التاريخ :» (x من 60 لـ ~155 نقطة، y حوالي 180)
+    expect(date.l, lessThan(70 / 595));
+    expect(date.r, lessThan(165 / 595));
+    expect(date.t, lessThan(185 / 842));
+    expect(date.b, greaterThan(190 / 842));
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('auto'));
+    seedDigits(s, [for (final (a, t) in digitSeedAssets) (File(a).readAsBytesSync(), t)]);
+    expect(await readZoneText(page, date, engine, digitsOf(s)), contains('٢٠٢٦'));
+    final subj = await readZoneText(page, lay.zone('subject')!, engine, digitsOf(s));
+    expect(subj, contains('تعميم'));
+  });
 }
 

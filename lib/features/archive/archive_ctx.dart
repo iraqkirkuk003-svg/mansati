@@ -119,7 +119,7 @@ class ChannelTesseract implements OcrEngine {
   static const _ch = MethodChannel('nexa/ocr');
 
   @override
-  Future<OcrResult> recognize(Uint8List png, {int psm = 7}) async {
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7, bool words = false}) async {
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}${Platform.pathSeparator}ocr_${DateTime.now().microsecondsSinceEpoch}.png');
     await f.writeAsBytes(png);
@@ -130,8 +130,15 @@ class ChannelTesseract implements OcrEngine {
         'dataPath': Directory(tessdata).parent.path,
         'lang': 'ara',
         'psm': psm,
+        'words': words,
       });
-      return OcrResult('${r?['text'] ?? ''}', ((r?['conf'] ?? 0) as num).toDouble());
+      final ws = <OcrWord>[
+        for (final w in (r?['words'] as List? ?? const []))
+          if (w is Map)
+            OcrWord('${w['t']}', (w['l'] as num).toInt(), (w['tp'] as num).toInt(), (w['r'] as num).toInt(), (w['b'] as num).toInt(),
+                ((w['c'] ?? 0) as num).toDouble()),
+      ];
+      return OcrResult('${r?['text'] ?? ''}', ((r?['conf'] ?? 0) as num).toDouble(), ws);
     } finally {
       if (await f.exists()) await f.delete();
     }

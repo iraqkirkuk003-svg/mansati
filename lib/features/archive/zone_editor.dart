@@ -12,7 +12,10 @@ import '../../core/archive/reader.dart';
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
 class ZoneEditor extends StatefulWidget {
-  const ZoneEditor({super.key, required this.image, required this.kind, this.existing, this.preview});
+  const ZoneEditor({super.key, required this.image, required this.kind, this.existing, this.preview, this.autoDetect});
+
+  /// تحديد تلقائي: يلكى «العدد/التاريخ/الموضوع» بالصفحة ويحدد المواضع (null = ما لكى).
+  final Future<DocLayout?> Function()? autoDetect;
   final File image;
   final DocKind kind;
   final DocLayout? existing;
@@ -103,6 +106,38 @@ class _ZoneEditorState extends State<ZoneEditor> {
       });
       if (mounted) setState(() => _inkMap = m);
     } catch (_) {}
+  }
+
+  bool _autoBusy = false;
+
+  Future<void> _auto() async {
+    final f = widget.autoDetect;
+    if (f == null) return;
+    setState(() => _autoBusy = true);
+    DocLayout? lay;
+    try {
+      lay = await f();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _autoBusy = false);
+    if (lay == null || lay.zones.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما لكيت «العدد/التاريخ/الموضوع» بوضوح: حددها باللمس')));
+      return;
+    }
+    final found = lay;
+    setState(() {
+      _snapshot();
+      for (final z in found.zones) {
+        if (_fields.contains(z.field)) _zones[z.field] = Rect.fromLTRB(z.l, z.t, z.r, z.b);
+      }
+    });
+    for (final z in found.zones) {
+      if (_fields.contains(z.field)) await _done(z.field, Rect.fromLTRB(z.l, z.t, z.r, z.b));
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('حددت ${found.zones.length} مواضع من الكلمات بالكتاب: شوف «انقرى» لكل حقل، وصحح الي يحتاج، وبعدين احفظ')));
+    }
   }
 
   /// لمسة على كلمة/رقم: يحدد السطر حولها وحده. لاسم الوحدة (أكثر من سطر) كل لمسة تضيف سطر.
@@ -232,6 +267,15 @@ class _ZoneEditorState extends State<ZoneEditor> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, children: [
+            if (widget.autoDetect != null)
+              FilledButton.tonalIcon(
+                key: const Key('archive_zone_auto'),
+                icon: _autoBusy
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.auto_awesome_rounded),
+                label: const Text('تلقائي'),
+                onPressed: _autoBusy ? null : _auto,
+              ),
             SegmentedButton<String>(
               key: const Key('archive_zone_mode'),
               showSelectedIcon: false,

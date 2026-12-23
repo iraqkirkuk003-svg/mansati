@@ -177,7 +177,7 @@ class _FolderScreenState extends State<FolderScreen> {
     final failed = <String>[];
     final engine = await c.engine();
     final digits = c.digits;
-    final layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
+    var layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
     for (var pages in groups) {
       if (pages.isEmpty) continue;
       try {
@@ -209,6 +209,16 @@ class _FolderScreenState extends State<FolderScreen> {
         // تعبئة تلقائية من نص الكتاب كامل (حتى بدون تعليم مواضع)
         final fromText = texts == null ? null : readFromText(s, texts.first, conf, kind: kind);
         ReadResult? best;
+        // أول كتاب من هذا النوع: يحدد المواضع وحده من «العدد/التاريخ/الموضوع» ويحفظها (تتصحح بعدين)
+        if (layouts.isEmpty && engine != null) {
+          final page = await loadPage(s, d);
+          final auto = page == null ? null : await autoLayout(page, engine, kind: kind);
+          if (auto != null) {
+            final all = layoutsOf(s)..add(auto);
+            saveLayouts(s, all);
+            layouts = [auto];
+          }
+        }
         if (layouts.isNotEmpty) {
           final page = await loadPage(s, d);
           if (page != null) {

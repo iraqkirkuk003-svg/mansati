@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 
 import 'archive_store.dart';
 import 'archive_text.dart';
+import 'line_fit.dart';
 
 /// قارئ الوثائق بدون إنترنت:
 /// - المستخدم يعلّم مرة وحدة مكان كل معلومة بالوثيقة (العدد، التاريخ، الموضوع، الوحدة) ويتحفظ «شكل الوثيقة».
@@ -17,15 +18,28 @@ import 'archive_text.dart';
 // ═════════════════ محرك النص ═════════════════
 
 class OcrResult {
-  const OcrResult(this.text, this.confidence);
+  const OcrResult(this.text, this.confidence, [this.words = const []]);
   final String text;
 
   /// 0..100
   final double confidence;
+
+  /// الكلمات ويه مكانها بالبكسل (إذا انطلبت).
+  final List<OcrWord> words;
+}
+
+class OcrWord {
+  const OcrWord(this.text, this.l, this.t, this.r, this.b, this.conf);
+  final String text;
+  final int l, t, r, b;
+  final double conf;
+  int get cy => (t + b) ~/ 2;
+  int get h => b - t;
 }
 
 abstract class OcrEngine {
-  Future<OcrResult> recognize(Uint8List png, {int psm = 7});
+  /// [words] = يرجع الكلمات ويه مكانها (للتحديد التلقائي للمواضع).
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7, bool words = false});
 }
 
 /// Tesseract كبرنامج (اللابتوب، واختبارات لينكس): النتيجة TSV فيها ثقة كل كلمة.
@@ -35,7 +49,7 @@ class ProcessTesseract implements OcrEngine {
   final String tessdata;
 
   @override
-  Future<OcrResult> recognize(Uint8List png, {int psm = 7}) async {
+  Future<OcrResult> recognize(Uint8List png, {int psm = 7, bool words = false}) async {
     final dir = await Directory.systemTemp.createTemp('nexa_ocr');
     try {
       final f = File('${dir.path}${Platform.pathSeparator}in.png');
@@ -54,6 +68,7 @@ class ProcessTesseract implements OcrEngine {
 OcrResult parseTsv(String tsv) {
   final lines = <String, List<String>>{};
   final confs = <double>[];
+  final words = <OcrWord>[];
   for (final row in tsv.split('\n').skip(1)) {
     final c = row.split('\t');
     if (c.length < 12) continue;
@@ -62,9 +77,11 @@ OcrResult parseTsv(String tsv) {
     if (conf < 0 || word.isEmpty) continue;
     (lines['${c[2]}-${c[3]}-${c[4]}'] ??= []).add(word);
     confs.add(conf);
+    final l = int.tryParse(c[6]) ?? 0, t = int.tryParse(c[7]) ?? 0, w = int.tryParse(c[8]) ?? 0, h = int.tryParse(c[9]) ?? 0;
+    words.add(OcrWord(word, l, t, l + w, t + h, conf));
   }
   final text = lines.values.map((w) => w.join(' ')).join('\n');
-  return OcrResult(text, confs.isEmpty ? 0 : confs.reduce((a, b) => a + b) / confs.length);
+  return OcrResult(text, confs.isEmpty ? 0 : confs.reduce((a, b) => a + b) / confs.length, words);
 }
 
 // ═════════════════ قارئ الأرقام الي يتعلم ═════════════════
@@ -837,4 +854,102 @@ int seedDigits(ArchiveStore s, List<(Uint8List, String)> strips) {
   saveDigits(s, r);
   s.extra['digitsSeeded'] = 1;
   return n;
+}
+
+/// تحديد المواضع تلقائياً من الكلمات: يلكى «العدد» و«التاريخ» و«الموضوع» بالصفحة (حتى لو انقرت
+/// بتطويل «س»)، ويحدد المكان جنبها: الأرقام يسار «العدد/» و«التاريخ:» (ويا خط اليد)، وسطر الموضوع،
+/// واسم الوحدة (السطر فوق «العدد» بنفس العمود). يرجع null إذا ما لكى ولا كلمة (ما يخمن).
+Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKind kind, InkMap? ink}) async {
+  final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;
+  final o = await engine.recognize(_png(img.grayscale(img.Image.from(scaled))), psm: 4, words: true);
+  if (o.words.isEmpty) return null;
+  final pw = scaled.width.toDouble(), ph = scaled.height.toDouble();
+  final map = ink ?? InkMap.fromImage(scaled);
+  final sx = map.width / pw, sy = map.height / ph;
+  OcrWord? find(List<RegExp> keys, {double maxY = 0.6}) {
+    for (final w in o.words) {
+      if (w.t > ph * maxY) continue;
+      final t = w.text.replaceAll('ـ', '');
+      if (keys.any((k) => k.hasMatch(t))) return w;
+    }
+    return null;
+  }
+
+  // الحبر يسار الكلمة المفتاحية بنفس السطر (الأرقام وخط اليد ما تنقرى كلمات زينة، فنمشي على الحبر)
+  ({double l, double t, double r, double b})? leftOf(OcrWord k, {bool includeKey = false}) {
+    final top = ((k.t - k.h * 0.6) * sy).round().clamp(0, map.height - 1);
+    final bottom = ((k.b + k.h * 0.5) * sy).round().clamp(0, map.height - 1);
+    final bh = bottom - top + 1;
+    bool col(int x) {
+      if (x < 0 || x >= map.width) return false;
+      var c = 0;
+      for (var y = top; y <= bottom; y++) {
+        if (map.ink[y * map.width + x] == 1) c++;
+      }
+      return c > 0 && c < bh * 0.9;
+    }
+
+    final startX = ((k.l * sx).round() - 2).clamp(0, map.width - 1);
+    final g = (map.width * 0.03).round();
+    var x = startX, left = -1, run = 0;
+    // نتخطى الفراغ بعد الكلمة لحد أول حبر
+    while (x > 0 && !col(x) && startX - x < map.width * 0.06) {
+      x--;
+    }
+    while (x >= 0 && run < g && startX - x < map.width * 0.45) {
+      if (col(x)) {
+        left = x;
+        run = 0;
+      } else {
+        run++;
+      }
+      x--;
+    }
+    if (left < 0) return null;
+    final right = includeKey ? (k.r * sx).round() + 3 : startX;
+    return (l: (left - 3) / map.width, t: top / map.height, r: right / map.width, b: bottom / map.height);
+  }
+
+  final zones = <Zone>[];
+  final issueW = find([fuzzyKeyword('العدد')]);
+  if (issueW != null) {
+    final z = leftOf(issueW);
+    if (z != null) zones.add(Zone('issue', z.l, z.t, z.r, z.b));
+  }
+  final dateW = find([fuzzyKeyword('التاريخ'), fuzzyKeyword('الشاريخ')]);
+  if (dateW != null) {
+    final z = leftOf(dateW);
+    if (z != null) zones.add(Zone('date', z.l, z.t, z.r, z.b));
+  }
+  final subjW = find([fuzzyKeyword('الموضوع')], maxY: 0.8);
+  if (subjW != null) {
+    final z = leftOf(subjW, includeKey: true);
+    if (z != null) zones.add(Zone('subject', z.l, z.t, z.r, z.b));
+  }
+  // اسم الوحدة: السطر الي فوق «العدد» بنفس العمود (مو بين قوسين)
+  if (issueW != null) {
+    final above = o.words.where((w) => w.b < issueW.t && w.t > issueW.t - issueW.h * 6 && w.r > issueW.l - pw * 0.2 && w.l < issueW.r + pw * 0.2).toList();
+    // نجمع الكلمات بأسطر حسب الارتفاع
+    final rows = <List<OcrWord>>[];
+    for (final w in above..sort((a, b) => b.cy.compareTo(a.cy))) {
+      final row = rows.where((r) => (r.first.cy - w.cy).abs() < w.h * 0.6).firstOrNull;
+      if (row == null) {
+        rows.add([w]);
+      } else {
+        row.add(w);
+      }
+    }
+    for (final row in rows) {
+      final text = row.map((w) => w.text).join(' ');
+      if (text.contains('(') || text.contains(')')) continue;
+      if (!RegExp(r'[\u0621-\u064A]{2}').hasMatch(text)) continue;
+      final l = row.map((w) => w.l).reduce(math.min), r = row.map((w) => w.r).reduce(math.max);
+      final t = row.map((w) => w.t).reduce(math.min), b = row.map((w) => w.b).reduce(math.max);
+      final pad = (b - t) * 0.3;
+      zones.add(Zone('unit', (l - 4) / pw, (t - pad) / ph, (r + 4) / pw, (b + pad) / ph));
+      break;
+    }
+  }
+  if (!zones.any((z) => z.field == 'issue' || z.field == 'date' || z.field == 'subject')) return null;
+  return DocLayout(id: 'auto_${DateTime.now().microsecondsSinceEpoch}', kind: kind, name: 'تلقائي', zones: zones, uses: 0);
 }

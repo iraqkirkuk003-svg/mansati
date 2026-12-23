@@ -139,9 +139,26 @@ class MainActivity : FlutterFragmentActivity() {
                     api.setImage(bmp)
                     val text = api.utF8Text ?: ""
                     val conf = api.meanConfidence()
+                    // الكلمات ويه مكانها بالصورة (حتى البرنامج يلكى «العدد/التاريخ/الموضوع» ويحدد المواضع وحده)
+                    val words = ArrayList<Map<String, Any>>()
+                    if (call.argument<Boolean>("words") == true) {
+                        val it = api.resultIterator
+                        if (it != null) {
+                            it.begin()
+                            val lvl = TessBaseAPI.PageIteratorLevel.RIL_WORD
+                            do {
+                                val w = it.getUTF8Text(lvl) ?: ""
+                                val r = it.getBoundingRect(lvl)
+                                if (w.isNotBlank() && r != null) {
+                                    words.add(mapOf("t" to w, "l" to r.left, "tp" to r.top, "r" to r.right, "b" to r.bottom, "c" to it.confidence(lvl).toDouble()))
+                                }
+                            } while (it.next(lvl))
+                            it.delete()
+                        }
+                    }
                     api.recycle()
                     bmp?.recycle()
-                    main.post { result.success(mapOf("text" to text, "conf" to conf)) }
+                    main.post { result.success(mapOf("text" to text, "conf" to conf, "words" to words)) }
                 } catch (e: Throwable) {
                     main.post { result.error("ocr", e.message, null) }
                 }

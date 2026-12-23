@@ -221,6 +221,10 @@ class _DocScreenState extends State<DocScreen> {
                   kind: d.kind,
                   existing: _layoutFor(),
                   preview: (z) async => readZoneText(page, z, await widget.ctx.engine(), widget.ctx.digits),
+                  autoDetect: () async {
+                    final e = await widget.ctx.engine();
+                    return e == null ? null : autoLayout(page, e, kind: d.kind);
+                  },
                 )));
     if (lay == null) return;
     final all = layoutsOf(s)..removeWhere((l) => l.id == lay.id);

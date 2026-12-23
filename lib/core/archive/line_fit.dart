@@ -147,3 +147,73 @@ class InkMap {
     );
   }
 }
+
+/// سطر نص بالصفحة: حدوده الطولية وقطعه (كلمات/عبارات مفصولة بفراغ كبير).
+class InkLine {
+  InkLine(this.top, this.bottom, this.chunks);
+  final int top, bottom;
+  final List<({int l, int r})> chunks;
+}
+
+extension InkLines on InkMap {
+  /// أسطر الكتابة من الأعلى لحد [maxY] (نسبة)، والخطوط الفاصلة الكاملة تنشال.
+  List<InkLine> lines({double maxY = 0.5, double gap = 0.03}) {
+    final yEnd = (height * maxY).round().clamp(1, height);
+    final rowInk = List<int>.filled(yEnd, 0);
+    for (var y = 0; y < yEnd; y++) {
+      var n = 0;
+      for (var x = 0; x < width; x++) {
+        if (ink[y * width + x] == 1) n++;
+      }
+      rowInk[y] = n >= width * 0.6 ? 0 : n; // خط فاصل
+    }
+    final out = <InkLine>[];
+    var y = 0;
+    while (y < yEnd) {
+      if (rowInk[y] == 0) {
+        y++;
+        continue;
+      }
+      final top = y;
+      var empty = 0;
+      var bottom = y;
+      while (y < yEnd && empty < 2) {
+        if (rowInk[y] > 0) {
+          bottom = y;
+          empty = 0;
+        } else {
+          empty++;
+        }
+        y++;
+      }
+      if (bottom - top < 5) continue;
+      // القطع: أعمدة بيها حبر بهذا السطر، والفراغ الكبير يفصل
+      final g = (width * gap).round().clamp(8, 200);
+      final bh = bottom - top + 1;
+      final chunks = <({int l, int r})>[];
+      int? l;
+      var r = 0, run = 0;
+      for (var x = 0; x < width; x++) {
+        var c = 0;
+        for (var yy = top; yy <= bottom; yy++) {
+          if (ink[yy * width + x] == 1) c++;
+        }
+        final has = c > 0 && c < bh * 0.9; // إطار طولي = مو كتابة
+        if (has) {
+          l ??= x;
+          r = x;
+          run = 0;
+        } else if (l != null) {
+          run++;
+          if (run >= g) {
+            if (r - l >= 4) chunks.add((l: l, r: r));
+            l = null;
+          }
+        }
+      }
+      if (l != null && r - l >= 4) chunks.add((l: l, r: r));
+      if (chunks.isNotEmpty) out.add(InkLine(top, bottom, chunks));
+    }
+    return out;
+  }
+}
