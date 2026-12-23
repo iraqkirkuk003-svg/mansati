@@ -483,5 +483,22 @@ void main() {
     expect(s.ownCodes, ['و ت١ ق ت٣']);
     expect(mentionsUnit('الى/ و ت١ ق ت٣ (الادارة)', s.ownNames), isTrue);
   });
+
+  test('تعديل اسم/رقم الاضبارة: السجل القديم ما يبقى', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
+    s.approve(await s.addDoc(f, DocKind.outgoing, [page1], number: '1', date: '2026/12/01', subject: 'م', unit: 'و'));
+    final old = await writeRegister(s, f);
+    final sep = Platform.pathSeparator;
+    final oldDir = Directory('${root.path}$sep${s.folderPath(f)}');
+    f.name = 'تعاميم الادارة';
+    // مثل شاشة التعديل: مجلد الاضبارة يتسمّى ويه ملفاته
+    final newDir = Directory('${root.path}$sep${s.folderPath(f)}');
+    await oldDir.rename(newDir.path);
+    final now = await writeRegister(s, f);
+    expect(now.path, isNot(old.path));
+    final names = newDir.listSync().whereType<File>().map((e) => e.uri.pathSegments.last).where((n) => n.startsWith('اضبارة ')).toList();
+    expect(names, [now.uri.pathSegments.last], reason: 'السجل باسمه القديم انشال');
+  });
 }
 

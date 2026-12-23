@@ -310,7 +310,7 @@ class _DocScreenState extends State<DocScreen> {
     if (mounted) setState(() {});
   }
 
-  Widget _field(String key, String label, TextEditingController c, {int lines = 1, String? hint, bool ltrNumber = false}) {
+  Widget _field(String key, String label, TextEditingController c, {int lines = 1, String? hint}) {
     final doubt = d.doubts.contains(key);
     final scheme = Theme.of(context).colorScheme;
     return Padding(

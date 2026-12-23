@@ -358,7 +358,8 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
     final keep = {for (final o in out) o.path};
     await for (final e in dir.list()) {
       final n = e.uri.pathSegments.last;
-      if (e is File && !keep.contains(e.path) && n.startsWith(prefix) && (n.endsWith('.xlsx') || n.endsWith('.docx'))) {
+      // سجلات هذي الاضبارة القديمة: بنفس الاسم، أو باسمها/رقمها القديم قبل التعديل (كلها تبدي «اضبارة »)
+      if (e is File && !keep.contains(e.path) && (n.startsWith(prefix) || n.startsWith('اضبارة ')) && (n.endsWith('.xlsx') || n.endsWith('.docx'))) {
         try {
           await e.delete();
         } catch (_) {}

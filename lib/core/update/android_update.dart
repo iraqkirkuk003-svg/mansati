@@ -149,7 +149,7 @@ Future<File?> fetchAndroidUpdate(String version, String url,
         // نستنى لحد ما يتوقف فعلاً، حتى "استئناف" بعدها يلگاه متوقف ويكمل منه
         pausedSeen = Completer<void>();
         await fd.pause(task);
-        await Future.any([pausedSeen!.future, result.future, Future<void>.delayed(const Duration(seconds: 15))]);
+        await Future.any([pausedSeen.future, result.future, Future<void>.delayed(const Duration(seconds: 15))]);
         if (!result.isCompleted) await poll();
         if (result.isCompleted && (await result.future).status == TaskStatus.complete) break;
         return null;
