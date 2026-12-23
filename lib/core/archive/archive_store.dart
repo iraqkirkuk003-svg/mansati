@@ -93,6 +93,7 @@ class ArchiveDoc {
     this.unit = '',
     this.grade = '',
     this.gradeText = '',
+    this.inRef = '',
     List<String>? pages,
     this.status = DocStatus.pending,
     Set<String>? doubts,
@@ -108,6 +109,9 @@ class ArchiveDoc {
 
   /// درجة التصنيف (أ/ب/ج) للفهرس، و[gradeText] الكلمة الي انقرت من مكانها بالكتاب (للتعلم).
   String grade, gradeText;
+
+  /// بالواردة: رقم الوارد المكتوب باليد جنب رقم الاضبارة (فوق الكتاب).
+  String inRef;
 
   /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
   final List<String> pages;
@@ -131,6 +135,7 @@ class ArchiveDoc {
         'unit': unit,
         'grade': grade,
         'gradeText': gradeText,
+        'inRef': inRef,
         'pages': pages,
         'status': status.name,
         'doubts': doubts.toList(),
@@ -149,6 +154,7 @@ class ArchiveDoc {
         unit: j['unit'] ?? '',
         grade: j['grade'] ?? '',
         gradeText: j['gradeText'] ?? '',
+        inRef: j['inRef'] ?? '',
         pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
         status: j['status'] == 'approved' ? DocStatus.approved : DocStatus.pending,
         doubts: {for (final d in (j['doubts'] as List? ?? [])) '$d'},

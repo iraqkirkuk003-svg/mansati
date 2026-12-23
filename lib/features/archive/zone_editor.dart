@@ -27,7 +27,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
   late final _name = TextEditingController(text: widget.existing?.name ?? (widget.kind == DocKind.outgoing ? 'كتب وحدتي الصادرة' : 'كتب واردة'));
   Size? _imgSize;
 
-  List<String> get _fields => [for (final f in zoneFields.keys) if (f != 'unit' || widget.kind == DocKind.incoming) f];
+  List<String> get _fields => [for (final f in zoneFields.keys) if ((f != 'unit' && f != 'fileHand') || widget.kind == DocKind.incoming) f];
 
   @override
   void initState() {

@@ -346,6 +346,7 @@ const zoneFields = {
   'subject': 'الموضوع',
   'unit': 'اسم الوحدة (الجهة المرسلة)',
   'grade': 'التصنيف (الختم: محدود، سري...)',
+  'fileHand': 'رقم الاضبارة بخط اليد (الواردة، فوق الكتاب)',
 };
 
 /// مكان معلومة بالصفحة الأولى (نسب من 0 لـ 1 حتى ما تتأثر بحجم الصورة).
@@ -393,6 +394,9 @@ class ReadResult {
 
   /// الصنف (أ/ب/ج) إذا عرفه من كلمة متعلّمة، والكلمة المقروءة نفسها.
   String grade = '', gradeText = '';
+
+  /// رقم الوارد المكتوب باليد (الواردة).
+  String inRef = '';
   final doubts = <String>{};
   final notes = <String, String>{};
   List<RefUnit> unitSuggestions = const [];
@@ -410,9 +414,17 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
   final issue = layout.zone('issue');
   if (issue != null) {
     final d = digits.read(_prep(issue.crop(page)));
-    final parts = splitIssueNumber(d.text, fileParts: store.fileRefParts);
-    r.fileRef = parts.fileRef;
-    r.number = parts.docNumber;
+    final folders = [for (final f in store.folders) f.number];
+    if (kind == DocKind.incoming) {
+      // الوارد: العدد مال الجهة المرسلة؛ رقم الوثيقة = آخر جزء، ورقم الاضبارة الصحيح من خط اليد (تحت)
+      final p = issueParts(d.text);
+      r.number = p.isEmpty ? '' : p.last;
+      r.fileRef = p.length > 1 ? (matchFolderNumber(p.take(p.length - 1).join('/'), folders) ?? p.take(p.length - 1).join('/')) : '';
+    } else {
+      final parts = splitIssueNumber(d.text, fileParts: store.fileRefParts, folders: folders);
+      r.fileRef = parts.fileRef;
+      r.number = parts.docNumber;
+    }
     if (d.unknown > 0 || d.confidence < digitConfidence || r.number.isEmpty) {
       r.doubts.add('number');
       r.notes['number'] = digits.learnedCount == 0
@@ -462,6 +474,41 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       }
     } else {
       r.doubts.add('unit');
+    }
+  }
+  // الواردة: رقم الاضبارة بخط اليد (مع رقم الوارد) يغلب على العدد إذا اختلفوا
+  final hand = kind == DocKind.incoming ? layout.zone('fileHand') : null;
+  if (hand != null) {
+    final h = digits.read(_prep(hand.crop(page)));
+    final p = issueParts(h.text);
+    final folders = [for (final f in store.folders) f.number];
+    String fileRef = '', rest = '';
+    for (var k = p.length; k >= 1; k--) {
+      final m = matchFolderNumber(p.take(k).join('/'), folders);
+      if (m != null) {
+        fileRef = m;
+        rest = p.skip(k).join('/');
+        break;
+      }
+    }
+    if (fileRef.isEmpty && p.length > 1) {
+      fileRef = p.take(p.length - 1).join('/');
+      rest = p.last;
+    }
+    if (fileRef.isNotEmpty) {
+      if (r.fileRef.isNotEmpty && numberKey(r.fileRef) != numberKey(fileRef)) {
+        r.notes['fileRef'] = 'رقم الاضبارة بخط اليد (${rtlNumber(fileRef)}) يختلف عن العدد (${rtlNumber(r.fileRef)}): اعتمدنا خط اليد';
+      }
+      r.fileRef = fileRef;
+      r.inRef = rest;
+      if (h.unknown == 0 && h.confidence >= digitConfidence && matchFolderNumber(fileRef, folders) != null) {
+        r.doubts.remove('fileRef');
+      } else {
+        r.doubts.add('fileRef');
+      }
+    } else {
+      r.doubts.add('fileRef');
+      r.notes['fileRef'] = 'ما انقرى رقم الاضبارة بخط اليد: اكتبه وصار يتعلم خطه';
     }
   }
   // الصنف: من مكانه بالكتاب (إذا متعلّم). كلمة جديدة = شك حتى تختار الصنف ويتعلمها.
@@ -527,6 +574,11 @@ int learnFromApproved(DigitReader digits, img.Image page, DocLayout layout, Arch
         }
       }
     }
+  }
+  final hand = d.kind == DocKind.incoming ? layout.zone('fileHand') : null;
+  if (hand != null && d.fileRef.isNotEmpty) {
+    final truth = '${plainNumber(d.fileRef)}${d.inRef.isEmpty ? '' : '/${plainNumber(d.inRef)}'}';
+    if (digits.learn(_prep(hand.crop(page)), truth)) n++;
   }
   return n;
 }

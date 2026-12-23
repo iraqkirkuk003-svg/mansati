@@ -26,16 +26,36 @@ String numberKey(String s) => westernDigits(plainNumber(s)).replaceAll(RegExp(r'
 
 /// يقرا «العدد» بترتيب الورقة (من اليمين): الأجزاء الأولى = رقم الاضبارة، والأخير = رقم الوثيقة.
 /// [fileParts] = كم جزء برقم الاضبارة (مثلاً «٤٥/٢» = جزئين). الشرطات (----) بين الرقمين تنشال.
-({String fileRef, String docNumber}) splitIssueNumber(String s, {int fileParts = 2}) {
-  final parts = plainNumber(s)
-      .replaceAll(RegExp(r'^[\sالعدد:/]*'), '')
-      .split('/')
-      .map((p) => p.replaceAll(RegExp(r'[-–_.ـ\s]+'), ''))
-      .where((p) => p.isNotEmpty)
-      .toList();
+({String fileRef, String docNumber}) splitIssueNumber(String s, {int fileParts = 2, Iterable<String> folders = const []}) {
+  final parts = issueParts(s);
+  // أرقام الاضابير تختلف بعدد أجزائها (1/1، 1/2/1، 1/47): الأطول الي يطابق اضبارة موجودة يغلب
+  for (var k = parts.length - 1; k >= 1; k--) {
+    final m = matchFolderNumber(parts.take(k).join('/'), folders);
+    if (m != null) return (fileRef: m, docNumber: parts.skip(k).join('/'));
+  }
   if (parts.isEmpty) return (fileRef: '', docNumber: '');
   if (parts.length <= fileParts) return (fileRef: parts.join('/'), docNumber: '');
   return (fileRef: parts.take(fileParts).join('/'), docNumber: parts.skip(fileParts).join('/'));
+}
+
+/// أجزاء رقم مكتوب بين خطوط مائلة بترتيب الورقة (بدون «العدد» والشرطات).
+List<String> issueParts(String s) => plainNumber(s)
+    .replaceAll(RegExp(r'^[\sالعدد:/]*'), '')
+    .split('/')
+    .map((p) => p.replaceAll(RegExp(r'[-–_.ـ\s]+'), ''))
+    .where((p) => p.isNotEmpty)
+    .toList();
+
+/// رقم اضبارة موجود يطابق [ref] (بنفس الترتيب أو معكوس، لأن الأرقام تنكتب أحياناً من اليسار)، أو null.
+String? matchFolderNumber(String ref, Iterable<String> folders) {
+  final k = numberKey(ref);
+  if (k.isEmpty) return null;
+  final rev = k.split('/').reversed.join('/');
+  for (final f in folders) {
+    final fk = numberKey(f);
+    if (fk == k || fk == rev) return f;
+  }
+  return null;
 }
 
 /// تاريخ موحد «سنة/شهر/يوم» (2026/12/22) من أي شكل شائع:

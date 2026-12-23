@@ -27,6 +27,7 @@ class _DocScreenState extends State<DocScreen> {
   late final _date = TextEditingController(text: widget.doc.date);
   late final _subject = TextEditingController(text: widget.doc.subject);
   late final _unit = TextEditingController(text: widget.doc.unit);
+  late final _inRef = TextEditingController(text: widget.doc.inRef);
   late DocKind _kind = widget.doc.kind;
   int _page = 0;
   bool _busy = false;
@@ -38,7 +39,7 @@ class _DocScreenState extends State<DocScreen> {
 
   @override
   void dispose() {
-    for (final c in [_number, _fileRef, _date, _subject, _unit]) {
+    for (final c in [_number, _fileRef, _date, _subject, _unit, _inRef]) {
       c.dispose();
     }
     super.dispose();
@@ -56,6 +57,7 @@ class _DocScreenState extends State<DocScreen> {
       return false;
     }
     String? changed(TextEditingController c, String old) => c.text.trim() == old ? null : c.text.trim();
+    d.inRef = plainNumber(_inRef.text);
     await s.updateDoc(d,
         number: changed(_number, d.number),
         fileRef: changed(_fileRef, d.fileRef),
@@ -134,6 +136,7 @@ class _DocScreenState extends State<DocScreen> {
       _date.text = d.date;
       _subject.text = d.subject;
       _unit.text = d.unit;
+      _inRef.text = d.inRef;
       await s.save();
     } catch (e) {
       _snack('تعذّرت القراءة: ${friendlyError(e)}');
@@ -400,7 +403,9 @@ class _DocScreenState extends State<DocScreen> {
       _folderWarning(),
       _duplicates(),
       _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),
-      _field('fileRef', 'رقم الاضبارة بالعدد', _fileRef, hint: 'مثل ٤٥/٢ (من اليمين)'),
+      _field('fileRef', _kind == DocKind.incoming ? 'رقم الاضبارة (بخط اليد فوق الكتاب)' : 'رقم الاضبارة بالعدد', _fileRef,
+          hint: 'مثل ٤٥/٢ (من اليمين)'),
+      if (_kind == DocKind.incoming) _field('inRef', 'رقم الوارد بخط اليد (اختياري)', _inRef, hint: 'الرقم جنب رقم الاضبارة'),
       _field('date', 'التاريخ', _date, hint: '2026/12/22'),
       _field('subject', 'الموضوع (كامل بدون تلخيص)', _subject, lines: 4),
       _unitField(),

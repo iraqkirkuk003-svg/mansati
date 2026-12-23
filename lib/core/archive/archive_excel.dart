@@ -144,6 +144,129 @@ TemplateMap templateFor(ArchiveStore s, ArchiveFolder f, String grade) {
   return gradeTemplates(s)[grade] ?? f.template;
 }
 
+/// تشطيب سجل إكسل: الصفوف الجديدة تاخذ تنسيق أول صف بيانات بالنموذج (حدود وخط وعرض)،
+/// والتاريخ ينكتب تاريخ حقيقي (رقم) إذا عمود النموذج منسّق تاريخ، حتى إكسل يرتبه ويفلتره صح.
+Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count, int dateCol) {
+  if (count == 0) return bytes;
+  final pkg = OoxmlPackage(bytes);
+  const wbPath = 'xl/workbook.xml';
+  final wb = pkg.xml(wbPath);
+  if (wb == null) return bytes;
+  final rels = pkg.rels(wbPath);
+  final sheets = descendantsNamed(wb, 'sheet').toList();
+  if (sheet >= sheets.length) return bytes;
+  String? rid;
+  for (final a in sheets[sheet].attributes) {
+    if (a.name.local == 'id') rid = a.value;
+  }
+  final path = rid == null ? null : rels[rid];
+  final doc = path == null ? null : pkg.xml(path);
+  if (path == null || doc == null) return bytes;
+  final data = descendantsNamed(doc, 'sheetData').firstOrNull;
+  if (data == null) return bytes;
+  XmlElement? rowAt(int r) {
+    for (final row in childrenNamed(data, 'row')) {
+      if (attr(row, 'r') == '${r + 1}') return row;
+    }
+    return null;
+  }
+
+  // تنسيق كل عمود من أول صف بيانات بالنموذج
+  final model = rowAt(firstRow);
+  final styleOf = <int, String>{};
+  if (model != null) {
+    for (final c in childrenNamed(model, 'c')) {
+      final s = attr(c, 's');
+      final ref = attr(c, 'r');
+      if (s != null && s != '0' && ref != null) styleOf[colIndexOfRef(ref)] = s;
+    }
+  }
+  final dateStyled = dateCol >= 0 && styleOf.containsKey(dateCol) && _isDateStyle(pkg, rels, int.parse(styleOf[dateCol]!));
+  for (var r = firstRow; r < firstRow + count; r++) {
+    final row = rowAt(r);
+    if (row == null) continue;
+    if (model != null && row != model) {
+      for (final a in model.attributes) {
+        if (const {'ht', 'customHeight', 's', 'customFormat'}.contains(a.name.local) &&
+            !row.attributes.any((b) => b.name.local == a.name.local)) {
+          row.attributes.add(XmlAttribute(XmlName(a.name.local), a.value));
+        }
+      }
+    }
+    final have = <int, XmlElement>{};
+    for (final c in childrenNamed(row, 'c')) {
+      final ref = attr(c, 'r');
+      if (ref != null) have[colIndexOfRef(ref)] = c;
+    }
+    // الخلايا الناقصة تنضاف بنفس التنسيق حتى الحدود تكمل
+    for (final col in (styleOf.keys.toList()..sort())) {
+      if (have.containsKey(col)) continue;
+      final c = XmlElement(XmlName(row.name.prefix == null ? 'c' : '${row.name.prefix}:c'), [XmlAttribute(XmlName('r'), '${colName(col)}${r + 1}')]);
+      final before = have.keys.where((k) => k < col).fold<int>(-1, (a, b) => b > a ? b : a);
+      final idx = before < 0 ? 0 : row.children.indexOf(have[before]!) + 1;
+      row.children.insert(idx, c);
+      have[col] = c;
+    }
+    for (final e in have.entries) {
+      final c = e.value;
+      final s = attr(c, 's');
+      if ((s == null || s == '0') && styleOf.containsKey(e.key)) {
+        c.attributes.removeWhere((a) => a.name.local == 's');
+        c.attributes.add(XmlAttribute(XmlName('s'), styleOf[e.key]!));
+      }
+    }
+    row.attributes.removeWhere((a) => a.name.local == 'spans');
+    if (dateStyled) {
+      final c = have[dateCol];
+      if (c == null) continue;
+      final serial = excelDateSerial(descendantsNamed(c, 't').map((t) => t.innerText).join());
+      if (serial == null) continue;
+      c.attributes.removeWhere((a) => a.name.local == 't');
+      c.children
+        ..clear()
+        ..add(XmlElement(XmlName(c.name.prefix == null ? 'v' : '${c.name.prefix}:v'), [], [XmlText('$serial')]));
+    }
+  }
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final out = Archive();
+  for (final f in archive.files) {
+    if (f.name == path) {
+      out.add(ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())));
+    } else {
+      out.add(f);
+    }
+  }
+  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// رقم التاريخ بإكسل (أيام من 1899/12/30) من «yyyy/MM/dd»، أو null.
+int? excelDateSerial(String s) {
+  final n = normalizeDate(s);
+  if (n.isEmpty) return null;
+  final p = n.split('/').map(int.parse).toList();
+  return DateTime.utc(p[0], p[1], p[2]).difference(DateTime.utc(1899, 12, 30)).inDays;
+}
+
+/// هل تنسيق الخلية تنسيق تاريخ (رقمي جاهز أو مخصص بيه y أو d و m).
+bool _isDateStyle(OoxmlPackage pkg, Map<String, String> rels, int xf) {
+  final sp = rels.values.firstWhere((p) => p.endsWith('styles.xml'), orElse: () => '');
+  final st = sp.isEmpty ? null : pkg.xml(sp);
+  if (st == null) return false;
+  final xfs = descendantsNamed(st, 'cellXfs').firstOrNull;
+  if (xfs == null) return false;
+  final list = childrenNamed(xfs, 'xf').toList();
+  if (xf >= list.length) return false;
+  final id = int.tryParse(attr(list[xf], 'numFmtId') ?? '') ?? 0;
+  if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true;
+  for (final f in descendantsNamed(st, 'numFmt')) {
+    if (attr(f, 'numFmtId') == '$id') {
+      final code = (attr(f, 'formatCode') ?? '').toLowerCase().replaceAll(RegExp(r'\[.*?\]|".*?"'), '');
+      return code.contains('y') || (code.contains('d') && code.contains('m'));
+    }
+  }
+  return false;
+}
+
 bool isDocxTemplate(String file) => file.toLowerCase().endsWith('.docx');
 
 /// جدول وورد بالنموذج يصير بيه [rows] صف على الأقل: الصفوف الجديدة نسخة من أول صف بعد

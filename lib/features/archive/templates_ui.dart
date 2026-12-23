@@ -179,7 +179,7 @@ Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
         TextField(key: const Key('learn_index_section'), controller: sec),
         ValueListenableBuilder(
           valueListenable: useAsTemplate,
-          builder: (_, v, _) => CheckboxListTile(
+          builder: (ctx2, v, child) => CheckboxListTile(
               value: v, onChanged: (x) => useAsTemplate.value = x ?? true, title: const Text('واعتمده نموذج للفهرس العام')),
         ),
       ]),

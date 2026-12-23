@@ -31,6 +31,13 @@ void main() {
     expect(rtlNumber('٤٥/٢'), '٤٥\u200F/\u200F٢');
     expect(plainNumber(rtlNumber('٤٥/٢')), '٤٥/٢');
     expect(numberKey('٤٥ / ٢'), numberKey('45/2'));
+    // أرقام اضابير بعدد أجزاء مختلف: الي يطابق اضبارة موجودة يغلب
+    final s3 = splitIssueNumber('العدد/ ١/٢/٢/ ----/٤٧٩٩', folders: ['1/1', '1/2/2', '1/47']);
+    expect(s3.fileRef, '1/2/2');
+    expect(s3.docNumber, '٤٧٩٩');
+    expect(splitIssueNumber('١/٤٧/٩٠', folders: ['1/2/2', '1/47']).fileRef, '1/47');
+    expect(matchFolderNumber('٢/٢/١', ['1/2/2']), '1/2/2', reason: 'المعكوس يطابق');
+    expect(matchFolderNumber('٩/٩', ['1/2/2']), isNull);
   });
 
   test('التاريخ الموحد من أي شكل', () {
