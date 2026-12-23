@@ -384,6 +384,10 @@ void main() {
     // تعليم المواضع ينفتح على صورة الوثيقة
     await tester.scrollUntilVisible(find.byKey(const Key('archive_teach')), -250, scrollable: list);
     await tester.tap(find.byKey(const Key('archive_teach')));
+    // قبل ما تنفتح يفحص الصفحة (وين «العدد/التاريخ/الموضوع») بالقارئ: ننتظره مثل المستخدم
+    for (var i = 0; i < 120 && find.byKey(const Key('archive_zone_canvas')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('archive_zone_canvas')), findsOneWidget);
     expect(find.byKey(const Key('archive_zone_mode')), findsOneWidget, reason: 'رسم/تكبير');

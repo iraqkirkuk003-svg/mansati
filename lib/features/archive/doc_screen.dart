@@ -215,8 +215,16 @@ class _DocScreenState extends State<DocScreen> {
     if (page == null || !mounted) return;
     final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
     // المربعات تطلع بمكانها بهالكتاب (تمشي ويا «العدد/التاريخ/الموضوع») مو بمكان الكتاب القديم
-    final engine = await widget.ctx.engine();
-    final scan = engine == null ? null : await scanPage(page, engine, kind: d.kind);
+    setState(() => _busy = true);
+    PageScan? scan;
+    try {
+      final engine = await widget.ctx.engine();
+      scan = engine == null ? null : await scanPage(page, engine, kind: d.kind);
+    } catch (_) {
+      scan = null; // بدون فحص: المربعات مثل ما متعلّمة
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     final stored = _layoutFor();
     final existing = stored == null ? null : placeLayout(stored, scan);
     if (!mounted) return;
