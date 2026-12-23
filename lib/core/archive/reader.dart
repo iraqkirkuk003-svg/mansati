@@ -40,7 +40,7 @@ class ProcessTesseract implements OcrEngine {
     try {
       final f = File('${dir.path}${Platform.pathSeparator}in.png');
       await f.writeAsBytes(png);
-      final r = await Process.run(exe, [f.path, 'stdout', '-l', 'ara', '--psm', '$psm', '--tessdata-dir', tessdata, 'tsv'],
+      final r = await Process.run(exe, [f.path, 'stdout', '-l', 'ara', '--psm', '$psm', '--tessdata-dir', tessdata, '-c', 'tessedit_create_tsv=1'],
           stdoutEncoding: utf8, stderrEncoding: utf8);
       if (r.exitCode != 0) throw StateError('تعذّرت القراءة: ${r.stderr}');
       return parseTsv('${r.stdout}');
