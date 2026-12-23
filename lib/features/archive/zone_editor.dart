@@ -28,6 +28,22 @@ class _ZoneEditorState extends State<ZoneEditor> {
   Offset? _start;
   Rect? _drag;
   final _read = <String, String>{};
+
+  /// تراجع: نسخ المربعات قبل كل تغيير (رسم أو مسح).
+  final _history = <Map<String, Rect>>[];
+  void _snapshot() {
+    _history.add(Map.of(_zones));
+    if (_history.length > 30) _history.removeAt(0);
+  }
+
+  void _undo() => setState(() {
+        if (_history.isEmpty) return;
+        final prev = _history.removeLast();
+        _zones
+          ..clear()
+          ..addAll(prev);
+        _read.removeWhere((k, _) => !_zones.containsKey(k));
+      });
   bool _zoom = false;
   final _tc = TransformationController();
   late final _name = TextEditingController(text: widget.existing?.name ?? (widget.kind == DocKind.outgoing ? 'كتب وحدتي الصادرة' : 'كتب واردة'));
@@ -96,6 +112,12 @@ class _ZoneEditorState extends State<ZoneEditor> {
       appBar: AppBar(
         title: const Text('تعليم المواضع'),
         actions: [
+          IconButton(
+            key: const Key('archive_zone_undo'),
+            tooltip: 'تراجع خطوة',
+            icon: const Icon(Icons.undo_rounded),
+            onPressed: _history.isEmpty ? null : _undo,
+          ),
           TextButton(
             key: const Key('archive_zones_save'),
             onPressed: _zones.isEmpty
@@ -154,6 +176,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                 icon: const Icon(Icons.delete_outline_rounded),
                 label: const Text('مسح المربع'),
                 onPressed: () => setState(() {
+                  _snapshot();
                   _zones.remove(_field);
                   _read.remove(_field);
                 }),
@@ -205,7 +228,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                   return;
                                 }
                                 final f = _field;
-                                setState(() => _zones[f] = r);
+                                setState(() {
+                                  _snapshot();
+                                  _zones[f] = r;
+                                });
                                 _done(f, r);
                               },
                         child: Stack(fit: StackFit.expand, children: [
