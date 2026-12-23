@@ -274,7 +274,40 @@ class _DocScreenState extends State<DocScreen> {
     if (ok != true) return;
     s.trash(d);
     await widget.ctx.commit(registers: [s.folderOf(d)]);
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    // تراجع مباشر من الرسالة (غير السلة)
+    final messenger = ScaffoldMessenger.of(context);
+    final ctx = widget.ctx;
+    final doc = d;
+    Navigator.pop(context);
+    messenger.showSnackBar(SnackBar(
+      content: const Text('انحذفت (بالسلة)'),
+      action: SnackBarAction(
+          label: 'تراجع',
+          onPressed: () async {
+            ctx.store.restore(doc);
+            await ctx.commit(registers: [ctx.store.folderOf(doc)]);
+          }),
+    ));
+  }
+
+  /// تراجع عن الاعتماد (بتأكيد): ترجع للمراجعة وتطلع من السجل لحد ما تعتمدها من جديد.
+  Future<void> _unapprove() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إرجاع للمراجعة؟'),
+        content: const Text('الوثيقة تطلع من سجل الترحيل والتسلسل يتعاد، لحد ما تعتمدها من جديد.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_unapprove_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('إرجاع')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    s.unapprove(d);
+    await widget.ctx.commit(registers: [s.folderOf(d)]);
+    if (mounted) setState(() {});
   }
 
   Future<void> _toPdf() async {
@@ -565,6 +598,13 @@ class _DocScreenState extends State<DocScreen> {
                 }
               },
       ),
+      if (d.status == DocStatus.approved)
+        TextButton.icon(
+          key: const Key('archive_unapprove'),
+          icon: const Icon(Icons.undo_rounded),
+          label: const Text('إرجاع للمراجعة (تراجع عن الاعتماد)'),
+          onPressed: _busy ? null : _unapprove,
+        ),
     ]);
     return Scaffold(
       appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : rtlNumber(d.number)}')),

@@ -51,7 +51,19 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         actions: [
           if (u != null)
             TextButton(
-              onPressed: () {
+              onPressed: () async {
+                final sure = await showDialog<bool>(
+                  context: ctx,
+                  builder: (c2) => AlertDialog(
+                    title: Text('حذف «${u.name}» من المرجع؟'),
+                    content: const Text('الوثائق ما تتأثر، بس المرة الجاية ما يعرف هذي الجهة تلقائياً.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('إلغاء')),
+                      FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('حذف')),
+                    ],
+                  ),
+                );
+                if (sure != true || !ctx.mounted) return;
                 s.units.remove(u);
                 Navigator.pop(ctx, true);
               },

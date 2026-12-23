@@ -369,7 +369,18 @@ class _FolderScreenState extends State<FolderScreen> {
     await widget.ctx.commit(registers: [widget.folder]);
     if (!mounted) return;
     setState(_sel.clear);
-    _snack('انحذفت ${docs.length} وثيقة (بالسلة)');
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('انحذفت ${docs.length} وثيقة (بالسلة)'),
+      action: SnackBarAction(
+          label: 'تراجع',
+          onPressed: () async {
+            for (final d in docs) {
+              s.restore(d);
+            }
+            await widget.ctx.commit(registers: [widget.folder]);
+            if (mounted) setState(() {});
+          }),
+    ));
   }
 
   /// نقل المحدد لاضبارة ثانية بنفس السنة (بعد تأكيد الوجهة).
@@ -406,7 +417,20 @@ class _FolderScreenState extends State<FolderScreen> {
         await s.updateDoc(d, folder: target);
       }
       await widget.ctx.commit(registers: [widget.folder, target]);
-      _snack('انتقلت ${docs.length} وثيقة');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('انتقلت ${docs.length} وثيقة'),
+          action: SnackBarAction(
+              label: 'تراجع',
+              onPressed: () async {
+                for (final d in docs) {
+                  await s.updateDoc(d, folder: widget.folder);
+                }
+                await widget.ctx.commit(registers: [widget.folder, target]);
+                if (mounted) setState(() {});
+              }),
+        ));
+      }
     } catch (e) {
       _snack('تعذّر: ${friendlyError(e)}');
     } finally {

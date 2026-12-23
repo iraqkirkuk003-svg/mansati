@@ -610,5 +610,21 @@ void main() {
     expect(fuzzyKeyword('العدد').hasMatch('العسدد/'), isTrue);
     expect(fuzzyKeyword('التاريخ').hasMatch('التاريسخ :'), isTrue);
   });
+
+  test('تراجع عن الاعتماد: ترجع للمراجعة وتطلع من السجل، والتسلسل يتعاد', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
+    final a = await s.addDoc(f, DocKind.outgoing, [page1], number: '1', date: '2026/12/01', subject: 'م', unit: 'و');
+    final b = await s.addDoc(f, DocKind.outgoing, [page1], number: '2', date: '2026/12/02', subject: 'م', unit: 'و');
+    s.approve(a);
+    s.approve(b);
+    expect(s.seqOf(b), 2);
+    s.unapprove(a);
+    expect(a.status, DocStatus.pending);
+    expect(s.approvedOf(f), [b]);
+    expect(s.seqOf(b), 1);
+    s.approve(a);
+    expect(s.approvedOf(f).length, 2);
+  });
 }
 

@@ -711,6 +711,14 @@ class ArchiveStore {
     _log('حذف وثيقة (للسلة)', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
   }
 
+  /// تراجع عن الاعتماد: ترجع «جديدة» للمراجعة وتطلع من سجل الترحيل (التسلسل يتعاد).
+  void unapprove(ArchiveDoc d) {
+    if (d.status != DocStatus.approved) return;
+    d.status = DocStatus.pending;
+    d.approvedAt = null;
+    _log('إرجاع للمراجعة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+  }
+
   void restore(ArchiveDoc d) {
     d.deletedAt = null;
     // ترجع بآخر التسلسل (وقت الاسترجاع)
