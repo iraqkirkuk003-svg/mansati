@@ -5,10 +5,12 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_index.dart';
+import 'package:nexa/core/archive/archive_learn.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/xlsx_builder.dart';
 
 /// قسم الأرشفة والترحيل: السنة والأقسام والاضبارات، الوثائق الصادرة والواردة بنفس الاضبارة،
 /// التسلسل بعد الحذف، منع الخلط بين الاضبارات، التكرار، المرجع، وسجل الإكسل.
@@ -293,5 +295,41 @@ void main() {
 
     final files = await writeIndex(s, y);
     expect(files.single.path, endsWith('فهرس الأضابير 2026.docx'));
+  });
+
+  test('التعلم من ملف معبّى: سجل ترحيل يعلّم الوحدات واسم وحدتي، وفهرس يضيف الاضابير لسنته', () async {
+    final s = await ArchiveStore.open(root);
+    final reg = buildXlsx([
+      ('Sheet1', [
+        ['ت', 'اسم الدائرة التي انشأت الوثيقة', 'رقم الوثيقة', 'تاريخ الاصدار', 'الموضوع', 'الملاحظات'],
+        ['1', 'وحدة الاختبار الأولى', '812', '2026/12/01', 'تعميم اداري', 'صادرة'],
+        ['2', 'دائرة الخدمات العامة', '45', '2026/12/02', 'طلب', 'واردة'],
+        ['3', 'وحدة الاختبار الأولى', '813', '2026/12/03', 'رد', 'صادرة'],
+      ]),
+    ], rtl: true);
+    final r = learnFromFilledRegister(s, 'r.xlsx', reg);
+    expect(r.rows, 3);
+    expect(s.ownUnit, 'وحدة الاختبار الأولى');
+    expect(s.units.map((u) => u.name), ['دائرة الخدمات العامة']);
+    expect(learnedHeaders(s)[arabicKey('الملاحظات')], 'kind');
+
+    // نموذج معبّى كنموذج: الصفوف القديمة تنمسح من السجل
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '٤٥/٢');
+    await attachTemplate(s, f, 'معبى.xlsx', reg, detectTemplate('r.xlsx', reg, learned: learnedHeaders(s))!);
+    s.approve(await s.addDoc(f, DocKind.outgoing, [page1], number: '٩٠٠', date: '2026/12/09', subject: 'جديد', unit: 'وحدة'));
+    final rows = loadTableFile('o.xlsx', (await writeRegister(s, f)).readAsBytesSync()).sheets.first.rows;
+    expect(rows[1][4], 'جديد');
+    expect(rows.skip(2).every((r) => r.every((v) => v.trim().isEmpty)), isTrue, reason: 'ما يبقى شي من الملف القديم');
+
+    final idx = defaultIndexDocx(s, ArchiveYear(id: 'x', year: 2019), [
+      IndexRow(ArchiveFolder(id: 'a', sectionId: '', name: 'تعاميم قديمة', number: '1/1'), {'أ': 0, 'ب': 0, 'ج': 3}),
+      IndexRow(ArchiveFolder(id: 'b', sectionId: '', name: 'اوامر', number: '1/2/1'), {'أ': 0, 'ب': 0, 'ج': 4}),
+    ]);
+    final li = learnFromFilledIndex(s, idx);
+    expect(li.year, 2019);
+    expect(li.newFolders, 2);
+    final y = s.years.firstWhere((y) => y.year == 2019);
+    expect(s.foldersOfYear(y.id).map((f) => f.number).toSet(), {'1/1', '1/2/1'});
+    expect(learnFromFilledIndex(s, idx).newFolders, 0, reason: 'ما يكرر');
   });
 }

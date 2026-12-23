@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
+import '../../core/archive/archive_learn.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/errors.dart';
 import 'archive_ctx.dart';
@@ -18,7 +19,7 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   final bytes = await p.readAsBytes();
   TemplateMap? m;
   try {
-    m = detectTemplate(p.name, bytes);
+    m = detectTemplate(p.name, bytes, learned: learnedHeaders(s));
   } catch (e) {
     return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
   }
@@ -26,6 +27,8 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   if (!context.mounted) return null;
   final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
   if (ok == null || !context.mounted) return null;
+  // كل تصحيح بالربط ينحفظ: النماذج الجاية بنفس العناوين تنفهم مباشرة
+  learnHeaders(s, templateHeaders(p.name, bytes, ok), ok);
   // لمن النموذج؟ (الصنف يتخمن من اسم الملف أو عنوانه إذا مكتوب «صنف ب» مثلاً)
   final guess = grade ?? _gradeIn(p.name);
   final scope = await showDialog<String>(
@@ -127,6 +130,74 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
           subtitle: Text(sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc]))),
           trailing: TextButton(key: Key('tpl_idx_$sc'), onPressed: () => _do(() => pickIndexTemplate(context, widget.ctx, sc)), child: const Text('تغيير')),
         ),
+      const Divider(),
+      const Text('تعلّم من ملف معبّى', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('اعطيه سجل ترحيل أو فهرس مملي بإيدك: ياخذ منه ربط الأعمدة، والوحدات للمرجع، واسم وحدتك، والاضابير وأرقامها.',
+          style: TextStyle(fontSize: 12)),
+      Wrap(spacing: 8, children: [
+        OutlinedButton.icon(
+            key: const Key('learn_register'),
+            icon: const Icon(Icons.school_rounded),
+            label: const Text('سجل ترحيل معبّى'),
+            onPressed: () => _do(() => learnRegisterFile(context, widget.ctx))),
+        OutlinedButton.icon(
+            key: const Key('learn_index'),
+            icon: const Icon(Icons.format_list_numbered_rtl_rounded),
+            label: const Text('فهرس معبّى'),
+            onPressed: () => _do(() => learnIndexFile(context, widget.ctx))),
+      ]),
     ]);
+  }
+}
+
+Future<String?> learnRegisterFile(BuildContext context, ArchiveCtx c) async {
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx', 'xls'], dialogTitle: 'سجل ترحيل معبّى');
+  final p = picked.firstOrNull;
+  if (p == null) return null;
+  try {
+    final r = learnFromFilledRegister(c.store, p.name, await p.readAsBytes());
+    await c.store.save();
+    return 'تعلّم من «${p.name}»: $r';
+  } catch (e) {
+    return 'تعذّر: ${friendlyError(e)}';
+  }
+}
+
+Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'فهرس أضابير معبّى');
+  final p = picked.firstOrNull;
+  if (p == null) return null;
+  final bytes = await p.readAsBytes();
+  if (!context.mounted) return null;
+  final sec = TextEditingController(text: 'الاضابير');
+  final useAsTemplate = ValueNotifier(true);
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('الاضابير الجديدة تنضاف تحت قسم'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(key: const Key('learn_index_section'), controller: sec),
+        ValueListenableBuilder(
+          valueListenable: useAsTemplate,
+          builder: (_, v, _) => CheckboxListTile(
+              value: v, onChanged: (x) => useAsTemplate.value = x ?? true, title: const Text('واعتمده نموذج للفهرس العام')),
+        ),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+        FilledButton(key: const Key('learn_index_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('تعلّم')),
+      ],
+    ),
+  );
+  if (go != true) return null;
+  try {
+    final s = c.store;
+    final r = learnFromFilledIndex(s, bytes, section: sec.text.trim().isEmpty ? 'الاضابير' : sec.text.trim());
+    if (useAsTemplate.value) await attachIndexTemplate(s, 'all', p.name, bytes);
+    await s.ensureFolders();
+    await s.save();
+    return 'تعلّم من «${p.name}»: $r';
+  } catch (e) {
+    return 'تعذّر: ${friendlyError(e)}';
   }
 }

@@ -33,20 +33,26 @@ const _keywords = {
 
 /// يقرا نموذج إكسل ويخمّن ربط الأعمدة من العناوين (المستخدم يراجعه ويعدّله قبل الاعتماد).
 /// يرجع null إذا ما لكى صف عناوين.
-TemplateMap? detectTemplate(String name, Uint8List bytes) {
+/// [learned] = عناوين صححها المستخدم قبل (عنوان ← حقل): تغلب على التخمين.
+TemplateMap? detectTemplate(String name, Uint8List bytes, {Map<String, String> learned = const {}}) {
   final t = loadTableFile(name, bytes);
   for (final s in t.sheets) {
     final hr = s.frame.headerRow;
     if (hr < 0 || hr >= s.rows.length) continue;
     final heads = [for (final h in s.rows[hr]) arabicKey(h)];
     final cols = <String, int>{};
+    for (var i = 0; i < heads.length; i++) {
+      final f = learned[heads[i]];
+      if (f != null && f != 'none' && !cols.containsKey(f)) cols[f] = i;
+    }
     for (final f in _keywords.keys) {
+      if (cols.containsKey(f)) continue;
       // الأطول أول (رقم الوثيقة قبل رقم)
       final words = [..._keywords[f]!]..sort((a, b) => b.length.compareTo(a.length));
       for (final w in words) {
         final k = arabicKey(w);
         final i = heads.indexWhere((h) => h == k || (k.length > 3 && h.contains(k)));
-        if (i >= 0 && !cols.containsValue(i)) {
+        if (i >= 0 && !cols.containsValue(i) && learned[heads[i]] != 'none') {
           cols[f] = i;
           break;
         }
@@ -101,6 +107,19 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
     for (final e in m.cols.entries) {
       if (e.value < 0) continue;
       edits.add(CellEdit(sheetIndex: m.sheet, row: m.headerRow + 1 + i, col: e.value, value: fieldValue(s, docs[i], e.key, i + 1)));
+    }
+  }
+  // نموذج فيه صفوف قديمة معبّاة: اللي بعد آخر وثيقة تنمسح (القيم بس، التنسيق يبقى)
+  final sh = t.sheets.where((x) => x.index == m.sheet).firstOrNull;
+  if (sh != null) {
+    for (var r = m.headerRow + 1 + docs.length; r < sh.rows.length; r++) {
+      final row = sh.rows[r];
+      if (row.any((v) => arabicKey(v) == 'المجموع')) break;
+      for (final c in m.cols.values) {
+        if (c >= 0 && c < row.length && row[c].trim().isNotEmpty) {
+          edits.add(CellEdit(sheetIndex: m.sheet, row: r, col: c, value: ''));
+        }
+      }
     }
   }
   if (edits.isEmpty) return templateBytes;
