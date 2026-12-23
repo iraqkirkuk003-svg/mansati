@@ -79,7 +79,10 @@ void main() {
     final r1 = await readDocument(s, page1, layout, engine, digits, kind: DocKind.incoming);
     expect(r1.doubts, containsAll(['number', 'date']), reason: 'ما يعرف أشكال الأرقام بعد: ما يخمن');
     if (engine != null) {
-      expect(r1.subject, contains('تعميم'), reason: 'الموضوع المطبوع: ${r1.subject}');
+      final crop = layout.zone('subject')!.crop(page1);
+      File('${out.path}/subject_crop.png').writeAsBytesSync(img.encodePng(crop));
+      final raw = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata']);
+      expect(r1.subject, contains('تعميم'), reason: 'الموضوع المطبوع: ${r1.subject} | مباشر: ${raw.stdout} | ${raw.stderr}');
     }
 
     // ٢) المستخدم يكتب القيم الصحيحة ويعتمد ← القارئ يتعلم

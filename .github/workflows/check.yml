@@ -55,7 +55,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rm -rf /tmp/shots && mkdir /tmp/shots
-          for d in responsive pdf_layout; do [ -d build/test_out/$d ] && cp -r build/test_out/$d /tmp/shots/; done
+          for d in responsive pdf_layout archive; do [ -d build/test_out/$d ] && cp -r build/test_out/$d /tmp/shots/; done
           [ -n "$(ls /tmp/shots)" ] || exit 0
           cd /tmp/shots && git init -q && git checkout -q -b shots
           git -c user.name=ci -c user.email=ci@nexa add -A && git -c user.name=ci -c user.email=ci@nexa commit -qm "screens ${GITHUB_SHA::7}"
