@@ -388,6 +388,13 @@ void main() {
     expect(find.byKey(const Key('archive_zone_canvas')), findsOneWidget);
     expect(find.byKey(const Key('archive_zone_mode')), findsOneWidget, reason: 'رسم/تكبير');
     expect(find.byKey(const Key('archive_zone_undo')), findsOneWidget, reason: 'تراجع خطوة');
+    for (final k in ['archive_zone_zoom_in', 'archive_zone_zoom_out', 'archive_zone_fit']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    await tester.tap(find.byKey(const Key('archive_zone_zoom_in')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archive_zone_fit')));
+    await tester.pumpAndSettle();
     // مربع رقم الاضبارة بخط اليد موجود للواردة بس
     expect(find.textContaining('بخط اليد'), doc.kind == DocKind.incoming ? findsWidgets : findsNothing);
     await tester.pageBack();

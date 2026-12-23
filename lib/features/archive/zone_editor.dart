@@ -36,6 +36,22 @@ class _ZoneEditorState extends State<ZoneEditor> {
     if (_history.length > 30) _history.removeAt(0);
   }
 
+  /// تكبير/تصغير من الأزرار حول وسط الشاشة (بين الصفحة كاملة و×6). بعد التكبير تحرّك الصفحة بوضع «تكبير».
+  void _scale(double f) {
+    final m = _tc.value.clone();
+    final cur = m.getMaxScaleOnAxis();
+    final next = (cur * f).clamp(1.0, 6.0);
+    if (next == cur) return;
+    final size = context.size ?? const Size(400, 600);
+    final c = Offset(size.width / 2, size.height / 2);
+    final k = next / cur;
+    m
+      ..translate(c.dx, c.dy)
+      ..scale(k, k)
+      ..translate(-c.dx, -c.dy);
+    setState(() => _tc.value = m);
+  }
+
   void _undo() => setState(() {
         if (_history.isEmpty) return;
         final prev = _history.removeLast();
@@ -159,7 +175,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(children: [
+          child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, children: [
             SegmentedButton<bool>(
               key: const Key('archive_zone_mode'),
               segments: const [
@@ -169,7 +185,25 @@ class _ZoneEditorState extends State<ZoneEditor> {
               selected: {_zoom},
               onSelectionChanged: (v) => setState(() => _zoom = v.first),
             ),
-            const Spacer(),
+            const SizedBox(width: 4),
+            IconButton(key: const Key('archive_zone_zoom_in'), tooltip: 'تكبير', icon: const Icon(Icons.add_circle_outline_rounded), onPressed: () => _scale(1.5)),
+            IconButton(key: const Key('archive_zone_zoom_out'), tooltip: 'تصغير', icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: () => _scale(1 / 1.5)),
+            IconButton(
+                key: const Key('archive_zone_fit'),
+                tooltip: 'الصفحة كاملة',
+                icon: const Icon(Icons.fit_screen_rounded),
+                onPressed: () => setState(() => _tc.value = Matrix4.identity())),
+            if (_zones.isNotEmpty)
+              IconButton(
+                key: const Key('archive_zone_clear_all'),
+                tooltip: 'مسح كل المربعات',
+                icon: const Icon(Icons.layers_clear_rounded),
+                onPressed: () => setState(() {
+                  _snapshot();
+                  _zones.clear();
+                  _read.clear();
+                }),
+              ),
             if (_zones.containsKey(_field))
               TextButton.icon(
                 key: const Key('archive_zone_clear'),
