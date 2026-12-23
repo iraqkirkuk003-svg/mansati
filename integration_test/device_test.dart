@@ -432,6 +432,18 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     step('archive: sync ok (${zip.length} bytes)');
+    // خيارات الإضافة: كتاب واحد، كتاب ويه مرفقاته، عدة كتب ويه مرفقاتها، عدة كتب بدون مرفقات
+    await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archive_add_in')));
+    await tester.pumpAndSettle();
+    for (final k in ['archive_src_single', 'archive_src_with_att', 'archive_src_many_att', 'archive_src_files']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    if (Platform.isAndroid) expect(find.byKey(const Key('archive_src_scan')), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    step('archive: add options ok');
     step('archive: done');
     ArchiveCtx.close();
   });

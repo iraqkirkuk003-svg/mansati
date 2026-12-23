@@ -44,8 +44,10 @@ class _FolderScreenState extends State<FolderScreen> {
     final src = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text('إضافة وثيقة ${kind.label} لاضبارة «${widget.folder.name}»', style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -54,24 +56,39 @@ class _FolderScreenState extends State<FolderScreen> {
             ListTile(
               key: const Key('archive_src_scan'),
               leading: const Icon(Icons.document_scanner_rounded),
-              title: const Text('ماسح الهاتف (وثيقة وحدة بكل صفحاتها)'),
+              title: const Text('ماسح الهاتف'),
+              subtitle: const Text('أكثر من صفحة؟ تحدد الأصل والمرفق بعد المسح'),
               onTap: () => Navigator.pop(ctx, 'scan'),
             ),
           ListTile(
-            key: const Key('archive_src_files'),
-            leading: const Icon(Icons.photo_library_rounded),
-            title: const Text('كتب (صور أو PDF): كل ملف كتاب'),
-            subtitle: const Text('أكثر من صفحة؟ تحدد الأصل والمرفق، والبرنامج يقترح من «المرفقات» المكتوبة بالكتاب'),
-            onTap: () => Navigator.pop(ctx, 'files'),
+            key: const Key('archive_src_single'),
+            leading: const Icon(Icons.description_rounded),
+            title: const Text('كتاب واحد (الأصل فقط)'),
+            subtitle: const Text('صورة أو PDF لكتاب بدون مرفقات'),
+            onTap: () => Navigator.pop(ctx, 'single'),
           ),
           ListTile(
             key: const Key('archive_src_with_att'),
             leading: const Icon(Icons.attach_file_rounded),
             title: const Text('كتاب ويه مرفقاته'),
-            subtitle: const Text('تختار الكتاب الأصلي أولاً وبعده مرفقاته: كلهن وثيقة وحدة على رقم الأصل'),
+            subtitle: const Text('الكتاب ومرفقاته بأي ترتيب: يعرف الأصل ويحفظها بمجلد باسم رقمه'),
             onTap: () => Navigator.pop(ctx, 'withAtt'),
           ),
-        ]),
+          ListTile(
+            key: const Key('archive_src_many_att'),
+            leading: const Icon(Icons.library_add_rounded),
+            title: const Text('عدة كتب ويه مرفقاتها'),
+            subtitle: const Text('كل كتاب ويه مرفقاته: البرنامج يرتبها من «المرفقات» و«إلى/» وأنت تراجع'),
+            onTap: () => Navigator.pop(ctx, 'manyAtt'),
+          ),
+          ListTile(
+            key: const Key('archive_src_files'),
+            leading: const Icon(Icons.photo_library_rounded),
+            title: const Text('عدة كتب بدون مرفقات'),
+            subtitle: const Text('كل صورة أو ملف = كتاب لحاله'),
+            onTap: () => Navigator.pop(ctx, 'files'),
+          ),
+        ])),
       ),
     );
     if (src == null || !mounted) return;
@@ -90,7 +107,12 @@ class _FolderScreenState extends State<FolderScreen> {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
-        dialogTitle: 'اختار الوثائق',
+        dialogTitle: switch (src) {
+          'single' => 'اختار الكتاب',
+          'withAtt' => 'اختار الكتاب ومرفقاته',
+          'manyAtt' => 'اختار الكتب ومرفقاتها',
+          _ => 'اختار الكتب',
+        },
       );
       // نسخة مؤقتة من كل ملف (الأصل ما يتغير، وبعض الأجهزة ما تعطي مسار مباشر)
       final paths = <String>[];
@@ -108,6 +130,11 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       for (final p in paths) {
         groups.add(await pagesFromFiles([p]));
+      }
+      // كتاب واحد أو عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
+      if (src == 'single' || src == 'files') {
+        await _ingest(kind, groups);
+        return;
       }
     }
     // أكثر من صفحة: المستخدم يحدد كل صفحة أساسية (وثيقة جديدة) لو مرفق للي قبلها
