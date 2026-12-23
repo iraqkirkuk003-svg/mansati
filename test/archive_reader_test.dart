@@ -83,7 +83,7 @@ void main() {
       File('${out.path}/subject_crop.png').writeAsBytesSync(img.encodePng(crop));
       final raw = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata']);
       final ver = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata', '-c', 'dotproduct=generic']);
-      final cpu = await Process.run('bash', ['-c', 'which -a tesseract; tesseract --version 2>&1 | head -3; env | grep -i -E "^(lang|lc_|omp|tess)" ; tesseract ${out.path}/subject_crop.png stdout -l ara --psm 6 --tessdata-dir assets/tessdata 2>&1 | od -c | head -5']);
+      final cpu = await Process.run('bash', ['-c', 'for d in /tmp/tess_fast /tmp/tess_best; do echo \$d; tesseract ${out.path}/subject_crop.png stdout -l ara --psm 6 --tessdata-dir \$d 2>&1 | head -2; done']);
       expect(r1.subject, contains('تعميم'),
           reason: 'الموضوع المطبوع: ${r1.subject} | مباشر: ${raw.exitCode} «${raw.stdout}» «${raw.stderr}» | generic: «${ver.stdout}» «${ver.stderr}» | cpu: ${cpu.stdout} | ${Directory.current.path}');
     }

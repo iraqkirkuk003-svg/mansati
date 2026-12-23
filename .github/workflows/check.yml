@@ -29,7 +29,13 @@ jobs:
       - name: تحليل الكود
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: قارئ العربي للاختبارات (Tesseract)
-        run: sudo apt-get install -y -q tesseract-ocr > /dev/null
+        run: |
+          sudo apt-get install -y -q tesseract-ocr > /dev/null
+          mkdir -p /tmp/tess_fast /tmp/tess_best
+          curl -sSL -o /tmp/tess_fast/ara.traineddata https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata
+          curl -sSL -o /tmp/tess_best/ara.traineddata https://github.com/tesseract-ocr/tessdata_best/raw/main/ara.traineddata
+          ls -la /tmp/tess_fast /tmp/tess_best
+          sha256sum assets/tessdata/ara.traineddata /tmp/tess_fast/ara.traineddata
       - name: الاختبارات
         run: flutter test
       - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
