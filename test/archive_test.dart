@@ -433,4 +433,20 @@ void main() {
       expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
     }
   });
+
+  test('«المرفقات» من نص الكتاب: العدد والأسماء، وأسماء ملفات المرفقات منها', () async {
+    expect(parseAttachmentList('نص الكتاب\nالمرافقات\n(١)بـــراءة ذمة.\n\nنسخة الى'), ['براءة ذمة']);
+    expect(parseAttachmentList('المرفقات :\n١- كشف بالاسماء\n٢- صورة كتاب\nنسخة الى'), ['كشف بالاسماء', 'صورة كتاب']);
+    expect(parseAttachmentList('المرفقات\nلا يوجد'), isEmpty);
+    expect(parseAttachmentList('نرفق لكم المرفقات الخاصة بالموضوع'), isNull, reason: 'كلمة بنص الكتاب مو عنوان');
+    expect(parseAttachmentList('الموضوع / نقل'), isNull);
+
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
+    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '9402');
+    d.attachNames = ['براءة ذمة'];
+    await s.place(d);
+    expect(d.pages[1].split(RegExp(r'[\\/]')).last, 'مرفق 1 - براءة ذمة.jpg');
+    expect(File('${root.path}${Platform.pathSeparator}${d.pages[1]}').existsSync(), isTrue);
+  });
 }

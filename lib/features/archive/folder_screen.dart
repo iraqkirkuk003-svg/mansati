@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_excel.dart';
@@ -59,8 +60,16 @@ class _FolderScreenState extends State<FolderScreen> {
           ListTile(
             key: const Key('archive_src_files'),
             leading: const Icon(Icons.photo_library_rounded),
-            title: const Text('صور أو PDF (وبعدها تحدد الأساسي والمرفق)'),
+            title: const Text('كتب (صور أو PDF): كل ملف كتاب'),
+            subtitle: const Text('أكثر من صفحة؟ تحدد الأصل والمرفق، والبرنامج يقترح من «المرفقات» المكتوبة بالكتاب'),
             onTap: () => Navigator.pop(ctx, 'files'),
+          ),
+          ListTile(
+            key: const Key('archive_src_with_att'),
+            leading: const Icon(Icons.attach_file_rounded),
+            title: const Text('كتاب ويه مرفقاته'),
+            subtitle: const Text('تختار الكتاب الأصلي أولاً وبعده مرفقاته: كلهن وثيقة وحدة على رقم الأصل'),
+            onTap: () => Navigator.pop(ctx, 'withAtt'),
           ),
         ]),
       ),
@@ -91,6 +100,12 @@ class _FolderScreenState extends State<FolderScreen> {
         paths.add(t.path);
       }
       if (paths.isEmpty) return;
+      if (src == 'withAtt') {
+        // كتاب ويه مرفقاته: كلشي وثيقة وحدة (الأول الأصل)
+        groups.add(await pagesFromFiles(paths));
+        await _ingest(kind, groups);
+        return;
+      }
       for (final p in paths) {
         groups.add(await pagesFromFiles([p]));
       }
@@ -100,7 +115,18 @@ class _FolderScreenState extends State<FolderScreen> {
     if (total > 1) {
       if (!mounted) return;
       final regrouped = await Navigator.push<List<List<File>>>(
-          context, MaterialPageRoute(builder: (_) => GroupPagesScreen(groups: groups, kind: kind)));
+          context,
+          MaterialPageRoute(
+              builder: (_) => GroupPagesScreen(
+                    groups: groups,
+                    kind: kind,
+                    attachReader: (f) async {
+                      final e = await widget.ctx.engine();
+                      if (e == null) return null;
+                      final im = img.decodeImage(await f.readAsBytes());
+                      return im == null ? null : readAttachmentList(e, img.bakeOrientation(im));
+                    },
+                  )));
       if (regrouped == null || regrouped.isEmpty) return;
       groups
         ..clear()
@@ -136,6 +162,16 @@ class _FolderScreenState extends State<FolderScreen> {
           }
         } else {
           d.doubts.addAll(['number', 'date', 'subject', if (kind == DocKind.incoming) 'unit']);
+        }
+        // «المرفقات» المكتوبة بالكتاب الأصلي: أسماء المرفقات وعددها (للتنبيه إذا ناقص)
+        if (engine != null) {
+          try {
+            final page = await loadPage(s, d);
+            if (page != null) {
+              d.attachNames = await readAttachmentList(engine, page);
+              await s.place(d);
+            }
+          } catch (_) {}
         }
         ok++;
       } catch (e) {
@@ -351,9 +387,12 @@ class _TemplateMapDialogState extends State<TemplateMapDialog> {
 /// تحديد الأساسي والمرفق: كل صفحة إما «أساسية» (وثيقة جديدة) أو «مرفق» للوثيقة الي قبلها.
 /// الافتراضي: كل ملف مختار وثيقة (وصفحات الـPDF الوحد وياه)، والماسح وثيقة وحدة. يتذكر آخر اختيار عام.
 class GroupPagesScreen extends StatefulWidget {
-  const GroupPagesScreen({super.key, required this.groups, required this.kind});
+  const GroupPagesScreen({super.key, required this.groups, required this.kind, this.attachReader});
   final List<List<File>> groups;
   final DocKind kind;
+
+  /// يقرا «المرفقات» المكتوبة بالكتاب (null = ما بيه قسم مرفقات).
+  final Future<List<String>?> Function(File page)? attachReader;
   @override
   State<GroupPagesScreen> createState() => _GroupPagesScreenState();
 }
@@ -366,10 +405,48 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
   ];
   static const _prefKey = 'archive_group_mode';
 
+  String? _suggest;
+  bool _reading = false;
+
   @override
   void initState() {
     super.initState();
-    _applySaved();
+    _applySaved().then((_) => _autoSuggest());
+  }
+
+  /// يقترح من الكتب نفسها: كتاب مكتوب بيه «المرفقات: (١)… (٢)…» ← الصفحات الي بعده بعددها مرفقات،
+  /// والي بعدها كتاب جديد. تقدر تغيّر أي صفحة بعدها.
+  Future<void> _autoSuggest() async {
+    final reader = widget.attachReader;
+    if (reader == null || _pages.length < 2) return;
+    setState(() => _reading = true);
+    final main = List<bool>.filled(_pages.length, true);
+    var found = 0;
+    try {
+      var i = 0;
+      while (i < _pages.length) {
+        main[i] = true;
+        final names = await reader(_pages[i]);
+        final k = names?.length ?? 0;
+        if (names != null) found++;
+        for (var j = 1; j <= k && i + j < _pages.length; j++) {
+          main[i + j] = false;
+        }
+        i += 1 + k;
+      }
+    } catch (_) {
+      found = 0;
+    }
+    if (!mounted) return;
+    setState(() {
+      _reading = false;
+      if (found > 0) {
+        for (var i = 0; i < _main.length; i++) {
+          _main[i] = main[i];
+        }
+        _suggest = 'رتّبها البرنامج حسب «المرفقات» المكتوبة بالكتب. راجعها وغيّر إذا تريد.';
+      }
+    });
   }
 
   /// يتعلم: إذا آخر مرة اخترت «كلها أساسية» أو «الأولى بس أساسية» يبدي بيها.
@@ -428,6 +505,10 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             ),
           ]),
         ),
+        if (_reading) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
+        if (_reading) const Text('يقرا «المرفقات» من كل كتاب…', style: TextStyle(fontSize: 12)),
+        if (_suggest != null)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(_suggest!, style: const TextStyle(fontWeight: FontWeight.w700))),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 12),
           child: Text('اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها.', style: TextStyle(fontSize: 12)),
@@ -468,7 +549,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
               key: const Key('group_ok'),
               icon: const Icon(Icons.check_rounded),
               label: Text('إضافة ${groups.length} وثيقة'),
-              onPressed: () => Navigator.pop(context, groups),
+              onPressed: _reading ? null : () => Navigator.pop(context, groups),
             ),
           ),
         ),

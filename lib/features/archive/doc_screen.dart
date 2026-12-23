@@ -100,6 +100,38 @@ class _DocScreenState extends State<DocScreen> {
     Navigator.pop(context);
   }
 
+  /// الكتاب يذكر «المرفقات» وعددها يختلف عن المرفقات المضافة: تنبيه + زر إضافة مرفق.
+  Widget _attachWarning() {
+    final names = d.attachNames;
+    final have = d.pages.length - 1;
+    if (names == null || names.length == have) {
+      if (names != null && names.isNotEmpty) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('المرفقات حسب الكتاب: ${names.join('، ')} ✓', style: Theme.of(context).textTheme.bodySmall),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+    return Card(
+      key: const Key('archive_attach_warning'),
+      color: Theme.of(context).colorScheme.tertiaryContainer,
+      child: ListTile(
+        leading: const Icon(Icons.attach_file_rounded),
+        title: Text(names.isEmpty
+            ? 'الكتاب مكتوب بيه ما بيه مرفقات، بس مضاف وياه $have'
+            : 'الكتاب يذكر ${names.length} مرفق (${names.join('، ')}) والمضاف $have'),
+        subtitle: const Text('أضف الناقص، أو إذا القراءة غلط تجاهل التنبيه'),
+        trailing: Wrap(spacing: 4, children: [
+          if (names.length > have) TextButton(onPressed: _busy ? null : _attach, child: const Text('إضافة')),
+          TextButton(
+              onPressed: () => setState(() => d.attachNames = null),
+              child: const Text('تجاهل')),
+        ]),
+      ),
+    );
+  }
+
   /// مرفق للكتاب (كتاب ثاني، صورة كتاب…) ينحفظ ويه الأصل بمجلد رقم الوثيقة.
   Future<void> _attach() async {
     final src = await showModalBottomSheet<String>(
@@ -451,6 +483,7 @@ class _DocScreenState extends State<DocScreen> {
       ]),
       const SizedBox(height: 10),
       _folderWarning(),
+      _attachWarning(),
       _duplicates(),
       _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),
       _field('fileRef', _kind == DocKind.incoming ? 'رقم الاضبارة (بخط اليد فوق الكتاب)' : 'رقم الاضبارة بالعدد', _fileRef,

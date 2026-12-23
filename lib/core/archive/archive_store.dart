@@ -94,6 +94,7 @@ class ArchiveDoc {
     this.grade = '',
     this.gradeText = '',
     this.inRef = '',
+    this.attachNames,
     List<String>? pages,
     this.status = DocStatus.pending,
     Set<String>? doubts,
@@ -112,6 +113,9 @@ class ArchiveDoc {
 
   /// بالواردة: رقم الوارد المكتوب باليد جنب رقم الاضبارة (فوق الكتاب).
   String inRef;
+
+  /// المرفقات حسب ما مكتوب بالكتاب الأصلي («المرفقات: (١) براءة ذمة»)، null = ما انقرى.
+  List<String>? attachNames;
 
   /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
   final List<String> pages;
@@ -136,6 +140,7 @@ class ArchiveDoc {
         'grade': grade,
         'gradeText': gradeText,
         'inRef': inRef,
+        'attachNames': attachNames,
         'pages': pages,
         'status': status.name,
         'doubts': doubts.toList(),
@@ -155,6 +160,7 @@ class ArchiveDoc {
         grade: j['grade'] ?? '',
         gradeText: j['gradeText'] ?? '',
         inRef: j['inRef'] ?? '',
+        attachNames: j['attachNames'] == null ? null : [for (final x in j['attachNames'] as List) '$x'],
         pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
         status: j['status'] == 'approved' ? DocStatus.approved : DocStatus.pending,
         doubts: {for (final d in (j['doubts'] as List? ?? [])) '$d'},
@@ -401,7 +407,11 @@ class ArchiveStore {
     final base = docPath(d);
     if (d.pages.length <= 1) return [for (final p in d.pages) '$base${_ext(p)}'];
     final name = d.number.trim().isEmpty ? 'الكتاب' : safeName(d.number);
-    return [for (var i = 0; i < d.pages.length; i++) _sep(base, i == 0 ? '$name${_ext(d.pages[i])}' : 'مرفق $i${_ext(d.pages[i])}')];
+    final names = d.attachNames ?? const <String>[];
+    // اسم المرفق من قائمة الكتاب نفسه إذا العدد مطابق (مثل «مرفق 1 - براءة ذمة»)
+    final named = names.length == d.pages.length - 1;
+    String att(int i) => named && names[i - 1].isNotEmpty ? 'مرفق $i - ${safeName(names[i - 1])}' : 'مرفق $i';
+    return [for (var i = 0; i < d.pages.length; i++) _sep(base, i == 0 ? '$name${_ext(d.pages[i])}' : '${att(i)}${_ext(d.pages[i])}')];
   }
 
   /// يرتب ملفات الوثيقة بمكانها حسب القاعدة (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الاضبارة).

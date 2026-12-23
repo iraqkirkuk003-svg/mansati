@@ -26,7 +26,7 @@ void main() {
   });
 
   /// كتاب A4: العدد والتاريخ (الأرقام مرسومة مثل ما تبين بالورقة من اليسار)، والموضوع.
-  Future<img.Image> letter({required String issueVisual, required String dateVisual, required String subject}) async {
+  Future<img.Image> letter({required String issueVisual, required String dateVisual, required String subject, List<String> attachments = const []}) async {
     final d = pw.Document();
     pw.Widget at(double x, double y, String t, {double size = 16, bool rtl = true}) => pw.Positioned(
         left: x,
@@ -44,6 +44,9 @@ void main() {
         at(160, 180, 'التاريخ :'),
         at(150, 250, 'الموضوع / $subject', size: 18),
         at(60, 300, 'نص الكتاب للاختبار فقط ولا يحتوي اي بيانات حقيقية', size: 14),
+        if (attachments.isNotEmpty) at(470, 420, 'المرفقات', size: 16),
+        for (var i = 0; i < attachments.length; i++) at(380, 450.0 + i * 28, attachments[i], size: 16),
+        at(380, 600, 'نسخة الى', size: 14),
       ]),
     ));
     final doc = await PdfDocument.openData(await d.save(), sourceName: 'letter');
@@ -78,15 +81,7 @@ void main() {
     File('${out.path}/letter1.png').writeAsBytesSync(img.encodePng(page1));
     final r1 = await readDocument(s, page1, layout, engine, digits, kind: DocKind.incoming);
     expect(r1.doubts, containsAll(['number', 'date']), reason: 'ما يعرف أشكال الأرقام بعد: ما يخمن');
-    if (engine != null) {
-      final crop = layout.zone('subject')!.crop(page1);
-      File('${out.path}/subject_crop.png').writeAsBytesSync(img.encodePng(crop));
-      final raw = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata']);
-      final ver = await Process.run(tesseract!, ['${out.path}/subject_crop.png', 'stdout', '-l', 'ara', '--psm', '6', '--tessdata-dir', 'assets/tessdata', '-c', 'dotproduct=generic']);
-      final cpu = await Process.run('bash', ['-c', 'for d in /tmp/tess_fast /tmp/tess_best; do echo \$d; tesseract ${out.path}/subject_crop.png stdout -l ara --psm 6 --tessdata-dir \$d 2>&1 | head -2; done']);
-      expect(r1.subject, contains('تعميم'),
-          reason: 'الموضوع المطبوع: ${r1.subject} | مباشر: ${raw.exitCode} «${raw.stdout}» «${raw.stderr}» | generic: «${ver.stdout}» «${ver.stderr}» | cpu: ${cpu.stdout} | ${Directory.current.path}');
-    }
+    if (engine != null) expect(r1.subject, contains('تعميم'), reason: 'الموضوع المطبوع: ${r1.subject}');
 
     // ٢) المستخدم يكتب القيم الصحيحة ويعتمد ← القارئ يتعلم
     final d1 = await s.addDoc(f, DocKind.incoming, [File('${out.path}/letter1.png')], number: '٨١٢', fileRef: '٤٥/٢', date: '2026/12/22');
@@ -128,5 +123,17 @@ void main() {
     expect(cleanSubject('الموضوع / نشر تعميم اداري .'), 'نشر تعميم اداري');
     expect(cleanSubject('الموضــوع /\nتعميم'), 'تعميم');
     expect(cleanUnit('إلى/ دائرة الاختبار\nالعامة'), 'دائرة الاختبار العامة');
+  });
+
+  test('قائمة «المرفقات» بالكتاب الأصلي تنقرى بدون إنترنت (عددها وأسماؤها)', () async {
+    if (tesseract == null) return;
+    final engine = ProcessTesseract(tesseract!, 'assets/tessdata');
+    final withAtt = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل', attachments: ['(١) صورة كتاب.', '(٢) قائمة الاسماء.']);
+    final names = await readAttachmentList(engine, withAtt);
+    expect(names, isNotNull, reason: 'لكى عنوان المرفقات');
+    expect(names!.length, 2);
+    expect(names.first, contains('صورة'));
+    final none = await letter(issueVisual: '٨١٢/٢/٤٥', dateVisual: '٢٠٢٦/١٢/٢٢', subject: 'نقل');
+    expect(await readAttachmentList(engine, none), isNull, reason: 'كتاب بلا قسم مرفقات');
   });
 }

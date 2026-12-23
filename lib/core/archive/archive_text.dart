@@ -107,3 +107,37 @@ List<List<T>> groupPages<T>(List<T> pages, List<bool> isMain) {
   }
   return out;
 }
+
+/// يقرا قائمة «المرفقات» من نص الكتاب الأصلي: يلكى عنوان «المرفقات/المرافقات» والبنود بعده
+/// مثل «(١) براءة ذمة.» ← ['براءة ذمة']. يرجع null إذا الكتاب ما بيه قسم مرفقات،
+/// و[] إذا مكتوب «لا يوجد/بلا». العنوان لازم يكون بسطر لحاله حتى ما ينخلط ويه كلام الكتاب.
+List<String>? parseAttachmentList(String text) {
+  final lines = text.split(RegExp(r'\r?\n')).map((l) => l.trim()).toList();
+  int? head;
+  for (var i = 0; i < lines.length; i++) {
+    final k = arabicKey(lines[i]).replaceAll(RegExp(r'[\s:/\-_.]'), '');
+    if (RegExp(r'^(ال)?(مرفقات|مرافقات|مرفق|المرفق)$').hasMatch(k)) {
+      head = i;
+      break;
+    }
+  }
+  if (head == null) return null;
+  final out = <String>[];
+  // البند: رقم بين قوسين بأي مكان (القراءة أحياناً تقلب القوسين «)١(»)، أو رقم بأول السطر بعده - أو .
+  final bracketed = RegExp(r'[\(\)\[\]]\s*([0-9]+)\s*[\(\)\[\]]');
+  final leading = RegExp(r'^([0-9]+)\s*[-–.)]\s*');
+  for (var i = head + 1; i < lines.length && i <= head + 12; i++) {
+    final l = westernDigits(lines[i]).replaceAll('ـ', '');
+    if (l.isEmpty) {
+      if (out.isEmpty) continue;
+      break;
+    }
+    final k = arabicKey(l);
+    if (out.isEmpty && RegExp(r'^(لا يوجد|لايوجد|بلا|لا شيء|لاشيء)').hasMatch(k)) return const [];
+    final m = bracketed.firstMatch(l) ?? leading.firstMatch(l);
+    if (m == null) break;
+    final name = l.replaceFirst(m[0]!, ' ').replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'^[\s.،\-]+|[\s.،\-]+$'), '').trim();
+    out.add(name);
+  }
+  return out;
+}
