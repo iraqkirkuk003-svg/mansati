@@ -443,6 +443,22 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     step('archive: add options ok');
+    // التحديد المتعدد: ضغط مطوّل ← حذف/نقل/تحديد الكل
+    await tester.longPress(find.byKey(Key('archive_doc_${doc.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('محدد 1'), findsOneWidget);
+    for (final k in ['archive_sel_delete', 'archive_sel_move', 'archive_sel_all']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    await tester.tap(find.byKey(const Key('archive_sel_delete')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('archive_sel_delete_ok')), findsOneWidget);
+    await tester.tap(find.text('إلغاء').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archive_sel_cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('محدد 1'), findsNothing);
+    step('archive: multi-select ok');
     step('archive: done');
     ArchiveCtx.close();
   });

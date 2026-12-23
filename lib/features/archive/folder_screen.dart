@@ -255,8 +255,23 @@ class _FolderScreenState extends State<FolderScreen> {
           .where((d) => numberKey(d.number).contains(numberKey(_query)) || arabicKey(d.subject).contains(_query) || arabicKey(d.unit).contains(_query))
           .toList();
     }
+    final selecting = _sel.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(
+      appBar: selecting
+          ? AppBar(
+              leading: IconButton(key: const Key('archive_sel_cancel'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_sel.clear)),
+              title: Text('محدد ${_sel.length}'),
+              actions: [
+                IconButton(
+                    key: const Key('archive_sel_all'),
+                    tooltip: 'تحديد الكل',
+                    icon: const Icon(Icons.select_all_rounded),
+                    onPressed: () => setState(() => _sel.addAll(list.map((d) => d.id)))),
+                IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _moveSelected),
+                IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
+              ],
+            )
+          : AppBar(
         title: Text('${f.name} — ${rtlNumber(f.number)}'),
         actions: [
           IconButton(key: const Key('archive_template'), tooltip: 'نموذج الترحيل', icon: const Icon(Icons.table_chart_rounded), onPressed: _template),
@@ -305,26 +320,113 @@ class _FolderScreenState extends State<FolderScreen> {
           ),
           const SizedBox(height: 8),
           if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('ماكو وثائق بعد', textAlign: TextAlign.center)),
+          if (list.isNotEmpty && !selecting)
+            Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
           for (final d in list) _docTile(d),
         ]),
       ),
     );
   }
 
+  /// الوثائق المحددة (ضغط مطوّل).
+  final _sel = <String>{};
+  List<ArchiveDoc> get _selected => [for (final d in s.docs) if (_sel.contains(d.id) && !d.isDeleted) d];
+
+  /// حذف المحدد للسلة (يرجع خلال 30 يوم).
+  Future<void> _deleteSelected() async {
+    final docs = _selected;
+    if (docs.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('حذف ${docs.length} وثيقة؟'),
+        content: const Text('تروح للسلة وتكدر ترجعها خلال 30 يوم. السجل والفهرس يتحدثون.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final d in docs) {
+      s.trash(d);
+    }
+    await widget.ctx.commit(registers: [widget.folder]);
+    if (!mounted) return;
+    setState(_sel.clear);
+    _snack('انحذفت ${docs.length} وثيقة (بالسلة)');
+  }
+
+  /// نقل المحدد لاضبارة ثانية بنفس السنة (بعد تأكيد الوجهة).
+  Future<void> _moveSelected() async {
+    final docs = _selected;
+    if (docs.isEmpty) return;
+    final year = s.sectionOf(widget.folder).yearId;
+    final target = await showDialog<ArchiveFolder>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('انقل ${docs.length} وثيقة لاضبارة'),
+        children: [
+          for (final f in s.foldersOfYear(year).where((f) => f.id != widget.folder.id))
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
+        ],
+      ),
+    );
+    if (target == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد الوجهة'),
+        content: Text('${docs.length} وثيقة\nمن: ${s.describe(widget.folder)}\nإلى: ${s.describe(target)}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('انقل')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      for (final d in docs) {
+        await s.updateDoc(d, folder: target);
+      }
+      await widget.ctx.commit(registers: [widget.folder, target]);
+      _snack('انتقلت ${docs.length} وثيقة');
+    } catch (e) {
+      _snack('تعذّر: ${friendlyError(e)}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _sel.clear();
+        });
+      }
+    }
+  }
+
   Widget _docTile(ArchiveDoc d) {
     final pending = d.status == DocStatus.pending;
     final scheme = Theme.of(context).colorScheme;
+    final selected = _sel.contains(d.id);
     return Card(
-      color: pending ? scheme.tertiaryContainer : null,
+      color: selected ? scheme.primaryContainer : (pending ? scheme.tertiaryContainer : null),
       child: ListTile(
         key: Key('archive_doc_${d.id}'),
-        leading: CircleAvatar(child: Text(pending ? 'جديدة' : '${s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
+        selected: selected,
+        onLongPress: () => setState(() => selected ? _sel.remove(d.id) : _sel.add(d.id)),
+        leading: selected
+            ? const CircleAvatar(child: Icon(Icons.check_rounded))
+            : CircleAvatar(child: Text(pending ? 'جديدة' : '${s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
         title: Text(d.subject.isEmpty ? '(بدون موضوع بعد)' : d.subject, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text('${d.kind.label} • رقم ${d.number.isEmpty ? '؟' : rtlNumber(d.number)} • ${d.date.isEmpty ? 'بدون تاريخ' : d.date}'
             '${d.unit.isEmpty ? '' : ' • ${d.unit}'}'
             '${d.doubts.isEmpty ? '' : '\n⚠️ تحتاج مراجعة: ${d.doubts.map(fieldName).join('، ')}'}'),
         isThreeLine: d.doubts.isNotEmpty,
         onTap: () async {
+          if (_sel.isNotEmpty) {
+            setState(() => selected ? _sel.remove(d.id) : _sel.add(d.id));
+            return;
+          }
           await Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: d)));
           if (mounted) setState(() {});
         },
