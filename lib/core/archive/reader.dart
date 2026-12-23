@@ -344,7 +344,7 @@ const zoneFields = {
   'issue': 'العدد (رقم الاضبارة ورقم الوثيقة)',
   'date': 'التاريخ',
   'subject': 'الموضوع',
-  'unit': 'اسم الوحدة (الجهة المرسلة)',
+  'unit': 'اسم الجهة بالترويسة',
   'grade': 'التصنيف (الختم: محدود، سري...)',
   'fileHand': 'رقم الاضبارة بخط اليد (الواردة، فوق الكتاب)',
 };
@@ -458,7 +458,18 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
   }
   if (kind == DocKind.outgoing) {
     r.unit = store.ownUnit;
-    if (r.unit.isEmpty) r.doubts.add('unit');
+    // مربع الترويسة (إذا متعلّم): يقرا اسم وحدتي مثل ما مكتوب، حتى يتعلم أشكاله
+    final u = layout.zone('unit');
+    if (u != null && engine != null) {
+      final o = await engine.recognize(_png(u.crop(page)), psm: 6);
+      final text = cleanUnit(o.text);
+      r.readUnit = text;
+      if (r.unit.isEmpty && text.isNotEmpty) {
+        r.unit = text;
+        r.notes['unit'] = 'هذا الي انقرى من الترويسة: صححه إذا يحتاج، وبعد الاعتماد يتثبت اسم وحدتك';
+      }
+    }
+    if (store.ownUnit.isEmpty) r.doubts.add('unit');
   } else {
     final u = layout.zone('unit');
     if (u != null && engine != null) {
@@ -469,6 +480,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
         r.unit = m.exact!.name;
       } else {
         r.unit = text;
+        r.readUnit = text;
         r.unitSuggestions = m.suggestions;
         r.doubts.add('unit');
         r.notes['unit'] = m.suggestions.isEmpty

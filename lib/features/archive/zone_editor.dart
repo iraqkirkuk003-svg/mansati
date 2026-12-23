@@ -68,7 +68,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
   // التصنيف ما ينرسم: ينقرى من الختم بالصفحة كاملة ويتعلم من اختيارك
   List<String> get _fields => [
         for (final f in zoneFields.keys)
-          if (f != 'grade' && ((f != 'unit' && f != 'fileHand') || widget.kind == DocKind.incoming)) f
+          if (f != 'grade' && (f != 'fileHand' || widget.kind == DocKind.incoming)) f
       ];
 
   /// تعديل المربع الموجود مثل مربع النص: سحب من داخله = تحريك، من زاويته = تغيير حجمه.
@@ -126,7 +126,9 @@ class _ZoneEditorState extends State<ZoneEditor> {
         'subject' => 'ارسم على سطر الموضوع (ممكن يشمل كلمة «الموضوع»)',
         'grade' => 'ارسم على كلمة الختم فوق (محدود، سري…)',
         'fileHand' => 'ارسم على رقم الاضبارة المكتوب باليد فوق الكتاب (جنبه رقم الوارد)',
-        _ => 'ارسم على اسم الجهة المرسلة (رأس الكتاب)',
+        _ => widget.kind == DocKind.outgoing
+            ? 'ارسم على اسم وحدتك بالترويسة (فوق اليمين)'
+            : 'ارسم على اسم الجهة المرسلة بالترويسة (فوق اليمين)',
       };
 
   @override
