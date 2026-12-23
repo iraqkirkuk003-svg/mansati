@@ -343,6 +343,11 @@ void main() {
     expect(t, contains('المصادقة'));
     final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
     expect(rows[9][4], 'موضوع 7', reason: '8 وثائق (النموذج بي 6 صفوف)');
+    expect(plainNumber(rows[2][2]), '70', reason: 'أرقام إنكليزية مثل النموذج');
+    expect(folderTitle('نقل وتعيين الضباط ١/٢/١', '١/٢/١'), 'نقل وتعيين الضباط');
+    expect(folderTitle('نقل وتعيين الضباط (1/2/1)', '1/2/1'), 'نقل وتعيين الضباط');
+    expect(folderTitle('الاجازات', '1/19/1'), 'الاجازات');
+    expect(folderTitle('اضبارة 2026', '١/٢'), 'اضبارة 2026');
     final ix = await writeIndex(s, y);
     final xml = utf8.decode(ZipDecoder().decodeBytes(ix.single.readAsBytesSync()).findFile('word/document.xml')!.readBytes()!);
     final words = RegExp(r'<w:t(?: [^>]*)?>([^<]*)</w:t>').allMatches(xml).map((m) => m[1]!).join();

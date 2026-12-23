@@ -88,12 +88,13 @@ TemplateMap defaultTemplateMap(String file) => TemplateMap(
 /// قيمة حقل بالسجل (الأرقام بين الخطوط المائلة تبقى من اليمين مثل الورقة).
 String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch (field) {
       'seq' => '$seq',
-      'unit' => d.unit,
-      'number' => rtlNumber(d.number),
+      'unit' => westernDigits(d.unit),
+      // أرقام إنكليزية (1 2 3) مثل النموذج، وبترتيب الورقة من اليمين لليسار
+      'number' => rtlNumber(westernDigits(d.number)),
       'date' => d.date,
-      'subject' => d.subject,
+      'subject' => westernDigits(d.subject),
       'kind' => d.kind.label,
-      'fileRef' => rtlNumber(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef),
+      'fileRef' => rtlNumber(westernDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
       _ => '',
     };
 
@@ -172,7 +173,7 @@ int fillHeaderLines(Iterable<XmlElement> paras,
     final nm = nameRe.firstMatch(text);
     if (nm != null && folderName.trim().isNotEmpty) {
       final y = yearRe.firstMatch(text);
-      next = '${nm[1]}${folderName.trim()} ($folderNumber)${y == null ? '' : ' ${y[1]} $year'}';
+      next = '${nm[1]}${folderTitle(folderName, folderNumber)} ($folderNumber)${y == null ? '' : ' ${y[1]} $year'}';
     }
     final gm = gradeRe.firstMatch(text);
     if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';
@@ -211,6 +212,18 @@ Uint8List finishDocxRegister(Uint8List bytes,
     out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// اسم الاضبارة بالعنوان: أرقام إنكليزية، وبدون رقمها إذا مكتوب ويا الاسم (حتى ما يتكرر ويا «(الرقم)»).
+String folderTitle(String name, String number) {
+  var n = westernDigits(name).trim();
+  final num = westernDigits(plainNumber(number));
+  if (num.isNotEmpty) {
+    final pn = plainNumber(n);
+    if (pn.endsWith(num)) n = pn.substring(0, pn.length - num.length).trim();
+    n = n.replaceAll(RegExp(r'[\s(（-]+$'), '').trim();
+  }
+  return n.isEmpty ? westernDigits(name).trim() : n;
 }
 
 /// سطر الوحدة بالنموذج: «اسم وحدتي  (القسم)» (القسم إذا كل الاضابير بنفس القسم).
