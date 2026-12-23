@@ -376,7 +376,7 @@ void main() {
     await tester.tap(find.byKey(Key('archive_doc_${doc.id}')));
     await tester.pumpAndSettle();
     // بالهاتف الأزرار تحت القائمة: ننزل مثل المستخدم
-    final list = find.byType(Scrollable).last;
+    final list = find.descendant(of: find.byKey(const Key('archive_doc_form')), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.byKey(const Key('archive_approve')), 250, scrollable: list);
     expect(find.byKey(const Key('archive_approve')), findsOneWidget);
     // تعليم المواضع ينفتح على صورة الوثيقة

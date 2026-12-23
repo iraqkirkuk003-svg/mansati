@@ -368,7 +368,7 @@ class _DocScreenState extends State<DocScreen> {
                   ChoiceChip(label: Text(i == 0 ? 'الأولى' : 'مرفق $i'), selected: i == _page, onSelected: (_) => setState(() => _page = i)),
               ]),
           ]);
-    final form = ListView(padding: const EdgeInsets.all(12), children: [
+    final form = ListView(key: const Key('archive_doc_form'), padding: const EdgeInsets.all(12), children: [
       Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
       if (d.status == DocStatus.approved) Text('معتمدة • التسلسل ${s.seqOf(d)}', style: const TextStyle(fontWeight: FontWeight.w700)),
       if (d.status == DocStatus.pending) const Text('جديدة: راجعها واعتمدها', style: TextStyle(fontWeight: FontWeight.w700)),
