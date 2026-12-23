@@ -346,6 +346,8 @@ void main() {
     expect(plainNumber(rows[2][2]), '٧٠', reason: 'أرقام عربية مثل الوورد');
     expect(rows[2][0], '١');
     expect(rows[2][3], '٢٠٢٦/١٢/١٠');
+    final wbx = utf8.decode(z.findFile('xl/workbook.xml')!.content as List<int>);
+    expect(wbx, contains(r'Sheet1!$A$1:$F$33'), reason: 'منطقة الطباعة طالت صفين (8 وثائق و6 صفوف)');
     expect(folderTitle('نقل وتعيين الضباط ١/٢/١', '١/٢/١'), 'نقل وتعيين الضباط');
     expect(folderTitle('نقل وتعيين الضباط (1/2/1)', '1/2/1'), 'نقل وتعيين الضباط');
     expect(folderTitle('الاجازات', '1/19/1'), 'الاجازات');

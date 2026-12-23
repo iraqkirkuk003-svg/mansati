@@ -314,10 +314,35 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
     changed = true;
   }
   if (!changed) return bytes;
+  // منطقة الطباعة بالنموذج تطول بقدر ما نزلت التواقيع (حتى تنطبع وياها)
+  const wbPath = 'xl/workbook.xml';
+  final wb = shift > 0 ? pkg.xml(wbPath) : null;
+  var wbChanged = false;
+  if (wb != null) {
+    for (final dn in descendantsNamed(wb, 'definedName')) {
+      if (dn.getAttribute('name') != '_xlnm.Print_Area') continue;
+      final ls = dn.getAttribute('localSheetId');
+      if (ls != null && int.tryParse(ls) != sheet) continue;
+      final txt = dn.innerText;
+      final m = RegExp(r'\$?(\d+)$').firstMatch(txt);
+      if (m == null) continue;
+      final next = '${txt.substring(0, m.start)}${txt.substring(m.start, m.start + (txt[m.start] == r'$' ? 1 : 0))}${int.parse(m[1]!) + shift}';
+      dn.children
+        ..clear()
+        ..add(XmlText(next));
+      wbChanged = true;
+    }
+  }
   final archive = ZipDecoder().decodeBytes(bytes);
   final out = Archive();
   for (final f in archive.files) {
-    out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
+    if (f.name == path) {
+      out.add(ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())));
+    } else if (wbChanged && f.name == wbPath) {
+      out.add(ArchiveFile.bytes(wbPath, utf8.encode(wb!.toXmlString())));
+    } else {
+      out.add(f);
+    }
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
