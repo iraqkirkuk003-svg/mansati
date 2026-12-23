@@ -107,6 +107,9 @@ class DigitReader {
   /// أقصى مسافة حتى ينحسب الحرف «معروف».
   static const threshold = 0.24;
 
+  /// فرق المسافة بين أقرب حرفين مختلفين الي تحته الحرف يعتبر ملتبس.
+  static const ambiguity = 0.06;
+
   static DigitReader fromJson(List<dynamic>? j) => DigitReader([for (final g in j ?? const []) Glyph.fromJson(g)]);
   List<Map<String, dynamic>> toJson() => [for (final g in glyphs) g.toJson()];
 
@@ -236,23 +239,23 @@ class DigitReader {
     var unknown = 0;
     for (final c in comps) {
       final (bits, asp) = _normalize(g, c, t);
-      String? best;
-      var bd = double.infinity;
+      // أقرب شكل لكل حرف
+      final byLabel = <String, double>{};
       for (final gl in glyphs) {
         final d = _dist(bits, asp, gl.bits, gl.aspect);
-        if (d < bd) {
-          bd = d;
-          best = gl.label;
-        }
+        if (d < (byLabel[gl.label] ?? double.infinity)) byLabel[gl.label] = d;
       }
-      if (best == null || bd > threshold) {
+      final ranked = byLabel.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+      if (ranked.isEmpty || ranked.first.value > threshold) {
         unknown++;
         labels.add('?');
         conf = 0;
-      } else {
-        labels.add(best);
-        conf = math.min(conf, 1 - bd / threshold * 0.6);
+        continue;
       }
+      labels.add(ranked.first.key);
+      // الشك الحقيقي: الشكل قريب من حرفين مختلفين (مثل ١ و /)
+      final margin = ranked.length < 2 ? threshold : ranked[1].value - ranked.first.value;
+      conf = math.min(conf, (margin / ambiguity).clamp(0.0, 1.0));
     }
     // بترتيب الورقة: المجموعات من اليمين
     final groups = labels.join().split('/').reversed.where((x) => x.isNotEmpty).toList();
@@ -394,7 +397,7 @@ class ReadResult {
 
 /// الثقة الأقل من هذا = مشكوك.
 const textConfidence = 72.0;
-const digitConfidence = 0.55;
+const digitConfidence = 0.5;
 
 /// يقرا الصفحة الأولى حسب شكل الوثيقة المتعلّم.
 Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout layout, OcrEngine? engine, DigitReader digits,
