@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_store.dart';
@@ -7,6 +8,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_builder.dart' show imagesToPdf, ImageFit;
 import '../../core/errors.dart';
+import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'folder_screen.dart' show applyRead, fieldName;
 import 'zone_editor.dart';
@@ -95,6 +97,53 @@ class _DocScreenState extends State<DocScreen> {
     if (!mounted) return;
     _snack('اعتمدت • تسلسلها ${s.seqOf(d)} • انحدّث سجل الترحيل');
     Navigator.pop(context);
+  }
+
+  /// مرفق للكتاب (كتاب ثاني، صورة كتاب…) ينحفظ ويه الأصل بمجلد رقم الوثيقة.
+  Future<void> _attach() async {
+    final src = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('إضافة مرفق للكتاب', style: TextStyle(fontWeight: FontWeight.w700))),
+          if (Platform.isAndroid)
+            ListTile(leading: const Icon(Icons.document_scanner_rounded), title: const Text('ماسح الهاتف'), onTap: () => Navigator.pop(ctx, 'scan')),
+          ListTile(key: const Key('archive_attach_files'), leading: const Icon(Icons.photo_library_rounded), title: const Text('صور أو PDF'), onTap: () => Navigator.pop(ctx, 'files')),
+        ]),
+      ),
+    );
+    if (src == null || !mounted) return;
+    final files = <File>[];
+    if (src == 'scan') {
+      final pages = await scanPagesAuto(context);
+      for (var i = 0; i < pages.length; i++) {
+        final f = File('${Directory.systemTemp.path}${Platform.pathSeparator}att_${DateTime.now().microsecondsSinceEpoch}_$i.jpg');
+        await f.writeAsBytes(pages[i]);
+        files.add(f);
+      }
+    } else {
+      final picked = await FilePicker.pickFiles(
+          type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], dialogTitle: 'المرفقات');
+      final paths = <String>[];
+      for (final pf in picked) {
+        final t = File('${Directory.systemTemp.path}${Platform.pathSeparator}att_${DateTime.now().microsecondsSinceEpoch}_${safeName(pf.name)}');
+        await t.writeAsBytes(await pf.readAsBytes());
+        paths.add(t.path);
+      }
+      if (paths.isNotEmpty) files.addAll(await pagesFromFiles(paths));
+    }
+    if (files.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final n = await s.addAttachments(d, files);
+      await widget.ctx.commit();
+      _snack('انضاف $n مرفق ويه الكتاب');
+    } catch (e) {
+      _snack('تعذّر: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   DocLayout? _layoutFor() {
@@ -413,6 +462,7 @@ class _DocScreenState extends State<DocScreen> {
       Wrap(spacing: 8, runSpacing: 8, children: [
         OutlinedButton.icon(key: const Key('archive_teach'), icon: const Icon(Icons.highlight_alt_rounded), label: const Text('علّم المواضع'), onPressed: _busy ? null : _teach),
         OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
+        OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: const Text('إضافة مرفق'), onPressed: _busy ? null : _attach),
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
         OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
         OutlinedButton.icon(key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _delete),

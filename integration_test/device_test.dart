@@ -381,6 +381,7 @@ void main() {
     final list = find.descendant(of: find.byKey(const Key('archive_doc_form')), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.byKey(const Key('archive_approve')), 250, scrollable: list);
     expect(find.byKey(const Key('archive_approve')), findsOneWidget);
+    expect(find.byKey(const Key('archive_attach')), findsOneWidget, reason: 'زر إضافة مرفق للكتاب');
     // تعليم المواضع ينفتح على صورة الوثيقة
     await tester.scrollUntilVisible(find.byKey(const Key('archive_teach')), -250, scrollable: list);
     await tester.tap(find.byKey(const Key('archive_teach')));

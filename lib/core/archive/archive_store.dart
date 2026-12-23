@@ -379,6 +379,33 @@ class ArchiveStore {
     }
   }
 
+  /// يضيف مرفقات لوثيقة موجودة (كتاب مرفق، صورة كتاب…): تنحفظ ويه الأصل بنفس مجلد الوثيقة
+  /// «مرفق n» بالتسلسل بعد آخر مرفق.
+  Future<int> addAttachments(ArchiveDoc d, List<File> files) async {
+    if (files.isEmpty) return 0;
+    final rel = d.pages.isEmpty ? docPath(d) : File(d.pages.first).parent.path;
+    final target = dir(rel);
+    await target.create(recursive: true);
+    var n = 0;
+    for (final p in d.pages) {
+      final m = RegExp(r'مرفق (\d+)').firstMatch(p.split(RegExp(r'[\\/]')).last);
+      if (m != null && int.parse(m[1]!) > n) n = int.parse(m[1]!);
+    }
+    if (d.pages.isEmpty) {
+      await _storePages(d, files);
+      return files.length;
+    }
+    for (final src in files) {
+      n++;
+      final ext = src.path.contains('.') ? src.path.substring(src.path.lastIndexOf('.')) : '.jpg';
+      final name = 'مرفق $n$ext';
+      await src.copy(_sep(target.path, name));
+      d.pages.add(_sep(rel, name));
+    }
+    _log('إضافة مرفق', '${rtlNumber(d.number)}: ${files.length}');
+    return files.length;
+  }
+
   /// تعديل حقول وثيقة. إذا تغير رقمها أو اضبارتها أو نوعها، مجلدها ينتقل معها.
   Future<void> updateDoc(ArchiveDoc d,
       {String? number, String? fileRef, String? date, String? subject, String? unit, DocKind? kind, ArchiveFolder? folder}) async {

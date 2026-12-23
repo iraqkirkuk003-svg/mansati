@@ -390,4 +390,25 @@ void main() {
     expect(b.approvedOf(fb).length, 1, reason: 'الحذف انتقل');
     expect(localPath(r'2026\الادارة/ملف.jpg'), '2026${Platform.pathSeparator}الادارة${Platform.pathSeparator}ملف.jpg');
   });
+
+  test('مرفق لكتاب موجود: ينحفظ ويه الأصل بمجلد رقم الوثيقة بالتسلسل، وينتقل وياه', () async {
+    final s = await ArchiveStore.open(root);
+    final y = s.addYear(2026).id;
+    final sec = s.addSection(y, 'الادارة').id;
+    final f = s.addFolder(sec, 'تعاميم', '1/2/1');
+    final g = s.addFolder(sec, 'اوامر', '1/2/2');
+    final d = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
+    expect(await s.addAttachments(d, [page1, page2]), 2);
+    final names = [for (final p in d.pages) p.split(RegExp(r'[\\/]')).last];
+    expect(names, ['الصفحة الأولى.jpg', 'مرفق 1.jpg', 'مرفق 2.jpg', 'مرفق 3.jpg']);
+    for (final p in d.pages) {
+      expect(p, startsWith(s.docPath(d)));
+      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
+    }
+    await s.updateDoc(d, folder: g);
+    for (final p in d.pages) {
+      expect(p, startsWith(s.folderPath(g)), reason: 'المرفقات انتقلت ويه الكتاب');
+      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
+    }
+  });
 }
