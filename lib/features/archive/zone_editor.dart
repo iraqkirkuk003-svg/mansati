@@ -65,7 +65,15 @@ class _ZoneEditorState extends State<ZoneEditor> {
   late final _name = TextEditingController(text: widget.existing?.name ?? (widget.kind == DocKind.outgoing ? 'كتب وحدتي الصادرة' : 'كتب واردة'));
   Size? _imgSize;
 
-  List<String> get _fields => [for (final f in zoneFields.keys) if ((f != 'unit' && f != 'fileHand') || widget.kind == DocKind.incoming) f];
+  // التصنيف ما ينرسم: ينقرى من الختم بالصفحة كاملة ويتعلم من اختيارك
+  List<String> get _fields => [
+        for (final f in zoneFields.keys)
+          if (f != 'grade' && ((f != 'unit' && f != 'fileHand') || widget.kind == DocKind.incoming)) f
+      ];
+
+  /// تعديل المربع الموجود مثل مربع النص: سحب من داخله = تحريك، من زاويته = تغيير حجمه.
+  String _edit = ''; // '' رسم جديد، 'move'، أو زاوية: 'tl' 'tr' 'bl' 'br'
+  Rect? _orig;
 
   @override
   void initState() {
@@ -170,7 +178,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
           child: Text(
               _zoom
                   ? '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين اضغط «رسم» وارسم'
-                  : '① ${zoneFields[_field]}: ${_hint(_field)}\n② اسحب إصبعك مائل من زاوية لزاوية فوق المكان (مو طولي). الخط صغير؟ اضغط «تكبير» أول.',
+                  : '① ${zoneFields[_field]}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان. بعدها تكدر تسحبه من داخله حتى تحركه، أو من دوائر الزوايا حتى تغيّر حجمه.',
               style: Theme.of(context).textTheme.bodySmall),
         ),
         Padding(
@@ -245,22 +253,67 @@ class _ZoneEditorState extends State<ZoneEditor> {
                       height: h,
                       child: GestureDetector(
                         key: const Key('archive_zone_canvas'),
-                        onPanStart: _zoom ? null : (d) => setState(() {
-                          _start = norm(d.localPosition);
-                          _drag = Rect.fromPoints(_start!, _start!);
-                        }),
-                        onPanUpdate: _zoom ? null : (d) => setState(() => _drag = Rect.fromPoints(_start!, norm(d.localPosition))),
+                        onPanStart: _zoom
+                            ? null
+                            : (d) => setState(() {
+                                  _start = norm(d.localPosition);
+                                  _edit = '';
+                                  _orig = _zones[_field];
+                                  final o = _orig;
+                                  if (o != null) {
+                                    // الزوايا (مقبض بحجم إصبع) ثم داخل المربع
+                                    final tol = Offset(24 / w, 24 / h);
+                                    bool near(Offset a) => (a.dx - _start!.dx).abs() <= tol.dx && (a.dy - _start!.dy).abs() <= tol.dy;
+                                    if (near(o.topLeft)) {
+                                      _edit = 'tl';
+                                    } else if (near(o.topRight)) {
+                                      _edit = 'tr';
+                                    } else if (near(o.bottomLeft)) {
+                                      _edit = 'bl';
+                                    } else if (near(o.bottomRight)) {
+                                      _edit = 'br';
+                                    } else if (o.inflate(tol.dx / 2).contains(_start!)) {
+                                      _edit = 'move';
+                                    }
+                                  }
+                                  _drag = _edit.isEmpty ? Rect.fromPoints(_start!, _start!) : o;
+                                }),
+                        onPanUpdate: _zoom
+                            ? null
+                            : (d) => setState(() {
+                                  final p = norm(d.localPosition);
+                                  final o = _orig;
+                                  if (_edit.isEmpty || o == null) {
+                                    _drag = Rect.fromPoints(_start!, p);
+                                  } else if (_edit == 'move') {
+                                    final dx = (p.dx - _start!.dx).clamp(-o.left, 1 - o.right);
+                                    final dy = (p.dy - _start!.dy).clamp(-o.top, 1 - o.bottom);
+                                    _drag = o.shift(Offset(dx, dy));
+                                  } else {
+                                    final fixed = switch (_edit) {
+                                      'tl' => o.bottomRight,
+                                      'tr' => o.bottomLeft,
+                                      'bl' => o.topRight,
+                                      _ => o.topLeft,
+                                    };
+                                    _drag = Rect.fromPoints(fixed, p);
+                                  }
+                                }),
                         onPanEnd: _zoom
                             ? null
                             : (_) {
                                 final r = _drag;
+                                final editing = _edit.isNotEmpty;
                                 setState(() => _drag = null);
                                 // مربع حقيقي بس (مو سحبة طولية أو لمسة): عرضه أكبر من ارتفاعه شوية على الأقل
-                                if (r == null || r.width < 0.03 || r.height < 0.008 || r.height > r.width * 1.5) {
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                      content: Text('ما انرسم: اسحب مائل من زاوية لزاوية فوق المكان (عرض أكثر من الطول)')));
+                                if (r == null || r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
+                                  if (!editing) {
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                        content: Text('ما انرسم: اسحب مائل من زاوية لزاوية فوق المكان (عرض أكثر من الطول)')));
+                                  }
                                   return;
                                 }
+                                if (editing && r == _orig) return;
                                 final f = _field;
                                 setState(() {
                                   _snapshot();
@@ -270,7 +323,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
                               },
                         child: Stack(fit: StackFit.expand, children: [
                           Image.file(widget.image, fit: BoxFit.fill, cacheWidth: 1600),
-                          CustomPaint(painter: _ZonePainter({..._zones, if (_drag != null) '_drag': _drag!}, _colors)),
+                          CustomPaint(
+                              painter: _ZonePainter(
+                                  {..._zones, if (_drag != null) (_edit.isEmpty ? '_drag' : _field): _drag!}, _colors,
+                                  selected: _zoom ? null : _field)),
                         ]),
                       ),
                     ),
@@ -284,9 +340,12 @@ class _ZoneEditorState extends State<ZoneEditor> {
 }
 
 class _ZonePainter extends CustomPainter {
-  _ZonePainter(this.zones, this.colors);
+  _ZonePainter(this.zones, this.colors, {this.selected});
   final Map<String, Rect> zones;
   final Map<String, Color> colors;
+
+  /// المربع المختار: يرسم مقابض بالزوايا (تحريك وتغيير حجم مثل مربع النص).
+  final String? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -297,7 +356,16 @@ class _ZonePainter extends CustomPainter {
       canvas.drawRect(r, Paint()
         ..color = c
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2);
+        ..strokeWidth = e.key == selected ? 3 : 2);
+      if (e.key == selected) {
+        for (final p in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+          canvas.drawCircle(p, 9, Paint()..color = Colors.white);
+          canvas.drawCircle(p, 9, Paint()
+            ..color = c
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3);
+        }
+      }
     }
   }
 
