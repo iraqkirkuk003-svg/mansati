@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_store.dart';
@@ -58,14 +59,8 @@ class _FolderScreenState extends State<FolderScreen> {
           ListTile(
             key: const Key('archive_src_files'),
             leading: const Icon(Icons.photo_library_rounded),
-            title: const Text('صور أو PDF (كل ملف وثيقة)'),
+            title: const Text('صور أو PDF (وبعدها تحدد الأساسي والمرفق)'),
             onTap: () => Navigator.pop(ctx, 'files'),
-          ),
-          ListTile(
-            key: const Key('archive_src_one'),
-            leading: const Icon(Icons.collections_rounded),
-            title: const Text('عدة صور = وثيقة وحدة (الأولى أساس والباقي مرفقات)'),
-            onTap: () => Navigator.pop(ctx, 'one'),
           ),
         ]),
       ),
@@ -96,13 +91,20 @@ class _FolderScreenState extends State<FolderScreen> {
         paths.add(t.path);
       }
       if (paths.isEmpty) return;
-      if (src == 'one') {
-        groups.add(await pagesFromFiles(paths));
-      } else {
-        for (final p in paths) {
-          groups.add(await pagesFromFiles([p]));
-        }
+      for (final p in paths) {
+        groups.add(await pagesFromFiles([p]));
       }
+    }
+    // أكثر من صفحة: المستخدم يحدد كل صفحة أساسية (وثيقة جديدة) لو مرفق للي قبلها
+    final total = groups.fold<int>(0, (a, g) => a + g.length);
+    if (total > 1) {
+      if (!mounted) return;
+      final regrouped = await Navigator.push<List<List<File>>>(
+          context, MaterialPageRoute(builder: (_) => GroupPagesScreen(groups: groups, kind: kind)));
+      if (regrouped == null || regrouped.isEmpty) return;
+      groups
+        ..clear()
+        ..addAll(regrouped);
     }
     await _ingest(kind, groups);
   }
@@ -341,6 +343,136 @@ class _TemplateMapDialogState extends State<TemplateMapDialog> {
           child: const Text('اعتمد النموذج'),
         ),
       ],
+    );
+  }
+}
+
+
+/// تحديد الأساسي والمرفق: كل صفحة إما «أساسية» (وثيقة جديدة) أو «مرفق» للوثيقة الي قبلها.
+/// الافتراضي: كل ملف مختار وثيقة (وصفحات الـPDF الوحد وياه)، والماسح وثيقة وحدة. يتذكر آخر اختيار عام.
+class GroupPagesScreen extends StatefulWidget {
+  const GroupPagesScreen({super.key, required this.groups, required this.kind});
+  final List<List<File>> groups;
+  final DocKind kind;
+  @override
+  State<GroupPagesScreen> createState() => _GroupPagesScreenState();
+}
+
+class _GroupPagesScreenState extends State<GroupPagesScreen> {
+  late final List<File> _pages = [for (final g in widget.groups) ...g];
+  late final List<bool> _main = [
+    for (final g in widget.groups)
+      for (var i = 0; i < g.length; i++) i == 0,
+  ];
+  static const _prefKey = 'archive_group_mode';
+
+  @override
+  void initState() {
+    super.initState();
+    _applySaved();
+  }
+
+  /// يتعلم: إذا آخر مرة اخترت «كلها أساسية» أو «الأولى بس أساسية» يبدي بيها.
+  Future<void> _applySaved() async {
+    final mode = (await SharedPreferences.getInstance()).getString(_prefKey);
+    if (!mounted || mode == null) return;
+    setState(() => _setAll(mode));
+  }
+
+  void _setAll(String mode) {
+    for (var i = 0; i < _main.length; i++) {
+      _main[i] = i == 0 || mode == 'all';
+    }
+  }
+
+  Future<void> _remember(String mode) async => (await SharedPreferences.getInstance()).setString(_prefKey, mode);
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = groupPages(_pages, _main);
+    var docNo = 0, attNo = 0;
+    final labels = <String>[];
+    for (var i = 0; i < _pages.length; i++) {
+      if (i == 0 || _main[i]) {
+        docNo++;
+        attNo = 0;
+        labels.add('وثيقة $docNo (أساسية)');
+      } else {
+        attNo++;
+        labels.add('مرفق $attNo للوثيقة $docNo');
+      }
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text('${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              key: const Key('group_all_main'),
+              icon: const Icon(Icons.library_books_rounded),
+              label: const Text('كلها أساسية'),
+              onPressed: () => setState(() {
+                _setAll('all');
+                _remember('all');
+              }),
+            ),
+            OutlinedButton.icon(
+              key: const Key('group_first_main'),
+              icon: const Icon(Icons.attach_file_rounded),
+              label: const Text('الأولى أساسية والباقي مرفقات'),
+              onPressed: () => setState(() {
+                _setAll('first');
+                _remember('first');
+              }),
+            ),
+          ]),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Text('اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها.', style: TextStyle(fontSize: 12)),
+        ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.all(8),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180, childAspectRatio: 0.62, mainAxisSpacing: 8, crossAxisSpacing: 8),
+            itemCount: _pages.length,
+            itemBuilder: (_, i) {
+              final main = i == 0 || _main[i];
+              final scheme = Theme.of(context).colorScheme;
+              return InkWell(
+                key: Key('group_page_$i'),
+                onTap: i == 0 ? null : () => setState(() => _main[i] = !_main[i]),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: main ? scheme.primary : scheme.outline, width: main ? 3 : 1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.all(4),
+                  child: Column(children: [
+                    Expanded(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
+                    const SizedBox(height: 4),
+                    Text(labels[i],
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, fontWeight: main ? FontWeight.w700 : FontWeight.normal)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: FilledButton.icon(
+              key: const Key('group_ok'),
+              icon: const Icon(Icons.check_rounded),
+              label: Text('إضافة ${groups.length} وثيقة'),
+              onPressed: () => Navigator.pop(context, groups),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }

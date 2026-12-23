@@ -92,3 +92,18 @@ String safeName(String s) {
   final t = s.replaceAll(_rlm, '').replaceAll(RegExp(r'[/\\]'), '-').replaceAll(RegExp(r'[:*?"<>|\x00-\x1F]'), '').trim();
   return t.isEmpty ? 'بدون اسم' : t;
 }
+
+
+/// يقسّم صفحات مختارة لوثائق: كل صفحة «أساسية» تبدي وثيقة جديدة، والمرفق ينضاف للوثيقة الي قبله.
+/// الأولى دائماً أساسية.
+List<List<T>> groupPages<T>(List<T> pages, List<bool> isMain) {
+  final out = <List<T>>[];
+  for (var i = 0; i < pages.length; i++) {
+    if (out.isEmpty || (i < isMain.length && isMain[i])) {
+      out.add([pages[i]]);
+    } else {
+      out.last.add(pages[i]);
+    }
+  }
+  return out;
+}
