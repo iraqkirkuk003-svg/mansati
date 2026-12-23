@@ -892,9 +892,19 @@ Future<DocLayout?> autoLayout(img.Image page, OcrEngine engine, {required DocKin
     final startX = ((k.l * sx).round() - 2).clamp(0, map.width - 1);
     final g = (map.width * 0.05).round();
     var x = startX, left = -1, run = 0;
-    // نتخطى الفراغ والنقطتين «:» بعد الكلمة لحد أول حبر حقيقي
-    while (x > 0 && !col(x) && startX - x < map.width * 0.1) {
-      x--;
+    // نتخطى الفراغ والعلامات الرفيعة («:» و«/») بعد الكلمة لحد أول كتابة حقيقية (بعرض رقم تقريباً)
+    final minW = (k.h * sx * 0.35).round().clamp(2, 40);
+    while (x > 0 && startX - x < map.width * 0.15) {
+      if (!col(x)) {
+        x--;
+        continue;
+      }
+      var w = 0;
+      while (x - w >= 0 && col(x - w)) {
+        w++;
+      }
+      if (w >= minW) break;
+      x -= w;
     }
     while (x >= 0 && run < g && startX - x < map.width * 0.45) {
       if (col(x)) {
