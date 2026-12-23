@@ -345,6 +345,7 @@ const zoneFields = {
   'date': 'التاريخ',
   'subject': 'الموضوع',
   'unit': 'اسم الوحدة (الجهة المرسلة)',
+  'grade': 'التصنيف (الختم: محدود، سري...)',
 };
 
 /// مكان معلومة بالصفحة الأولى (نسب من 0 لـ 1 حتى ما تتأثر بحجم الصورة).
@@ -389,6 +390,9 @@ void saveDigits(ArchiveStore s, DigitReader r) => s.extra['digits'] = r.toJson()
 /// نتيجة قراءة وثيقة: القيم + الحقول المشكوك بيها + اقتراحات الوحدة.
 class ReadResult {
   String fileRef = '', number = '', date = '', subject = '', unit = '';
+
+  /// الصنف (أ/ب/ج) إذا عرفه من كلمة متعلّمة، والكلمة المقروءة نفسها.
+  String grade = '', gradeText = '';
   final doubts = <String>{};
   final notes = <String, String>{};
   List<RefUnit> unitSuggestions = const [];
@@ -458,6 +462,19 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       }
     } else {
       r.doubts.add('unit');
+    }
+  }
+  // الصنف: من مكانه بالكتاب (إذا متعلّم). كلمة جديدة = شك حتى تختار الصنف ويتعلمها.
+  final g = layout.zone('grade');
+  if (g != null && engine != null) {
+    final o = await engine.recognize(_png(g.crop(page)), psm: 7);
+    r.gradeText = cleanUnit(o.text);
+    final known = store.gradeFromText(r.gradeText);
+    if (known != null) {
+      r.grade = known;
+    } else if (r.gradeText.isNotEmpty) {
+      r.doubts.add('grade');
+      r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
     }
   }
   return r;

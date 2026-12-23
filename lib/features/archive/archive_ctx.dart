@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_excel.dart';
+import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
@@ -41,8 +42,16 @@ class ArchiveCtx {
   /// يحفظ البيانات ويعيد كتابة سجل كل اضبارة تغيّرت (إكسل/وورد بنموذجها).
   Future<void> commit({Iterable<ArchiveFolder> registers = const []}) async {
     await store.save();
+    final years = <String>{};
     for (final f in registers.toSet()) {
-      await writeRegister(store, f);
+      await writeRegisters(store, f);
+      years.add(store.yearOf(store.sectionOf(f)).id);
+    }
+    // فهرس الأضابير السنوي ينحدّث وياها
+    for (final y in years) {
+      try {
+        await writeIndex(store, store.years.firstWhere((x) => x.id == y));
+      } catch (_) {}
     }
     await store.save();
   }

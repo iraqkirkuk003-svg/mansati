@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/errors.dart';
+import '../common/output.dart';
 import 'archive_ctx.dart';
 import 'folder_screen.dart';
 import 'reference_screen.dart';
@@ -207,9 +209,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
               if (v == 'root') await _chooseRoot();
+              if (v == 'index' && year != null) {
+                final files = await writeIndex(s, year);
+                await s.save();
+                if (mounted) {
+                  await deliverOutputs(context, [for (final f in files) (f.uri.pathSegments.last, await f.readAsBytes())], title: 'فهرس الأضابير ${year.year}');
+                }
+              }
               if (mounted) setState(() {});
             },
             itemBuilder: (_) => [
+              if (year != null)
+                PopupMenuItem(value: 'index', child: ListTile(leading: const Icon(Icons.format_list_numbered_rtl_rounded), title: Text('فهرس الأضابير ${year.year}'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
               const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),

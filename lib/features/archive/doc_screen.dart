@@ -382,6 +382,21 @@ class _DocScreenState extends State<DocScreen> {
         onSelectionChanged: (v) => setState(() => _kind = v.first),
       ),
       const SizedBox(height: 10),
+      Row(children: [
+        const Text('الصنف: '),
+        const SizedBox(width: 6),
+        SegmentedButton<String>(
+          key: const Key('archive_grade'),
+          segments: [for (final g in ArchiveStore.grades) ButtonSegment(value: g, label: Text(g))],
+          selected: {d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade},
+          onSelectionChanged: (v) => setState(() => s.setGrade(d, v.first)),
+        ),
+        if (d.doubts.contains('grade')) ...[
+          const SizedBox(width: 8),
+          Expanded(child: Text(_notes['grade'] ?? 'اختار الصنف', style: TextStyle(color: Theme.of(context).colorScheme.error))),
+        ],
+      ]),
+      const SizedBox(height: 10),
       _folderWarning(),
       _duplicates(),
       _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),

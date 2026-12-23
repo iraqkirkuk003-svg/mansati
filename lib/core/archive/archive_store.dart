@@ -91,6 +91,8 @@ class ArchiveDoc {
     this.date = '',
     this.subject = '',
     this.unit = '',
+    this.grade = '',
+    this.gradeText = '',
     List<String>? pages,
     this.status = DocStatus.pending,
     Set<String>? doubts,
@@ -103,6 +105,9 @@ class ArchiveDoc {
   String folderId;
   DocKind kind;
   String number, fileRef, date, subject, unit;
+
+  /// درجة التصنيف (أ/ب/ج) للفهرس، و[gradeText] الكلمة الي انقرت من مكانها بالكتاب (للتعلم).
+  String grade, gradeText;
 
   /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
   final List<String> pages;
@@ -124,6 +129,8 @@ class ArchiveDoc {
         'date': date,
         'subject': subject,
         'unit': unit,
+        'grade': grade,
+        'gradeText': gradeText,
         'pages': pages,
         'status': status.name,
         'doubts': doubts.toList(),
@@ -140,6 +147,8 @@ class ArchiveDoc {
         date: j['date'] ?? '',
         subject: j['subject'] ?? '',
         unit: j['unit'] ?? '',
+        grade: j['grade'] ?? '',
+        gradeText: j['gradeText'] ?? '',
         pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
         status: j['status'] == 'approved' ? DocStatus.approved : DocStatus.pending,
         doubts: {for (final d in (j['doubts'] as List? ?? [])) '$d'},
@@ -341,6 +350,7 @@ class ArchiveStore {
       date: date,
       subject: subject,
       unit: unit.isEmpty && kind == DocKind.outgoing ? ownUnit : unit,
+      grade: defaultGrade(folder, kind),
       doubts: doubts,
       createdAt: DateTime.now(),
     );
@@ -441,6 +451,8 @@ class ArchiveStore {
     final miss = missingFields(d);
     if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
     if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
+    if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);
+    learnGrade(d.gradeText, d.grade);
     d.status = DocStatus.approved;
     d.approvedAt = DateTime.now();
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
@@ -449,6 +461,64 @@ class ArchiveStore {
   /// يأكد حقل مشكوك بيه بدون تغيير قيمته.
   void confirmField(ArchiveDoc d, String field) {
     if (d.doubts.remove(field)) _log('تأكيد حقل', '${rtlNumber(d.number)}: $field');
+  }
+
+  // ───────── درجة التصنيف (أ/ب/ج) ─────────
+
+  static const grades = ['أ', 'ب', 'ج'];
+
+  /// الصنف المتوقع لوثيقة جديدة: أكثر صنف بنفس الاضبارة ونفس النوع، ثم الاضبارة كلها،
+  /// ثم السنة، ثم آخر صنف اعتمدته، والا ج.
+  String defaultGrade(ArchiveFolder f, [DocKind? kind]) {
+    String? most(Iterable<ArchiveDoc> ds) {
+      final n = <String, int>{};
+      for (final d in ds) {
+        if (d.grade.isNotEmpty && !d.isDeleted && d.status == DocStatus.approved) n[d.grade] = (n[d.grade] ?? 0) + 1;
+      }
+      if (n.isEmpty) return null;
+      return (n.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+    }
+
+    final inFolder = docs.where((d) => d.folderId == f.id);
+    final year = yearOf(sectionOf(f)).id;
+    final yearIds = {for (final x in foldersOfYear(year)) x.id};
+    return (kind == null ? null : most(inFolder.where((d) => d.kind == kind))) ??
+        most(inFolder) ??
+        most(docs.where((d) => yearIds.contains(d.folderId))) ??
+        (extra['lastGrade'] as String?) ??
+        'ج';
+  }
+
+  /// كلمات التصنيف المتعلّمة (مثل الكلمة المختومة فوق الكتاب) ← الصنف.
+  Map<String, String> get gradeWords =>
+      {for (final e in ((extra['gradeWords'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
+
+  /// يعرف الصنف من الكلمة المقروءة إذا سبق وتعلّمها (الأطول تطابقاً أول)، والا null.
+  String? gradeFromText(String text) {
+    final k = arabicKey(text);
+    if (k.isEmpty) return null;
+    final words = gradeWords.entries.toList()..sort((a, b) => b.key.length.compareTo(a.key.length));
+    for (final e in words) {
+      if (k == e.key || k.contains(e.key) || (k.length >= 3 && e.key.contains(k))) return e.value;
+    }
+    return null;
+  }
+
+  /// يتعلم: هذي الكلمة = هذا الصنف (آخر اختيار يغلب لو تغير).
+  void learnGrade(String text, String grade) {
+    if (!grades.contains(grade)) return;
+    extra['lastGrade'] = grade;
+    final k = arabicKey(text);
+    if (k.length < 2 || k.length > 40) return;
+    extra['gradeWords'] = {...gradeWords, k: grade};
+  }
+
+  /// يغيّر صنف وثيقة (مع سجل).
+  void setGrade(ArchiveDoc d, String grade) {
+    if (!grades.contains(grade) || d.grade == grade) return;
+    _log('تغيير الصنف', '${rtlNumber(d.number)}: «${d.grade}» ← «$grade»');
+    d.grade = grade;
+    d.doubts.remove('grade');
   }
 
   /// الوثائق المعتمدة لاضبارة بالتسلسل (1 لآخر وحدة)، صادرة وواردة بنفس الجدول.

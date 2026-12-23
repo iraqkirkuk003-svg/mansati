@@ -13,6 +13,7 @@ import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
+import 'templates_ui.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -146,36 +147,17 @@ class _FolderScreenState extends State<FolderScreen> {
   }
 
   Future<void> _template() async {
-    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
-    final p = picked.firstOrNull;
-    if (p == null || !mounted) return;
-    final bytes = await p.readAsBytes();
+    final msg = await pickRegisterTemplate(context, widget.ctx, folder: widget.folder);
     if (!mounted) return;
-    TemplateMap? m;
-    try {
-      m = detectTemplate(p.name, bytes);
-    } catch (e) {
-      _snack('تعذّر قراءة النموذج: ${friendlyError(e)}');
-      return;
-    }
-    if (m == null) {
-      _snack('ما لكينا جدول بعناوين بالنموذج');
-      return;
-    }
-    if (!mounted) return;
-    final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
-    if (ok == null) return;
-    await attachTemplate(s, widget.folder, p.name, bytes, ok);
-    await widget.ctx.commit(registers: [widget.folder]);
-    if (mounted) setState(() {});
-    _snack('اعتمد النموذج «${p.name}». النموذج السابق محفوظ.');
+    setState(() {});
+    if (msg != null) _snack(msg);
   }
 
   Future<void> _exportRegister() async {
-    final f = await writeRegister(s, widget.folder);
+    final files = await writeRegisters(s, widget.folder);
     await s.save();
     if (!mounted) return;
-    await deliverOutputs(context, [(f.uri.pathSegments.last, await f.readAsBytes())], title: 'سجل الترحيل');
+    await deliverOutputs(context, [for (final f in files) (f.uri.pathSegments.last, await f.readAsBytes())], title: 'سجل الترحيل');
   }
 
   @override
@@ -278,6 +260,7 @@ String fieldName(String f) => switch (f) {
       'subject' => 'الموضوع',
       'unit' => 'الوحدة',
       'folder' => 'الاضبارة',
+      'grade' => 'الصنف',
       _ => f,
     };
 
@@ -288,6 +271,8 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
   d.date = r.date;
   d.subject = r.subject;
   if (r.unit.isNotEmpty) d.unit = r.unit;
+  d.gradeText = r.gradeText;
+  if (r.grade.isNotEmpty) d.grade = r.grade;
   d.doubts
     ..clear()
     ..addAll(r.doubts);

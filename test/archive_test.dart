@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
+import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/tables/docx_builder.dart';
@@ -193,5 +196,102 @@ void main() {
     expect(rows.length, 4);
     expect(rows[3][4], 'موضوع ٣');
     expect(rows[1][1], 'جهة ١');
+  });
+
+  test('نموذج ترحيل بعنوان مدموج: يتعرف على «اسم الدائرة…» و«تاريخ الاصدار» و«الملاحظات»، والتاريخ ينكتب تاريخ حقيقي', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/19/1');
+    final tpl = File('test/fixtures/archive_register_template.xlsx').readAsBytesSync();
+    final m = detectTemplate('t.xlsx', tpl)!;
+    expect(m.headerRow, 1, reason: 'صف العنوان المدموج الفارغ مو عناوين');
+    expect(m.cols['seq'], 0);
+    expect(m.cols['unit'], 1);
+    expect(m.cols['number'], 2);
+    expect(m.cols['date'], 3);
+    expect(m.cols['subject'], 4);
+    expect(m.cols['kind'], 5, reason: 'الملاحظات = صادرة/واردة');
+    await attachTemplate(s, f, 'نموذج.xlsx', tpl, m);
+    for (var i = 0; i < 7; i++) {
+      final d = await s.addDoc(f, i.isEven ? DocKind.outgoing : DocKind.incoming, [page1],
+          number: '${300 + i}', date: '2026/12/${10 + i}', subject: 'موضوع $i', unit: 'دائرة الخدمات العامة');
+      s.approve(d);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    final out = await writeRegister(s, f);
+    expect(out.path, contains('اضبارة تعاميم 1-19-1'));
+    final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
+    expect(rows[2][3], '2026-12-10', reason: 'خلية تاريخ حقيقية بتنسيق النموذج');
+    expect(rows[3][5], 'واردة');
+    expect(rows[8][3], '2026-12-16', reason: 'حتى الصفوف بعد آخر صف منسّق بالنموذج');
+    expect(rows[8][1], 'دائرة الخدمات العامة');
+  });
+
+  test('الصنف يتعلم: من الاضبارة ومن كلمة التصنيف، وكل صنف بسجل نموذجه', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '٤٥/٢');
+    final a = await s.addDoc(f, DocKind.outgoing, [page1], number: '١', date: '2026/12/01', subject: 'م', unit: 'و');
+    expect(a.grade, 'ج', reason: 'الافتراضي قبل ما يتعلم');
+    a.gradeText = 'سري';
+    s.setGrade(a, 'ب');
+    s.approve(a);
+    expect(s.gradeFromText('سري'), 'ب', reason: 'تعلّم الكلمة من الاعتماد');
+    expect(s.gradeFromText('كلمة ثانية'), isNull);
+    final b = await s.addDoc(f, DocKind.outgoing, [page1], number: '٢', date: '2026/12/02', subject: 'م', unit: 'و');
+    expect(b.grade, 'ب', reason: 'أغلب صنف بالاضبارة');
+    b.grade = 'ج';
+    s.approve(b);
+    // نموذج خاص لصنف ب: الوثيقة ب تروح لسجل لحالها والباقي للافتراضي
+    final tpl = defaultTemplate();
+    await attachGradeTemplate(s, 'ب', 'نموذج صنف ب.xlsx', tpl, detectTemplate('t.xlsx', tpl)!);
+    final files = await writeRegisters(s, f);
+    expect(files.length, 2);
+    final byName = {for (final x in files) x.path: loadTableFile('r.xlsx', x.readAsBytesSync()).sheets.first.rows};
+    final gB = byName.entries.firstWhere((e) => e.key.contains('صنف ب')).value;
+    expect(gB.length, 2);
+    expect(plainNumber(gB[1][2]), anyOf('١', '1'));
+    expect(gB[1].first, anyOf('1', '١'), reason: 'تسلسل كل سجل من 1');
+  });
+
+  test('فهرس الأضابير السنوي: عدد الصادرة والواردة لكل اضبارة حسب الصنف، والمجموع، ونموذج المستخدم ينملي', () async {
+    final s = await ArchiveStore.open(root);
+    s.ownUnit = 'وحدة الاختبار الأولى';
+    final y = s.addYear(2026);
+    final sec = s.addSection(y.id, 'الادارة').id;
+    final f2 = s.addFolder(sec, 'تعاميم', '1/19/1');
+    final f1 = s.addFolder(sec, 'اوامر', '1/2/1');
+    final f3 = s.addFolder(sec, 'عام', '1/47');
+    for (var i = 0; i < 5; i++) {
+      final d = await s.addDoc(i < 3 ? f2 : f1, i.isEven ? DocKind.outgoing : DocKind.incoming, [page1],
+          number: '$i', date: '2026/12/01', subject: 'م', unit: 'و');
+      if (i == 4) d.grade = 'ب';
+      s.approve(d);
+    }
+    await s.addDoc(f3, DocKind.incoming, [page1], number: '9', subject: 'غير معتمدة');
+    final rows = indexRows(s, y);
+    expect([for (final r in rows) r.folder.number], ['1/2/1', '1/19/1', '1/47'], reason: 'ترتيب أرقام الاضابير كأرقام');
+    expect(rows[0].total, 2);
+    expect(rows[0].byGrade['ب'], 1);
+    expect(rows[1].total, 3);
+    expect(rows[2].total, 0, reason: 'غير المعتمدة ما تنحسب');
+
+    // نموذج المستخدم (سنة قديمة وصفوف قديمة) ← ينملي للسنة الحالية
+    final old = ArchiveYear(id: 'x', year: 2019);
+    final tpl = defaultIndexDocx(s, old, [IndexRow(f3, {'أ': 0, 'ب': 0, 'ج': 7})]);
+    final filled = fillIndexTemplate(tpl, y, rows)!;
+    final t = loadTableFile('i.docx', filled).sheets.first.rows;
+    final names = [for (final r in t) r.length > 1 ? r[1] : ''];
+    expect(names, containsAll(['اوامر', 'تعاميم', 'عام', 'المجموع']));
+    final total = t.firstWhere((r) => r.length > 1 && r[1] == 'المجموع');
+    expect(total[4], anyOf('5', '٥'));
+    final r1 = t.firstWhere((r) => r.length > 1 && r[1] == 'اوامر');
+    expect(r1[3], anyOf('2026', '٢٠٢٦'));
+    expect(r1[6], anyOf('1', '١'), reason: 'عمود ب');
+    expect(t.where((r) => r.length > 1 && r[1] == 'عام').length, 1, reason: 'الصف القديم انشال');
+    final xml = utf8.decode(ZipDecoder().decodeBytes(filled).findFile('word/document.xml')!.readBytes()!);
+    expect(xml.contains('2019'), isFalse);
+    expect(xml, contains('لعام (2026)'));
+
+    final files = await writeIndex(s, y);
+    expect(files.single.path, endsWith('فهرس الأضابير 2026.docx'));
   });
 }

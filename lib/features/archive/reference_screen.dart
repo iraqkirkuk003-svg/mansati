@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/archive/archive_index.dart' show formationOf;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import 'archive_ctx.dart';
+import 'templates_ui.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -18,12 +20,14 @@ class ReferenceScreen extends StatefulWidget {
 class _ReferenceScreenState extends State<ReferenceScreen> {
   ArchiveStore get s => widget.ctx.store;
   late final _own = TextEditingController(text: s.ownUnit);
+  late final _formation = TextEditingController(text: formationOf(s));
   late String? _year = widget.yearId ?? (s.years.isEmpty ? null : s.years.first.id);
   String _q = '';
 
   @override
   void dispose() {
     _own.dispose();
+    _formation.dispose();
     super.dispose();
   }
 
@@ -85,12 +89,23 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             icon: const Icon(Icons.save_rounded),
             onPressed: () async {
               s.ownUnit = _own.text.trim();
+              s.extra['formation'] = _formation.text.trim();
               await s.save();
               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ')));
             },
           ),
         ]),
+        TextField(
+            key: const Key('archive_formation'),
+            controller: _formation,
+            decoration: const InputDecoration(labelText: 'التشكيل (يطلع بعنوان فهرس الأضابير)'),
+            onSubmitted: (v) async {
+              s.extra['formation'] = v.trim();
+              await s.save();
+            }),
         const SizedBox(height: 8),
+        TemplatesPanel(ctx: widget.ctx),
+        const Divider(),
         Row(children: [
           const Expanded(child: Text('عدد أجزاء رقم الاضبارة بالعدد (مثل ٤٥/٢ = 2)')),
           DropdownButton<int>(

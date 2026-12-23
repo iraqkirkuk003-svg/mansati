@@ -7,6 +7,7 @@ import 'package:xml/xml.dart';
 
 import '../checker/checker.dart' show CellEdit;
 import '../ooxml/package.dart';
+import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
 import '../tables/table_writer.dart';
 import '../tables/xlsx_builder.dart';
@@ -19,10 +20,14 @@ import 'archive_text.dart';
 const _keywords = {
   'seq': ['التسلسل', 'تسلسل', 'ت', 'م', 'الرقم التسلسلي'],
   'number': ['رقم الوثيقة', 'رقم الكتاب', 'العدد', 'رقم الكتاب الصادر', 'رقم الكتاب الوارد', 'رقم'],
-  'date': ['تاريخ الوثيقة', 'تاريخ الكتاب', 'التاريخ', 'تاريخ'],
+  'date': ['تاريخ الوثيقة', 'تاريخ الكتاب', 'تاريخ الاصدار', 'تاريخ الإصدار', 'التاريخ', 'تاريخ'],
   'subject': ['موضوع الوثيقة', 'الموضوع', 'موضوع الكتاب', 'موضوع'],
-  'unit': ['اسم القسم/الوحدة', 'القسم/الوحدة', 'الوحدة', 'القسم', 'الجهة', 'اسم الوحدة', 'الجهة المرسلة', 'الجهة المرسل اليها'],
-  'kind': ['النوع', 'نوع الوثيقة', 'صادر/وارد', 'صادرة/واردة'],
+  'unit': [
+    'اسم الدائرة التي انشأت الوثيقة', 'الدائرة التي انشأت الوثيقة', 'اسم الدائرة', 'الدائرة',
+    'اسم القسم/الوحدة', 'القسم/الوحدة', 'الوحدة', 'القسم', 'الجهة', 'اسم الوحدة', 'الجهة المرسلة', 'الجهة المرسل اليها',
+  ],
+  // عمود الملاحظات بنموذج الترحيل ينكتب بيه صادرة/واردة
+  'kind': ['النوع', 'نوع الوثيقة', 'صادر/وارد', 'صادرة/واردة', 'الملاحظات', 'ملاحظات'],
   'fileRef': ['رقم الاضبارة', 'الاضبارة', 'اضبارة'],
 };
 
@@ -84,16 +89,13 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
       _ => '',
     };
 
-/// سجل ترحيل الاضبارة: من النموذج نفسه (بتنسيقه وعناوينه ومعادلاته)، والوثائق المعتمدة
-/// صف لكل وثيقة بعد العناوين بالتسلسل. ينبني من جديد كل مرة (فالحذف يعيد الترقيم صح).
-Uint8List renderRegister(ArchiveStore s, ArchiveFolder f, Uint8List templateBytes) {
-  final m = f.template;
+/// سجل ترحيل: من النموذج نفسه (بتنسيقه وعناوينه ومعادلاته)، و[docs] صف لكل وثيقة بعد العناوين
+/// بالتسلسل. ينبني من جديد كل مرة (فالحذف يعيد الترقيم صح).
+Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes) {
   final word = isDocxTemplate(m.file);
-  final docsCount = s.approvedOf(f).length;
   // وورد: جدول النموذج يتوسع بنسخ صف بنفس تنسيقه لكل وثيقة
-  if (word) templateBytes = ensureDocxRows(templateBytes, m.sheet, m.headerRow + 1 + docsCount);
+  if (word) templateBytes = ensureDocxRows(templateBytes, m.sheet, m.headerRow + 1 + docs.length);
   final t = loadTableFile(word ? 'نموذج.docx' : 'نموذج.xlsx', templateBytes);
-  final docs = s.approvedOf(f);
   final edits = <CellEdit>[];
   for (var i = 0; i < docs.length; i++) {
     for (final e in m.cols.entries) {
@@ -102,7 +104,25 @@ Uint8List renderRegister(ArchiveStore s, ArchiveFolder f, Uint8List templateByte
     }
   }
   if (edits.isEmpty) return templateBytes;
-  return applyEdits(t, edits, highlight: false);
+  final out = applyEdits(t, edits, highlight: false);
+  if (word) return out;
+  return finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, m.cols['date'] ?? -1);
+}
+
+/// نماذج الترحيل العامة حسب الصنف (أ/ب/ج): تنطبق على كل الاضبارات الي ما عدها نموذج خاص.
+Map<String, TemplateMap> gradeTemplates(ArchiveStore s) => {
+      for (final e in ((s.extra['gradeTemplates'] as Map?) ?? {}).entries)
+        '${e.key}': TemplateMap.fromJson(Map<String, dynamic>.from(e.value as Map))
+    };
+
+void _saveGradeTemplates(ArchiveStore s, Map<String, TemplateMap> m) =>
+    s.extra['gradeTemplates'] = {for (final e in m.entries) e.key: e.value.toJson()};
+
+/// النموذج الي ينكتب بيه سجل وثيقة بهذا الصنف: نموذج الاضبارة الخاص إذا موجود،
+/// والا نموذج الصنف العام، والا النموذج الافتراضي (file فارغ).
+TemplateMap templateFor(ArchiveStore s, ArchiveFolder f, String grade) {
+  if (f.template.file.isNotEmpty) return f.template;
+  return gradeTemplates(s)[grade] ?? f.template;
 }
 
 bool isDocxTemplate(String file) => file.toLowerCase().endsWith('.docx');
@@ -148,30 +168,71 @@ Uint8List ensureDocxRows(Uint8List bytes, int table, int rows) {
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
 
-/// مسار سجل الترحيل داخل مجلد الاضبارة (بنوع النموذج: إكسل أو وورد).
-String registerPath(ArchiveStore s, ArchiveFolder f) =>
-    '${s.folderPath(f)}${Platform.pathSeparator}${safeName('سجل الترحيل - ${f.name} - ${f.number}')}.${isDocxTemplate(f.template.file) ? 'docx' : 'xlsx'}';
+/// مسار سجل الترحيل داخل مجلد الاضبارة (بنوع النموذج: إكسل أو وورد)، واسمه مثل «اضبارة <الاسم> <1-19-1>».
+/// [suffix] للسجلات المقسّمة حسب الصنف (مثل «صنف أ»).
+String registerPath(ArchiveStore s, ArchiveFolder f, {TemplateMap? template, String suffix = ''}) {
+  final m = template ?? f.template;
+  final name = 'اضبارة ${f.name} ${plainNumber(f.number).replaceAll('/', '-')}${suffix.isEmpty ? '' : ' - $suffix'}';
+  return '${s.folderPath(f)}${Platform.pathSeparator}${safeName(name)}.${isDocxTemplate(m.file) ? 'docx' : 'xlsx'}';
+}
 
-/// يكتب سجل الاضبارة بمجلدها (بعد كل اعتماد/حذف/تعديل).
-Future<File> writeRegister(ArchiveStore s, ArchiveFolder f) async {
-  Uint8List tpl;
-  if (f.template.file.isNotEmpty && await File('${s.root.path}${Platform.pathSeparator}${f.template.file}').exists()) {
-    tpl = await File('${s.root.path}${Platform.pathSeparator}${f.template.file}').readAsBytes();
-  } else {
-    tpl = defaultTemplate();
-    if (f.template.cols.isEmpty) f.template = defaultTemplateMap('');
+/// يكتب سجلات الاضبارة بمجلدها (بعد كل اعتماد/حذف/تعديل). كل صنف يروح لنموذجه؛
+/// إذا كل الأصناف بنفس النموذج يطلع سجل واحد، والا سجل لكل نموذج بتسلسله الخاص.
+Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
+  final docs = s.approvedOf(f);
+  final groups = <String, (TemplateMap, List<ArchiveDoc>, Set<String>)>{};
+  final present = {for (final d in docs) d.grade.isEmpty ? 'ج' : d.grade};
+  if (present.isEmpty) present.add(s.defaultGrade(f));
+  for (final g in present) {
+    final m = templateFor(s, f, g);
+    final key = m.file;
+    groups.putIfAbsent(key, () => (m, <ArchiveDoc>[], <String>{})).$3.add(g);
   }
-  final out = File('${s.root.path}${Platform.pathSeparator}${registerPath(s, f)}');
-  await out.parent.create(recursive: true);
-  await out.writeAsBytes(renderRegister(s, f, tpl), flush: true);
+  for (final d in docs) {
+    final g = d.grade.isEmpty ? 'ج' : d.grade;
+    groups[templateFor(s, f, g).file]!.$2.add(d);
+  }
+  final out = <File>[];
+  final sep = Platform.pathSeparator;
+  for (final (m0, list, grades) in groups.values) {
+    var m = m0;
+    Uint8List tpl;
+    if (m.file.isNotEmpty && await File('${s.root.path}$sep${m.file}').exists()) {
+      tpl = await File('${s.root.path}$sep${m.file}').readAsBytes();
+    } else {
+      tpl = defaultTemplate();
+      m = defaultTemplateMap('');
+    }
+    final suffix = groups.length > 1 ? 'صنف ${(grades.toList()..sort()).join('،')}' : '';
+    final file = File('${s.root.path}$sep${registerPath(s, f, template: m, suffix: suffix)}');
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(renderRegister(s, list, m, tpl), flush: true);
+    out.add(file);
+  }
+  // سجلات قديمة لنفس الاضبارة (قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما تتلخبط
+  final prefix = safeName('اضبارة ${f.name} ${plainNumber(f.number).replaceAll('/', '-')}');
+  final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
+  if (await dir.exists()) {
+    final keep = {for (final o in out) o.path};
+    await for (final e in dir.list()) {
+      final n = e.uri.pathSegments.last;
+      if (e is File && !keep.contains(e.path) && n.startsWith(prefix) && (n.endsWith('.xlsx') || n.endsWith('.docx'))) {
+        try {
+          await e.delete();
+        } catch (_) {}
+      }
+    }
+  }
   return out;
 }
 
-/// يربط نموذج جديد بالاضبارة: النسخة تنحفظ داخل مجلدها (الأصل ما يتغير)،
-/// والنموذج السابق يبقى محفوظ باسم مؤرخ (السجلات القديمة مرتبطة بيه).
-Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8List bytes, TemplateMap map) async {
+/// السجل الأول (للاضبارات الي بيها نموذج واحد).
+Future<File> writeRegister(ArchiveStore s, ArchiveFolder f) async => (await writeRegisters(s, f)).first;
+
+/// يحفظ نسخة النموذج داخل [dir] (نسبةً للأرشيف)، والنموذج السابق بنفس الاسم يبقى باسم مؤرخ.
+Future<String> _storeTemplate(ArchiveStore s, String dir, String name, Uint8List bytes) async {
   final sep = Platform.pathSeparator;
-  final rel = '${s.folderPath(f)}${sep}نماذج$sep${safeName(name)}';
+  final rel = '$dir$sep${safeName(name)}';
   final file = File('${s.root.path}$sep$rel');
   await file.parent.create(recursive: true);
   if (await file.exists()) {
@@ -179,6 +240,21 @@ Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8L
     await file.rename('${file.path}.$stamp.قديم');
   }
   await file.writeAsBytes(bytes, flush: true);
-  map.file = rel;
+  return rel;
+}
+
+/// نموذج عام لصنف (أ/ب/ج): ينحفظ بمجلد «نماذج» بالأرشيف ويصير لكل الاضبارات.
+Future<void> attachGradeTemplate(ArchiveStore s, String grade, String name, Uint8List bytes, TemplateMap map) async {
+  map.file = await _storeTemplate(s, 'نماذج${Platform.pathSeparator}صنف $grade', name, bytes);
+  _saveGradeTemplates(s, {...gradeTemplates(s), grade: map});
+}
+
+/// يشيل نموذج الاضبارة الخاص (ترجع تستخدم نماذج الأصناف العامة).
+void detachFolderTemplate(ArchiveFolder f) => f.template = TemplateMap();
+
+/// يربط نموذج جديد بالاضبارة: النسخة تنحفظ داخل مجلدها (الأصل ما يتغير)،
+/// والنموذج السابق يبقى محفوظ باسم مؤرخ (السجلات القديمة مرتبطة بيه).
+Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8List bytes, TemplateMap map) async {
+  map.file = await _storeTemplate(s, '${s.folderPath(f)}${Platform.pathSeparator}نماذج', name, bytes);
   f.template = map;
 }

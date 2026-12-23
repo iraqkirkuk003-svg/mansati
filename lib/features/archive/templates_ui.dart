@@ -1,0 +1,132 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/archive/archive_excel.dart';
+import '../../core/archive/archive_index.dart';
+import '../../core/archive/archive_store.dart';
+import '../../core/errors.dart';
+import 'archive_ctx.dart';
+import 'folder_screen.dart' show TemplateMapDialog;
+
+/// يختار نموذج ترحيل (إكسل/وورد) ويفهم أعمدته، والمستخدم يراجع الربط ويختار لمن: هذي الاضبارة
+/// بس، أو كل وثائق صنف (أ/ب/ج) بكل الاضبارات. يرجع رسالة النتيجة (أو null إذا ألغى).
+Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {ArchiveFolder? folder, String? grade}) async {
+  final s = c.store;
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
+  final p = picked.firstOrNull;
+  if (p == null || !context.mounted) return null;
+  final bytes = await p.readAsBytes();
+  TemplateMap? m;
+  try {
+    m = detectTemplate(p.name, bytes);
+  } catch (e) {
+    return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
+  }
+  if (m == null) return 'ما لكينا جدول بعناوين بالنموذج';
+  if (!context.mounted) return null;
+  final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
+  if (ok == null || !context.mounted) return null;
+  // لمن النموذج؟ (الصنف يتخمن من اسم الملف أو عنوانه إذا مكتوب «صنف ب» مثلاً)
+  final guess = grade ?? _gradeIn(p.name);
+  final scope = await showDialog<String>(
+    context: context,
+    builder: (ctx) => SimpleDialog(title: const Text('هذا النموذج لـ'), children: [
+      if (folder != null)
+        SimpleDialogOption(key: const Key('tpl_scope_folder'), onPressed: () => Navigator.pop(ctx, 'folder'), child: Text('هذي الاضبارة بس (${folder.name})')),
+      for (final g in ArchiveStore.grades)
+        SimpleDialogOption(
+          key: Key('tpl_scope_$g'),
+          onPressed: () => Navigator.pop(ctx, g),
+          child: Text('كل وثائق صنف $g${g == guess ? '  (مقترح)' : ''}', style: g == guess ? const TextStyle(fontWeight: FontWeight.w700) : null),
+        ),
+    ]),
+  );
+  if (scope == null) return null;
+  final changed = <ArchiveFolder>[];
+  if (scope == 'folder') {
+    await attachTemplate(s, folder!, p.name, bytes, ok);
+    changed.add(folder);
+  } else {
+    await attachGradeTemplate(s, scope, p.name, bytes, ok);
+    changed.addAll(s.folders.where((f) => f.template.file.isEmpty));
+  }
+  await c.commit(registers: changed);
+  return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لكل وثائق صنف $scope. السابق محفوظ.';
+}
+
+String? _gradeIn(String name) {
+  final m = RegExp(r'صنف\s*\(?\s*([أابج])').firstMatch(name);
+  if (m == null) return null;
+  return m[1] == 'ا' ? 'أ' : m[1];
+}
+
+/// نموذج فهرس الأضابير (وورد): للفهرس العام أو لصنف.
+Future<String?> pickIndexTemplate(BuildContext context, ArchiveCtx c, String scope) async {
+  final s = c.store;
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'نموذج فهرس الأضابير (وورد)');
+  final p = picked.firstOrNull;
+  if (p == null) return null;
+  final bytes = await p.readAsBytes();
+  final year = s.years.isEmpty ? ArchiveYear(id: '_', year: DateTime.now().year) : s.years.first;
+  try {
+    if (fillIndexTemplate(bytes, year, const []) == null) return 'ما فهمت جدول الفهرس بالنموذج (لازم بيه عناوين مثل: اسم الاضبارة، رقم الاضبارة، عدد الوثائق)';
+  } catch (e) {
+    return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
+  }
+  await attachIndexTemplate(s, scope, p.name, bytes);
+  await s.save();
+  for (final y in s.years) {
+    await writeIndex(s, y);
+  }
+  return 'اعتمد نموذج الفهرس «${p.name}»${scope == 'all' ? '' : ' لصنف $scope'}.';
+}
+
+/// قسم «النماذج» بالمرجع: نموذج الترحيل لكل صنف، ونموذج الفهرس العام ولكل صنف.
+class TemplatesPanel extends StatefulWidget {
+  const TemplatesPanel({super.key, required this.ctx});
+  final ArchiveCtx ctx;
+  @override
+  State<TemplatesPanel> createState() => _TemplatesPanelState();
+}
+
+class _TemplatesPanelState extends State<TemplatesPanel> {
+  ArchiveStore get s => widget.ctx.store;
+
+  String _name(String? rel) => rel == null || rel.isEmpty ? 'الافتراضي' : rel.split(RegExp(r'[\\/]')).last;
+
+  Future<void> _do(Future<String?> Function() f) async {
+    final msg = await f();
+    if (!mounted) return;
+    setState(() {});
+    if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reg = gradeTemplates(s);
+    final idx = indexTemplates(s);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text('نماذج الترحيل حسب الصنف', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('كل وثيقة تنكتب بسجل صنفها. الاضبارة الي إلها نموذج خاص تبقى عليه.', style: TextStyle(fontSize: 12)),
+      for (final g in ArchiveStore.grades)
+        ListTile(
+          dense: true,
+          leading: CircleAvatar(radius: 14, child: Text(g)),
+          title: Text('صنف $g'),
+          subtitle: Text(_name(reg[g]?.file)),
+          trailing: TextButton(key: Key('tpl_reg_$g'), onPressed: () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g)), child: const Text('تغيير')),
+        ),
+      const Divider(),
+      const Text('نموذج فهرس الأضابير (لكل سنة)', style: TextStyle(fontWeight: FontWeight.w700)),
+      const Text('يملي لكل اضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وبالآخر المجموع.', style: TextStyle(fontSize: 12)),
+      for (final sc in ['all', ...ArchiveStore.grades])
+        ListTile(
+          dense: true,
+          leading: CircleAvatar(radius: 14, child: Text(sc == 'all' ? '★' : sc)),
+          title: Text(sc == 'all' ? 'الفهرس العام' : 'فهرس صنف $sc'),
+          subtitle: Text(sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc]))),
+          trailing: TextButton(key: Key('tpl_idx_$sc'), onPressed: () => _do(() => pickIndexTemplate(context, widget.ctx, sc)), child: const Text('تغيير')),
+        ),
+    ]);
+  }
+}
