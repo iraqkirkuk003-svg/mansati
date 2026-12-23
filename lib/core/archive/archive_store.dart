@@ -1,0 +1,565 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'archive_text.dart';
+
+/// قسم الأرشفة والترحيل: سنة ← قسم ← اضبارة (اسم + رقم + معرّف ثابت) ← وثائق صادرة وواردة.
+/// كل البيانات بملف واحد داخل مجلد الأرشيف الرئيسي (الي يختاره المستخدم: اللابتوب، هارد خارجي...)،
+/// والوثائق بمجلدات: السنة / القسم / الاضبارة - رقمها / رقم الوثيقة / الصفحات.
+
+String newId() {
+  final r = Random.secure();
+  return List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join();
+}
+
+enum DocKind { outgoing, incoming }
+
+extension DocKindName on DocKind {
+  String get label => this == DocKind.outgoing ? 'صادرة' : 'واردة';
+  String get key => this == DocKind.outgoing ? 'out' : 'in';
+  static DocKind parse(String? s) => s == 'in' ? DocKind.incoming : DocKind.outgoing;
+}
+
+enum DocStatus { pending, approved }
+
+class ArchiveYear {
+  ArchiveYear({required this.id, required this.year});
+  final String id;
+  int year;
+  Map<String, dynamic> toJson() => {'id': id, 'year': year};
+  static ArchiveYear fromJson(Map<String, dynamic> j) => ArchiveYear(id: j['id'], year: j['year']);
+}
+
+class ArchiveSection {
+  ArchiveSection({required this.id, required this.yearId, required this.name});
+  final String id;
+  final String yearId;
+  String name;
+  Map<String, dynamic> toJson() => {'id': id, 'yearId': yearId, 'name': name};
+  static ArchiveSection fromJson(Map<String, dynamic> j) => ArchiveSection(id: j['id'], yearId: j['yearId'], name: j['name']);
+}
+
+/// ربط نموذج الإكسل: الورقة وصف العناوين، وكل حقل بأي عمود (-1 = ما موجود).
+class TemplateMap {
+  TemplateMap({this.file = '', this.sheet = 0, this.headerRow = 0, Map<String, int>? cols}) : cols = cols ?? {};
+  String file; // مسار النموذج نسبةً لمجلد الأرشيف
+  int sheet;
+  int headerRow;
+  final Map<String, int> cols; // seq, unit, number, date, subject, kind, fileRef
+  Map<String, dynamic> toJson() => {'file': file, 'sheet': sheet, 'headerRow': headerRow, 'cols': cols};
+  static TemplateMap fromJson(Map<String, dynamic>? j) => j == null
+      ? TemplateMap()
+      : TemplateMap(
+          file: j['file'] ?? '',
+          sheet: j['sheet'] ?? 0,
+          headerRow: j['headerRow'] ?? 0,
+          cols: {for (final e in ((j['cols'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toInt()});
+}
+
+/// الحقول الي ممكن تنربط بأعمدة النموذج.
+const templateFields = {
+  'seq': 'التسلسل',
+  'unit': 'القسم/الوحدة',
+  'number': 'رقم الوثيقة',
+  'date': 'تاريخ الوثيقة',
+  'subject': 'موضوع الوثيقة',
+  'kind': 'النوع (صادرة/واردة)',
+  'fileRef': 'رقم الاضبارة',
+};
+
+class ArchiveFolder {
+  ArchiveFolder({required this.id, required this.sectionId, required this.name, required this.number, TemplateMap? template})
+      : template = template ?? TemplateMap();
+  final String id;
+  final String sectionId;
+  String name;
+  String number; // مثل «٤٥/٢» بترتيب الورقة
+  TemplateMap template;
+  Map<String, dynamic> toJson() => {'id': id, 'sectionId': sectionId, 'name': name, 'number': number, 'template': template.toJson()};
+  static ArchiveFolder fromJson(Map<String, dynamic> j) => ArchiveFolder(
+      id: j['id'], sectionId: j['sectionId'], name: j['name'], number: j['number'] ?? '', template: TemplateMap.fromJson(j['template']));
+}
+
+class ArchiveDoc {
+  ArchiveDoc({
+    required this.id,
+    required this.folderId,
+    required this.kind,
+    this.number = '',
+    this.fileRef = '',
+    this.date = '',
+    this.subject = '',
+    this.unit = '',
+    List<String>? pages,
+    this.status = DocStatus.pending,
+    Set<String>? doubts,
+    required this.createdAt,
+    this.approvedAt,
+    this.deletedAt,
+  })  : pages = pages ?? [],
+        doubts = doubts ?? {};
+  final String id;
+  String folderId;
+  DocKind kind;
+  String number, fileRef, date, subject, unit;
+
+  /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
+  final List<String> pages;
+  DocStatus status;
+
+  /// الحقول المشكوك بيها (تحتاج مراجعة قبل الاعتماد).
+  final Set<String> doubts;
+  final DateTime createdAt;
+  DateTime? approvedAt;
+  DateTime? deletedAt;
+
+  bool get isDeleted => deletedAt != null;
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'folderId': folderId,
+        'kind': kind.key,
+        'number': number,
+        'fileRef': fileRef,
+        'date': date,
+        'subject': subject,
+        'unit': unit,
+        'pages': pages,
+        'status': status.name,
+        'doubts': doubts.toList(),
+        'createdAt': createdAt.toIso8601String(),
+        'approvedAt': approvedAt?.toIso8601String(),
+        'deletedAt': deletedAt?.toIso8601String(),
+      };
+  static ArchiveDoc fromJson(Map<String, dynamic> j) => ArchiveDoc(
+        id: j['id'],
+        folderId: j['folderId'],
+        kind: DocKindName.parse(j['kind']),
+        number: j['number'] ?? '',
+        fileRef: j['fileRef'] ?? '',
+        date: j['date'] ?? '',
+        subject: j['subject'] ?? '',
+        unit: j['unit'] ?? '',
+        pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
+        status: j['status'] == 'approved' ? DocStatus.approved : DocStatus.pending,
+        doubts: {for (final d in (j['doubts'] as List? ?? [])) '$d'},
+        createdAt: DateTime.parse(j['createdAt']),
+        approvedAt: j['approvedAt'] == null ? null : DateTime.parse(j['approvedAt']),
+        deletedAt: j['deletedAt'] == null ? null : DateTime.parse(j['deletedAt']),
+      );
+}
+
+/// وحدة بالمرجع: الاسم الرسمي ورموزه واختصاراته.
+class RefUnit {
+  RefUnit({required this.id, required this.name, List<String>? codes}) : codes = codes ?? [];
+  final String id;
+  String name;
+  final List<String> codes;
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'codes': codes};
+  static RefUnit fromJson(Map<String, dynamic> j) => RefUnit(id: j['id'], name: j['name'], codes: [for (final c in (j['codes'] as List? ?? [])) '$c']);
+}
+
+class LogEntry {
+  LogEntry(this.at, this.action, this.details);
+  final DateTime at;
+  final String action, details;
+  Map<String, dynamic> toJson() => {'at': at.toIso8601String(), 'action': action, 'details': details};
+  static LogEntry fromJson(Map<String, dynamic> j) => LogEntry(DateTime.parse(j['at']), j['action'], j['details'] ?? '');
+}
+
+/// تشابه مع وثيقة سابقة.
+class DuplicateHit {
+  DuplicateHit(this.doc, this.reason);
+  final ArchiveDoc doc;
+  final String reason;
+}
+
+class ArchiveStore {
+  ArchiveStore(this.root);
+
+  /// مجلد الأرشيف الرئيسي.
+  final Directory root;
+  final years = <ArchiveYear>[];
+  final sections = <ArchiveSection>[];
+  final folders = <ArchiveFolder>[];
+  final docs = <ArchiveDoc>[];
+  final units = <RefUnit>[];
+  final log = <LogEntry>[];
+
+  /// اسم وحدة المستخدم (الجهة الصادرة) — يتغير من الإعدادات.
+  String ownUnit = '';
+
+  /// كم جزء برقم الاضبارة بالعدد (مثل «٤٥/٢» = 2).
+  int fileRefParts = 2;
+
+  /// معلومات إضافية تحفظها الأجزاء الثانية (مواضع القراءة، أشكال الأرقام المتعلمة...).
+  final extra = <String, dynamic>{};
+
+  static const trashDays = 30;
+
+  File get _dbFile => File('${root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
+
+  static Future<ArchiveStore> open(Directory root) async {
+    final s = ArchiveStore(root);
+    await root.create(recursive: true);
+    final f = s._dbFile;
+    if (await f.exists()) {
+      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      s.years.addAll([for (final x in j['years'] ?? []) ArchiveYear.fromJson(x)]);
+      s.sections.addAll([for (final x in j['sections'] ?? []) ArchiveSection.fromJson(x)]);
+      s.folders.addAll([for (final x in j['folders'] ?? []) ArchiveFolder.fromJson(x)]);
+      s.docs.addAll([for (final x in j['docs'] ?? []) ArchiveDoc.fromJson(x)]);
+      s.units.addAll([for (final x in j['units'] ?? []) RefUnit.fromJson(x)]);
+      s.log.addAll([for (final x in j['log'] ?? []) LogEntry.fromJson(x)]);
+      s.ownUnit = j['ownUnit'] ?? '';
+      s.fileRefParts = j['fileRefParts'] ?? 2;
+      s.extra.addAll((j['extra'] as Map<String, dynamic>?) ?? {});
+    }
+    return s;
+  }
+
+  /// يحفظ بأمان: ملف مؤقت ثم استبدال، ونسخة من السابق (حتى انقطاع الكهرباء ما يتلف الأرشيف).
+  Future<void> save() async {
+    final f = _dbFile;
+    await f.parent.create(recursive: true);
+    final data = const JsonEncoder.withIndent(' ').convert({
+      'version': 1,
+      'years': [for (final x in years) x.toJson()],
+      'sections': [for (final x in sections) x.toJson()],
+      'folders': [for (final x in folders) x.toJson()],
+      'docs': [for (final x in docs) x.toJson()],
+      'units': [for (final x in units) x.toJson()],
+      'log': [for (final x in log) x.toJson()],
+      'ownUnit': ownUnit,
+      'fileRefParts': fileRefParts,
+      'extra': extra,
+    });
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(data, flush: true);
+    if (await f.exists()) await f.copy('${f.path}.bak');
+    await tmp.rename(f.path);
+  }
+
+  void _log(String action, String details) => log.add(LogEntry(DateTime.now(), action, details));
+
+  // ───────── السنوات والأقسام والاضبارات ─────────
+
+  ArchiveYear addYear(int year) {
+    if (years.any((y) => y.year == year)) throw StateError('السنة $year موجودة');
+    final y = ArchiveYear(id: newId(), year: year);
+    years.add(y);
+    years.sort((a, b) => b.year.compareTo(a.year));
+    _log('إضافة سنة', '$year');
+    return y;
+  }
+
+  ArchiveSection addSection(String yearId, String name) {
+    name = name.trim();
+    if (name.isEmpty) throw StateError('اكتب اسم القسم');
+    if (sections.any((s) => s.yearId == yearId && arabicKey(s.name) == arabicKey(name))) throw StateError('القسم «$name» موجود بهذي السنة');
+    final s = ArchiveSection(id: newId(), yearId: yearId, name: name);
+    sections.add(s);
+    _log('إضافة قسم', '$name (${yearOf(s).year})');
+    return s;
+  }
+
+  ArchiveFolder addFolder(String sectionId, String name, String number) {
+    name = name.trim();
+    number = plainNumber(number);
+    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
+    final sec = sections.firstWhere((s) => s.id == sectionId);
+    // رقم الاضبارة ما يتكرر بنفس السنة (حتى المطابقة بالرقم ما تلتبس)
+    final clash = foldersOfYear(sec.yearId).where((f) => numberKey(f.number) == numberKey(number));
+    if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${rtlNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
+    final f = ArchiveFolder(id: newId(), sectionId: sectionId, name: name, number: number);
+    folders.add(f);
+    _log('إضافة اضبارة', '$name - $number (${sec.name}، ${yearOf(sec).year})');
+    return f;
+  }
+
+  ArchiveYear yearOf(ArchiveSection s) => years.firstWhere((y) => y.id == s.yearId);
+  ArchiveSection sectionOf(ArchiveFolder f) => sections.firstWhere((s) => s.id == f.sectionId);
+  ArchiveFolder folderOf(ArchiveDoc d) => folders.firstWhere((f) => f.id == d.folderId);
+  Iterable<ArchiveSection> sectionsOf(String yearId) => sections.where((s) => s.yearId == yearId);
+  Iterable<ArchiveFolder> foldersOf(String sectionId) => folders.where((f) => f.sectionId == sectionId);
+  Iterable<ArchiveFolder> foldersOfYear(String yearId) {
+    final ids = {for (final s in sectionsOf(yearId)) s.id};
+    return folders.where((f) => ids.contains(f.sectionId));
+  }
+
+  /// اضبارة برقمها بسنة معينة (بالرقم بالضبط، مو بالتشابه).
+  ArchiveFolder? folderByNumber(String yearId, String number) {
+    final k = numberKey(number);
+    if (k.isEmpty) return null;
+    for (final f in foldersOfYear(yearId)) {
+      if (numberKey(f.number) == k) return f;
+    }
+    return null;
+  }
+
+  /// وصف كامل للاضبارة (يمنع الالتباس بين المتشابهة).
+  String describe(ArchiveFolder f) {
+    final s = sectionOf(f);
+    return '${f.name} — ${rtlNumber(f.number)} — ${s.name} — ${yearOf(s).year}';
+  }
+
+  // ───────── المجلدات ─────────
+
+  String _sep(String a, String b) => '$a${Platform.pathSeparator}$b';
+
+  /// مسار الاضبارة نسبةً للأرشيف: السنة / القسم / الاسم - الرقم
+  String folderPath(ArchiveFolder f) {
+    final s = sectionOf(f);
+    return _sep(_sep('${yearOf(s).year}', safeName(s.name)), safeName('${f.name} - ${f.number}'));
+  }
+
+  /// مجلد الوثيقة: باسم رقمها (وإذا ما عندها رقم بعد: «بدون رقم» + معرّفها).
+  String docPath(ArchiveDoc d) {
+    final base = d.number.trim().isEmpty ? 'بدون رقم ${d.id.substring(0, 6)}' : safeName(d.number);
+    return _sep(folderPath(folderOf(d)), '$base (${d.kind.label})');
+  }
+
+  Directory dir(String rel) => Directory(_sep(root.path, rel));
+
+  Future<void> ensureFolders() async {
+    for (final f in folders) {
+      await dir(folderPath(f)).create(recursive: true);
+    }
+  }
+
+  // ───────── الوثائق ─────────
+
+  /// وثيقة جديدة داخل اضبارة: الصفحات تنسخ لمجلدها (الأصل ما يتغير). تبقى «جديدة» لحد الاعتماد.
+  Future<ArchiveDoc> addDoc(ArchiveFolder folder, DocKind kind, List<File> pages,
+      {String number = '', String fileRef = '', String date = '', String subject = '', String unit = '', Set<String>? doubts}) async {
+    final d = ArchiveDoc(
+      id: newId(),
+      folderId: folder.id,
+      kind: kind,
+      number: plainNumber(number),
+      fileRef: plainNumber(fileRef),
+      date: date,
+      subject: subject,
+      unit: unit.isEmpty && kind == DocKind.outgoing ? ownUnit : unit,
+      doubts: doubts,
+      createdAt: DateTime.now(),
+    );
+    docs.add(d);
+    await _storePages(d, pages);
+    _log('إضافة وثيقة ${kind.label}', '${describe(folder)} — ${d.number.isEmpty ? 'بدون رقم' : rtlNumber(d.number)}');
+    return d;
+  }
+
+  Future<void> _storePages(ArchiveDoc d, List<File> pages) async {
+    final rel = docPath(d);
+    final target = dir(rel);
+    await target.create(recursive: true);
+    for (var i = 0; i < pages.length; i++) {
+      final src = pages[i];
+      final ext = src.path.contains('.') ? src.path.substring(src.path.lastIndexOf('.')) : '.jpg';
+      final name = i == 0 ? 'الصفحة الأولى$ext' : 'مرفق $i$ext';
+      await src.copy(_sep(target.path, name));
+      d.pages.add(_sep(rel, name));
+    }
+  }
+
+  /// تعديل حقول وثيقة. إذا تغير رقمها أو اضبارتها أو نوعها، مجلدها ينتقل معها.
+  Future<void> updateDoc(ArchiveDoc d,
+      {String? number, String? fileRef, String? date, String? subject, String? unit, DocKind? kind, ArchiveFolder? folder}) async {
+    final before = docPath(d);
+    final changes = <String>[];
+    void ch(String field, String old, String now) {
+      if (old != now) changes.add('$field: «$old» ← «$now»');
+    }
+
+    if (number != null) {
+      ch('الرقم', d.number, plainNumber(number));
+      d.number = plainNumber(number);
+      d.doubts.remove('number');
+    }
+    if (fileRef != null) {
+      ch('رقم الاضبارة', d.fileRef, plainNumber(fileRef));
+      d.fileRef = plainNumber(fileRef);
+      d.doubts.remove('fileRef');
+    }
+    if (date != null) {
+      ch('التاريخ', d.date, date);
+      d.date = date;
+      d.doubts.remove('date');
+    }
+    if (subject != null) {
+      ch('الموضوع', d.subject, subject);
+      d.subject = subject;
+      d.doubts.remove('subject');
+    }
+    if (unit != null) {
+      ch('الوحدة', d.unit, unit);
+      d.unit = unit;
+      d.doubts.remove('unit');
+    }
+    if (kind != null && kind != d.kind) {
+      ch('النوع', d.kind.label, kind.label);
+      d.kind = kind;
+    }
+    if (folder != null && folder.id != d.folderId) {
+      ch('الاضبارة', describe(folderOf(d)), describe(folder));
+      d.folderId = folder.id;
+      d.doubts.remove('folder');
+    }
+    final after = docPath(d);
+    if (after != before) await _move(d, before, after);
+    if (changes.isNotEmpty) _log('تعديل وثيقة', changes.join('، '));
+  }
+
+  Future<void> _move(ArchiveDoc d, String from, String to) async {
+    final src = dir(from), dst = dir(to);
+    if (!await src.exists()) return;
+    var target = dst;
+    var n = 2;
+    while (await target.exists()) {
+      target = Directory('${dst.path} ($n)');
+      n++;
+    }
+    await target.parent.create(recursive: true);
+    await src.rename(target.path);
+    final rel = target.path.substring(root.path.length + 1);
+    for (var i = 0; i < d.pages.length; i++) {
+      d.pages[i] = d.pages[i].replaceFirst(from, rel);
+    }
+  }
+
+  /// الحقول الي لازم تكتمل قبل الاعتماد.
+  List<String> missingFields(ArchiveDoc d) => [
+        if (d.number.trim().isEmpty) 'رقم الوثيقة',
+        if (d.date.trim().isEmpty) 'التاريخ',
+        if (d.subject.trim().isEmpty) 'الموضوع',
+        if (d.unit.trim().isEmpty) 'القسم/الوحدة',
+      ];
+
+  /// اعتماد صريح من المستخدم: ما ينفع والحقول ناقصة أو بيها شك.
+  void approve(ArchiveDoc d) {
+    final miss = missingFields(d);
+    if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
+    if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
+    d.status = DocStatus.approved;
+    d.approvedAt = DateTime.now();
+    _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+  }
+
+  /// يأكد حقل مشكوك بيه بدون تغيير قيمته.
+  void confirmField(ArchiveDoc d, String field) {
+    if (d.doubts.remove(field)) _log('تأكيد حقل', '${rtlNumber(d.number)}: $field');
+  }
+
+  /// الوثائق المعتمدة لاضبارة بالتسلسل (1 لآخر وحدة)، صادرة وواردة بنفس الجدول.
+  List<ArchiveDoc> approvedOf(ArchiveFolder f) {
+    final list = docs.where((d) => d.folderId == f.id && !d.isDeleted && d.status == DocStatus.approved).toList()
+      ..sort((a, b) {
+        final c = a.approvedAt!.compareTo(b.approvedAt!);
+        return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+      });
+    return list;
+  }
+
+  /// تسلسل الوثيقة باضبارتها (0 = مو معتمدة). يتحدث تلقائياً بعد الحذف.
+  int seqOf(ArchiveDoc d) => approvedOf(folderOf(d)).indexOf(d) + 1;
+
+  List<ArchiveDoc> pendingOf(ArchiveFolder f) =>
+      docs.where((d) => d.folderId == f.id && !d.isDeleted && d.status == DocStatus.pending).toList();
+
+  // ───────── الحذف وسلة المحذوفات ─────────
+
+  /// حذف = نقل لسلة المحذوفات 30 يوم (التسلسل يتعاد تلقائياً).
+  void trash(ArchiveDoc d) {
+    d.deletedAt = DateTime.now();
+    _log('حذف وثيقة (للسلة)', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+  }
+
+  void restore(ArchiveDoc d) {
+    d.deletedAt = null;
+    // ترجع بآخر التسلسل (وقت الاسترجاع)
+    if (d.status == DocStatus.approved) d.approvedAt = DateTime.now();
+    _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+  }
+
+  List<ArchiveDoc> get trashed => docs.where((d) => d.isDeleted).toList();
+
+  /// الحذف النهائي للي مرت عليهن 30 يوم (أو وثيقة وحدة بطلب صريح).
+  Future<int> purge({DateTime? now, ArchiveDoc? only}) async {
+    final t = now ?? DateTime.now();
+    final gone = only != null
+        ? [only]
+        : [for (final d in trashed) if (t.difference(d.deletedAt!).inDays >= trashDays) d];
+    for (final d in gone) {
+      final folder = dir(docPath(d));
+      if (await folder.exists()) await folder.delete(recursive: true);
+      docs.remove(d);
+      _log('حذف نهائي', d.number.isEmpty ? d.id : rtlNumber(d.number));
+    }
+    return gone.length;
+  }
+
+  // ───────── كشف التكرار ─────────
+
+  /// وثائق سابقة بنفس السنة تشبه هذي (نفس الرقم، أو نفس التاريخ والموضوع).
+  /// اختلاف السنة وحده ما يخليها مكررة.
+  List<DuplicateHit> duplicatesOf(ArchiveDoc d) {
+    final year = yearOf(sectionOf(folderOf(d))).id;
+    final out = <DuplicateHit>[];
+    for (final o in docs) {
+      if (o.id == d.id || o.isDeleted) continue;
+      if (yearOf(sectionOf(folderOf(o))).id != year) continue;
+      final sameNum = d.number.isNotEmpty && numberKey(o.number) == numberKey(d.number);
+      final sameSubj = d.subject.isNotEmpty && arabicKey(o.subject) == arabicKey(d.subject);
+      final sameDate = d.date.isNotEmpty && o.date == d.date;
+      final where = o.folderId == d.folderId ? 'بنفس الاضبارة' : 'باضبارة ثانية (${folderOf(o).name})';
+      if (sameNum && o.kind == d.kind && sameDate) {
+        out.add(DuplicateHit(o, 'نفس الرقم والتاريخ والنوع $where'));
+      } else if (sameNum && o.kind == d.kind) {
+        out.add(DuplicateHit(o, 'نفس الرقم ونفس النوع (${o.kind.label}) $where'));
+      } else if (sameNum) {
+        out.add(DuplicateHit(o, 'نفس الرقم بس النوع مختلف (${o.kind.label}) $where'));
+      } else if (sameSubj && sameDate) {
+        out.add(DuplicateHit(o, 'نفس الموضوع والتاريخ $where'));
+      }
+    }
+    return out;
+  }
+
+  // ───────── المرجع ─────────
+
+  RefUnit addUnit(String name, [List<String> codes = const []]) {
+    final u = RefUnit(id: newId(), name: name.trim(), codes: [for (final c in codes) if (c.trim().isNotEmpty) c.trim()]);
+    units.add(u);
+    _log('إضافة وحدة للمرجع', u.name);
+    return u;
+  }
+
+  /// يطابق اسم أو رمز مكتوب بالوثيقة مع المرجع: الاسم الرسمي إذا تطابق، وإلا اقتراحات.
+  ({RefUnit? exact, List<RefUnit> suggestions}) matchUnit(String text) {
+    final k = arabicKey(text);
+    if (k.isEmpty) return (exact: null, suggestions: const []);
+    for (final u in units) {
+      if (arabicKey(u.name) == k || u.codes.any((c) => arabicKey(c) == k)) return (exact: u, suggestions: const []);
+    }
+    final scored = <(RefUnit, double)>[];
+    for (final u in units) {
+      final s = [arabicKey(u.name), ...u.codes.map(arabicKey)].map((x) => _similar(x, k)).reduce(max);
+      if (s >= 0.5) scored.add((u, s));
+    }
+    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    return (exact: null, suggestions: [for (final s in scored.take(5)) s.$1]);
+  }
+
+  /// إحصاءات المرجع: كل اضبارة وعدد وثائقها المعتمدة.
+  Map<ArchiveFolder, int> counts(String yearId) => {for (final f in foldersOfYear(yearId)) f: approvedOf(f).length};
+}
+
+/// تشابه بالكلمات المشتركة (0..1)، والاسم الناقص (كلماته كلها داخل الاسم الكامل) يعتبر مشابه.
+double _similar(String a, String b) {
+  final wa = a.split(' ').where((w) => w.isNotEmpty).toSet(), wb = b.split(' ').where((w) => w.isNotEmpty).toSet();
+  if (wa.isEmpty || wb.isEmpty) return 0;
+  final common = wa.intersection(wb).length;
+  if (common == min(wa.length, wb.length)) return 0.6 + 0.4 * common / max(wa.length, wb.length);
+  return common / max(wa.length, wb.length);
+}
