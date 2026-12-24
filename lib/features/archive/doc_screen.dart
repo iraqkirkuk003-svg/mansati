@@ -350,7 +350,7 @@ class _DocScreenState extends State<DocScreen> {
     final pdf = await imagesToPdf(imgs, fit: ImageFit.original);
     if (!mounted) return;
     // ينحفظ أو يتشارك وين ما تريد (ما ينضاف ملف داخل الأرشيف حتى يبقى ترتيبه: ملف أو مجلد باسم الرقم)
-    await deliverOutputs(context, [('${safeName(d.number.isEmpty ? 'وثيقة' : d.number)}.pdf', pdf)], title: 'PDF الوثيقة');
+    await deliverOutputs(context, [('${safeName(d.number.isEmpty ? 'وثيقة' : indicDigits(d.number))}.pdf', pdf)], title: 'PDF الوثيقة');
   }
 
   /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.

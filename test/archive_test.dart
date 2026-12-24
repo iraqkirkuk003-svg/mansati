@@ -83,7 +83,7 @@ void main() {
     // ويه مرفق: مجلد باسم رقم الوثيقة بيه الأصل باسم الرقم + المرفق
     final sep = Platform.pathSeparator;
     expect(out.pages.first, '${s.docPath(out)}$sep٨١٢.jpg');
-    expect(out.pages[1], '${s.docPath(out)}${sep}مرفق 1.jpg');
+    expect(out.pages[1], '${s.docPath(out)}$sep١.jpg');
     expect(s.docPath(out), endsWith('${Platform.pathSeparator}٨١٢'), reason: 'اسم الملف رقم الكتاب بس');
     expect(page1.existsSync(), isTrue, reason: 'الأصل ما يتغير');
     final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '٥٣٠', subject: 'طلب', unit: 'دائرة الخدمات', doubts: {'date'});
@@ -565,21 +565,21 @@ void main() {
     final d = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
     expect(await s.addAttachments(d, [page1, page2]), 2);
     final names = [for (final p in d.pages) p.split(RegExp(r'[\\/]')).last];
-    expect(names, ['812.jpg', 'مرفق 1.jpg', 'مرفق 2.jpg', 'مرفق 3.jpg']);
+    expect(names, ['٨١٢.jpg', '١.jpg', '٢.jpg', '٣.jpg'], reason: 'أرقام عربية، والمرفقات بالتسلسل');
     // كتاب بدون مرفق، وبعدين ينضافله مرفق: يتحول من ملف وحده لمجلد
     final single = await s.addDoc(f, DocKind.incoming, [page1], number: '45');
     final was = File('${root.path}${Platform.pathSeparator}${single.pages.single}');
     expect(single.pages.single, '${s.docPath(single)}.jpg');
     await s.addAttachments(single, [page2]);
     expect(was.existsSync(), isFalse);
-    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}45.jpg');
-    expect(single.pages[1], '${s.docPath(single)}${Platform.pathSeparator}مرفق 1.jpg');
+    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}٤٥.jpg');
+    expect(single.pages[1], '${s.docPath(single)}${Platform.pathSeparator}١.jpg');
     for (final p in single.pages) {
       expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
     }
     // تغيير الرقم: المجلد والأصل يتسمون، والمجلد القديم الفارغ ينشال
     await s.updateDoc(single, number: '46');
-    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}46.jpg');
+    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}٤٦.jpg');
     expect(Directory('${root.path}${Platform.pathSeparator}${s.folderPath(f)}${Platform.pathSeparator}45 (واردة)').existsSync(), isFalse);
     for (final p in d.pages) {
       expect(p, startsWith(s.docPath(d)));
@@ -590,6 +590,32 @@ void main() {
       expect(p, startsWith(s.folderPath(g)), reason: 'المرفقات انتقلت ويه الكتاب');
       expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
     }
+  });
+
+  test('التحديث: الملفات القديمة («مرفق 1»، أرقام إنكليزية) تتسمّى مرة وحدة «١»، والكتاب برقمه العربي', () async {
+    final s = await ArchiveStore.open(root);
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
+    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '456');
+    final sep = Platform.pathSeparator;
+    // نرجعها للشكل القديم
+    final oldDir = '${s.folderPath(f)}${sep}456 (واردة)';
+    Directory('${root.path}$sep$oldDir').createSync(recursive: true);
+    final olds = ['$oldDir${sep}456.jpg', '$oldDir${sep}مرفق 1.jpg'];
+    for (var i = 0; i < 2; i++) {
+      File('${root.path}$sep${d.pages[i]}').renameSync('${root.path}$sep${olds[i]}');
+    }
+    d.pages
+      ..clear()
+      ..addAll(olds);
+    s.extra['layoutV'] = 3;
+    await s.relayoutAll();
+    expect([for (final p in d.pages) p.split(sep).last], ['٤٥٦.jpg', '١.jpg']);
+    expect(d.pages.first, startsWith('${s.folderPath(f)}$sep٤٥٦$sep'));
+    for (final p in d.pages) {
+      expect(File('${root.path}$sep$p').existsSync(), isTrue);
+    }
+    expect(Directory('${root.path}$sep$oldDir').existsSync(), isFalse, reason: 'المجلد القديم الفارغ ينشال');
+    expect(s.extra['layoutV'], 4);
   });
 
   test('«المرفقات» من نص الكتاب: العدد والأسماء، وأسماء ملفات المرفقات منها', () async {
@@ -605,7 +631,7 @@ void main() {
     final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '9402');
     d.attachNames = ['براءة ذمة'];
     await s.place(d);
-    expect(d.pages[1].split(RegExp(r'[\\/]')).last, 'مرفق 1 - براءة ذمة.jpg');
+    expect(d.pages[1].split(RegExp(r'[\\/]')).last, '١.jpg', reason: 'المرفق برقمه بس');
     expect(File('${root.path}${Platform.pathSeparator}${d.pages[1]}').existsSync(), isTrue);
   });
 

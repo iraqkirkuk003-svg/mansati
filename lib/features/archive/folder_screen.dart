@@ -15,6 +15,7 @@ import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
+import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
@@ -61,6 +62,13 @@ class _FolderScreenState extends State<FolderScreen> {
               onTap: () => Navigator.pop(ctx, 'scan'),
             ),
           ListTile(
+            key: const Key('archive_src_scanner'),
+            leading: const Icon(Icons.scanner_rounded),
+            title: const Text('سحب من جهاز الأرشيف (السكنر)'),
+            subtitle: const Text('يسحب الأوراق من مجلد السكنر، كل كتاب باضبارته، والكامل يترحّل بالنموذج'),
+            onTap: () => Navigator.pop(ctx, 'scanner'),
+          ),
+          ListTile(
             key: const Key('archive_src_single'),
             leading: const Icon(Icons.description_rounded),
             title: const Text('كتاب واحد (الأصل فقط)'),
@@ -92,6 +100,10 @@ class _FolderScreenState extends State<FolderScreen> {
       ),
     );
     if (src == null || !mounted) return;
+    if (src == 'scanner') {
+      await _fromScanner(kind);
+      return;
+    }
     final groups = <List<File>>[];
     if (src == 'scan') {
       final pages = await scanPagesAuto(context);
@@ -161,6 +173,64 @@ class _FolderScreenState extends State<FolderScreen> {
     await _ingest(kind, groups);
   }
 
+  static const scannerDirKey = 'archive_scanner_dir';
+
+  Future<String?> _pickScannerDir() async {
+    final d = await FilePicker.getDirectoryPath(dialogTitle: 'اختار المجلد الي يحفظ بيه السكنر');
+    if (d == null) return null;
+    await (await SharedPreferences.getInstance()).setString(scannerDirKey, d);
+    return d;
+  }
+
+  /// جهاز الأرشيف (السكنر): أول مرة يختار مجلده (ينحفظ)، وبعدها يسحب منه مباشرة.
+  Future<void> _fromScanner(DocKind kind) async {
+    var dir = (await SharedPreferences.getInstance()).getString(scannerDirKey);
+    if (dir == null || !await Directory(dir).exists()) dir = await _pickScannerDir();
+    if (dir == null || !mounted) return;
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ScannerInboxScreen(
+                  dir: dir!,
+                  kind: kind,
+                  folderName: widget.folder.name,
+                  onChangeDir: _pickScannerDir,
+                  onAdd: (files, mode) => _addScanned(kind, files, mode),
+                )));
+    if (mounted) setState(() {});
+  }
+
+  /// أوراق السكنر ← وثائق: كتاب واحد ويه مرفقاته، كل ورقة كتاب، أو ترتيب (البرنامج يقترح من «إلى/» و«المرفقات»).
+  /// كل كتاب ينحفظ باضبارته، والكامل بدون شك يترحّل.
+  Future<int> _addScanned(DocKind kind, List<File> files, String mode) async {
+    var groups = <List<File>>[];
+    if (mode == 'one') {
+      groups.add(await pagesFromFiles([for (final f in files) f.path]));
+    } else {
+      for (final f in files) {
+        groups.add(await pagesFromFiles([f.path]));
+      }
+    }
+    if (mode == 'arrange' && groups.length > 1) {
+      if (!mounted) return 0;
+      final regrouped = await Navigator.push<List<List<File>>>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => GroupPagesScreen(
+                    groups: groups,
+                    kind: kind,
+                    ownNames: s.ownNames,
+                    textReader: (f) async {
+                      final e = await widget.ctx.engine();
+                      return e == null ? null : _pageText(e, f);
+                    },
+                  )));
+      if (regrouped == null || regrouped.isEmpty) return 0;
+      groups = regrouped;
+    }
+    return _ingest(kind, groups, route: true, autoApprove: true);
+  }
+
   Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
 
   Future<OcrResult> _pageOcr(OcrEngine engine, File f) async {
@@ -170,11 +240,14 @@ class _FolderScreenState extends State<FolderScreen> {
 
   /// كل وثيقة لحالها: تنحفظ، تنقرى حسب الشكل المتعلّم (إذا موجود)، وتبقى «جديدة» لحد الاعتماد.
   /// فشل وحدة ما يوقف الباقي.
-  Future<void> _ingest(DocKind kind, List<List<File>> groups) async {
+  /// [route]: كل كتاب ينحفظ باضبارته حسب رقمها المقروء (بنفس السنة)، والي ما يطابق يبقى هنا.
+  /// [autoApprove]: الكتاب الي انقرى كامل بدون أي شك يعتمد ويترحّل بالنموذج وحده؛ الباقي يبقى «جديد» للمراجعة.
+  Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false}) async {
     setState(() => _busy = true);
     final c = widget.ctx;
     var ok = 0, aiCount = 0, offline = 0;
     final failed = <String>[];
+    final added = <ArchiveDoc>[];
     final engine = await c.engine();
     final digits = c.digits;
     var layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
@@ -205,6 +278,7 @@ class _FolderScreenState extends State<FolderScreen> {
           }
         }
         final d = await s.addDoc(widget.folder, kind, pages);
+        added.add(d);
         if (conf < 0 && engine != null) conf = (await _pageOcr(engine, File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'))).confidence;
         // التعبئة التلقائية بـ Gemini (أدق بالأرقام العربية وخط اليد)، وبدون نت يرجع للقارئ الداخلي تحت
         final byAi = await c.aiRead(File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'), kind, widget.folder);
@@ -259,8 +333,39 @@ class _FolderScreenState extends State<FolderScreen> {
         failed.add(friendlyError(e));
       }
     }
-    await c.commit();
-    if (!mounted) return;
+    // التوزيع على الاضابير والترحيل التلقائي (السكنر)
+    final touched = <ArchiveFolder>{widget.folder};
+    var approved = 0, routed = 0;
+    if (route || autoApprove) {
+      final yearId = s.yearOf(s.sectionOf(widget.folder)).id;
+      final yearFolders = s.foldersOfYear(yearId).toList();
+      for (final d in added) {
+        try {
+          if (route && d.fileRef.isNotEmpty && !d.doubts.contains('fileRef')) {
+            ArchiveFolder? target;
+            for (final f in yearFolders) {
+              if (matchFolderNumber(d.fileRef, [f.number]) != null) {
+                target = f;
+                break;
+              }
+            }
+            if (target != null && target.id != d.folderId) {
+              await s.updateDoc(d, folder: target);
+              routed++;
+            }
+          }
+          touched.add(s.folderOf(d));
+          if (autoApprove && d.doubts.isEmpty && s.missingFields(d).isEmpty && s.duplicatesOf(d).isEmpty) {
+            s.approve(d);
+            approved++;
+          }
+        } catch (_) {
+          // يبقى «جديد» للمراجعة
+        }
+      }
+    }
+    await c.commit(registers: touched);
+    if (!mounted) return ok;
     setState(() => _busy = false);
     final how = c.ai == null
         ? ''
@@ -269,7 +374,11 @@ class _FolderScreenState extends State<FolderScreen> {
             : offline > 0
                 ? ' • $offline منها بالقارئ الداخلي (النت انقطع)'
                 : '';
-    _snack('انضافت $ok وثيقة ${kind.label} (جديدة: راجعها واعتمدها)$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    final auto = route || autoApprove
+        ? ' • ترحّلت تلقائياً $approved${routed > 0 ? ' • انحفظت $routed باضابيرها' : ''} • تحتاج مراجعة ${ok - approved}'
+        : ' (جديدة: راجعها واعتمدها)';
+    _snack('انضافت $ok وثيقة ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    return ok;
   }
 
   Future<void> _template() async {

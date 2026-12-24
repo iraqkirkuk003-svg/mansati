@@ -367,7 +367,8 @@ class ArchiveStore {
   /// اسم الوثيقة بالاضبارة: رقمها والنوع (وإذا ما عندها رقم بعد: «بدون رقم» + معرّفها).
   /// كتاب بدون مرفقات = ملف بهذا الاسم مباشرة بالاضبارة؛ ويه مرفقات = مجلد بهذا الاسم بيه الأصل والمرفقات.
   String docPath(ArchiveDoc d) {
-    final base = d.number.trim().isEmpty ? 'بدون رقم ${d.id.substring(0, 6)}' : safeName(d.number);
+    // أرقام عربية مثل الوورد (٨١٢) حتى لو انقرى أو انكتب بأرقام إنكليزية
+    final base = d.number.trim().isEmpty ? 'بدون رقم ${d.id.substring(0, 6)}' : safeName(indicDigits(d.number));
     // اسم الملف/المجلد = رقم الكتاب بس (إذا تكرر نفس الرقم يصير «(2)»)
     return _sep(folderPath(folderOf(d)), base);
   }
@@ -433,16 +434,12 @@ class ArchiveStore {
   }
 
   /// المسارات المطلوبة لصفحات الوثيقة حسب القاعدة: بدون مرفقات ← «812.jpg» بالاضبارة؛
-  /// ويه مرفقات ← مجلد «812» بيه «812.jpg» (الأصل) و«مرفق 1.jpg»…
+  /// ويه مرفقات ← مجلد «٨١٢» بيه «٨١٢.jpg» (الأصل) والمرفقات «١.jpg»، «٢.jpg»… (طلب عباس 24 ديسمبر 2026)
   List<String> layoutFor(ArchiveDoc d) {
     final base = docPath(d);
     if (d.pages.length <= 1) return [for (final p in d.pages) '$base${_ext(p)}'];
-    final name = d.number.trim().isEmpty ? 'الكتاب' : safeName(d.number);
-    final names = d.attachNames ?? const <String>[];
-    // اسم المرفق من قائمة الكتاب نفسه إذا العدد مطابق (مثل «مرفق 1 - براءة ذمة»)
-    final named = names.length == d.pages.length - 1;
-    String att(int i) => named && names[i - 1].isNotEmpty ? 'مرفق $i - ${safeName(names[i - 1])}' : 'مرفق $i';
-    return [for (var i = 0; i < d.pages.length; i++) _sep(base, i == 0 ? '$name${_ext(d.pages[i])}' : '${att(i)}${_ext(d.pages[i])}')];
+    final name = d.number.trim().isEmpty ? 'الكتاب' : safeName(indicDigits(d.number));
+    return [for (var i = 0; i < d.pages.length; i++) _sep(base, '${i == 0 ? name : indicDigits('$i')}${_ext(d.pages[i])}')];
   }
 
   /// يرتب ملفات الوثيقة بمكانها حسب القاعدة (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الاضبارة).
@@ -543,13 +540,13 @@ class ArchiveStore {
 
   /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).
   Future<void> relayoutAll() async {
-    if (extra['layoutV'] != 3) {
+    if (extra['layoutV'] != 4) {
       for (final d in docs) {
         try {
           await place(d);
         } catch (_) {}
       }
-      extra['layoutV'] = 3; // 3 = اسم الملف رقم الكتاب بس
+      extra['layoutV'] = 4; // 3 = اسم الملف رقم الكتاب بس، 4 = أرقام عربية والمرفقات «١، ٢»
       await save();
     }
     await removeEmptyDocDirs();
@@ -574,7 +571,7 @@ class ArchiveStore {
   }
 
   /// يضيف مرفقات لوثيقة موجودة (كتاب مرفق، صورة كتاب…): تنحفظ ويه الأصل بنفس مجلد الوثيقة
-  /// «مرفق n» بالتسلسل بعد آخر مرفق.
+  /// «١، ٢…» بالتسلسل بعد آخر مرفق.
   Future<int> addAttachments(ArchiveDoc d, List<File> files) async {
     if (files.isEmpty) return 0;
     await _stage(d, files);

@@ -460,6 +460,43 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     step('archive: add options ok');
+    // جهاز الأرشيف (السكنر): مجلد يحفظ بيه السكنر كل ورقة صورة ← نيكسا يسحبها ويضيفها، والأوراق تنتقل لـ«تم نقلها لنيكسا»
+    final scanDir = Directory('${root.parent.path}/scanner_it_${DateTime.now().millisecondsSinceEpoch}')..createSync(recursive: true);
+    await (await SharedPreferences.getInstance()).setString('archive_scanner_dir', scanDir.path);
+    final docsBefore = ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length;
+    await tester.tap(find.byKey(const Key('archive_add_in')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('archive_src_scanner')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('archive_src_scanner')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('scanner_waiting')), findsOneWidget);
+    pageFile.copySync('${scanDir.path}/scan_0001.png');
+    pageFile.copySync('${scanDir.path}/scan_0002.png');
+    for (var i = 0; i < 60 && find.textContaining('(2 ورقة)').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.textContaining('(2 ورقة)'), findsOneWidget, reason: 'الورقتين وصلن من مجلد السكنر');
+    await tester.tap(find.byKey(const Key('scanner_one_doc')));
+    for (var i = 0; i < 240 && find.byKey(const Key('scanner_added')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(find.byKey(const Key('scanner_added')), findsOneWidget, reason: 'الكتاب انضاف');
+    final store2 = ArchiveCtx.current!.store;
+    expect(store2.docs.where((x) => !x.isDeleted).length, docsBefore + 1);
+    final scanned = store2.docs.where((x) => !x.isDeleted).last;
+    expect(scanned.pages.length, 2, reason: 'كتاب ويه مرفق');
+    expect(scanned.pages.every((p) => File('${store2.root.path}/$p').existsSync()), isTrue);
+    expect(scanned.pages[1].split(RegExp(r'[\\/]')).last, startsWith('١'), reason: 'المرفق باسم رقمه');
+    expect(File('${scanDir.path}/scan_0001.png').existsSync(), isFalse, reason: 'انتقلت من مجلد السكنر');
+    expect(File('${scanDir.path}/تم نقلها لنيكسا/scan_0001.png').existsSync(), isTrue, reason: 'ما انمسحت');
+    expect(find.byKey(const Key('scanner_waiting')), findsOneWidget, reason: 'يكمل يستقبل الكتاب الجاي');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    store2.trash(scanned);
+    await ArchiveCtx.current!.commit();
+    await tester.pumpAndSettle();
+    step('archive: scanner inbox ok');
     // التحديد المتعدد: ضغط مطوّل ← حذف/نقل/تحديد الكل
     await tester.longPress(find.byKey(Key('archive_doc_${doc.id}')));
     await tester.pumpAndSettle();
