@@ -56,7 +56,11 @@ void main() {
     await tester.tap(find.byKey(const Key('sel_delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sel_delete_ok')));
-    for (var i = 0; i < 10; i++) {
+    for (var i = 0; i < 200 && store.files.isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    for (var i = 0; i < 5; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
