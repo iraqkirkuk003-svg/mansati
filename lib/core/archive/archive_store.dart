@@ -756,19 +756,27 @@ class ArchiveStore {
       final read = d.readVals['ai.$f'];
       // ما قراه أصلاً: ماكو شكل غلط يتعلمه
       if (read == null || read.trim().isEmpty) continue;
-      final value = switch (f) {
-        'number' => d.number,
-        'fileRef' => d.fileRef,
-        'inRef' => d.inRef,
-        'date' => d.date,
-        'subject' => d.subject,
-        _ => d.unit,
+      final String value;
+      switch (f) {
+        case 'number':
+          value = d.number.trim();
+        case 'fileRef':
+          value = d.fileRef.trim();
+        case 'inRef':
+          value = d.inRef.trim();
+        case 'date':
+          value = d.date.trim();
+        case 'subject':
+          value = d.subject.trim();
+        default:
+          value = d.unit.trim();
       }
-          .trim();
       if (value.isEmpty) continue;
-      final same = f == 'number' || f == 'fileRef' || f == 'inRef' || f == 'date'
-          ? numberKey(read) == numberKey(value)
-          : arabicKey(read) == arabicKey(value);
+      final same = f == 'date'
+          ? (normalizeDate(read).isNotEmpty ? normalizeDate(read) : read) == (normalizeDate(value).isNotEmpty ? normalizeDate(value) : value)
+          : f == 'number' || f == 'fileRef' || f == 'inRef'
+              ? numberKey(read) == numberKey(value)
+              : arabicKey(read) == arabicKey(value);
       if (same) continue;
       list.removeWhere((x) => x.kind == d.kind.name && x.field == f && arabicKey(x.read) == arabicKey(read));
       list.add(AiFix(d.kind.name, f, read, value));

@@ -40,8 +40,9 @@ AiRead? parseAiRead(String text) {
     return null;
   }
   if (j is! Map) return null;
+  final m = j;
   String str(String k) {
-    final v = j[k];
+    final v = m[k];
     if (v == null) return '';
     if (v is String) return v.trim();
     if (v is num) return '$v';
@@ -58,9 +59,9 @@ AiRead? parseAiRead(String text) {
     ..sender = str('sender')
     ..to = str('to')
     ..gradeWord = str('grade_word');
-  final att = j['attachments'];
+  final att = m['attachments'];
   if (att is List) r.attachments = [for (final x in att) if ('$x'.trim().isNotEmpty) '$x'.trim()];
-  final u = j['unclear'];
+  final u = m['unclear'];
   if (u is List) {
     for (final x in u) {
       final k = switch ('$x'.trim()) {
