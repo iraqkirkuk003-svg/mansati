@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/archive/archive_index.dart' show formationOf;
+import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
@@ -88,6 +88,68 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     if (mounted) setState(() {});
   }
 
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  /// اسم وحدتي والتشكيل وأشكال الكتابة: ينحفظ، والصادرة بالاسم القديم تتحدّث، وكل السجلات والفهارس تنكتب من جديد.
+  Future<void> _saveOwn() async {
+    final n = s.changeOwnUnit(_own.text);
+    s.extra['formation'] = _formation.text.trim();
+    s.ownCodes = _codes.text.split('\n');
+    await widget.ctx.commit(registers: s.folders);
+    for (final y in s.years) {
+      try {
+        await writeIndex(s, y);
+      } catch (_) {}
+    }
+    _snack(n > 0 ? 'انحفظ • تحدّثت $n وثيقة صادرة وكل السجلات والفهارس' : 'انحفظ • انكتبت السجلات والفهارس من جديد');
+  }
+
+  Future<String?> _ask(String title, String label, String initial) async {
+    final c = TextEditingController(text: initial);
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(key: const Key('ref_ask_field'), controller: c, autofocus: true, decoration: InputDecoration(labelText: label)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(key: const Key('ref_ask_ok'), onPressed: () => Navigator.pop(ctx, c.text), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    return r?.trim();
+  }
+
+  Future<void> _editFolder(ArchiveFolder f) async {
+    final name = await _ask('اسم الاضبارة', 'الاسم', f.name);
+    if (name == null || name.isEmpty || !mounted) return;
+    final num = await _ask('رقم الاضبارة', 'الرقم', f.number);
+    if (num == null || num.isEmpty) return;
+    try {
+      await s.renameFolder(f, name, num);
+      await widget.ctx.commit(registers: [f]);
+      _snack('تعدّلت: مجلدها وسجلها والفهرس');
+    } on StateError catch (e) {
+      _snack(e.message);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editSection(ArchiveSection sec) async {
+    final name = await _ask('اسم القسم', 'الاسم', sec.name);
+    if (name == null || name.isEmpty) return;
+    try {
+      final fs = await s.renameSection(sec, name);
+      await widget.ctx.commit(registers: fs);
+      _snack('تعدّل القسم ومجلده');
+    } on StateError catch (e) {
+      _snack(e.message);
+    }
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
@@ -101,23 +163,14 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           IconButton(
             key: const Key('archive_own_save'),
             icon: const Icon(Icons.save_rounded),
-            onPressed: () async {
-              s.ownUnit = _own.text.trim();
-              s.extra['formation'] = _formation.text.trim();
-              s.ownCodes = _codes.text.split('\n');
-              await s.save();
-              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('انحفظ')));
-            },
+            onPressed: _saveOwn,
           ),
         ]),
         TextField(
             key: const Key('archive_formation'),
             controller: _formation,
             decoration: const InputDecoration(labelText: 'التشكيل (يطلع بعنوان فهرس الأضابير)'),
-            onSubmitted: (v) async {
-              s.extra['formation'] = v.trim();
-              await s.save();
-            }),
+            onSubmitted: (_) => _saveOwn()),
         TextField(
             key: const Key('archive_own_codes'),
             controller: _codes,
@@ -126,10 +179,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             decoration: const InputDecoration(
                 labelText: 'شلون تنكتب وحدتي بالكتب (اختصارات، سطر لكل وحدة)',
                 helperText: 'مثل «ف مش٢ ل مش٣٧». منها يعرف الكتاب الأصلي من «إلى/» و«نسخة إلى»، ويتعلمها وحده من تحدد الأصل'),
-            onSubmitted: (v) async {
-              s.ownCodes = v.split('\n');
-              await s.save();
-            }),
+            onSubmitted: (_) => _saveOwn()),
         const SizedBox(height: 8),
         TemplatesPanel(ctx: widget.ctx),
         const Divider(),
@@ -166,13 +216,21 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         ]),
         if (_year != null)
           for (final sec in s.sectionsOf(_year!)) ...[
-            Padding(padding: const EdgeInsets.only(top: 10), child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(children: [
+                Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+                IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل اسم القسم', icon: const Icon(Icons.edit_rounded, size: 18), onPressed: () => _editSection(sec)),
+              ]),
+            ),
             for (final f in s.foldersOf(sec.id))
               ListTile(
+                key: Key('ref_folder_${f.id}'),
                 dense: true,
                 title: Text(f.name),
-                subtitle: Text('رقم ${rtlNumber(f.number)}'),
+                subtitle: Text('رقم ${rtlNumber(f.number)} • اضغط للتعديل'),
                 trailing: Text('${s.approvedOf(f).length} وثيقة'),
+                onTap: () => _editFolder(f),
               ),
           ],
       ]),

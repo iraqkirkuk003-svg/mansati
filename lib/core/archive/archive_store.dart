@@ -522,6 +522,62 @@ class ArchiveStore {
     _log('تعديل اضبارة', '$name - $number');
   }
 
+  /// تغيير اسم القسم: مجلده ينتقل ويا كل الاضابير والوثائق والنماذج الخاصة. يرجع اضابيره (لإعادة كتابة سجلاتها).
+  Future<List<ArchiveFolder>> renameSection(ArchiveSection sec, String name) async {
+    name = name.trim();
+    if (name.isEmpty) throw StateError('اكتب اسم القسم');
+    if (sections.any((s) => s.id != sec.id && s.yearId == sec.yearId && arabicKey(s.name) == arabicKey(name))) {
+      throw StateError('القسم «$name» موجود بهذي السنة');
+    }
+    final y = '${yearOf(sec).year}';
+    final oldPath = _sep(y, safeName(sec.name));
+    sec.name = name;
+    final newPath = _sep(y, safeName(name));
+    final mine = folders.where((f) => f.sectionId == sec.id).toList();
+    if (oldPath != newPath) {
+      final oldDir = dir(oldPath);
+      if (await oldDir.exists()) {
+        final target = dir(newPath);
+        if (await target.exists()) {
+          // مجلد بنفس الاسم موجود: كل وثيقة تنتقل لحالها
+          for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
+            await place(d);
+          }
+        } else {
+          await oldDir.rename(target.path);
+          for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
+            for (var i = 0; i < d.pages.length; i++) {
+              if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+            }
+          }
+        }
+      }
+      for (final f in mine) {
+        if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+      }
+    }
+    _log('تعديل قسم', name);
+    return mine;
+  }
+
+  /// تغيير اسم وحدتي: الصادرة الي انكتب بيها الاسم القديم تتحدّث للاسم الجديد. يرجع عددها.
+  int changeOwnUnit(String name) {
+    name = name.trim();
+    final old = ownUnit.trim();
+    ownUnit = name;
+    if (old.isEmpty || arabicKey(old) == arabicKey(name)) return 0;
+    var n = 0;
+    for (final d in docs) {
+      if (d.kind == DocKind.outgoing && arabicKey(d.unit) == arabicKey(old)) {
+        d.unit = name;
+        n++;
+      }
+    }
+    // الاسم القديم ما ينحفظ كشكل لوحدتي (ممكن كان غلط، مثل اسم اللواء بدل الفوج)
+    _log('تغيير اسم وحدتي', '«$old» ← «$name» ($n وثيقة صادرة)');
+    return n;
+  }
+
   /// اضابير قديمة انكتب رقمها ويا الاسم (مثل «نقل وتعيين الضباط ١/٢/١»): يتصلّح لرقم بس.
   /// يرجع الاضابير الي تصلّحت (حتى تنكتب سجلاتها من جديد).
   Future<List<ArchiveFolder>> fixFolderNumbers() async {

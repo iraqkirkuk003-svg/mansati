@@ -821,5 +821,30 @@ void main() {
     s.approve(a);
     expect(s.approvedOf(f).length, 2);
   });
-}
 
+  test('تغيير المراجع: اسم القسم ينقل مجلده ووثائقه، واسم وحدتي يحدّث الصادرة القديمة', () async {
+    final s = await ArchiveStore.open(root);
+    final sep = Platform.pathSeparator;
+    s.ownUnit = 'لواء غلط';
+    final sec = s.addSection(s.addYear(2026).id, 'الادارة');
+    final f = s.addFolder(sec.id, 'عام', '47/1');
+    final out = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
+    final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '5', unit: 'السرية الأولى');
+    expect(out.unit, 'لواء غلط');
+    final moved = await s.renameSection(sec, 'الإدارة والقلم');
+    expect(moved, [f]);
+    expect(s.folderPath(f), startsWith('2026${sep}الإدارة والقلم$sep'));
+    for (final d in [out, inc]) {
+      expect(d.pages.first, startsWith(s.folderPath(f)));
+      for (final p in d.pages) {
+        expect(File('${root.path}$sep$p').existsSync(), isTrue);
+      }
+    }
+    expect(Directory('${root.path}${sep}2026${sep}الادارة').existsSync(), isFalse);
+    expect(() => s.renameSection(sec, ''), throwsStateError);
+    expect(s.changeOwnUnit('فوج المثال الأول'), 1);
+    expect(out.unit, 'فوج المثال الأول');
+    expect(inc.unit, 'السرية الأولى', reason: 'الواردة ما تتغير');
+    expect(s.ownCodes, isNot(contains('لواء غلط')), reason: 'الاسم الغلط ما يتعلمه');
+  });
+}
