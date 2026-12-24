@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/xlsx_builder.dart';
 import 'package:nexa/features/archive/folder_screen.dart' show routeAndApprove;
 
 /// إضافة مجموعة كتب مرة وحدة (السكنر أو الإضافة الجماعية): كل كتاب ينحفظ باضبارته، والي مو لهاي
@@ -105,5 +107,46 @@ void main() {
     expect(c.status, isNot(DocStatus.approved), reason: 'نفس الجهة ونفس الرقم');
     expect(out.status, DocStatus.approved, reason: 'صادر، ترقيم منفصل');
     expect(s.duplicatesOf(out), isNotEmpty, reason: 'التنبيه يبقى بشاشة الوثيقة');
+  });
+
+  test('ملف الأرشيف تلف: يفتح من النسخة السابقة وما يضيع شي', () async {
+    await letter('500', '٤٥');
+    await s.save();
+    await s.save(); // الحفظ الثاني يسوي النسخة السابقة (.bak)
+    final db = File('${root.path}/.nexa_archive/archive.json');
+    expect(db.existsSync(), isTrue);
+    db.writeAsStringSync('{"years": [ مقطوع');
+    final again = await ArchiveStore.open(root);
+    expect(again.docs.map((d) => d.number), contains('500'));
+    expect(again.folders.length, 3);
+    expect(root.listSync(recursive: true).any((e) => e.path.contains('archive.json.broken_')), isTrue, reason: 'التالف ينحفظ جانب');
+  });
+
+  test('نموذج خاص لسجل أرقام الكتب: يتعلم أعمدته بأي ترتيب (اسم الاضبارة ما ينخلط ويه رقمها)، والرجوع للجاهز', () async {
+    final a = await letter('600', '٤٥');
+    s.approve(a);
+    // نموذج المستخدم: أعمدة بترتيب ثاني، وبيه عنوان فوك الجدول
+    final tpl = buildXlsx([
+      ('السجل', [
+        ['سجل الصادر لسنة ٢٠٢٦'],
+        ['رقم الاضبارة', 'اسم الاضبارة', 'الموضوع', 'رقم الكتاب', 'تاريخ الكتاب', 'ت'],
+      ])
+    ]);
+    final m = detectTemplate('سجلي.xlsx', tpl)!;
+    expect(m.cols['folderName'], 1);
+    expect(m.cols['fileRef'], 0);
+    expect(m.cols['seq'], 5);
+    await attachBookTemplate(s, DocKind.outgoing, 'سجلي.xlsx', tpl, m);
+    final files = await writeSectionBooks(s, s.sectionOf(f45));
+    final out = loadTableFile('x.xlsx', files.first.readAsBytesSync()).sheets.first.rows;
+    expect(out[0][0], 'سجل الصادر لسنة ٢٠٢٦', reason: 'عنوان النموذج باقي');
+    expect(out[2][1], 'تعاميم');
+    expect(westernDigits(plainNumber(out[2][0])), '45');
+    expect(out[2][2], 'موضوع 600');
+    expect(westernDigits(plainNumber(out[2][3])), '600');
+    expect(westernDigits(out[2][5]), '1');
+    detachBookTemplate(s, DocKind.outgoing);
+    final back = await writeSectionBooks(s, s.sectionOf(f45));
+    expect(loadTableFile('x.xlsx', back.first.readAsBytesSync()).sheets.first.rows.first, sectionBookHeader);
   });
 }

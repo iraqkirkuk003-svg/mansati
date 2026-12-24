@@ -87,6 +87,7 @@ const templateFields = {
   'date': 'تاريخ الوثيقة',
   'subject': 'موضوع الوثيقة',
   'kind': 'النوع (صادرة/واردة)',
+  'folderName': 'اسم الاضبارة',
   'fileRef': 'رقم الاضبارة',
 };
 
@@ -254,7 +255,16 @@ class ArchiveStore {
     await root.create(recursive: true);
     final f = s._dbFile;
     if (await f.exists()) {
-      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      // الملف تلف (مثلاً القرص امتلى وقت الحفظ): نفتح النسخة السابقة بدل ما ينقفل الأرشيف
+      Map<String, dynamic> j;
+      try {
+        j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      } catch (e) {
+        final bak = File('${f.path}.bak');
+        if (!await bak.exists()) rethrow;
+        j = jsonDecode(await bak.readAsString()) as Map<String, dynamic>;
+        await f.copy('${f.path}.broken_${DateTime.now().millisecondsSinceEpoch}');
+      }
       s.years.addAll([for (final x in j['years'] ?? []) ArchiveYear.fromJson(x)]);
       s.sections.addAll([for (final x in j['sections'] ?? []) ArchiveSection.fromJson(x)]);
       s.folders.addAll([for (final x in j['folders'] ?? []) ArchiveFolder.fromJson(x)]);
@@ -290,7 +300,12 @@ class ArchiveStore {
     await tmp.rename(f.path);
   }
 
-  void _log(String action, String details) => log.add(LogEntry(DateTime.now(), action, details));
+  /// سجل العمليات: آخر ٢٠٠٠٠ عملية (سنين من الشغل) حتى الحفظ يبقى سريع.
+  static const logKept = 20000;
+  void _log(String action, String details) {
+    log.add(LogEntry(DateTime.now(), action, details));
+    if (log.length > logKept + 500) log.removeRange(0, log.length - logKept);
+  }
 
   // ───────── السنوات والأقسام والاضبارات ─────────
 

@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
@@ -58,6 +59,33 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لكل وثائق صنف $scope. السابق محفوظ.';
 }
 
+/// نموذج «سجل أرقام الكتب» (إكسل أو وورد) للصادرة أو الواردة: يفهم أعمدته (ويتعلم من تصحيحك)،
+/// وكل سجلات الأقسام تنكتب بيه من جديد.
+Future<String?> pickBookTemplate(BuildContext context, ArchiveCtx c, DocKind kind) async {
+  final s = c.store;
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج سجل أرقام الكتب');
+  final p = picked.firstOrNull;
+  if (p == null || !context.mounted) return null;
+  final bytes = await p.readAsBytes();
+  TemplateMap? m;
+  try {
+    m = detectTemplate(p.name, bytes, learned: learnedHeaders(s));
+  } catch (e) {
+    return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
+  }
+  if (m == null) return 'ما لكينا جدول بعناوين بالنموذج';
+  if (!context.mounted) return null;
+  final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
+  if (ok == null) return null;
+  learnHeaders(s, templateHeaders(p.name, bytes, ok), ok);
+  await attachBookTemplate(s, kind, p.name, bytes, ok);
+  await s.save();
+  for (final sec in s.sections) {
+    await writeSectionBooks(s, sec);
+  }
+  return 'اعتمد «${p.name}» لسجل أرقام الكتب ${kind == DocKind.outgoing ? 'الصادرة' : 'الواردة'}، وانكتبت كل السجلات بيه. السابق محفوظ.';
+}
+
 String? _gradeIn(String name) {
   final m = RegExp(r'صنف\s*\(?\s*([أابج])').firstMatch(name);
   if (m == null) return null;
@@ -109,14 +137,26 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
   Widget build(BuildContext context) {
     final reg = gradeTemplates(s);
     final idx = indexTemplates(s);
-    Widget row(Key key, String lead, String title, String sub, VoidCallback onTap) => ListTile(
+    // «تغيير» يختار نموذج جديد (يتعلم أعمدته)، و«↺» يرجع للافتراضي (إذا انتغيّر)
+    Widget row(Key key, String lead, String title, String sub, VoidCallback onTap, {VoidCallback? reset}) => ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
               radius: 16, child: lead == '★' ? const Icon(Icons.star_rounded, size: 18) : Text(lead, style: const TextStyle(fontWeight: FontWeight.w800))),
           title: Text(title),
           subtitle: Text(sub),
-          trailing: OutlinedButton.icon(key: key, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const Text('تغيير'), onPressed: onTap),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (reset != null)
+              IconButton(key: Key('${(key as ValueKey).value}_reset'), tooltip: 'رجوع للافتراضي', icon: const Icon(Icons.restart_alt_rounded), onPressed: reset),
+            OutlinedButton.icon(key: key, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const Text('تغيير'), onPressed: onTap),
+          ]),
         );
+    Future<String?> rewriteAll(String msg) async {
+      await widget.ctx.commit(registers: s.folders);
+      for (final y in s.years) {
+        await writeIndex(s, y);
+      }
+      return msg;
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FormGroup(
         title: 'نماذج الترحيل حسب الصنف',
@@ -124,7 +164,39 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
         subtitle: 'كل وثيقة تنكتب بسجل صنفها. الاضبارة الي إلها نموذج خاص تبقى عليه.',
         children: [
           for (final g in ArchiveStore.grades)
-            row(Key('tpl_reg_$g'), g, 'صنف $g', _name(reg[g]?.file), () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g))),
+            row(Key('tpl_reg_$g'), g, 'صنف $g', _name(reg[g]?.file), () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g)),
+                reset: reg[g] == null || (g == 'ج' && reg[g]!.file.endsWith('نموذج ترحيل صنف ج.xlsx'))
+                    ? null
+                    : () => _do(() async {
+                          detachGradeTemplate(s, g);
+                          // صنف ج يرجع لنموذج الترحيل الرسمي المرفق ويا البرنامج
+                          if (g == 'ج') {
+                            final b = (await rootBundle.load('assets/templates/register_c.xlsx')).buffer.asUint8List();
+                            final m = detectTemplate('نموذج ترحيل صنف ج.xlsx', b);
+                            if (m != null) await attachGradeTemplate(s, 'ج', 'نموذج ترحيل صنف ج.xlsx', b, m);
+                          }
+                          return rewriteAll('صنف $g رجع للنموذج الأصلي، وانكتبت السجلات من جديد');
+                        })),
+        ],
+      ),
+      FormGroup(
+        title: 'نموذج سجل أرقام الكتب',
+        icon: Icons.menu_book_rounded,
+        subtitle: 'لكل قسم سجل للصادرة وسجل للواردة. تكدر تختار نموذجك (إكسل أو وورد) ويتعلم أعمدته، أو يبقى الجدول الجاهز.',
+        children: [
+          for (final k in DocKind.values)
+            row(Key('tpl_book_${k.name}'), k == DocKind.outgoing ? 'ص' : 'و', k == DocKind.outgoing ? 'الكتب الصادرة' : 'الكتب الواردة',
+                bookTemplate(s, k) == null ? 'الجدول الجاهز' : _name(bookTemplate(s, k)!.file), () => _do(() => pickBookTemplate(context, widget.ctx, k)),
+                reset: bookTemplate(s, k) == null
+                    ? null
+                    : () => _do(() async {
+                          detachBookTemplate(s, k);
+                          await s.save();
+                          for (final sec in s.sections) {
+                            await writeSectionBooks(s, sec);
+                          }
+                          return 'رجع للجدول الجاهز';
+                        })),
         ],
       ),
       FormGroup(

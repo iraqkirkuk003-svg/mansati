@@ -30,6 +30,8 @@ const _keywords = {
   ],
   // عمود الملاحظات: ينقرا منه صادرة/واردة وقت التعلم من سجل معبّى، بس ما ينكتب بيه شي بالترحيل
   'kind': ['النوع', 'نوع الوثيقة', 'صادر/وارد', 'صادرة/واردة', 'الملاحظات', 'ملاحظات'],
+  // اسم الاضبارة قبل رقمها (حتى «اسم الاضبارة» ما ينحسب رقم)
+  'folderName': ['اسم الاضبارة'],
   'fileRef': ['رقم الاضبارة', 'الاضبارة', 'اضبارة'],
 };
 
@@ -96,6 +98,7 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
       // الملاحظات تبقى فارغة (طلب عباس 24 ديسمبر 2026: ما ينكتب بيها صادرة/واردة)
       'kind' => '',
       'fileRef' => rtlNumber(indicDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
+      'folderName' => s.folderOf(d).name,
       _ => '',
     };
 
@@ -612,6 +615,9 @@ Future<void> attachGradeTemplate(ArchiveStore s, String grade, String name, Uint
   _saveGradeTemplates(s, {...gradeTemplates(s), grade: map});
 }
 
+/// نموذج الصنف يرجع للنموذج الافتراضي.
+void detachGradeTemplate(ArchiveStore s, String grade) => _saveGradeTemplates(s, {...gradeTemplates(s)}..remove(grade));
+
 /// يشيل نموذج الاضبارة الخاص (ترجع تستخدم نماذج الأصناف العامة).
 void detachFolderTemplate(ArchiveFolder f) => f.template = TemplateMap();
 
@@ -660,20 +666,62 @@ List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind k
   ];
 }
 
+/// نموذج سجل أرقام الكتب الي اختاره المستخدم (للصادرة أو الواردة). null = الجدول الجاهز.
+TemplateMap? bookTemplate(ArchiveStore s, DocKind kind) {
+  final j = ((s.extra['bookTemplates'] as Map?) ?? {})[kind.name];
+  return j == null ? null : TemplateMap.fromJson(Map<String, dynamic>.from(j as Map));
+}
+
+/// يعتمد نموذج لسجل أرقام الكتب (نسخته تنحفظ بالأرشيف، والسابق يبقى باسم مؤرخ).
+Future<void> attachBookTemplate(ArchiveStore s, DocKind kind, String name, Uint8List bytes, TemplateMap map) async {
+  map.file = await _storeTemplate(s, 'نماذج${Platform.pathSeparator}سجل أرقام الكتب', name, bytes);
+  s.extra['bookTemplates'] = {...((s.extra['bookTemplates'] as Map?) ?? {}), kind.name: map.toJson()};
+}
+
+/// يرجع للجدول الجاهز.
+void detachBookTemplate(ArchiveStore s, DocKind kind) {
+  final m = {...((s.extra['bookTemplates'] as Map?) ?? {})}..remove(kind.name);
+  s.extra['bookTemplates'] = m;
+}
+
+/// كتب السجل المرحّلة بالترتيب (نفس [sectionBookRows]).
+List<ArchiveDoc> sectionBookDocs(ArchiveStore s, ArchiveSection sec, DocKind kind) {
+  final folderIds = {for (final f in s.foldersOf(sec.id)) f.id};
+  return s.docs
+      .where((d) => folderIds.contains(d.folderId) && d.kind == kind && !d.isDeleted && d.status == DocStatus.approved)
+      .toList()
+    ..sort((a, b) {
+      final c = a.approvedAt!.compareTo(b.approvedAt!);
+      return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+    });
+}
+
 /// يكتب السجلين (صادرة + واردة) بمجلد القسم. ينحدّثون بعد كل ترحيل/حذف/نقل.
+/// إذا انختار نموذج للسجل ينكتب بنفس النموذج وتنسيقه (إكسل أو وورد)، والا الجدول الجاهز.
 Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
   final out = <File>[];
+  final sep = Platform.pathSeparator;
   for (final k in DocKind.values) {
-    final f = File('${s.root.path}${Platform.pathSeparator}${sectionBookPath(s, sec, k)}');
+    var path = '${s.root.path}$sep${sectionBookPath(s, sec, k)}';
+    final m = bookTemplate(s, k);
+    final tplFile = m == null ? null : File('${s.root.path}$sep${m.file}');
+    Uint8List bytes;
+    if (m != null && tplFile != null && await tplFile.exists()) {
+      bytes = renderRegister(s, sectionBookDocs(s, sec, k), m, await tplFile.readAsBytes());
+      if (isDocxTemplate(m.file)) path = '${path.substring(0, path.length - 5)}.docx';
+    } else {
+      bytes = buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))]);
+    }
+    final f = File(path);
     await f.parent.create(recursive: true);
-    await f.writeAsBytes(buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))]), flush: true);
+    await f.writeAsBytes(bytes, flush: true);
     out.add(f);
   }
   // سجلات بالاسم القديم (القسم تغيّر اسمه) تنشال
   final dir = out.first.parent;
   final keep = {for (final o in out) o.path};
   await for (final e in dir.list()) {
-    if (e is File && !keep.contains(e.path) && e.uri.pathSegments.last.startsWith('سجل أرقام الكتب ') && e.path.endsWith('.xlsx')) {
+    if (e is File && !keep.contains(e.path) && e.uri.pathSegments.last.startsWith('سجل أرقام الكتب ') && (e.path.endsWith('.xlsx') || e.path.endsWith('.docx'))) {
       try {
         await e.delete();
       } catch (_) {}
