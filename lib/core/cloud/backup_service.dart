@@ -8,7 +8,7 @@ import 'google_account.dart';
 import 'google_config.dart';
 
 /// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة ومفاتيح Google).
-const backupSettingsKeys = ['theme_mode', 'id_templates_v1', 'persons_v1'];
+const backupSettingsKeys = ['theme_mode', 'theme_warm', 'id_templates_v1', 'persons_v1'];
 
 const kAutoDrive = 'auto_drive_backup';
 const kLastDrive = 'last_drive_backup';

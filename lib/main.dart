@@ -89,7 +89,7 @@ class _MansatiAppState extends State<MansatiApp> {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: buildTheme(Brightness.light),
+          theme: buildTheme(Brightness.light, warm: state.warmTheme),
           darkTheme: buildTheme(Brightness.dark),
           themeMode: state.themeMode,
           // أندرويد 15+ يرسم البرنامج تحت شريط التنقل السفلي: نحجز مكانه حتى آخر سطر بكل قائمة يبين

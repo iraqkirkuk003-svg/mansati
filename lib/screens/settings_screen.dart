@@ -138,27 +138,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
           const _Header('المظهر'),
-          RadioListTile<ThemeMode>(
-            value: ThemeMode.system,
-            groupValue: state.themeMode,
-            onChanged: (v) => state.setThemeMode(v!),
-            title: const Text('حسب الجهاز'),
-            secondary: const Icon(Icons.brightness_auto_rounded),
-          ),
-          RadioListTile<ThemeMode>(
-            value: ThemeMode.light,
-            groupValue: state.themeMode,
-            onChanged: (v) => state.setThemeMode(v!),
-            title: const Text('فاتح'),
-            secondary: const Icon(Icons.light_mode_rounded),
-          ),
-          RadioListTile<ThemeMode>(
-            value: ThemeMode.dark,
-            groupValue: state.themeMode,
-            onChanged: (v) => state.setThemeMode(v!),
-            title: const Text('داكن'),
-            secondary: const Icon(Icons.dark_mode_rounded),
-          ),
+          // ثلاث ألوان: ليلي، الحالي، خاكي (بيج وبني)
+          for (final (v, name, icon) in [
+            ('dark', 'ليلي', Icons.dark_mode_rounded),
+            ('light', 'الحالي (نيلي فاتح)', Icons.light_mode_rounded),
+            ('khaki', 'خاكي (بيج وبني)', Icons.palette_rounded),
+          ])
+            RadioListTile<String>(
+              key: Key('appearance_$v'),
+              value: v,
+              groupValue: state.appearance,
+              onChanged: (x) => state.setAppearance(x!),
+              title: Text(name),
+              secondary: Icon(icon),
+            ),
           const Divider(),
           const _Header('القفل والأمان'),
           // تبين بس بجهاز المطور (بعد دخوله)

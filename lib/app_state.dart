@@ -12,12 +12,14 @@ import 'core/owner_lock.dart';
 class AppState extends ChangeNotifier {
   AppState(this._prefs) {
     _themeMode = ThemeMode.values[_prefs.getInt(_kTheme) ?? ThemeMode.system.index];
+    _warm = _prefs.getBool(_kWarm) ?? false;
     _pinHash = _prefs.getString(_kPin);
     _biometricEnabled = _prefs.getBool(_kBio) ?? false;
     _onboarded = _prefs.getBool(_kOnboarded) ?? false;
   }
 
   static const _kTheme = 'theme_mode';
+  static const _kWarm = 'theme_warm';
   static const _kPin = 'pin_hash';
   static const _kBio = 'biometric_enabled';
   static const _kOnboarded = 'onboarded';
@@ -26,6 +28,7 @@ class AppState extends ChangeNotifier {
   final SharedPreferences _prefs;
 
   late ThemeMode _themeMode;
+  late bool _warm;
   String? _pinHash;
   late bool _biometricEnabled;
   late bool _onboarded;
@@ -92,6 +95,18 @@ class AppState extends ChangeNotifier {
     _themeMode = mode;
     await _prefs.setInt(_kTheme, mode.index);
     notifyListeners();
+  }
+
+  /// الشكل الخاكي (بيج وبني) للوضع الفاتح.
+  bool get warmTheme => _warm;
+
+  /// الألوان الثلاثة: 'dark' ليلي، 'light' الحالي، 'khaki' خاكي.
+  String get appearance => _themeMode == ThemeMode.dark ? 'dark' : (_warm ? 'khaki' : 'light');
+
+  Future<void> setAppearance(String v) async {
+    _warm = v == 'khaki';
+    await _prefs.setBool(_kWarm, _warm);
+    await setThemeMode(v == 'dark' ? ThemeMode.dark : ThemeMode.light);
   }
 
   static String _hash(String pin) =>

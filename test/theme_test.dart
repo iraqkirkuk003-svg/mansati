@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/theme.dart';
@@ -36,5 +38,28 @@ void main() {
       final ratio = (bg > fg ? (bg + 0.05) / (fg + 0.05) : (fg + 0.05) / (bg + 0.05));
       expect(ratio, greaterThan(4.5), reason: 'تباين كافي للقراءة');
     }
+  });
+
+  test('الشكل الخاكي (بيج وبني): الكتابة والأزرار تنقرا زين (تباين ٤.٥ وأكثر)، والليلي ما يتغير', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final x = lum(a), y = lum(b);
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    final k = buildTheme(Brightness.light, warm: true);
+    final s = k.colorScheme;
+    expect(s.surface, const Color(0xFFFAF4E8));
+    expect(ratio(s.onSurface, s.surface), greaterThanOrEqualTo(7));
+    expect(ratio(s.onSurfaceVariant, s.surface), greaterThanOrEqualTo(4.5));
+    expect(ratio(s.onPrimary, s.primary), greaterThanOrEqualTo(4.5));
+    expect(ratio(Colors.white, k.filledButtonTheme.style!.backgroundColor!.resolve({})!), greaterThanOrEqualTo(4.5));
+    expect(ratio(s.error, s.surface), greaterThanOrEqualTo(4.5), reason: 'التنبيهات واضحة');
+    expect(buildTheme(Brightness.dark, warm: true).colorScheme.surface, buildTheme(Brightness.dark).colorScheme.surface);
+    expect(buildTheme(Brightness.light).colorScheme.surface, isNot(s.surface));
   });
 }

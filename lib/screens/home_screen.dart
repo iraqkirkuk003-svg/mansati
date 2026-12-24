@@ -218,7 +218,7 @@ class _Hero extends StatelessWidget {
           gradient: LinearGradient(
             begin: AlignmentDirectional.topStart,
             end: AlignmentDirectional.bottomEnd,
-            colors: brandGradient(dark),
+            colors: brandGradient(dark, warm: AppScope.of(context).warmTheme),
           ),
           boxShadow: [
             BoxShadow(color: cs.primary.withValues(alpha: dark ? 0.12 : 0.22), blurRadius: 22, offset: const Offset(0, 8)),

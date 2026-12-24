@@ -6,16 +6,26 @@ const brandViolet = Color(0xFF8B5CF6); // بنفسجي
 const brandCyan = Color(0xFF22B5E8); // لمسة سماوية
 
 /// تدرّج الواجهة (اللوحة العلوية وغيرها).
-List<Color> brandGradient(bool dark) =>
-    dark ? const [Color(0xFF3730A3), Color(0xFF6D28D9)] : const [Color(0xFF4F46E5), Color(0xFF8B5CF6)];
+List<Color> brandGradient(bool dark, {bool warm = false}) => dark
+    ? const [Color(0xFF3730A3), Color(0xFF6D28D9)]
+    : warm
+        ? const [Color(0xFF7A5518), Color(0xFFB0843A)]
+        : const [Color(0xFF4F46E5), Color(0xFF8B5CF6)];
+
+/// شكل «بيج وبني» (ورقي هادئ) للوضع الفاتح — اختيار عباس 24 ديسمبر 2026. الألوان متفحوصة تباين
+/// (الكتابة على الخلفية ٤.٥:١ وأكثر) حتى الأزرار والتنبيهات تنقرا زين. الليلي يبقى نفسه.
+const warmPrimary = Color(0xFF7A5518);
+const _warmVivid = Color(0xFF85601F);
+const _warmBg = Color(0xFFFAF4E8);
 
 const _darkBg = Color(0xFF0B0F1E); // كحلي عميق
 const _darkCard = Color(0xFF141A2E);
 const _lightBg = Color(0xFFF5F6FB);
 
-ThemeData buildTheme(Brightness brightness) {
+ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
+  final w = warm && !dark;
+  final indigo = ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
     // اللون الأساسي للكتابة والأيقونات: فاتح وواضح على الخلفية الغامقة
     primary: dark ? const Color(0xFFA5A3FF) : const Color(0xFF4F46E5),
     onPrimary: dark ? const Color(0xFF14123F) : Colors.white,
@@ -31,8 +41,30 @@ ThemeData buildTheme(Brightness brightness) {
     surfaceContainerHighest: dark ? const Color(0xFF242C46) : const Color(0xFFE5E7F3),
     outlineVariant: dark ? const Color(0xFF2E3654) : const Color(0xFFD9DCEC),
   );
-  // لون التحديد والأزرار المعبّأة: نيلي حيوي والكتابة فوقه بيضة (بالوضعين)
-  const vivid = Color(0xFF5850EC);
+  final scheme = !w
+      ? indigo
+      : ColorScheme.fromSeed(seedColor: warmPrimary, brightness: Brightness.light).copyWith(
+          primary: warmPrimary,
+          onPrimary: Colors.white,
+          primaryContainer: const Color(0xFFF1E2C2),
+          onPrimaryContainer: const Color(0xFF3D2A08),
+          secondary: const Color(0xFF8C5A1E),
+          tertiary: const Color(0xFF2F6B5A),
+          onSurface: const Color(0xFF34250F),
+          onSurfaceVariant: const Color(0xFF5E4A2C),
+          surface: _warmBg,
+          surfaceContainerLowest: const Color(0xFFFFFCF6),
+          surfaceContainerLow: const Color(0xFFFCF7EE),
+          surfaceContainer: const Color(0xFFFDF9F1),
+          surfaceContainerHigh: const Color(0xFFF2E6CF),
+          surfaceContainerHighest: const Color(0xFFEADBBE),
+          outline: const Color(0xFF8E7754),
+          outlineVariant: const Color(0xFFD8C39C),
+          error: const Color(0xFFB3261E),
+          errorContainer: const Color(0xFFF9DAD5),
+        );
+  // لون التحديد والأزرار المعبّأة والكتابة فوقه بيضة (نيلي، أو بني بالشكل الدافي)
+  final vivid = w ? _warmVivid : const Color(0xFF5850EC);
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -164,7 +196,7 @@ ThemeData buildTheme(Brightness brightness) {
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : null),
     ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: vivid, foregroundColor: Colors.white),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: vivid, foregroundColor: Colors.white),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: scheme.primary,
       linearTrackColor: scheme.primary.withValues(alpha: 0.15),
