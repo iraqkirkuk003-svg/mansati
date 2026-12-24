@@ -70,6 +70,8 @@ LineTranslator groqTranslator(GroqClient ai, {required bool toArabic, void Funct
           t = (await _translateBatch(ai, [masks[k].$1], toArabic)).single;
           if (!_hasAllMarks(t, masks[k].$2.length)) t = masks[k].$1;
         }
+        // للعربي: الأرقام هندية مثل الوورد (١، ٣)، بس الي لاصقة بكلمة إنجليزية (COVID-19، 3D) والروابط تبقى
+        if (toArabic) t = arabicIndicDigits(t.replaceAllMapped(RegExp(r'\[\[\s*(\d+)\s*\]\]'), (m) => '[[${m[1]}]]'));
         cache[batch[k]] = unmaskPlaceholders(t, masks[k].$2);
       }
       done += batch.length;
@@ -102,6 +104,14 @@ String unmaskPlaceholders(String s, List<String> kept) =>
     s.replaceAllMapped(RegExp(r'\[\[\s*(\d+)\s*\]\]'), (m) {
       final i = int.parse(m[1]!);
       return i < kept.length ? kept[i] : m[0]!;
+    });
+
+/// أرقام إنجليزية ← عربية (٠-٩)، إلا الرقم الملاصق لحرف لاتيني (COVID-19، 3D، A4) أو رموز [[n]] المحمية.
+String arabicIndicDigits(String s) => s.replaceAllMapped(RegExp(r'[A-Za-z0-9\-_./:\[\]]+'), (m) {
+      final w = m[0]!;
+      // كلمة بيها حرف إنجليزي (COVID-19، 3D، A4) أو رمز محمي [[0]]: تبقى مثل ما هي
+      if (RegExp(r'[A-Za-z\[\]]').hasMatch(w)) return w;
+      return w.replaceAllMapped(RegExp(r'\d'), (d) => String.fromCharCode(0x0660 + d[0]!.codeUnitAt(0) - 0x30));
     });
 
 /// تعليمات الترجمة. الكلمات العادية المكتوبة بحروف كبيرة (DATA، READ، PRACTICE على رسمة) تترجم؛

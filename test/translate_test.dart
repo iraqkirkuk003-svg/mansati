@@ -121,4 +121,11 @@ void main() {
     expect(p, contains('AI, PDF, USB'));
     expect(p, contains('["DATA","AI","READ"]'));
   });
+
+  test('الترجمة للعربي: الأرقام هندية، والملاصقة لإنجليزي والرموز المحمية تبقى', () {
+    expect(arabicIndicDigits('1. ضع هدفاً • 3 صفحات • 2026/12/24'), '١. ضع هدفاً • ٣ صفحات • ٢٠٢٦/١٢/٢٤');
+    expect(arabicIndicDigits('فيروس COVID-19 وطباعة 3D على ورق A4'), 'فيروس COVID-19 وطباعة 3D على ورق A4');
+    expect(arabicIndicDigits('راجع [[0]] و[[12]]'), 'راجع [[0]] و[[12]]');
+    expect(arabicIndicDigits('3.5 كغم'), '٣.٥ كغم');
+  });
 }
