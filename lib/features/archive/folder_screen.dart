@@ -316,6 +316,8 @@ class _FolderScreenState extends State<FolderScreen> {
     // التوزيع على الاضابير والترحيل التلقائي (السكنر)
     final touched = <ArchiveFolder>{widget.folder};
     var approved = 0, routed = 0;
+    // تنبيهات الاضبارة: كتاب مو لهاي الاضبارة (انحفظ باضبارته، أو اضبارته ما موجودة فموقوف)
+    final alerts = <String>[];
     if (route || autoApprove) {
       final yearId = s.yearOf(s.sectionOf(widget.folder)).id;
       final yearFolders = s.foldersOfYear(yearId).toList();
@@ -332,6 +334,11 @@ class _FolderScreenState extends State<FolderScreen> {
             if (target != null && target.id != d.folderId) {
               await s.updateDoc(d, folder: target);
               routed++;
+              alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} مو هاي الاضبارة ← انحفظ باضبارته «${target.name}»');
+            } else if (target == null) {
+              // اضبارته ما موجودة: يبقى هنا موقوف (ما يترحّل) لحد ما تسويها أو تنقله
+              d.doubts.add('folder');
+              alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} وما عندك اضبارة بهالرقم ← موقوف هنا وما يترحّل لحد ما تسوي الاضبارة وتنقله');
             }
           }
           touched.add(s.folderOf(d));
@@ -358,6 +365,18 @@ class _FolderScreenState extends State<FolderScreen> {
         ? ' • ترحّلت تلقائياً $approved${routed > 0 ? ' • انحفظت $routed باضابيرها' : ''} • تحتاج مراجعة ${ok - approved}'
         : ' (جديدة: راجعها واعتمدها)';
     _snack('انضافت $ok وثيقة ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    if (alerts.isNotEmpty && mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('archive_folder_alert'),
+          icon: const Icon(Icons.warning_amber_rounded),
+          title: const Text('كتب مو لهاي الاضبارة'),
+          content: SingleChildScrollView(child: Text(alerts.join('\n\n'))),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+        ),
+      );
+    }
     return ok;
   }
 
