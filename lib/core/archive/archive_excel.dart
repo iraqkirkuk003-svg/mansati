@@ -620,3 +620,64 @@ Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8L
   map.file = await _storeTemplate(s, '${s.folderPath(f)}${Platform.pathSeparator}نماذج', name, bytes);
   f.template = map;
 }
+
+// ───────── سجل أرقام الكتب لكل قسم (صادرة وحده، واردة وحده) ─────────
+
+/// أعمدة سجل أرقام الكتب (طلب عباس 24 ديسمبر 2026).
+const sectionBookHeader = ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'الملاحظات'];
+
+/// مكانه: مجلد القسم نفسه.
+String sectionBookPath(ArchiveStore s, ArchiveSection sec, DocKind kind) {
+  final sep = Platform.pathSeparator;
+  final label = kind == DocKind.outgoing ? 'الصادرة' : 'الواردة';
+  return '${s.yearOf(sec).year}$sep${safeName(sec.name)}$sep${safeName('سجل أرقام الكتب $label - ${sec.name}')}.xlsx';
+}
+
+/// صفوف السجل: كل كتاب مرحّل (معتمد) بكل اضابير القسم، بتسلسل الترحيل. الملاحظات = اضبارته.
+List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind kind) {
+  final folderIds = {for (final f in s.foldersOf(sec.id)) f.id};
+  final list = s.docs
+      .where((d) => folderIds.contains(d.folderId) && d.kind == kind && !d.isDeleted && d.status == DocStatus.approved)
+      .toList()
+    ..sort((a, b) {
+      final c = a.approvedAt!.compareTo(b.approvedAt!);
+      return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+    });
+  return [
+    sectionBookHeader,
+    for (var i = 0; i < list.length; i++)
+      [
+        indicDigits('${i + 1}'),
+        list[i].unit,
+        rtlNumber(indicDigits(list[i].number)),
+        indicDigits(list[i].date),
+        list[i].subject,
+        () {
+          final f = s.folderOf(list[i]);
+          return 'اضبارة ${f.name} ${rtlNumber(indicDigits(f.number))}';
+        }(),
+      ],
+  ];
+}
+
+/// يكتب السجلين (صادرة + واردة) بمجلد القسم. ينحدّثون بعد كل ترحيل/حذف/نقل.
+Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
+  final out = <File>[];
+  for (final k in DocKind.values) {
+    final f = File('${s.root.path}${Platform.pathSeparator}${sectionBookPath(s, sec, k)}');
+    await f.parent.create(recursive: true);
+    await f.writeAsBytes(buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))]), flush: true);
+    out.add(f);
+  }
+  // سجلات بالاسم القديم (القسم تغيّر اسمه) تنشال
+  final dir = out.first.parent;
+  final keep = {for (final o in out) o.path};
+  await for (final e in dir.list()) {
+    if (e is File && !keep.contains(e.path) && e.uri.pathSegments.last.startsWith('سجل أرقام الكتب ') && e.path.endsWith('.xlsx')) {
+      try {
+        await e.delete();
+      } catch (_) {}
+    }
+  }
+  return out;
+}

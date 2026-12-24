@@ -56,13 +56,13 @@ class ArchiveCtx {
     await (await SharedPreferences.getInstance()).setString(_key, root);
     final ctx = _current = ArchiveCtx._(s);
     // كل اضبارة إلها سجل ترحيل بمجلدها (حتى الفارغة)، وكل سنة إلها فهرس: مرة وحدة للموجود
-    if (s.extra['registersAll'] != 1) {
+    if (s.extra['registersAll'] != 2) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 1;
+        s.extra['registersAll'] = 2; // 2 = وياها سجل أرقام الكتب لكل قسم
         await s.save();
       } catch (_) {}
     } else if (fixed.isNotEmpty) {
@@ -112,9 +112,17 @@ class ArchiveCtx {
   Future<void> commit({Iterable<ArchiveFolder> registers = const []}) async {
     await store.save();
     final years = <String>{};
+    final secs = <ArchiveSection>{};
     for (final f in registers.toSet()) {
       await writeRegisters(store, f);
       years.add(store.yearOf(store.sectionOf(f)).id);
+      secs.add(store.sectionOf(f));
+    }
+    // سجل أرقام الكتب (صادرة/واردة) لكل قسم تغيّر
+    for (final sec in secs) {
+      try {
+        await writeSectionBooks(store, sec);
+      } catch (_) {}
     }
     // فهرس الأضابير السنوي ينحدّث وياها
     for (final y in years) {

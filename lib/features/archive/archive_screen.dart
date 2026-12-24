@@ -10,6 +10,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import 'archive_ctx.dart';
+import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
 import 'device_folder.dart';
 import 'folder_screen.dart';
@@ -461,10 +462,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         else ...[
           TextField(
             key: const Key('archive_search'),
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم الاضبارة أو القسم', isDense: true),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم الاضبارة أو القسم، أو رقم الكتاب', isDense: true),
             onChanged: (v) => setState(() => _query = arabicKey(v)),
           ),
           const SizedBox(height: 8),
+          ..._numberHits(s, year),
           for (final sec in s.sectionsOf(year.id)) _sectionCard(s, sec),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -476,6 +478,32 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         ],
       ]),
     );
+  }
+
+  /// البحث برقم الكتاب: كل الكتب (صادرة وواردة) بالسنة الي رقمها يحتوي الأرقام المكتوبة.
+  List<Widget> _numberHits(ArchiveStore s, ArchiveYear year) {
+    final q = _query.replaceAll(RegExp(r'[^0-9]'), '');
+    if (q.isEmpty) return const [];
+    final ids = {for (final f in s.foldersOfYear(year.id)) f.id};
+    final hits = s.docs.where((d) => !d.isDeleted && ids.contains(d.folderId) && numberKey(d.number).replaceAll(RegExp(r'[^0-9]'), '').contains(q)).toList()
+      ..sort((a, b) => numberKey(a.number).length.compareTo(numberKey(b.number).length));
+    return [
+      Text(hits.isEmpty ? 'ماكو كتاب بهالرقم' : 'الكتب بهالرقم (${hits.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+      for (final d in hits.take(50))
+        Card(
+          child: ListTile(
+            key: Key('archive_hit_${d.id}'),
+            leading: Icon(d.kind == DocKind.outgoing ? Icons.north_east_rounded : Icons.south_west_rounded),
+            title: Text('${d.kind.label} ${rtlNumber(indicDigits(d.number))} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${s.describe(s.folderOf(d))} • ${indicDigits(d.date)}${d.status == DocStatus.approved ? '' : ' • جديدة'}'),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: _ctx!, doc: d)));
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+      const SizedBox(height: 8),
+    ];
   }
 
   Widget _sectionCard(ArchiveStore s, ArchiveSection sec) {

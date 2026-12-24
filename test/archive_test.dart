@@ -847,4 +847,38 @@ void main() {
     expect(inc.unit, 'السرية الأولى', reason: 'الواردة ما تتغير');
     expect(s.ownCodes, isNot(contains('لواء غلط')), reason: 'الاسم الغلط ما يتعلمه');
   });
+
+  test('سجل أرقام الكتب لكل قسم: صادرة وحده وواردة وحده، من الترحيل، بالأعمدة المطلوبة', () async {
+    final s = await ArchiveStore.open(root);
+    final sec = s.addSection(s.addYear(2026).id, 'الادارة');
+    final f1 = s.addFolder(sec.id, 'عام', '47/1');
+    final f2 = s.addFolder(sec.id, 'تعاميم', '2/7');
+    s.ownUnit = 'فوج المثال الأول';
+    final a = await s.addDoc(f1, DocKind.outgoing, [page1], number: '812', date: '2026/12/20', subject: 'تعميم');
+    final b = await s.addDoc(f2, DocKind.incoming, [page1], number: '5', date: '2026/12/02', subject: 'طلب', unit: 'السرية الأولى');
+    await s.addDoc(f2, DocKind.incoming, [page2], number: '6', date: '2026/12/03', subject: 'ما معتمد', unit: 'س');
+    s.approve(a);
+    s.approve(b);
+    final out = sectionBookRows(s, sec, DocKind.outgoing);
+    expect(out.first, ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'الملاحظات']);
+    expect(out.length, 2);
+    expect(out[1][0], '١');
+    expect(out[1][1], 'فوج المثال الأول');
+    expect(plainNumber(out[1][2]), '٨١٢');
+    expect(out[1][3], '٢٠٢٦/١٢/٢٠');
+    expect(out[1][4], 'تعميم');
+    expect(out[1][5], contains('عام'));
+    final inc = sectionBookRows(s, sec, DocKind.incoming);
+    expect(inc.length, 2, reason: 'غير المعتمد ما يدخل');
+    expect(inc[1][1], 'السرية الأولى');
+    final files = await writeSectionBooks(s, sec);
+    expect(files.map((f) => f.uri.pathSegments.last), ['سجل أرقام الكتب الصادرة - الادارة.xlsx', 'سجل أرقام الكتب الواردة - الادارة.xlsx']);
+    for (final f in files) {
+      expect(f.existsSync(), isTrue);
+    }
+    await s.renameSection(sec, 'الإدارة');
+    final again = await writeSectionBooks(s, sec);
+    final names = again.first.parent.listSync().map((e) => e.uri.pathSegments.last).where((n) => n.startsWith('سجل أرقام')).toList()..sort();
+    expect(names, ['سجل أرقام الكتب الصادرة - الإدارة.xlsx', 'سجل أرقام الكتب الواردة - الإدارة.xlsx'], reason: 'الاسم القديم انشال');
+  });
 }
