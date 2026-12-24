@@ -6,9 +6,12 @@ import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../convert/rtl_text.dart';
 import '../pdf/pdf_geometry.dart';
 import '../pdf/pdf_layout.dart';
 import 'doc_translate.dart';
+
+export '../convert/rtl_text.dart' show rtlMark;
 
 /// ترجمة PDF مع الحفاظ على شكله: كل صفحة تنرسم صورة (الرسومات والصور والجداول تبقى)،
 /// والأسطر تتجمع فقرات كاملة تتترجم سوة (المعنى ما ينقطع)، وكل فقرة تنكتب بمكانها
@@ -178,12 +181,6 @@ pw.Widget _paraText(LayoutPara q, String tx, bool toArabic, pw.Font font, pw.Fon
     );
   }
   return pw.Text(tx, textAlign: align, textDirection: dir, style: st(q.bold || q.heading));
-}
-
-/// علامة الاتجاه من اليمين بأول كل سطر (بعد كل سطر جديد) إذا النص بيه عربي.
-String rtlMark(String s) {
-  if (!RegExp('[\u0600-\u06FF]').hasMatch(s)) return s;
-  return s.split('\n').map((l) => l.startsWith('\u200F') ? l : '\u200F$l').join('\n');
 }
 
 /// مكتبة PDF ترسم ذيل الحرف الأخير (ر، و، د...) فوك المسافة فتبين الكلمات ملزوگة؛ نوسع المسافة شوية.

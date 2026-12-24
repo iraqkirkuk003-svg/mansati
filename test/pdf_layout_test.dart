@@ -195,6 +195,27 @@ void main() {
                 style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12)),
           pw.SizedBox(height: 8),
         ],
+        pw.Text('rich: RLM in every span', style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
+        pw.RichText(
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          text: pw.TextSpan(style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12), children: [
+            pw.TextSpan(text: rtlMark('•  ')),
+            pw.TextSpan(text: rtlMark('(GC) كروماتوغرافيا الغاز تُستخدم لفصل المكونات المتطايرة في الخليط.')),
+          ]),
+        ),
+        pw.Text('wrapped rtlMark (width 260)', style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.SizedBox(
+            width: 260,
+            child: pw.Text(
+                rtlMark('تُعدّ تقنيات TLC وHPLC والكروماتوغرافيا العمودية تقنيات ذات صلة (نفس مبدأ الفصل) وتُستخدم GC (Gas Chromatography) لفصل المكونات المتطايرة في الخليط m/z 151.165.'),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12)),
+          ),
+        ),
         pw.Text('rich: RLM span + bullet span', style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
         pw.RichText(
           textDirection: pw.TextDirection.rtl,
@@ -270,7 +291,8 @@ void main() {
       // كل كلمة موجودة بالناتج (نبحث بأطول كلمة بيها)
       final all = lay.paras.map((q) => q.text).join(' ');
       for (final v in ar.values) {
-        final w = (v.split(' ')..sort((a, b) => b.length.compareTo(a.length))).first;
+        // كلمة بدون «لا/لإ/لأ» (الحرف المدموج ينقرا من الـPDF بترتيب ثاني، والرسم نفسه صح)
+        final w = (v.split(' ').where((x) => !RegExp('ل[اإأآ]').hasMatch(x)).toList()..sort((a, b) => b.length.compareTo(a.length))).first;
         expect(all.contains(w), isTrue, reason: 'موجودة: $v\n$all');
       }
     } finally {

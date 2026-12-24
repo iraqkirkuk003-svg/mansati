@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../output_style.dart';
+import 'rtl_text.dart';
 import '../ooxml/docx_parser.dart';
 import '../ooxml/package.dart' show startsRtl;
 import '../ooxml/pptx_parser.dart';
@@ -55,9 +56,18 @@ pw.Widget _pdfParagraph(DocParagraph p) {
   final heading = switch (p.headingLevel) { 1 => 18.0, 2 => 16.0, 3 => 14.0, 0 => null, _ => 13.0 };
   final widgets = <pw.Widget>[];
   final spans = <pw.InlineSpan>[];
-  // سطر عربي يبدي بـ«•» أو بإنجليزي: علامة RLM تثبّت الاتجاه (والا مكتبة PDF تقلب ترتيب الكلمات)
-  if (rtl && RegExp('[\u0600-\u06FF]').hasMatch(text)) spans.add(const pw.TextSpan(text: '\u200F'));
-  if (p.listItem) spans.add(const pw.TextSpan(text: '•  '));
+  // سطر عربي يبدي بـ«•» أو بإنجليزي: علامة RLM بأول كل قطعة نص تبدي بكلمة جديدة تثبّت الاتجاه
+  // (مكتبة PDF تحدد الاتجاه لكل قطعة لحالها، وبدون العلامة تنقلب الكلمات). ما تنحط بنص كلمة حتى الحروف تبقى متصلة.
+  final marks = rtl && RegExp('[\u0600-\u06FF]').hasMatch(text);
+  var atWordStart = true;
+  String mark(String s) {
+    if (!marks || s.isEmpty) return s;
+    final out = atWordStart ? rtlMark(s) : s;
+    atWordStart = RegExp(r'\s$').hasMatch(s);
+    return out;
+  }
+
+  if (p.listItem) spans.add(pw.TextSpan(text: mark('•  ')));
   for (final r in p.runs) {
     if (r.image != null) {
       widgets.add(pw.Padding(
@@ -67,7 +77,7 @@ pw.Widget _pdfParagraph(DocParagraph p) {
       continue;
     }
     spans.add(pw.TextSpan(
-      text: outDigits(r.text),
+      text: mark(outDigits(r.text)),
       style: pw.TextStyle(
         fontWeight: (r.bold || p.headingLevel > 0) ? pw.FontWeight.bold : null,
         fontStyle: r.italic ? pw.FontStyle.italic : null,
