@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../common/selection.dart';
 import 'viewers.dart';
 import '../../core/errors.dart';
 
@@ -21,6 +22,36 @@ class _ReaderScreenState extends State<ReaderScreen> {
   FileStore? _store;
   bool _busy = false;
   FileKind? _filter;
+  final _sel = Selection<String>();
+
+  List<StoredFile> get _selected => [for (final f in _store?.files ?? const <StoredFile>[]) if (_sel.has(f.id)) f];
+
+  Future<void> _deleteSelected() async {
+    final list = _selected;
+    if (!await confirmDelete(context, list.length, note: 'تنحذف من نيكسا بس. الملفات الأصلية بجهازك تبقى مثل ما هي.')) return;
+    for (final f in list) {
+      await _store!.remove(f);
+    }
+    if (mounted) setState(_sel.clear);
+  }
+
+  /// حفظ المحدد بمجلد بالجهاز؛ [move] = وبعدها تنشال من نيكسا.
+  Future<void> _saveSelected({bool move = false}) async {
+    final list = _selected;
+    try {
+      final n = await copyToDeviceFolder(context, [for (final f in list) (f.name, f.path)]);
+      if (n == null || !mounted) return;
+      if (move && n == list.length) {
+        for (final f in list) {
+          await _store!.remove(f);
+        }
+      }
+      setState(_sel.clear);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'انتقلت $n ملفات للمجلد ✅' : 'انحفظت $n ملفات بالمجلد ✅')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
+    }
+  }
 
   @override
   void initState() {
@@ -85,8 +116,37 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final files = _filter == null ? all : all.where((f) => f.kind == _filter).toList();
     final kindsPresent = {for (final f in all) f.kind}.toList()..sort((a, b) => a.index - b.index);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('القارئ')),
+    return PopScope(
+      canPop: !_sel.active,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_sel.clear);
+      },
+      child: Scaffold(
+      appBar: _sel.active
+          ? selectionBar(
+              context: context,
+              count: _sel.length,
+              onCancel: () => setState(_sel.clear),
+              onSelectAll: () => setState(() => _sel.addAll(files.map((f) => f.id))),
+              actions: [
+                IconButton(
+                    key: const Key('sel_share'),
+                    tooltip: 'مشاركة',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () => shareFiles(context, [for (final f in _selected) (f.name, f.path)])),
+                IconButton(key: const Key('sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
+                PopupMenuButton<String>(
+                  key: const Key('sel_more'),
+                  onSelected: (v) => _saveSelected(move: v == 'move'),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'save', child: ListTile(leading: Icon(Icons.save_alt_rounded), title: Text('حفظ بمجلد بالجهاز'))),
+                    PopupMenuItem(
+                        value: 'move', child: ListTile(leading: Icon(Icons.drive_file_move_rounded), title: Text('نقل لمجلد بالجهاز (وتنشال من نيكسا)'))),
+                  ],
+                ),
+              ],
+            )
+          : AppBar(title: const Text('القارئ')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: (store == null || _busy) ? null : _pick,
         icon: _busy
@@ -135,18 +195,28 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
                         itemBuilder: (context, i) {
                           final f = files[i];
+                          final picked = _sel.has(f.id);
                           return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: f.kind.color.withValues(alpha: 0.15),
-                              child: Icon(f.kind.icon, color: f.kind.color),
-                            ),
+                            key: Key('reader_file_${f.id}'),
+                            selected: picked,
+                            onLongPress: () => setState(() => _sel.toggle(f.id)),
+                            leading: picked
+                                ? const CircleAvatar(child: Icon(Icons.check_rounded))
+                                : CircleAvatar(
+                                    backgroundColor: f.kind.color.withValues(alpha: 0.15),
+                                    child: Icon(f.kind.icon, color: f.kind.color),
+                                  ),
                             title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text('${f.kind.label} • ${formatSize(f.size)} • ${_date(f.lastOpened ?? f.added)}'),
                             onTap: () async {
+                              if (_sel.active) {
+                                setState(() => _sel.toggle(f.id));
+                                return;
+                              }
                               await openStoredFile(context, f);
                               if (mounted) setState(() {});
                             },
-                            trailing: PopupMenuButton<String>(
+                            trailing: _sel.active ? null : PopupMenuButton<String>(
                               onSelected: (v) {
                                 if (v == 'share') shareStoredFile(context, f);
                                 if (v == 'delete') _delete(f);
@@ -162,6 +232,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ),
                   ],
                 ),
+      ),
     );
   }
 }

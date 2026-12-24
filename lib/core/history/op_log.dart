@@ -109,6 +109,12 @@ class OpLog {
     await _save();
   }
 
+  /// يمسح عمليات محددة من السجل (الملفات تبقى).
+  Future<void> removeIds(Set<String> ids) async {
+    (await entries()).removeWhere((e) => ids.contains(e.id));
+    await _save();
+  }
+
   Future<void> clear() async {
     (await entries()).clear();
     await _save();

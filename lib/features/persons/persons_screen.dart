@@ -8,6 +8,7 @@ import '../../core/normalize.dart';
 import '../common/pick.dart';
 import '../reader/reader_screen.dart';
 import '../common/hint.dart';
+import '../common/selection.dart';
 
 /// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
 class Person {
@@ -51,6 +52,7 @@ class PersonsScreen extends StatefulWidget {
 class _PersonsScreenState extends State<PersonsScreen> {
   List<Person> _all = [];
   String _q = '';
+  final _sel = Selection<String>();
 
   @override
   void initState() {
@@ -112,8 +114,33 @@ class _PersonsScreenState extends State<PersonsScreen> {
     final q = compareKey(_q);
     final shown = _all.where((p) => q.isEmpty || compareKey(p.name).contains(q) || compareKey(p.stat).contains(q)).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
-    return Scaffold(
-      appBar: AppBar(title: const Text('ملفات الأشخاص')),
+    return PopScope(
+      canPop: !_sel.active,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_sel.clear);
+      },
+      child: Scaffold(
+      appBar: _sel.active
+          ? selectionBar(
+              context: context,
+              count: _sel.length,
+              onCancel: () => setState(_sel.clear),
+              onSelectAll: () => setState(() => _sel.addAll(shown.map((p) => p.id))),
+              actions: [
+                IconButton(
+                  key: const Key('sel_delete'),
+                  tooltip: 'حذف',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () async {
+                    if (!await confirmDelete(context, _sel.length, note: 'ينحذف الشخص بس. ملفاته تبقى بالقارئ.')) return;
+                    _all.removeWhere((p) => _sel.has(p.id));
+                    await savePersons(_all);
+                    setState(_sel.clear);
+                  },
+                ),
+              ],
+            )
+          : AppBar(title: const Text('ملفات الأشخاص')),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.person_add_rounded),
         label: const Text('شخص جديد'),
@@ -137,18 +164,28 @@ class _PersonsScreenState extends State<PersonsScreen> {
               : ListView(children: [
                   for (final p in shown)
                     ListTile(
-                      leading: CircleAvatar(child: Text(p.name.characters.first)),
+                      selected: _sel.has(p.id),
+                      leading: _sel.has(p.id)
+                          ? const CircleAvatar(child: Icon(Icons.check_rounded))
+                          : CircleAvatar(child: Text(p.name.isEmpty ? '؟' : p.name.characters.first)),
                       title: Text(p.name),
                       subtitle: Text([if (p.stat.isNotEmpty) p.stat, '${p.files.length} ملف', if (p.note.isNotEmpty) p.note].join(' • ')),
+                      trailing: _sel.active ? null : IconButton(tooltip: 'تعديل', icon: const Icon(Icons.edit_rounded), onPressed: () => _edit(p)),
                       onTap: () async {
+                        if (_sel.active) {
+                          setState(() => _sel.toggle(p.id));
+                          return;
+                        }
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => _PersonPage(person: p, all: _all)));
                         setState(() {});
                       },
-                      onLongPress: () => _edit(p),
+                      // ضغطة مطوّلة تحدد (حذف عدة أشخاص)، والتعديل من زر القلم
+                      onLongPress: () => setState(() => _sel.toggle(p.id)),
                     ),
                 ]),
         ),
       ]),
+      ),
     );
   }
 }
@@ -163,6 +200,8 @@ class _PersonPage extends StatefulWidget {
 
 class _PersonPageState extends State<_PersonPage> {
   List<StoredFile> _files = [];
+  final _sel = Selection<String>();
+  List<StoredFile> get _picked => [for (final f in _files) if (_sel.has(f.id)) f];
 
   @override
   void initState() {
@@ -180,7 +219,44 @@ class _PersonPageState extends State<_PersonPage> {
   Widget build(BuildContext context) {
     final p = widget.person;
     return Scaffold(
-      appBar: AppBar(title: Text(p.name)),
+      appBar: _sel.active
+          ? selectionBar(
+              context: context,
+              count: _sel.length,
+              onCancel: () => setState(_sel.clear),
+              onSelectAll: () => setState(() => _sel.addAll(_files.map((f) => f.id))),
+              actions: [
+                IconButton(
+                    key: const Key('sel_share'),
+                    tooltip: 'مشاركة',
+                    icon: const Icon(Icons.share_rounded),
+                    onPressed: () => shareFiles(context, [for (final f in _picked) (f.name, f.path)])),
+                IconButton(
+                  key: const Key('sel_save'),
+                  tooltip: 'حفظ بمجلد بالجهاز',
+                  icon: const Icon(Icons.save_alt_rounded),
+                  onPressed: () async {
+                    final n = await copyToDeviceFolder(context, [for (final f in _picked) (f.name, f.path)]);
+                    if (n != null && context.mounted) {
+                      setState(_sel.clear);
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('انحفظت $n ملفات بالمجلد ✅')));
+                    }
+                  },
+                ),
+                IconButton(
+                  key: const Key('sel_unlink'),
+                  tooltip: 'إزالة من ملف الشخص',
+                  icon: const Icon(Icons.link_off_rounded),
+                  onPressed: () async {
+                    p.files.removeWhere(_sel.has);
+                    await savePersons(widget.all);
+                    _sel.clear();
+                    await _load();
+                  },
+                ),
+              ],
+            )
+          : AppBar(title: Text(p.name)),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.attach_file_rounded),
         label: const Text('إضافة ملفات'),
@@ -199,10 +275,12 @@ class _PersonPageState extends State<_PersonPage> {
               if (p.stat.isNotEmpty) ListTile(leading: const Icon(Icons.numbers_rounded), title: Text(p.stat)),
               for (final f in _files)
                 ListTile(
-                  leading: Icon(f.kind.icon, color: f.kind.color),
+                  selected: _sel.has(f.id),
+                  leading: _sel.has(f.id) ? const Icon(Icons.check_circle_rounded) : Icon(f.kind.icon, color: f.kind.color),
                   title: Text(f.name),
-                  onTap: () => openStoredFile(context, f),
-                  trailing: IconButton(
+                  onLongPress: () => setState(() => _sel.toggle(f.id)),
+                  onTap: () => _sel.active ? setState(() => _sel.toggle(f.id)) : openStoredFile(context, f),
+                  trailing: _sel.active ? null : IconButton(
                     icon: const Icon(Icons.link_off_rounded),
                     tooltip: 'إزالة من ملف الشخص',
                     onPressed: () async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/file_store.dart';
 import '../../core/history/op_log.dart';
 import '../common/hint.dart';
+import '../common/selection.dart';
 
 /// التراجع عن عملية: تنحذف الملفات الي طلعت منها من نيكسا (الملفات الأصلية ما تتغير أصلاً).
 Future<bool> undoEntry(BuildContext context, OpEntry e) async {
@@ -49,6 +50,7 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   List<OpEntry>? _list;
+  final _sel = Selection<String>();
 
   @override
   void initState() {
@@ -65,7 +67,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget build(BuildContext context) {
     final list = _list;
     return Scaffold(
-      appBar: AppBar(
+      appBar: _sel.active
+          ? selectionBar(
+              context: context,
+              count: _sel.length,
+              onCancel: () => setState(_sel.clear),
+              onSelectAll: () => setState(() => _sel.addAll((list ?? const []).map((e) => e.id))),
+              actions: [
+                IconButton(
+                  key: const Key('sel_delete'),
+                  tooltip: 'مسح من السجل',
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  onPressed: () async {
+                    if (!await confirmDelete(context, _sel.length, what: 'من السجل', note: 'تنمسح من السجل بس، والملفات تبقى بنيكسا.')) return;
+                    await (await OpLog.instance()).removeIds(_sel.ids);
+                    _sel.clear();
+                    await _load();
+                  },
+                ),
+              ],
+            )
+          : AppBar(
         title: const Text('سجل العمليات'),
         actions: [
           if (list != null && list.isNotEmpty)
@@ -105,10 +127,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   itemCount: list.length,
                   itemBuilder: (context, i) {
                     final e = list[i];
+                    final picked = _sel.has(e.id);
                     return Card(
-                      child: ExpansionTile(
-                        leading: Icon(e.undone ? Icons.undo_rounded : Icons.check_circle_rounded,
-                            color: e.undone ? Theme.of(context).colorScheme.outline : Theme.of(context).colorScheme.primary),
+                      color: picked ? Theme.of(context).colorScheme.primaryContainer : null,
+                      // ضغطة مطوّلة تحدد (مسح عدة عمليات)
+                      child: GestureDetector(
+                        onLongPress: () => setState(() => _sel.toggle(e.id)),
+                        child: ExpansionTile(
+                        key: ValueKey(e.id),
+                        leading: picked
+                            ? const Icon(Icons.check_box_rounded)
+                            : Icon(e.undone ? Icons.undo_rounded : Icons.check_circle_rounded,
+                                color: e.undone ? Theme.of(context).colorScheme.outline : Theme.of(context).colorScheme.primary),
                         title: Text(e.title, style: TextStyle(decoration: e.undone ? TextDecoration.lineThrough : null)),
                         subtitle: Text([
                           _when(e.time),
@@ -137,6 +167,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ),
                             ),
                         ],
+                      ),
                       ),
                     );
                   },

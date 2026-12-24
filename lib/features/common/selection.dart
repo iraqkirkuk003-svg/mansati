@@ -1,0 +1,109 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/errors.dart';
+import '../archive/device_folder.dart';
+
+/// التحديد المتعدد الموحّد بكل القوائم: ضغطة مطوّلة تحدد، وبعدها الضغطة العادية تحدد/تشيل،
+/// والشريط العلوي يبين العدد ويا «تحديد الكل» والأوامر.
+class Selection<T> {
+  final _ids = <T>{};
+  bool get active => _ids.isNotEmpty;
+  int get length => _ids.length;
+  bool has(T id) => _ids.contains(id);
+  void toggle(T id) => _ids.contains(id) ? _ids.remove(id) : _ids.add(id);
+  void addAll(Iterable<T> ids) => _ids.addAll(ids);
+  void clear() => _ids.clear();
+  Set<T> get ids => {..._ids};
+}
+
+/// شريط التحديد (بدل العنوان) بعدد المحدد، والإلغاء، وتحديد الكل، والأوامر.
+AppBar selectionBar({
+  required BuildContext context,
+  required int count,
+  required VoidCallback onCancel,
+  required VoidCallback onSelectAll,
+  required List<Widget> actions,
+}) =>
+    AppBar(
+      leading: IconButton(key: const Key('sel_cancel'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: onCancel),
+      title: Text('محدد $count'),
+      actions: [
+        IconButton(key: const Key('sel_all'), tooltip: 'تحديد الكل', icon: const Icon(Icons.select_all_rounded), onPressed: onSelectAll),
+        ...actions,
+      ],
+    );
+
+/// تأكيد حذف عدة عناصر.
+Future<bool> confirmDelete(BuildContext context, int n, {String what = 'من نيكسا', String note = ''}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('حذف $n ${n == 1 ? 'عنصر' : 'عناصر'} $what؟'),
+        content: note.isEmpty ? null : Text(note),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+        ],
+      ),
+    ) ==
+    true;
+
+/// مشاركة عدة ملفات مرة وحدة.
+Future<void> shareFiles(BuildContext context, List<(String name, String path)> files) async {
+  final box = context.findRenderObject() as RenderBox?;
+  try {
+    await SharePlus.instance.share(ShareParams(
+      files: [for (final f in files) XFile(f.$2)],
+      fileNameOverrides: [for (final f in files) f.$1],
+      sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+    ));
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: ${friendlyError(e)}')));
+  }
+}
+
+/// اسم ما يتصادم ويه ملف موجود بالمجلد: «اسم (2).pdf».
+String uniquePath(String dir, String name) {
+  final sep = Platform.pathSeparator;
+  final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+  var p = '$dir$sep$safe';
+  final dot = safe.lastIndexOf('.');
+  final base = dot > 0 ? safe.substring(0, dot) : safe;
+  final ext = dot > 0 ? safe.substring(dot) : '';
+  var n = 2;
+  while (File(p).existsSync()) {
+    p = '$dir$sep$base ($n)$ext';
+    n++;
+  }
+  return p;
+}
+
+/// ينسخ الملفات لمجلد بالجهاز تختاره (نفس الأسماء، والمكرر «(2)»). يرجع عدد الي انحفظت، أو null إذا ألغيت.
+/// بالهاتف يحتاج إذن «الوصول لكل الملفات» (نفس الأرشفة).
+Future<int?> copyToDeviceFolder(BuildContext context, List<(String name, String path)> files) async {
+  if (Platform.isAndroid) {
+    final info = await DeviceFolder.info();
+    if (info != null && !info.granted) {
+      await DeviceFolder.request();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('اسمح لنيكسا بالوصول للملفات من الشاشة الي انفتحت، وبعدها عيد «حفظ بالجهاز»')));
+      }
+      return null;
+    }
+  }
+  final dir = await FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد');
+  if (dir == null) return null;
+  var n = 0;
+  for (final f in files) {
+    final src = File(f.$2);
+    if (!await src.exists()) continue;
+    await src.copy(uniquePath(dir, f.$1));
+    n++;
+  }
+  return n;
+}
