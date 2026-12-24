@@ -29,7 +29,7 @@ class ArchiveCtx {
   /// المجلد الافتراضي: الهاتف = داخل البرنامج، اللابتوب = المستندات.
   static Future<String> defaultRoot() async {
     final base = Platform.isAndroid || Platform.isIOS ? await getApplicationDocumentsDirectory() : await getApplicationDocumentsDirectory();
-    return '${base.path}${Platform.pathSeparator}أرشيف نيكسا';
+    return '${base.path}${Platform.pathSeparator}الأرشفة والترحيل';
   }
 
   static Future<ArchiveCtx> open(String root) async {

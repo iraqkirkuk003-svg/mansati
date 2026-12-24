@@ -161,7 +161,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       }
     }
     if (!mounted) return null;
-    final raw = await _ask('اسم مجلد العمل', label: 'مثل: أرشيف الادارة', initial: 'أرشيف نيكسا');
+    final raw = await _ask('اسم مجلد العمل', label: 'مثل: أرشيف الادارة', initial: 'الأرشفة والترحيل');
     if (raw == null) return null;
     final name = safeFolderName(raw);
     if (name.isEmpty) {
