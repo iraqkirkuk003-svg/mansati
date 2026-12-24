@@ -84,13 +84,19 @@ void main() {
     final sep = Platform.pathSeparator;
     expect(out.pages.first, '${s.docPath(out)}$sep٨١٢.jpg');
     expect(out.pages[1], '${s.docPath(out)}${sep}مرفق 1.jpg');
-    expect(s.docPath(out), endsWith('٨١٢ (صادرة)'));
+    expect(s.docPath(out), endsWith('${Platform.pathSeparator}٨١٢'), reason: 'اسم الملف رقم الكتاب بس');
     expect(page1.existsSync(), isTrue, reason: 'الأصل ما يتغير');
     final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '٥٣٠', subject: 'طلب', unit: 'دائرة الخدمات', doubts: {'date'});
     // بدون مرفق: ملف وحده بالاضبارة باسم رقمه، بدون مجلد
     expect(inc.pages.single, '${s.docPath(inc)}.jpg');
     expect(Directory('${root.path}$sep${s.docPath(inc)}').existsSync(), isFalse);
     expect(File('${root.path}$sep${inc.pages.single}').existsSync(), isTrue);
+    expect(inc.pages.single.split(sep).last, '٥٣٠.jpg', reason: 'رقم الكتاب بس بدون (واردة)');
+    // واردة بنفس رقم الصادرة بنفس الاضبارة: ما تتكتب فوقها، تصير «(2)»
+    final same = await s.addDoc(f, DocKind.incoming, [page2], number: '٨١٢', subject: 'رد', unit: 'دائرة الخدمات', doubts: {'date'});
+    expect(same.pages.single.split(sep).last, '٨١٢ (2).jpg');
+    expect(File('${root.path}$sep${out.pages.first}').existsSync(), isTrue);
+    s.trash(same);
     expect(s.seqOf(out), 0, reason: 'ما معتمدة بعد');
     expect(() => s.approve(inc), throwsStateError, reason: 'التاريخ ناقص');
     await s.updateDoc(inc, date: '2026/12/20');

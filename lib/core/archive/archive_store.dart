@@ -346,7 +346,8 @@ class ArchiveStore {
   /// كتاب بدون مرفقات = ملف بهذا الاسم مباشرة بالاضبارة؛ ويه مرفقات = مجلد بهذا الاسم بيه الأصل والمرفقات.
   String docPath(ArchiveDoc d) {
     final base = d.number.trim().isEmpty ? 'بدون رقم ${d.id.substring(0, 6)}' : safeName(d.number);
-    return _sep(folderPath(folderOf(d)), '$base (${d.kind.label})');
+    // اسم الملف/المجلد = رقم الكتاب بس (إذا تكرر نفس الرقم يصير «(2)»)
+    return _sep(folderPath(folderOf(d)), base);
   }
 
   Directory dir(String rel) => Directory(_sep(root.path, rel));
@@ -409,8 +410,8 @@ class ArchiveStore {
     return i > 0 ? base.substring(i) : '.jpg';
   }
 
-  /// المسارات المطلوبة لصفحات الوثيقة حسب القاعدة: بدون مرفقات ← «812 (صادرة).jpg» بالاضبارة؛
-  /// ويه مرفقات ← مجلد «812 (صادرة)» بيه «812.jpg» (الأصل) و«مرفق 1.jpg»…
+  /// المسارات المطلوبة لصفحات الوثيقة حسب القاعدة: بدون مرفقات ← «812.jpg» بالاضبارة؛
+  /// ويه مرفقات ← مجلد «812» بيه «812.jpg» (الأصل) و«مرفق 1.jpg»…
   List<String> layoutFor(ArchiveDoc d) {
     final base = docPath(d);
     if (d.pages.length <= 1) return [for (final p in d.pages) '$base${_ext(p)}'];
@@ -520,13 +521,13 @@ class ArchiveStore {
 
   /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).
   Future<void> relayoutAll() async {
-    if (extra['layoutV'] == 2) return;
+    if (extra['layoutV'] == 3) return; // 3 = اسم الملف رقم الكتاب بس
     for (final d in docs) {
       try {
         await place(d);
       } catch (_) {}
     }
-    extra['layoutV'] = 2;
+    extra['layoutV'] = 3;
     await save();
   }
 
