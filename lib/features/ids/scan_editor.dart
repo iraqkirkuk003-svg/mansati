@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
@@ -104,13 +105,73 @@ Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) as
     }
     return out;
   } catch (e) {
-    if (context.mounted && !'$e'.toLowerCase().contains('cancel')) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر تشغيل الماسح: ${friendlyError(e)}')));
-    }
-    return const [];
+    if (!context.mounted || '$e'.toLowerCase().contains('cancel')) return const [];
+    // الماسح ما اشتغل: التفاصيل كاملة (للمطور) والتصوير بالكاميرا بداله حتى الشغل ما يوكف
+    final details = e is PlatformException ? '${e.code}: ${e.message}\n${e.details ?? ''}' : '$e';
+    debugPrint('NEXA scanner error: $details');
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('الماسح ما اشتغل'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('تكدر تصوّر الصفحات بالكاميرا بداله (صفحة صفحة).'),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            key: const Key('scanner_copy_error'),
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: details));
+              if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('انسخت التفاصيل: دزها للمطور')));
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: const Text('نسخ تفاصيل الخطأ'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton.icon(
+            key: const Key('scanner_use_camera'),
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.photo_camera_rounded),
+            label: const Text('تصوير بالكاميرا'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !context.mounted) return const [];
+    return captureCameraPages(context, limit: limit);
   } finally {
     await scanner.close();
   }
+}
+
+/// تصوير صفحات بالكاميرا وحدة وحدة (بديل الماسح): بعد كل صورة «صفحة ثانية» أو «خلصت».
+Future<List<Uint8List>> captureCameraPages(BuildContext context, {int limit = 30}) async {
+  final out = <Uint8List>[];
+  while (out.length < limit) {
+    XFile? x;
+    try {
+      x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 95);
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الكاميرا: ${friendlyError(e)}')));
+      break;
+    }
+    if (x == null) break;
+    out.add(await x.readAsBytes());
+    if (!context.mounted || out.length >= limit) break;
+    final more = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        content: Text('انصوّرت ${out.length} صفحة.'),
+        actions: [
+          TextButton(key: const Key('camera_more'), onPressed: () => Navigator.pop(ctx, true), child: const Text('صفحة ثانية')),
+          FilledButton(key: const Key('camera_done'), onPressed: () => Navigator.pop(ctx, false), child: const Text('خلصت')),
+        ],
+      ),
+    );
+    if (more != true) break;
+  }
+  return out;
 }
 
 /// اختيار صورة أو أكثر (المعرض بالهاتف، الملفات باللابتوب).
