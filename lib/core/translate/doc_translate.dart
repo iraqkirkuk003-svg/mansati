@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -136,20 +137,26 @@ const translateNetWaits = [10, 20, 30, 45];
 Duration Function(int) translateNetWait = (i) => Duration(seconds: translateNetWaits[i]);
 
 bool _netError(Object e) {
+  if (e is TimeoutException) return true;
   final m = '$e';
-  return m.contains('اتصال') || m.contains('انتهى الوقت') || m.contains('لا يستجيب');
+  return m.contains('اتصال') || m.contains('انتهى الوقت') || m.contains('لا يستجيب') ||
+      m.contains('SocketException') || m.contains('Connection') || m.contains('ClientException');
 }
 
-Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) async {
+/// يعيد [job] إذا النت انقطع أو الخدمة ما ردّت (ينتظر بينهن)، وأي غلط ثاني يطلع مباشرة.
+Future<T> withNetRetry<T>(Future<T> Function() job) async {
   for (var net = 0;; net++) {
     try {
-      return await _translateBatchOnce(ai, batch, toArabic);
+      return await job();
     } catch (e) {
       if (!_netError(e) || net >= translateNetWaits.length) rethrow;
       await Future<void>.delayed(translateNetWait(net));
     }
   }
 }
+
+Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) =>
+    withNetRetry(() => _translateBatchOnce(ai, batch, toArabic));
 
 Future<List<String>> _translateBatchOnce(GroqClient ai, List<String> batch, bool toArabic) async {
   final prompt = translatePrompt(batch, toArabic);

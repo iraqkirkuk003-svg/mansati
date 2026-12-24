@@ -215,7 +215,7 @@ Future<void> _translate(BuildContext context) async {
     for (var fi = 0; fi < files.length; fi++) {
       final f = files[fi];
       task.check();
-      final label = 'ملف ${fi + 1} من ${files.length}: ${f.name}';
+      final label = 'ملف ${fi + 1} من ${files.length}: ${prettyName(f.name)}';
       task.fraction(fi / files.length, label);
       final b = await File(f.path).readAsBytes();
       final name = '${baseName(f.name)} (مترجم)';
@@ -242,18 +242,32 @@ Future<void> _translate(BuildContext context) async {
           results.add(('$name.pdf', r.pdf));
           if (r.scannedPages.isNotEmpty) {
             // صفحات مصورة: نقراها ونترجمها بالذكاء بملف وورد
+            // الصفحات المصوّرة: كل صفحة لحالها بالنسبة، وإذا وحدة فشلت الباقي يكمل (والـPDF المترجم ما يضيع)
+            task.fraction(0, 'قراءة الصفحات المصوّرة…');
             final pages = await pdfToPngs(f.path, pages: r.scannedPages, dpi: 130);
             final paras = <String>[];
+            final failed = <int>[];
             for (var i = 0; i < pages.length; i++) {
               task.check();
+              task.fraction(i / pages.length, 'صفحة مصوّرة ${i + 1} من ${pages.length}: ${f.name}');
               paras.add('— صفحة ${r.scannedPages[i] + 1} —');
-              paras.addAll((await translateImageText(GroqClient(), pages[i], toArabic: toArabic)).split('\n'));
+              try {
+                paras.addAll((await withNetRetry(() => translateImageText(GroqClient(), pages[i], toArabic: toArabic))).split('\n'));
+              } on TaskCancelled {
+                rethrow;
+              } catch (_) {
+                failed.add(r.scannedPages[i] + 1);
+                paras.add('(تعذّرت ترجمة هذه الصفحة)');
+              }
             }
+            task.fraction(1, 'صفحة مصوّرة ${pages.length} من ${pages.length}');
             results.add(('$name - الصفحات المصورة.docx', buildDocx(paragraphs: paras)));
-            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصوّرة تُرجمت في ملف وورد بجانب الـ PDF');
+            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصوّرة تُرجمت في ملف وورد بجانب الـ PDF'
+                '${failed.isEmpty ? '' : ' (ما انترجمت: ${failed.join('، ')} — جرّبها مرة ثانية)'}');
           }
         case FileKind.image:
-          final t = await translateImageText(GroqClient(), b, toArabic: toArabic);
+          task.fraction(fi / files.length, '$label (قراءة الصورة وترجمتها)');
+          final t = await withNetRetry(() => translateImageText(GroqClient(), b, toArabic: toArabic));
           results.add(('$name.docx', buildDocx(paragraphs: t.split('\n'))));
         default:
           final t = await translatePlain(decodeText(b), tr);
