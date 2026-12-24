@@ -562,7 +562,7 @@ class ArchiveStore {
 
   /// تغيير اسم وحدتي: الصادرة الي انكتب بيها الاسم القديم تتحدّث للاسم الجديد. يرجع عددها.
   int changeOwnUnit(String name) {
-    name = name.trim();
+    name = name.replaceAll(RegExp(r'\s+'), ' ').trim(); // الخانة بعدة أسطر: الاسم سطر واحد
     final old = ownUnit.trim();
     ownUnit = name;
     if (old.isEmpty || arabicKey(old) == arabicKey(name)) return 0;

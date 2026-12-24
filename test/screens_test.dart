@@ -18,9 +18,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// محاكاة الشاشات: كل شاشة تنرسم بالخط العربي الحقيقي وتنحفظ صورة حتى تنراجع بالعين.
 Future<void> loadFonts() async {
-  final loader = FontLoader('Tajawal');
-  for (final w in ['Regular', 'Medium', 'Bold']) {
-    loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Tajawal-$w.ttf').readAsBytesSync())));
+  final loader = FontLoader('IBMPlexArabic');
+  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-$w.ttf').readAsBytesSync())));
   }
   await loader.load();
   final naskh = FontLoader('NotoNaskh');

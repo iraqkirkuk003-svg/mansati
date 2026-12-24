@@ -372,11 +372,10 @@ Widget _page(String title) => switch (title) {
       'المدقق الذكي' => const CheckerScreen(),
       'المستمسكات' => const IdsScreen(),
       'الماسح' => const ScannerScreen(),
-      'الصور الشخصية' => const IdsScreen(start: 1),
       'التعديل الجماعي' => const BatchScreen(),
-      'مستخرج الجداول' => const AiScreen(focus: 'table'),
-      'الذكاء الاصطناعي' => const AiScreen(),
-      'الترجمة' => const AiScreen(focus: 'translate'),
+      // جداول الصور (جدول من صورة + إنشاء مماثل) بالتحويل، والنص والترجمة بقسم الذكاء: ما يتكرر شي
+      'مستخرج الجداول' => const AiScreen(tools: AiScreen.tableTools, title: 'جداول الصور'),
+      'الذكاء والترجمة' => const AiScreen(tools: AiScreen.textTools, title: 'الذكاء والترجمة'),
       'الطباعة' => const PrintScreen(),
       'التعبئة' => const FillScreen(),
       'البحث الشامل' => const SearchScreen(),
@@ -399,10 +398,7 @@ const _tabIcons = <String, IconData>{
   'الماسح': Icons.document_scanner_rounded,
   'التعديل الجماعي': Icons.auto_fix_high_rounded,
   'التعبئة': Icons.dynamic_feed_rounded,
-  'الذكاء الاصطناعي': Icons.auto_awesome_rounded,
-  'الترجمة': Icons.translate_rounded,
   'المستمسكات': Icons.badge_rounded,
-  'الصور الشخصية': Icons.portrait_rounded,
   'ملفات الأشخاص': Icons.folder_shared_rounded,
   'المزامنة والنقل': Icons.sync_rounded,
   'النسخ الاحتياطي': Icons.backup_rounded,
@@ -410,10 +406,7 @@ const _tabIcons = <String, IconData>{
 
 const _tabLabels = <String, String>{
   'مستخرج الجداول': 'جداول الصور',
-  'الذكاء الاصطناعي': 'الذكاء',
   'التعديل الجماعي': 'تعديل جماعي',
-  'المستمسكات': 'الطباعة',
-  'الصور الشخصية': 'صور شخصية',
   'المزامنة والنقل': 'النقل',
   'النسخ الاحتياطي': 'النسخ',
 };

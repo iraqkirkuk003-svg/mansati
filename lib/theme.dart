@@ -18,6 +18,9 @@ const warmPrimary = Color(0xFF7A5518);
 const _warmVivid = Color(0xFF85601F);
 const _warmBg = Color(0xFFFAF4E8);
 
+/// خط الواجهة بكل التطبيق.
+const uiFont = 'IBMPlexArabic';
+
 const _darkBg = Color(0xFF0B0F1E); // كحلي عميق
 const _darkCard = Color(0xFF141A2E);
 const _lightBg = Color(0xFFF5F6FB);
@@ -68,7 +71,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    fontFamily: 'Tajawal',
+    fontFamily: uiFont,
     fontFamilyFallback: const ['NotoNaskh'],
     brightness: brightness,
   );
@@ -93,7 +96,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
       scrolledUnderElevation: 0,
       elevation: 0,
       titleTextStyle: t.titleLarge?.copyWith(
-        fontFamily: 'Tajawal',
+        fontFamily: uiFont,
         fontWeight: FontWeight.w800,
         fontSize: 20,
         color: scheme.onSurface,
@@ -106,7 +109,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
       showCheckmark: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       side: border,
-      labelStyle: TextStyle(fontFamily: 'Tajawal', color: selectedLabel, fontWeight: FontWeight.w600),
+      labelStyle: TextStyle(fontFamily: uiFont, color: selectedLabel, fontWeight: FontWeight.w600),
       secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
@@ -123,7 +126,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, fontSize: 15),
+        textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -132,13 +135,13 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: radius),
         side: BorderSide(color: scheme.outlineVariant),
-        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w700),
       ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -147,29 +150,35 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
         selectedForegroundColor: Colors.white,
         side: BorderSide(color: scheme.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontFamily: 'Tajawal', fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w600),
       ),
     ),
+    // كل خانة بحدود خفيفة واضحة (ما تنلزگ خانتين ببعض)، والشرح والتلميح ينزل لأسطر بدل ما ينكص
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surfaceContainerHigh.withValues(alpha: dark ? 0.7 : 1),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide.none),
+      helperMaxLines: 4,
+      hintMaxLines: 3,
+      errorMaxLines: 3,
+      alignLabelWithHint: true,
+      helperStyle: TextStyle(fontFamily: uiFont, color: scheme.onSurfaceVariant, height: 1.5, fontSize: 12.5),
+      border: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.outlineVariant)),
+      enabledBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.55 : 0.9))),
       focusedBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.primary, width: 1.6)),
       errorBorder: OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: scheme.error)),
     ),
     listTileTheme: ListTileThemeData(
       iconColor: scheme.primary,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      titleTextStyle: t.titleSmall?.copyWith(fontFamily: 'Tajawal', fontWeight: FontWeight.w700, color: scheme.onSurface),
-      subtitleTextStyle: t.bodySmall?.copyWith(fontFamily: 'Tajawal', color: scheme.onSurfaceVariant, height: 1.45),
+      titleTextStyle: t.titleSmall?.copyWith(fontFamily: uiFont, fontWeight: FontWeight.w700, color: scheme.onSurface),
+      subtitleTextStyle: t.bodySmall?.copyWith(fontFamily: uiFont, color: scheme.onSurfaceVariant, height: 1.45),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-      titleTextStyle: t.titleLarge?.copyWith(fontFamily: 'Tajawal', fontWeight: FontWeight.w800, color: scheme.onSurface, fontSize: 19),
+      titleTextStyle: t.titleLarge?.copyWith(fontFamily: uiFont, fontWeight: FontWeight.w800, color: scheme.onSurface, fontSize: 19),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainer,
@@ -182,7 +191,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       backgroundColor: scheme.inverseSurface,
       actionTextColor: scheme.inversePrimary,
-      contentTextStyle: TextStyle(fontFamily: 'Tajawal', height: 1.5, fontSize: 14.5, color: scheme.onInverseSurface),
+      contentTextStyle: TextStyle(fontFamily: uiFont, height: 1.5, fontSize: 14.5, color: scheme.onInverseSurface),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.4), space: 20),
     expansionTileTheme: ExpansionTileThemeData(
@@ -203,7 +212,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(color: scheme.inverseSurface, borderRadius: BorderRadius.circular(10)),
-      textStyle: TextStyle(fontFamily: 'Tajawal', color: scheme.onInverseSurface),
+      textStyle: TextStyle(fontFamily: uiFont, color: scheme.onInverseSurface),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),

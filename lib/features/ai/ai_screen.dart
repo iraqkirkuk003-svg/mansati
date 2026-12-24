@@ -24,25 +24,32 @@ import '../reader/table_view.dart';
 
 /// أدوات الذكاء الاصطناعي (تحتاج نت).
 class AiScreen extends StatelessWidget {
-  const AiScreen({super.key, this.focus});
+  const AiScreen({super.key, this.tools = allTools, this.title = 'الذكاء الاصطناعي'});
 
-  /// 'table' / 'copy' / 'ocr' / 'translate'
-  final String? focus;
+  /// الأدوات الي تبين: 'table' / 'copy' / 'ocr' / 'translate'
+  final List<String> tools;
+  final String title;
+
+  static const allTools = ['table', 'copy', 'ocr', 'translate'];
+  static const tableTools = ['table', 'copy'];
+  static const textTools = ['ocr', 'translate'];
 
   @override
   Widget build(BuildContext context) {
     final ai = GroqClient();
     Widget tile(String id, IconData i, String t, String s, Future<void> Function(BuildContext) f) => Card(
-          color: focus == id ? Theme.of(context).colorScheme.primaryContainer : null,
           child: ListTile(
+            key: Key('ai_tool_$id'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             leading: Icon(i, size: 30),
             title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(s),
+            trailing: const Icon(Icons.chevron_left_rounded),
             onTap: ai.hasKey ? () => f(context) : null,
           ),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('الذكاء الاصطناعي')),
+      appBar: AppBar(title: Text(title)),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -53,10 +60,14 @@ class AiScreen extends StatelessWidget {
                 child: Text('مفتاح الذكاء (Gemini أو Groq) غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
               ),
             ),
-          tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),
-          tile('copy', Icons.auto_awesome_rounded, 'إنشاء مماثل', 'صورة نموذج أو جدول، وينشئ ملفاً بالشكل والأعمدة نفسها', _copy),
-          tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرأ كل الكتابة في الصورة (عربي وإنجليزي)', _ocr),
-          tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنجليزي بالشكل نفسه', _translate),
+          if (tools.contains('table'))
+            tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),
+          if (tools.contains('copy'))
+            tile('copy', Icons.auto_awesome_rounded, 'إنشاء مماثل', 'صورة نموذج أو جدول، وينشئ ملفاً بالشكل والأعمدة نفسها', _copy),
+          if (tools.contains('ocr'))
+            tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرأ كل الكتابة في الصورة (عربي وإنجليزي)', _ocr),
+          if (tools.contains('translate'))
+            tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنجليزي بالشكل نفسه', _translate),
           const Padding(
             padding: EdgeInsets.all(8),
             child: Text('⚠️ هذه الأدوات ترسل الصورة/النص إلى خدمة الذكاء الاصطناعي (Gemini أو Groq) لقراءتها. لا تستخدمها للمستمسكات.\n'

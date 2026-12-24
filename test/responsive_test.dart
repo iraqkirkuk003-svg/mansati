@@ -91,7 +91,7 @@ void main() {
         tester.takeException();
 
         for (final s in g.sections) {
-          for (final tab in s.tabs) {
+          for (final tab in s.tabs.isEmpty ? [s.title] : s.tabs) {
             where = '${s.title} / $tab';
             final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
             nav.push(MaterialPageRoute<void>(builder: (_) => pageFor(tab)));

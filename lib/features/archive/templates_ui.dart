@@ -6,6 +6,7 @@ import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_learn.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/errors.dart';
+import '../common/ui.dart';
 import 'archive_ctx.dart';
 import 'folder_screen.dart' show TemplateMapDialog;
 
@@ -108,44 +109,53 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
   Widget build(BuildContext context) {
     final reg = gradeTemplates(s);
     final idx = indexTemplates(s);
+    Widget row(Key key, String lead, String title, String sub, VoidCallback onTap) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: CircleAvatar(radius: 16, child: Text(lead, style: const TextStyle(fontWeight: FontWeight.w800))),
+          title: Text(title),
+          subtitle: Text(sub),
+          trailing: OutlinedButton.icon(key: key, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const Text('تغيير'), onPressed: onTap),
+        );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('نماذج الترحيل حسب الصنف', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('كل وثيقة تنكتب بسجل صنفها. الاضبارة الي إلها نموذج خاص تبقى عليه.', style: TextStyle(fontSize: 12)),
-      for (final g in ArchiveStore.grades)
-        ListTile(
-          dense: true,
-          leading: CircleAvatar(radius: 14, child: Text(g)),
-          title: Text('صنف $g'),
-          subtitle: Text(_name(reg[g]?.file)),
-          trailing: TextButton(key: Key('tpl_reg_$g'), onPressed: () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g)), child: const Text('تغيير')),
-        ),
-      const Divider(),
-      const Text('نموذج فهرس الأضابير (لكل سنة)', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('يملي لكل اضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وبالآخر المجموع.', style: TextStyle(fontSize: 12)),
-      for (final sc in ['all', ...ArchiveStore.grades])
-        ListTile(
-          dense: true,
-          leading: CircleAvatar(radius: 14, child: Text(sc == 'all' ? '★' : sc)),
-          title: Text(sc == 'all' ? 'الفهرس العام' : 'فهرس صنف $sc'),
-          subtitle: Text(sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc]))),
-          trailing: TextButton(key: Key('tpl_idx_$sc'), onPressed: () => _do(() => pickIndexTemplate(context, widget.ctx, sc)), child: const Text('تغيير')),
-        ),
-      const Divider(),
-      const Text('تعلّم من ملف معبّى', style: TextStyle(fontWeight: FontWeight.w700)),
-      const Text('اعطيه سجل ترحيل أو فهرس مملي بإيدك: ياخذ منه ربط الأعمدة، والوحدات للمرجع، واسم وحدتك، والاضابير وأرقامها.',
-          style: TextStyle(fontSize: 12)),
-      Wrap(spacing: 8, children: [
-        OutlinedButton.icon(
-            key: const Key('learn_register'),
-            icon: const Icon(Icons.school_rounded),
-            label: const Text('سجل ترحيل معبّى'),
-            onPressed: () => _do(() => learnRegisterFile(context, widget.ctx))),
-        OutlinedButton.icon(
-            key: const Key('learn_index'),
-            icon: const Icon(Icons.format_list_numbered_rtl_rounded),
-            label: const Text('فهرس معبّى'),
-            onPressed: () => _do(() => learnIndexFile(context, widget.ctx))),
-      ]),
+      FormGroup(
+        title: 'نماذج الترحيل حسب الصنف',
+        icon: Icons.table_view_rounded,
+        subtitle: 'كل وثيقة تنكتب بسجل صنفها. الاضبارة الي إلها نموذج خاص تبقى عليه.',
+        children: [
+          for (final g in ArchiveStore.grades)
+            row(Key('tpl_reg_$g'), g, 'صنف $g', _name(reg[g]?.file), () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g))),
+        ],
+      ),
+      FormGroup(
+        title: 'نموذج فهرس الأضابير (لكل سنة)',
+        icon: Icons.format_list_numbered_rtl_rounded,
+        subtitle: 'يملي لكل اضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وبالآخر المجموع.',
+        children: [
+          for (final sc in ['all', ...ArchiveStore.grades])
+            row(Key('tpl_idx_$sc'), sc == 'all' ? '★' : sc, sc == 'all' ? 'الفهرس العام' : 'فهرس صنف $sc',
+                sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc])),
+                () => _do(() => pickIndexTemplate(context, widget.ctx, sc))),
+        ],
+      ),
+      FormGroup(
+        title: 'تعلّم من ملف معبّى',
+        icon: Icons.school_rounded,
+        subtitle: 'اعطيه سجل ترحيل أو فهرس مملي بإيدك: ياخذ منه ربط الأعمدة، والوحدات للمرجع، واسم وحدتك، والاضابير وأرقامها.',
+        children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(
+                key: const Key('learn_register'),
+                icon: const Icon(Icons.table_view_rounded),
+                label: const Text('سجل ترحيل معبّى'),
+                onPressed: () => _do(() => learnRegisterFile(context, widget.ctx))),
+            OutlinedButton.icon(
+                key: const Key('learn_index'),
+                icon: const Icon(Icons.format_list_numbered_rtl_rounded),
+                label: const Text('فهرس معبّى'),
+                onPressed: () => _do(() => learnIndexFile(context, widget.ctx))),
+          ]),
+        ],
+      ),
     ]);
   }
 }

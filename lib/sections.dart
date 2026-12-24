@@ -81,11 +81,10 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'الذكاء والترجمة',
-      subtitle: 'يفهم الصورة وينشئ مثلها، وترجمة',
+      subtitle: 'نص من صورة، وترجمة الملفات بالشكل نفسه',
       icon: Icons.auto_awesome_rounded,
       color: Color(0xFFD946EF),
       phase: 6,
-      tabs: ['الذكاء الاصطناعي', 'الترجمة'],
     ),
   ]),
   SectionGroup('المستمسكات والربط', [
@@ -95,7 +94,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.badge_rounded,
       color: Color(0xFFF97316),
       phase: 4,
-      tabs: ['المستمسكات', 'الصور الشخصية', 'ملفات الأشخاص'],
+      tabs: ['المستمسكات', 'ملفات الأشخاص'],
     ),
     Section(
       title: 'المزامنة والنسخ',

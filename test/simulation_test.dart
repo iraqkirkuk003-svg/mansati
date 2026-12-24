@@ -35,9 +35,9 @@ class _FakePath extends PathProviderPlatform with MockPlatformInterfaceMixin {
 }
 
 Future<void> _fonts() async {
-  final t = FontLoader('Tajawal');
-  for (final w in ['Regular', 'Medium', 'Bold']) {
-    t.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Tajawal-$w.ttf').readAsBytesSync())));
+  final t = FontLoader('IBMPlexArabic');
+  for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    t.addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-$w.ttf').readAsBytesSync())));
   }
   await t.load();
   final n = FontLoader('NotoNaskh');

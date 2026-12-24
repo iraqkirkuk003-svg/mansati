@@ -474,6 +474,71 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     return names;
   }();
 
+  /// أسماء حالة وحدة (مطابق، مختلف، غير موجود، يحتاج قرارك)، أو [st] = null: الموجودون بالمرجع بس.
+  /// كل اسم وياه رقمه الإحصائي وملفه وصفه، وبحث.
+  Future<void> _showNames(RowStatus? st) async {
+    final items = <(String, String, String)>[]; // الاسم، الرقم، المكان
+    if (st == null) {
+      for (final r in widget.report.refNotFound) {
+        items.add((r.values['name'] ?? r.values.values.first, r.values['stat'] ?? '', r.source));
+      }
+    } else {
+      for (final s in widget.report.sheets) {
+        final row0 = s.sheet.frame;
+        final nameCol = row0.col('name'), statCol = row0.col('stat');
+        for (final r in s.rows.where((r) => r.status == st)) {
+          final v = s.sheet.rows[r.row];
+          String at(int c) => c >= 0 && c < v.length ? v[c].trim() : '';
+          final name = at(nameCol);
+          items.add((name.isEmpty ? r.key : name, at(statCol), '${prettyName(s.file.name)}${s.file.sheets.length > 1 ? ' / ${s.sheet.name}' : ''} • صف ${r.row + 1}${r.note.isEmpty ? '' : ' • ${r.note}'}'));
+        }
+      }
+    }
+    var q = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final shown = q.isEmpty ? items : items.where((e) => compareKey('${e.$1} ${e.$2}').contains(compareKey(q))).toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.75,
+              child: Column(children: [
+                ListTile(
+                  leading: st == null ? const Icon(Icons.person_search_rounded) : CircleAvatar(backgroundColor: statusColor(st), radius: 9),
+                  title: Text('${st == null ? 'موجودون في المرجع فقط' : statusLabel(st)} (${items.length})',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: TextField(
+                    key: const Key('checker_names_search'),
+                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم', isDense: true),
+                    onChanged: (v) => set(() => q = v),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    key: const Key('checker_names_list'),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) => ListTile(
+                      dense: true,
+                      leading: Text('${i + 1}'),
+                      title: Text(shown[i].$1),
+                      subtitle: Text([if (shown[i].$2.isNotEmpty) shown[i].$2, shown[i].$3].join(' • ')),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   /// «ما يتصحح لأنك ما أشّرته بالإعداد»: لكل ملف، الحقول المختلفة الي مو ضمن «ما يُصحَّح في هذا الملف».
   String? _blockedHint() {
     final parts = <String, int>{};
@@ -882,14 +947,23 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
         padding: const EdgeInsets.all(12),
         children: [
           Wrap(spacing: 6, runSpacing: 6, children: [
+            // ضغطة على أي دائرة: قائمة أسمائهم (طلب عباس)، والقائمة تحت تتصفّى عليهم
             for (final st in RowStatus.values)
               FilterChip(
+                key: Key('checker_status_${st.name}'),
                 avatar: CircleAvatar(backgroundColor: statusColor(st), radius: 7),
                 label: Text('${statusLabel(st)} (${_count(st)})'),
                 selected: _filter == st,
-                onSelected: (v) => setState(() => _filter = v ? st : null),
+                onSelected: (v) {
+                  setState(() => _filter = v ? st : null);
+                  if (v && _count(st) > 0) _showNames(st);
+                },
               ),
-            Chip(label: Text('في المرجع فقط: ${rep.refNotFound.length} من ${rep.refCount}')),
+            ActionChip(
+              key: const Key('checker_status_refonly'),
+              label: Text('في المرجع فقط: ${rep.refNotFound.length} من ${rep.refCount}'),
+              onPressed: rep.refNotFound.isEmpty ? null : () => _showNames(null),
+            ),
           ]),
           if (_compositeKey != null && widget.rerunWith != null) _compositeBanner(context),
           if (skipped.isNotEmpty)

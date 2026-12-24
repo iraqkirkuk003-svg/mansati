@@ -4,6 +4,7 @@ import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
+import '../common/ui.dart';
 import 'archive_ctx.dart';
 import 'templates_ui.dart';
 
@@ -95,7 +96,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   /// اسم وحدتي والتشكيل وأشكال الكتابة: ينحفظ، والصادرة بالاسم القديم تتحدّث، وكل السجلات والفهارس تنكتب من جديد.
   Future<void> _saveOwn() async {
     final n = s.changeOwnUnit(_own.text);
-    s.extra['formation'] = _formation.text.trim();
+    s.extra['formation'] = _formation.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     s.ownCodes = _codes.text.split('\n');
     await widget.ctx.commit(registers: s.folders);
     for (final y in s.years) {
@@ -156,83 +157,113 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final digits = widget.ctx.digits;
     return Scaffold(
       appBar: AppBar(title: const Text('المرجع')),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
-        const Text('اسم وحدتي (ينكتب بالوثائق الصادرة، ويتغير بأي وقت)', style: TextStyle(fontWeight: FontWeight.w700)),
-        Row(children: [
-          Expanded(child: TextField(key: const Key('archive_own_unit'), controller: _own)),
-          IconButton(
-            key: const Key('archive_own_save'),
-            icon: const Icon(Icons.save_rounded),
-            onPressed: _saveOwn,
-          ),
-        ]),
-        TextField(
-            key: const Key('archive_formation'),
-            controller: _formation,
-            decoration: const InputDecoration(labelText: 'التشكيل (يطلع بعنوان فهرس الأضابير)'),
-            onSubmitted: (_) => _saveOwn()),
-        TextField(
-            key: const Key('archive_own_codes'),
-            controller: _codes,
-            minLines: 1,
-            maxLines: 4,
-            decoration: const InputDecoration(
-                labelText: 'شلون تنكتب وحدتي بالكتب (اختصارات، سطر لكل وحدة)',
-                helperText: 'مثل «ف مش٢ ل مش٣٧». منها يعرف الكتاب الأصلي من «إلى/» و«نسخة إلى»، ويتعلمها وحده من تحدد الأصل'),
-            onSubmitted: (_) => _saveOwn()),
-        const SizedBox(height: 8),
-        TemplatesPanel(ctx: widget.ctx),
-        const Divider(),
-        Row(children: [
-          const Expanded(child: Text('عدد أجزاء رقم الاضبارة بالعدد (مثل ٤٥/٢ = 2)')),
-          DropdownButton<int>(
-            value: s.fileRefParts,
-            items: [for (final n in [1, 2, 3]) DropdownMenuItem(value: n, child: Text('$n'))],
-            onChanged: (v) async {
-              s.fileRefParts = v ?? 2;
-              await s.save();
-              setState(() {});
-            },
-          ),
-        ]),
-        Text('القارئ تعلّم ${digits.learnedCount} شكل رقم • ${layoutsOf(s).length} شكل وثيقة', style: Theme.of(context).textTheme.bodySmall),
-        const Divider(height: 24),
-        Row(children: [
-          const Expanded(child: Text('الوحدات ورموزها', style: TextStyle(fontWeight: FontWeight.w700))),
-          FilledButton.tonalIcon(key: const Key('archive_add_unit'), icon: const Icon(Icons.add_rounded), label: const Text('إضافة'), onPressed: _editUnit),
-        ]),
-        TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), isDense: true, hintText: 'ابحث'), onChanged: (v) => setState(() => _q = arabicKey(v))),
-        for (final u in units)
-          ListTile(
-            title: Text(u.name),
-            subtitle: u.codes.isEmpty ? null : Text(u.codes.join(' • ')),
-            trailing: const Icon(Icons.edit_rounded),
-            onTap: () => _editUnit(u),
-          ),
-        const Divider(height: 24),
-        const Text('الأقسام والاضبارات وعدد الوثائق', style: TextStyle(fontWeight: FontWeight.w700)),
-        Wrap(spacing: 6, children: [
-          for (final y in s.years) ChoiceChip(label: Text('${y.year}'), selected: y.id == _year, onSelected: (_) => setState(() => _year = y.id)),
-        ]),
-        if (_year != null)
-          for (final sec in s.sectionsOf(_year!)) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Row(children: [
-                Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700))),
-                IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل اسم القسم', icon: const Icon(Icons.edit_rounded, size: 18), onPressed: () => _editSection(sec)),
-              ]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 28), children: [
+        FormGroup(
+          title: 'وحدتي',
+          icon: Icons.shield_rounded,
+          subtitle: 'تنكتب بالوثائق الصادرة وبعنوان الفهرس، وتتغير بأي وقت.',
+          children: [
+            LabeledField(
+              fieldKey: const Key('archive_own_unit'),
+              label: 'اسم وحدتي الكامل',
+              controller: _own,
+              minLines: 1,
+              maxLines: 3,
+              hint: 'مثل: الفوج … اللواء … قيادة الفرقة …',
             ),
-            for (final f in s.foldersOf(sec.id))
+            LabeledField(
+              fieldKey: const Key('archive_formation'),
+              label: 'التشكيل',
+              help: 'يطلع بعنوان فهرس الأضابير.',
+              controller: _formation,
+              minLines: 1,
+              maxLines: 3,
+            ),
+            LabeledField(
+              fieldKey: const Key('archive_own_codes'),
+              label: 'شلون تنكتب وحدتي بالكتب',
+              help: 'اختصار بكل سطر، مثل «ف مش٢ ل مش٣٧». منها يعرف الكتاب الأصلي من «إلى/» و«نسخة إلى»، ويتعلمها وحده من تحدد الأصل.',
+              controller: _codes,
+              minLines: 3,
+              maxLines: 8,
+            ),
+            FilledButton.icon(
+              key: const Key('archive_own_save'),
+              icon: const Icon(Icons.save_rounded),
+              label: const Text('حفظ معلومات وحدتي'),
+              onPressed: _saveOwn,
+            ),
+          ],
+        ),
+        TemplatesPanel(ctx: widget.ctx),
+        FormGroup(
+          title: 'رقم الاضبارة بالعدد',
+          icon: Icons.pin_rounded,
+          children: [
+            SettingRow(
+              title: 'عدد أجزاء رقم الاضبارة',
+              subtitle: 'مثل ٤٥/٢ = جزئين',
+              control: DropdownButton<int>(
+                value: s.fileRefParts,
+                items: [for (final n in [1, 2, 3]) DropdownMenuItem(value: n, child: Text('$n'))],
+                onChanged: (v) async {
+                  s.fileRefParts = v ?? 2;
+                  await s.save();
+                  setState(() {});
+                },
+              ),
+            ),
+            Text('القارئ تعلّم ${digits.learnedCount} شكل رقم • ${layoutsOf(s).length} شكل وثيقة', style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+        FormGroup(
+          title: 'الوحدات ورموزها',
+          icon: Icons.account_tree_rounded,
+          subtitle: 'الجهات الي تجيك منها الكتب، واختصاراتها. وحدتك ما تنضاف هنا (مكانها فوك).',
+          trailing: FilledButton.tonalIcon(key: const Key('archive_add_unit'), icon: const Icon(Icons.add_rounded), label: const Text('إضافة'), onPressed: _editUnit),
+          children: [
+            TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رمز'), onChanged: (v) => setState(() => _q = arabicKey(v))),
+            if (units.isEmpty)
+              Text(s.units.isEmpty ? 'ما اكو وحدات بعد.' : 'ما لگيت شي بهذا البحث.', style: Theme.of(context).textTheme.bodySmall),
+            for (final u in units)
               ListTile(
-                key: Key('ref_folder_${f.id}'),
-                dense: true,
-                title: Text(f.name),
-                subtitle: Text('رقم ${rtlNumber(f.number)} • اضغط للتعديل'),
-                trailing: Text('${s.approvedOf(f).length} وثيقة'),
-                onTap: () => _editFolder(f),
+                contentPadding: EdgeInsets.zero,
+                title: Text(u.name),
+                subtitle: u.codes.isEmpty ? null : Text(u.codes.join(' • ')),
+                trailing: const Icon(Icons.edit_rounded),
+                onTap: () => _editUnit(u),
               ),
           ],
+        ),
+        FormGroup(
+          title: 'الأقسام والاضبارات',
+          icon: Icons.folder_copy_rounded,
+          subtitle: 'اضغط على اسم القسم أو الاضبارة حتى تعدّله. العدد يتحدث وحده.',
+          children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final y in s.years) ChoiceChip(label: Text('${y.year}'), selected: y.id == _year, onSelected: (_) => setState(() => _year = y.id)),
+            ]),
+            if (_year != null)
+              for (final sec in s.sectionsOf(_year!))
+                Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800))),
+                    IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل اسم القسم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editSection(sec)),
+                  ]),
+                  for (final f in s.foldersOf(sec.id))
+                    ListTile(
+                      key: Key('ref_folder_${f.id}'),
+                      dense: true,
+                      contentPadding: const EdgeInsetsDirectional.only(start: 8),
+                      leading: const Icon(Icons.folder_rounded, size: 20),
+                      title: Text(f.name),
+                      subtitle: Text('رقم ${rtlNumber(f.number)}'),
+                      trailing: Text('${s.approvedOf(f).length} وثيقة'),
+                      onTap: () => _editFolder(f),
+                    ),
+                ]),
+          ],
+        ),
       ]),
     );
   }

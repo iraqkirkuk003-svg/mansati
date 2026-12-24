@@ -57,6 +57,17 @@ flutter:
     - assets/digits/
     - assets/templates/
   fonts:
+    # خط الواجهة (اختيار عباس 24 ديسمبر 2026) — رخصة SIL OFL
+    - family: IBMPlexArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+        - asset: assets/fonts/IBMPlexSansArabic-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSansArabic-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
+          weight: 700
+    # Tajawal يبقى لملفات PDF الي يطلعها البرنامج
     - family: Tajawal
       fonts:
         - asset: assets/fonts/Tajawal-Regular.ttf
