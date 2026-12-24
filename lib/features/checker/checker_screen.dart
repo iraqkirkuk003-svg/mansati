@@ -949,10 +949,10 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
           IconButton(tooltip: 'تقرير إكسل', icon: const Icon(Icons.summarize_rounded), onPressed: _exportReport),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          Wrap(spacing: 6, runSpacing: 6, children: [
+      // القائمة تنبني بالتدريج (ListView.builder): آلاف الصفوف ما تثقّل الشاشة
+      body: Builder(builder: (context) {
+        final items = <Widget Function()>[
+          () => Wrap(spacing: 6, runSpacing: 6, children: [
             // ضغطة على أي دائرة: قائمة أسمائهم (طلب عباس)، والقائمة تحت تتصفّى عليهم
             for (final st in RowStatus.values)
               FilterChip(
@@ -971,9 +971,9 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
               onPressed: rep.refNotFound.isEmpty ? null : () => _showNames(null),
             ),
           ]),
-          if (_compositeKey != null && widget.rerunWith != null) _compositeBanner(context),
+          if (_compositeKey != null && widget.rerunWith != null) () => _compositeBanner(context),
           if (skipped.isNotEmpty)
-            Padding(
+            () => Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 'لم تُدقَّق (لا يوجد فيها عمود رقم إحصائي أو اسم أو غيره مشترك مع المرجع):\n'
@@ -982,30 +982,35 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
               ),
             ),
           for (final s in visible) ...[
-            Padding(
+            () => Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
               child: Text('${prettyName(s.file.name)} • ${s.sheet.name}  (المطابقة على: ${keyLabel(s.keyField)})',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
             for (final r in s.rows)
-              if (_filter == null || r.status == _filter) _RowCard(row: r, sheet: s),
+              if (_filter == null || r.status == _filter) () => _RowCard(key: ValueKey('${sheetId(s.file, s.sheet)}#${r.row}'), row: r, sheet: s),
           ],
           if (rep.refNotFound.isNotEmpty && (_filter == null)) ...[
-            const Padding(
+            () => const Padding(
               padding: EdgeInsets.fromLTRB(4, 16, 4, 4),
               child: Text('موجودون في المرجع فقط (لم يُعثر عليهم في الملفات)', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
             for (final r in rep.refNotFound.take(300))
-              ListTile(
+              () => ListTile(
                 dense: true,
                 leading: const Icon(Icons.person_search_rounded),
                 title: Text(r.values['name'] ?? r.values.values.first),
                 subtitle: Text(r.source),
               ),
           ],
-          const SizedBox(height: 120),
-        ],
-      ),
+          () => const SizedBox(height: 120),
+        ];
+        return ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: items.length,
+          itemBuilder: (_, i) => items[i](),
+        );
+      }),
       bottomNavigationBar: _fields.isEmpty
           ? SafeArea(
               child: Card(
@@ -1174,7 +1179,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
 }
 
 class _RowCard extends StatelessWidget {
-  const _RowCard({required this.row, required this.sheet});
+  const _RowCard({super.key, required this.row, required this.sheet});
   final RowResult row;
   final SheetResult sheet;
 

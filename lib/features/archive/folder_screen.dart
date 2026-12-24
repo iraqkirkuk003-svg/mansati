@@ -33,6 +33,14 @@ class _FolderScreenState extends State<FolderScreen> {
   _Filter _filter = _Filter.all;
   String _query = '';
   bool _busy = false;
+  Map<String, int> _seq = const {};
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   ArchiveStore get s => widget.ctx.store;
 
@@ -364,7 +372,10 @@ class _FolderScreenState extends State<FolderScreen> {
   @override
   Widget build(BuildContext context) {
     final f = widget.folder;
-    var list = [...s.pendingOf(f), ...s.approvedOf(f)];
+    final approved = s.approvedOf(f);
+    // التسلسل ينحسب مرة وحدة للكل (مو لكل وثيقة): الاضبارة الكبيرة ما تثقل
+    _seq = {for (var i = 0; i < approved.length; i++) approved[i].id: i + 1};
+    var list = [...s.pendingOf(f), ...approved];
     list = switch (_filter) {
       _Filter.all => list,
       _Filter.outgoing => list.where((d) => d.kind == DocKind.outgoing).toList(),
@@ -401,7 +412,9 @@ class _FolderScreenState extends State<FolderScreen> {
       ),
       body: AbsorbPointer(
         absorbing: _busy,
-        child: ListView(padding: const EdgeInsets.all(12), children: [
+        // الوثائق تنبني بالتدريج (اضبارة بمئات الكتب ما تثقل)
+        child: Builder(builder: (context) {
+          final head = <Widget>[
           Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
           Text(
               f.template.file.isEmpty
@@ -436,6 +449,7 @@ class _FolderScreenState extends State<FolderScreen> {
           ]),
           const SizedBox(height: 8),
           TextField(
+            controller: _search, // يبقى مكتوب حتى لو انسحبت القائمة
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث بالرقم أو الموضوع أو الجهة', isDense: true),
             onChanged: (v) => setState(() => _query = arabicKey(v)),
           ),
@@ -443,8 +457,13 @@ class _FolderScreenState extends State<FolderScreen> {
           if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('ماكو وثائق بعد', textAlign: TextAlign.center)),
           if (list.isNotEmpty && !selecting)
             Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
-          for (final d in list) _docTile(d),
-        ]),
+          ];
+          return ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: head.length + list.length,
+            itemBuilder: (_, i) => i < head.length ? head[i] : _docTile(list[i - head.length]),
+          );
+        }),
       ),
     );
   }
@@ -561,7 +580,7 @@ class _FolderScreenState extends State<FolderScreen> {
         onLongPress: () => setState(() => selected ? _sel.remove(d.id) : _sel.add(d.id)),
         leading: selected
             ? const CircleAvatar(child: Icon(Icons.check_rounded))
-            : CircleAvatar(child: Text(pending ? 'جديدة' : '${s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
+            : CircleAvatar(child: Text(pending ? 'جديدة' : '${_seq[d.id] ?? s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
         title: Text(d.subject.isEmpty ? '(بدون موضوع بعد)' : d.subject, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text('${d.kind.label} • رقم ${d.number.isEmpty ? '؟' : rtlNumber(d.number)} • ${d.date.isEmpty ? 'بدون تاريخ' : d.date}'
             '${d.unit.isEmpty ? '' : ' • ${d.unit}'}'
