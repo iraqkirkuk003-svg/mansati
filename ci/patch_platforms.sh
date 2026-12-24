@@ -109,6 +109,17 @@ subprojects {
 print('lintVital disabled')
 PY
 
+  # ماسح المستندات (ML Kit) بنسخة الإصدار: R8 كان يشيل مكونات ML Kit الي تنلكى بالانعكاس
+  # فـ GmsDocumentScanning.getClient يطلع NullPointerException (MLTaskExecutor فارغ) — بالـ debug يشتغل.
+  # (تأكدنا بفك التتبع من جهاز عباس + تجربة release/debug على المحاكي، 24 ديسمبر 2026)
+  cat >> android/app/proguard-rules.pro <<'PRO'
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar { *; }
+-keep class com.google.firebase.components.** { *; }
+-dontwarn com.google.mlkit.**
+PRO
+
   # local_auth يحتاج FlutterFragmentActivity
   main_kt=$(find android/app/src/main -name 'MainActivity.kt' | head -n1)
   if [ -n "$main_kt" ]; then
