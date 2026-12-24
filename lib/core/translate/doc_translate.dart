@@ -104,13 +104,22 @@ String unmaskPlaceholders(String s, List<String> kept) =>
       return i < kept.length ? kept[i] : m[0]!;
     });
 
-Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) async {
+/// تعليمات الترجمة. الكلمات العادية المكتوبة بحروف كبيرة (DATA، READ، PRACTICE على رسمة) تترجم؛
+/// بس الاختصارات الحقيقية (AI، PDF، USB) والأسماء والأرقام تبقى (ملف تجربة عباس 24 ديسمبر 2026:
+/// DATA و IDEAS و READ و PRACTICE بقت إنجليزي بالترجمة لأنها انحسبت اختصارات).
+String translatePrompt(List<String> batch, bool toArabic) {
   final target = toArabic ? 'العربية الفصحى' : 'English';
-  final prompt = 'Translate every item of this JSON array into $target. '
+  return 'Translate every item of this JSON array into $target. '
       'Keep the same number of items and the same order. Keep numbers, dates, codes, '
-      'abbreviations and proper names as they are (transliterate names only if needed). '
+      'true acronyms (letters pronounced separately, e.g. AI, PDF, USB, NATO) and proper names as they are '
+      '(transliterate names only if needed). Ordinary words written in capital letters, such as labels on a '
+      'diagram (e.g. DATA, IDEAS, READ, PRACTICE, NOTE), are NOT acronyms: translate them. '
       'Do not add notes. Answer with JSON: {"t": [ ...translated items... ]}\n\n'
       '${jsonEncode(batch)}';
+}
+
+Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) async {
+  final prompt = translatePrompt(batch, toArabic);
   for (var attempt = 0; attempt < 3; attempt++) {
     try {
       final j = await ai.askJson(prompt, system: 'You are a precise professional translator (Arabic <-> English).');

@@ -114,4 +114,11 @@ void main() {
     expect(guessToArabic(['Monthly report']), isTrue);
     expect(guessToArabic(['تقرير شهري']), isFalse);
   });
+
+  test('الكلمات الكبيرة على الرسمة (DATA، READ) تترجم، والاختصار الحقيقي (AI) يبقى', () {
+    final p = translatePrompt(['DATA', 'AI', 'READ'], true);
+    expect(p, contains('are NOT acronyms: translate them'));
+    expect(p, contains('AI, PDF, USB'));
+    expect(p, contains('["DATA","AI","READ"]'));
+  });
 }
