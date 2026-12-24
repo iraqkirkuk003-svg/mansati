@@ -469,7 +469,10 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('archive_src_scanner')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_src_scanner')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    // شاشة السكنر بيها مؤشر انتظار يدور دايماً: ننتظر بالوقت مو pumpAndSettle
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget);
     pageFile.copySync('${scanDir.path}/scan_0001.png');
     // الورقة الثانية مختلفة (علامة بالزاوية) حتى نتأكد أي وحدة صارت الأصل
@@ -482,7 +485,7 @@ void main() {
     expect(find.textContaining('(2 ورقة)'), findsOneWidget, reason: 'الورقتين وصلن من مجلد السكنر');
     // المستخدم يعلّم الورقة الثانية هي الأصل
     await tester.tap(find.byKey(const Key('scanner_original_1')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('scanner_original_1')), findsOneWidget, reason: 'الأولى صارت مرفق');
     await tester.tap(find.byKey(const Key('scanner_one_doc')));
     for (var i = 0; i < 240 && find.byKey(const Key('scanner_added')).evaluate().isEmpty; i++) {
@@ -510,7 +513,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
     await tester.tap(find.byKey(const Key('scanner_mark_toggle')));
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('scanner_page_0')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('scanner_page_1')));
@@ -536,7 +539,9 @@ void main() {
     }
     step('archive: scanner multi-mark ok');
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     store2.trash(scanned);
     await ArchiveCtx.current!.commit();
     await tester.pumpAndSettle();
