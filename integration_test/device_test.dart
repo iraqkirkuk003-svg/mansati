@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nexa/app_state.dart';
@@ -494,6 +496,22 @@ void main() {
       expect(moved.store.docs.every((d) => d.pages.every((p) => File('${work.path}/$p').existsSync())), isTrue);
       step('archive: device folder ok ($n files)');
       await work.delete(recursive: true);
+    }
+    // تشخيص الماسح (Google ML Kit): نسجل الخطأ كامل إذا صار
+    if (Platform.isAndroid) {
+      final sc = DocumentScanner(options: DocumentScannerOptions(documentFormats: const {DocumentFormat.jpeg}, pageLimit: 30, mode: ScannerMode.full, isGalleryImport: true));
+      try {
+        final r = await sc.scanDocument().timeout(const Duration(seconds: 20));
+        step('archive: scanner result ${r.images?.length}');
+      } on PlatformException catch (e) {
+        step('archive: scanner error code=${e.code} msg=${e.message} details=${'${e.details}'.replaceAll('\n', ' | ')}');
+      } catch (e) {
+        step('archive: scanner other ${'$e'.replaceAll('\n', ' | ')}');
+      } finally {
+        await sc.close();
+      }
+      // الماسح يفتح شاشة فوق البرنامج: نرجع
+      await Future<void>.delayed(const Duration(seconds: 2));
     }
     step('archive: done');
     ArchiveCtx.close();
