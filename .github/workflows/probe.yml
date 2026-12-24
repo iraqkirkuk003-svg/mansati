@@ -1,0 +1,45 @@
+name: تجربة الماسح release/debug
+on:
+  push:
+    branches: [probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: build
+        run: |
+          flutter create --org com.nexa --project-name nexa --platforms android .
+          bash ci/patch_platforms.sh
+          bash ci/probe_scan.sh
+          flutter pub get
+          mkdir -p out
+          flutter build apk --release && cp build/app/outputs/flutter-apk/app-release.apk out/release.apk
+          flutter build apk --debug && cp build/app/outputs/flutter-apk/app-debug.apk out/debug.apk
+          J=$(find ~/.gradle/caches -path '*play-services-mlkit-document-scanner*16.0.0*' -name 'classes.jar' | head -1); echo "jar=$J"
+          [ -n "$J" ] && javap -c -p -classpath "$J" com.google.android.gms.internal.mlkit_vision_document_scanner.zztp | head -80 || true
+          grep -n "mlkit\|MlKit" android/app/build/intermediates/merged_manifests/release/*/AndroidManifest.xml 2>/dev/null | head; find android/app/build -name AndroidManifest.xml -path '*merged*release*' | head -3 | xargs grep -n -i "mlkit" | head -20
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6000M
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash ci/probe_emu.sh
