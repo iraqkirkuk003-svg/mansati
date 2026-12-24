@@ -55,7 +55,17 @@ class ArchiveCtx {
     final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
     final ctx = _current = ArchiveCtx._(s);
-    if (fixed.isNotEmpty) {
+    // كل اضبارة إلها سجل ترحيل بمجلدها (حتى الفارغة)، وكل سنة إلها فهرس: مرة وحدة للموجود
+    if (s.extra['registersAll'] != 1) {
+      try {
+        await ctx.commit(registers: s.folders);
+        for (final y in s.years) {
+          await writeIndex(s, y);
+        }
+        s.extra['registersAll'] = 1;
+        await s.save();
+      } catch (_) {}
+    } else if (fixed.isNotEmpty) {
       try {
         await ctx.commit(registers: fixed);
       } catch (_) {}

@@ -269,6 +269,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final y = int.tryParse(westernDigits(v ?? ''));
     if (y == null) return;
     await _run((s) => _yearId = s.addYear(y).id);
+    // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
+    final c = _ctx!;
+    for (final x in c.store.years.where((x) => x.id == _yearId)) {
+      try {
+        await writeIndex(c.store, x);
+      } catch (_) {}
+    }
   }
 
   Future<void> _addSection() async {
@@ -282,7 +289,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (name == null || name.isEmpty || !mounted) return;
     final num = await _ask('رقم الاضبارة «$name»', label: 'الرقم مثل ما مكتوب بالعدد (من اليمين)');
     if (num == null || num.isEmpty) return;
-    await _run((s) => s.addFolder(sec.id, name, num));
+    ArchiveFolder? made;
+    await _run((s) => made = s.addFolder(sec.id, name, num));
+    // سجل الترحيل ينضاف بمجلد الاضبارة فوراً (بنموذجه، باسمها ورقمها)، والفهرس ينحدّث
+    if (made != null) {
+      try {
+        await _ctx!.commit(registers: [made!]);
+      } catch (_) {}
+    }
   }
 
   Future<void> _rename(ArchiveFolder f) async {
