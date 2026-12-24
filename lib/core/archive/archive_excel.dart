@@ -624,7 +624,7 @@ Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8L
 // ───────── سجل أرقام الكتب لكل قسم (صادرة وحده، واردة وحده) ─────────
 
 /// أعمدة سجل أرقام الكتب (طلب عباس 24 ديسمبر 2026).
-const sectionBookHeader = ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'رقم الاضبارة', 'اسم الاضبارة', 'الملاحظات'];
+const sectionBookHeader = ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'اسم الاضبارة', 'رقم الاضبارة', 'الملاحظات'];
 
 /// مكانه: مجلد القسم نفسه.
 String sectionBookPath(ArchiveStore s, ArchiveSection sec, DocKind kind) {
@@ -652,8 +652,8 @@ List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind k
         rtlNumber(indicDigits(list[i].number)),
         indicDigits(list[i].date),
         list[i].subject,
-        rtlNumber(indicDigits(s.folderOf(list[i]).number)),
         s.folderOf(list[i]).name,
+        rtlNumber(indicDigits(s.folderOf(list[i]).number)),
         '',
       ],
   ];

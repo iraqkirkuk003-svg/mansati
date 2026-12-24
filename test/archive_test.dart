@@ -748,7 +748,8 @@ void main() {
     d.readVals = {'subject': 'نشر ضيفيسة', 'unit': 'وحدة الاختبار الاولى'};
     s.approve(d);
     expect(s.applyWordFixes('نشر ضيفيسة'), 'نشر ضيفية', reason: 'المرة الجاية يصححها وحده');
-    expect(s.ownUnit, 'وحدة الاختبار الأولى', reason: 'أول صادرة تعتمدها تثبّت اسم وحدتك');
+    expect(s.ownUnit, '', reason: 'اسم وحدتي يتثبّت يدوياً بس (من المرجع)، مو من الاعتماد');
+    s.ownUnit = 'وحدة الاختبار الأولى';
     expect(s.allKnown('نشر ضيفية'), isTrue);
     // بعد التعلم: نفس القراءة بثقة قليلة ما تنبّه (كلماتها معروفة)
     final r = readFromText(s, 'العدد/ ٣/٦١/ ٢٩٠٢\nالتاريخ : ٢٠٢٦/١٢/٢٣\nإلى/ جهة\nالموضوع / نشر ضيفيسة 0 |\n', 50, kind: DocKind.outgoing);
@@ -785,6 +786,7 @@ void main() {
     expect(r.readUnit, 'فوج المشسة الثانسي');
     expect(r.notes['teach'], isNotNull);
     // بعد ما تكتب اسم وحدتك وتعتمد: يتعلم وتنكتب وحدها
+    s.ownUnit = 'فوج المشاة الثاني'; // يثبّته المستخدم يدوياً
     final d = await s.addDoc(f, DocKind.outgoing, [page1], number: '2901', date: '2026/12/22', subject: 'نشر ضيفية', unit: 'فوج المشاة الثاني');
     d.readVals = {'unit': r.readUnit, 'subject': r.subject};
     s.approve(d);
@@ -860,15 +862,15 @@ void main() {
     s.approve(a);
     s.approve(b);
     final out = sectionBookRows(s, sec, DocKind.outgoing);
-    expect(out.first, ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'رقم الاضبارة', 'اسم الاضبارة', 'الملاحظات']);
+    expect(out.first, ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'اسم الاضبارة', 'رقم الاضبارة', 'الملاحظات']);
     expect(out.length, 2);
     expect(out[1][0], '١');
     expect(out[1][1], 'فوج المثال الأول');
     expect(plainNumber(out[1][2]), '٨١٢');
     expect(out[1][3], '٢٠٢٦/١٢/٢٠');
     expect(out[1][4], 'تعميم');
-    expect(plainNumber(out[1][5]), '٤٧/١');
-    expect(out[1][6], 'عام');
+    expect(out[1][5], 'عام');
+    expect(plainNumber(out[1][6]), '٤٧/١');
     expect(out[1][7], '');
     final inc = sectionBookRows(s, sec, DocKind.incoming);
     expect(inc.length, 2, reason: 'غير المعتمد ما يدخل');

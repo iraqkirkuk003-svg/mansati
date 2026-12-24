@@ -788,7 +788,7 @@ class ArchiveStore {
         u.codes.add(readUnit); // المرة الجاية نفس القراءة تنعرف مباشرة
       }
     } else {
-      if (ownUnit.trim().isEmpty) ownUnit = unit; // أول صادرة تعتمدها تثبّت اسم وحدتك
+      // اسم وحدتي ما يتثبّت وحده: عباس يثبّته يدوياً من المرجع (24 ديسمبر 2026)
       // شكل اسم وحدتي مثل ما انقرى بالترويسة: يتعلمه بس إذا يشبه الاسم (مو سطر ثاني من الترويسة)
       if (readUnit.isNotEmpty && arabicKey(readUnit) != arabicKey(ownUnit) && arabicKey(unit) == arabicKey(ownUnit) && _charSimilar(arabicKey(readUnit), arabicKey(ownUnit)) >= 0.5) {
         learnOwnCode(readUnit);
