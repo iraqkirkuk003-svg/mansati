@@ -135,6 +135,8 @@ void main() {
         await tester.tap(chip);
         await _settle(tester);
         await _shot(tester, 'ui_${tag}_checker_names');
+        Navigator.of(tester.element(find.byKey(const Key('checker_names_list')))).pop();
+        await _settle(tester);
       }
     }
 

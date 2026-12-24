@@ -111,7 +111,8 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
     final idx = indexTemplates(s);
     Widget row(Key key, String lead, String title, String sub, VoidCallback onTap) => ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: CircleAvatar(radius: 16, child: Text(lead, style: const TextStyle(fontWeight: FontWeight.w800))),
+          leading: CircleAvatar(
+              radius: 16, child: lead == '★' ? const Icon(Icons.star_rounded, size: 18) : Text(lead, style: const TextStyle(fontWeight: FontWeight.w800))),
           title: Text(title),
           subtitle: Text(sub),
           trailing: OutlinedButton.icon(key: key, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const Text('تغيير'), onPressed: onTap),

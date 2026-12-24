@@ -61,7 +61,7 @@ void main() {
     // سجل كل اضبارة بيه كتبها بس، بالتسلسل
     final out = sectionBookRows(s, s.sectionOf(f45), DocKind.outgoing);
     expect(out.length, 1 + 8);
-    expect([for (final row in out.skip(1)) plainNumber(row[2])], [for (final d in docs.take(8)) plainNumber(d.number)]);
+    expect([for (final row in out.skip(1)) westernDigits(plainNumber(row[2]))], [for (final d in docs.take(8)) westernDigits(d.number)]);
     expect(out.last[5], 'الإجازات');
   });
 
