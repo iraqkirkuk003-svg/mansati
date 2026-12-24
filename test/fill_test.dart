@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexa/features/fill/fill_screen.dart' show fillChunk;
 import 'package:nexa/core/fill/mail_merge.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
 import 'package:nexa/core/tables/table_source.dart';
@@ -65,5 +67,24 @@ void main() {
     expect(r[2].label, 'نزار تجريبي ثالث');
     expect(r[1].source, contains('الثانية'));
     expect(mergeRecords([sheets.first], fields).length, 3, reason: 'ورقة وحدة');
+  });
+
+  test('التعبئة بخيط منفصل بدفعات (وورد + PDF): نفس القيم بكل ملف وبالترتيب', () async {
+    final reg = ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-Regular.ttf').readAsBytesSync());
+    final bold = ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-Bold.ttf').readAsBytesSync());
+    final values = [
+      for (var i = 0; i < 25; i++) {'الاسم': 'شخص تجريبي $i', 'الرقم الاحصائي': '${7000 + i}', 'الرتبة': 'عريف'},
+    ];
+    final done = await compute(fillChunk, (tpl, values, reg, bold));
+    expect(done.length, 25);
+    for (var i = 0; i < 25; i++) {
+      final text = parseDocx(done[i].$1).plainText;
+      expect(text, contains('شخص تجريبي $i'), reason: 'ملف $i');
+      expect(text, contains('${7000 + i}'));
+      expect(done[i].$2, isNotNull);
+      expect(String.fromCharCodes(done[i].$2!.take(5)), '%PDF-');
+    }
+    final wordOnly = await compute(fillChunk, (tpl, values.take(3).toList(), null, null));
+    expect(wordOnly.every((e) => e.$2 == null), isTrue);
   });
 }

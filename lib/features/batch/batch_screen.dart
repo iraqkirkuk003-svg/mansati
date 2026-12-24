@@ -9,6 +9,7 @@ import '../../core/file_store.dart';
 import '../../core/normalize.dart';
 import '../../core/tables/table_source.dart';
 import '../../core/tables/table_writer.dart';
+import '../checker/checker_screen.dart' show applyInBackground;
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
@@ -97,7 +98,7 @@ class _BatchScreenState extends State<BatchScreen> {
         task.update(i++, prev.length, e.key.name);
         // نعطي الواجهة فرصة ترسم التقدّم بين الملفات
         await Future<void>.delayed(Duration.zero);
-        final bytes = applyEdits(e.key, hitsToEdits(e.value));
+        final bytes = await applyInBackground(e.key, hitsToEdits(e.value), true); // بخيط منفصل
         res.add(('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes));
       }
       return res;

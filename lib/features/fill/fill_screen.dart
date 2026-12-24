@@ -73,21 +73,26 @@ class _FillScreenState extends State<FillScreen> {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');
-      final fonts = _pdf ? await loadPdfFonts() : null;
-      for (var i = 0; i < rows.length; i++) {
+      final fonts = _pdf ? await loadPdfFontBytes() : null;
+      // التعبئة (والتحويل لـPDF) بخيط منفصل، كل مرة دفعة: الشاشة والعداد يبقون يتحركون، والإلغاء يشتغل
+      const chunk = 20;
+      for (var start = 0; start < rows.length; start += chunk) {
         task.check();
-        task.update(i, rows.length, 'ملف ${i + 1} من ${rows.length}');
-        final rec = rows[i];
-        final filled = fillDocx(tpl, rec.values);
-        // رقم السجل أول الاسم: الملفات تترتب، وما يتكرر اسم ملف لو تشابهت الأسماء
-        final label = '${i + 1} - ${rec.label.isEmpty ? 'سجل' : rec.label}';
-        final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ');
-        if (_word) files.add(('${baseName(_tplFile!.name)} - $safe.docx', filled));
-        if (fonts != null) {
-          final pdf = await docxToPdf(parseDocx(filled), fonts);
-          final p = '${tmp.path}${Platform.pathSeparator}$i.pdf';
-          await File(p).writeAsBytes(pdf);
-          pdfPaths.add(p);
+        final end = start + chunk < rows.length ? start + chunk : rows.length;
+        task.update(start, rows.length, 'ملف ${start + 1} من ${rows.length}');
+        final done = await compute(fillChunk, (tpl, [for (var i = start; i < end; i++) rows[i].values], fonts?.$1, fonts?.$2));
+        for (var k = 0; k < done.length; k++) {
+          final i = start + k;
+          final rec = rows[i];
+          // رقم السجل أول الاسم: الملفات تترتب، وما يتكرر اسم ملف لو تشابهت الأسماء
+          final label = '${i + 1} - ${rec.label.isEmpty ? 'سجل' : rec.label}';
+          final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ');
+          if (_word) files.add(('${baseName(_tplFile!.name)} - $safe.docx', done[k].$1));
+          if (done[k].$2 case final pdf?) {
+            final p = '${tmp.path}${Platform.pathSeparator}$i.pdf';
+            await File(p).writeAsBytes(pdf);
+            pdfPaths.add(p);
+          }
         }
       }
       if (pdfPaths.isNotEmpty) {
@@ -186,4 +191,13 @@ class _FillScreenState extends State<FillScreen> {
       ),
     );
   }
+}
+
+/// دفعة سجلات: كل سجل وورد معبّى (و PDF منه إذا انطلبت الخطوط). تشتغل بخيط منفصل.
+Future<List<(Uint8List, Uint8List?)>> fillChunk((Uint8List, List<Map<String, String>>, ByteData?, ByteData?) a) async {
+  final fonts = a.$3 == null ? null : PdfFonts(a.$3!, a.$4!);
+  return [
+    for (final v in a.$2)
+      if (fillDocx(a.$1, v) case final filled) (filled, fonts == null ? null : await docxToPdf(parseDocx(filled), fonts)),
+  ];
 }

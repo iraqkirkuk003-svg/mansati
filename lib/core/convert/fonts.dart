@@ -13,6 +13,12 @@ Future<PdfFonts> loadPdfFonts() async {
   );
 }
 
+/// بايتات خطوط PDF (للشغل بخيط منفصل، هناك تنبني [PdfFonts] منها).
+Future<(ByteData, ByteData)> loadPdfFontBytes() async => (
+      await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
+    );
+
 pw.Font? _tajawal;
 
 /// خط الترجمة بالـ PDF: تجوال يغطي العربي والإنجليزي سوة.

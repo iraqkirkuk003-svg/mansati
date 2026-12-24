@@ -13,6 +13,14 @@ import 'package:nexa/core/archive/archive_move.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/reader.dart';
+import 'package:nexa/core/checker/checker.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/tables/docx_builder.dart';
+import 'package:nexa/core/tables/table_source.dart';
+import 'package:nexa/core/tables/xlsx_builder.dart';
+import 'package:nexa/features/checker/checker_screen.dart';
+import 'package:nexa/features/fill/fill_screen.dart' show fillChunk;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:nexa/core/convert/conversions.dart';
 import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/file_kind.dart';
@@ -220,6 +228,61 @@ void main() {
       }
     }
     step('convert done');
+  });
+
+  testWidgets('المدقق والتعبئة على الجهاز: آلاف الصفوف بخيط منفصل، الشاشة تبقى تتحرك، والنتيجة صحيحة', (tester) async {
+    step('bg start');
+    const n = 3000;
+    List<String> p(int i) => ['${60000000 + i}', 'منتسب تجريبي رقم $i', i % 3 == 0 ? 'عريف' : 'جندي'];
+    final header = ['الرقم الإحصائي', 'الاسم', 'الرتبة'];
+    final ref = loadTableFile('مرجع.xlsx', buildXlsx([('المرجع', [header, for (var i = 0; i < n; i++) p(i)])]));
+    final tgt = loadTableFile('ملف.xlsx',
+        buildXlsx([('الملف', [header, for (var i = 0; i < n; i++) if (i % 50 == 0) [p(i)[0], p(i)[1], 'رائد'] else p(i)])]));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Center(child: CircularProgressIndicator()))));
+    // الشاشة ترسم إطارات وهي تدقق (ما توكف)
+    var frames = 0;
+    final job = checkInBackground([ref], [tgt], const CheckOptions());
+    var done = false;
+    job.whenComplete(() => done = true);
+    final sw = Stopwatch()..start();
+    while (!done && sw.elapsed.inSeconds < 120) {
+      await tester.pump(const Duration(milliseconds: 16));
+      frames++;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    final rep = await job;
+    step('bg check ${sw.elapsedMilliseconds} ms, frames=$frames');
+    expect(rep.sheets.single.count(RowStatus.diff), n ~/ 50);
+    expect(rep.sheets.single.count(RowStatus.match), n - n ~/ 50);
+    final e = buildCorrections(rep).entries.single;
+    final fixed = loadTableFile('مصحح.xlsx', await applyInBackground(e.key, e.value, true));
+    expect(runCheck([ref], [fixed]).sheets.single.count(RowStatus.diff), 0);
+    step('bg apply ok');
+    // شاشة النتائج: دائرة «مختلف» تطلع أسماءهم
+    await tester.pumpWidget(MaterialApp(
+      builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
+      home: CheckResultsScreen(report: rep, refs: [ref]),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('checker_status_diff')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('checker_names_list')), findsOneWidget);
+    expect(find.text('منتسب تجريبي رقم 0'), findsWidgets);
+    step('bg names ok');
+    // التعبئة: ٤٥ سجل بدفعات (وورد + PDF) على الجهاز
+    final fonts = await loadPdfFontBytes();
+    final tpl = buildDocx(paragraphs: ['الاسم: {{الاسم}}', 'الرقم: {{الرقم}}']);
+    final vals = [for (var i = 0; i < 45; i++) {'الاسم': 'منتسب $i', 'الرقم': '${100 + i}'}];
+    final filled = <(Uint8List, Uint8List?)>[];
+    for (var s = 0; s < vals.length; s += 20) {
+      filled.addAll(await compute(fillChunk, (tpl, vals.sublist(s, s + 20 > vals.length ? vals.length : s + 20), fonts.$1, fonts.$2)));
+    }
+    expect(filled.length, 45);
+    for (var i = 0; i < 45; i++) {
+      expect(parseDocx(filled[i].$1).plainText, contains('منتسب $i'));
+      expect(filled[i].$2, isNotNull);
+    }
+    step('bg fill ok');
   });
 
   testWidgets('تحديث من داخل البرنامج: تنزيل، إيقاف، استئناف بدون إعادة، ونفس الحجم', (tester) async {
