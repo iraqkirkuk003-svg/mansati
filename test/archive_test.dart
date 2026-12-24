@@ -97,6 +97,12 @@ void main() {
     expect(same.pages.single.split(sep).last, '٨١٢ (2).jpg');
     expect(File('${root.path}$sep${out.pages.first}').existsSync(), isTrue);
     s.trash(same);
+    // مجلد فارغ بقايا كتاب داخل الاضبارة ينشال، ومجلد الاضبارة يبقى
+    final junk = Directory('${root.path}$sep${s.folderPath(f)}$sep٢٩٠٠ (واردة)')..createSync(recursive: true);
+    expect(await s.removeEmptyDocDirs(), 1);
+    expect(junk.existsSync(), isFalse);
+    expect(Directory('${root.path}$sep${s.folderPath(f)}').existsSync(), isTrue);
+    expect(Directory('${root.path}$sep${s.docPath(out)}').existsSync(), isTrue, reason: 'مجلد كتاب بيه مرفق ما ينمس');
     expect(s.seqOf(out), 0, reason: 'ما معتمدة بعد');
     expect(() => s.approve(inc), throwsStateError, reason: 'التاريخ ناقص');
     await s.updateDoc(inc, date: '2026/12/20');

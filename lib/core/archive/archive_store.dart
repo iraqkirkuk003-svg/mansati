@@ -521,14 +521,34 @@ class ArchiveStore {
 
   /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).
   Future<void> relayoutAll() async {
-    if (extra['layoutV'] == 3) return; // 3 = اسم الملف رقم الكتاب بس
-    for (final d in docs) {
+    if (extra['layoutV'] != 3) {
+      for (final d in docs) {
+        try {
+          await place(d);
+        } catch (_) {}
+      }
+      extra['layoutV'] = 3; // 3 = اسم الملف رقم الكتاب بس
+      await save();
+    }
+    await removeEmptyDocDirs();
+  }
+
+  /// مجلدات فارغة داخل الاضابير (بقايا كتاب انتقل أو انحذف) تنشال. مجلدات الاضابير نفسها تبقى.
+  Future<int> removeEmptyDocDirs() async {
+    var n = 0;
+    for (final f in folders) {
+      final fd = dir(folderPath(f));
+      if (!await fd.exists()) continue;
       try {
-        await place(d);
+        await for (final e in fd.list(followLinks: false)) {
+          if (e is Directory && await e.list().isEmpty) {
+            await e.delete();
+            n++;
+          }
+        }
       } catch (_) {}
     }
-    extra['layoutV'] = 3;
-    await save();
+    return n;
   }
 
   /// يضيف مرفقات لوثيقة موجودة (كتاب مرفق، صورة كتاب…): تنحفظ ويه الأصل بنفس مجلد الوثيقة
