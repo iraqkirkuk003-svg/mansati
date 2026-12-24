@@ -17,14 +17,12 @@ void main() {
     s.ownUnit = 'فوج المثال الأول';
     s.addUnit('السرية الثانية');
     for (final (m, t) in [
-      ('gemini-flash-latest', 'minimal'),
-      ('gemini-flash-latest', 'low'),
-      ('gemini-3.5-flash', 'minimal'),
-      ('gemini-3.8-flash', 'minimal'),
       ('gemini-flash-lite-latest', null),
       ('gemini-3.5-flash-lite', null),
+      ('gemini-3.1-flash-lite', null),
+      ('gemini-3.5-flash', 'minimal'),
     ]) {
-      for (final (file, kind, f) in [('incoming', DocKind.incoming, inc), ('outgoing', DocKind.outgoing, out)]) {
+      for (final (file, kind, f) in [('incoming', DocKind.incoming, inc), ('outgoing', DocKind.outgoing, out), ('incoming_hard', DocKind.incoming, inc), ('outgoing_hard', DocKind.outgoing, out)]) {
         final sw = Stopwatch()..start();
         Object? err;
         final r = await aiReadDocument(s, GeminiClient(apiKey: key, models: [m], thinkingLevel: t),
@@ -32,7 +30,7 @@ void main() {
             timeout: const Duration(seconds: 200), onError: (e) => err = e);
         // ignore: avoid_print
         print('PROBE $m/$t $file ${sw.elapsed.inMilliseconds}ms err=$err => '
-            '${r == null ? '-' : '${r.number}|${r.fileRef}|${r.date}|${r.subject}|${r.unit}|${r.gradeText}|${r.attachNames}|${r.doubts}'}');
+            '${r == null ? '-' : '${r.number}|${r.fileRef}|${r.inRef}|${r.date}|${r.subject}|${r.unit}|${r.gradeText}|${r.attachNames}|${r.doubts}'}');
       }
     }
   }, skip: key.isEmpty ? 'بدون مفتاح' : null, timeout: const Timeout(Duration(minutes: 30)));
