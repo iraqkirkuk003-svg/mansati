@@ -307,4 +307,17 @@ void main() {
       expect(calls['j'], isNull);
     });
   });
+
+  test('واردة: انقرى اسم وحدتي بدل المرسل = فارغ + شك (ما ينكتب غلط)', () {
+    final r = aiToResult(s, parseAiRead('{"number":"5","date":"2026/12/02","subject":"طلب","sender":"فوج المثال الأول"}')!, DocKind.incoming, f312);
+    expect(r.unit, '');
+    expect(r.doubts, {'unit'});
+    expect(r.notes['unit'], contains('اسم وحدتك'));
+  });
+
+  test('التعليمات تشرح الاسم الكامل للجهة (من الأسفل للفرقة) بمثال وهمي', () {
+    final ins = aiInstructions(s, DocKind.incoming, f312);
+    expect(ins, contains('FULL name'));
+    expect(ins, contains('«السرية م فوج ل لواء ع قيادة الفرقة ص»'));
+  });
 }

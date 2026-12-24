@@ -19,8 +19,8 @@ void main() {
     final sec = s.addSection(y.id, 'الادارة');
     out = s.addFolder(sec.id, 'تعاميم', '2/7');
     inc = s.addFolder(sec.id, 'نقل المنتسبين', '1/5');
-    s.ownUnit = 'فوج المثال الأول';
-    s.addUnit('السرية الثانية');
+    s.ownUnit = 'فوج المثال الأول لواء المثال الرابع قيادة الفرقة التجريبية الخامسة';
+    s.addUnit('السرية الثانية فوج الاختبار الثالث لواء المثال الرابع قيادة الفرقة التجريبية الخامسة');
     s.learnGrade('محدود', 'ج');
   });
 
@@ -33,7 +33,7 @@ void main() {
         timeout: const Duration(seconds: 120));
     expect(r, isNotNull);
     // ignore: avoid_print
-    print('$file ${sw.elapsed.inSeconds}s: ${r!.number} | ${r.fileRef} | ${r.inRef} | ${r.date} | ${r.subject} | ${r.unit} | ${r.grade} | ${r.attachNames} | ${r.doubts}');
+    print('$file ${sw.elapsed.inSeconds}s: read=${r!.readUnit} | ${r.number} | ${r.fileRef} | ${r.inRef} | ${r.date} | ${r.subject} | ${r.unit} | ${r.grade} | ${r.attachNames} | ${r.doubts}');
     return r;
   }
 
@@ -53,7 +53,7 @@ void main() {
       if (hard) exact(r, 'inRef', r.inRef, '150');
       exact(r, 'date', r.date, '2026/12/15');
       exact(r, 'subject', r.subject, 'طلب نقل منتسب');
-      exact(r, 'unit', r.unit, 'السرية الثانية');
+      exact(r, 'unit', r.unit, 'السرية الثانية فوج الاختبار الثالث لواء المثال الرابع قيادة الفرقة التجريبية الخامسة');
       expect(r.grade, 'ج');
       if (!hard) expect(r.doubts, isEmpty, reason: 'الكتاب النظيف ينقرا كامل');
     }, skip: skip, timeout: t);
@@ -64,7 +64,7 @@ void main() {
       exact(r, 'fileRef', r.fileRef, '2/7');
       exact(r, 'date', r.date, '2026/12/20');
       exact(r, 'subject', r.subject, 'تعميم الدوام الرسمي خلال العطلة');
-      expect(r.unit, 'فوج المثال الأول');
+      expect(r.unit, 'فوج المثال الأول لواء المثال الرابع قيادة الفرقة التجريبية الخامسة');
       if (!hard) expect(r.doubts, isEmpty, reason: 'الكتاب النظيف ينقرا كامل');
     }, skip: skip, timeout: t);
   }

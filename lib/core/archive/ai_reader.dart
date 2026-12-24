@@ -101,7 +101,12 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
   b
     ..writeln('- date: the date next to «التاريخ» as YYYY/MM/DD. If day or month is missing or unreadable, return "".')
     ..writeln('- subject: the complete text after «الموضوع/», exactly as written, no summary, no added words.')
-    ..writeln('- sender: the issuing unit = the lowest (most specific) line of the header block at the top right, above العدد/التاريخ, exactly as written (without a section in parentheses).')
+    ..writeln('- sender: the FULL name of the issuing unit, built from the header block at the top right (above العدد/التاريخ): '
+        'take the header lines from the LOWEST line upward to the division (فرقة) line inclusive, joined with single spaces; '
+        'write the division line as «قيادة فرقة ...» (add «قيادة» if it is not written); do NOT include lines above the division '
+        '(such as «قيادة عمليات ...»), the bismillah, the stamp word, or a section in parentheses. '
+        'Example (fictional): header «قيادة عمليات س / الفرقة ص / لواء ع / فوج ل / السرية م» → «السرية م فوج ل لواء ع قيادة الفرقة ص». '
+        'If there is no division line, join all header lines except «قيادة عمليات ...» from the lowest upward. Copy each line exactly as written.')
     ..writeln('- to: the text after «إلى/» or «الى/».')
     ..writeln('- grade_word: the classification stamp word at the top (محدود، سري، سري جداً، سري للغاية، مكتوم، شخصي) or "".')
     ..writeln('- attachments: list of the items under «المرفقات» ([] if the heading exists without items, null if there is no المرفقات heading).')
@@ -235,7 +240,12 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
   r.readUnit = sender;
   if (kind == DocKind.incoming) {
     final m = s.matchUnit(sender);
-    if (m.exact != null) {
+    if (sender.isNotEmpty && s.ownUnit.trim().isNotEmpty && arabicKey(sender) == arabicKey(s.ownUnit)) {
+      // الوارد ما يكون من وحدتي نفسها: غالباً انقرى «إلى» بدل الترويسة
+      r.unit = '';
+      r.unitSuggestions = m.suggestions;
+      doubt('unit', 'انقرى اسم وحدتك بدل الجهة المرسلة: اكتب الجهة الي بالترويسة');
+    } else if (m.exact != null) {
       r.unit = m.exact!.name;
       if (a.unclear.contains('unit')) doubt('unit', 'اسم الجهة مو واضح بالصورة: تأكد منه');
     } else {
