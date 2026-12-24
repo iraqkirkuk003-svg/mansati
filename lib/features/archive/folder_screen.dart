@@ -93,7 +93,7 @@ class _FolderScreenState extends State<FolderScreen> {
             key: const Key('archive_src_files'),
             leading: const Icon(Icons.photo_library_rounded),
             title: const Text('عدة كتب بدون مرفقات'),
-            subtitle: const Text('كل صورة أو ملف = كتاب لحاله'),
+            subtitle: const Text('اختار مجموعة كتب مرة وحدة (مثلاً عشرة): كل واحد ينقرا ويملي النموذج، والكامل يترحّل وحده'),
             onTap: () => Navigator.pop(ctx, 'files'),
           ),
         ])),
@@ -144,7 +144,7 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       // كتاب واحد أو عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
       if (src == 'single' || src == 'files') {
-        await _ingest(kind, groups);
+        await _ingest(kind, groups, route: true, autoApprove: true);
         return;
       }
     }
@@ -170,7 +170,7 @@ class _FolderScreenState extends State<FolderScreen> {
         ..clear()
         ..addAll(regrouped);
     }
-    await _ingest(kind, groups);
+    await _ingest(kind, groups, route: true, autoApprove: true);
   }
 
   static const scannerDirKey = 'archive_scanner_dir';
