@@ -92,10 +92,18 @@ void main() {
     expect(Directory('${root.path}$sep${s.docPath(inc)}').existsSync(), isFalse);
     expect(File('${root.path}$sep${inc.pages.single}').existsSync(), isTrue);
     expect(inc.pages.single.split(sep).last, '٥٣٠.jpg', reason: 'رقم الكتاب بس بدون (واردة)');
-    // واردة بنفس رقم الصادرة بنفس الاضبارة: ما تتكتب فوقها، تصير «(2)»
+    // واردة بنفس رقم الصادرة بنفس الاضبارة: ما تتكتب فوقها (الصادرة مجلد «٨١٢»، الواردة ملف «٨١٢.jpg»)
     final same = await s.addDoc(f, DocKind.incoming, [page2], number: '٨١٢', subject: 'رد', unit: 'دائرة الخدمات', doubts: {'date'});
-    expect(same.pages.single.split(sep).last, '٨١٢ (2).jpg');
+    expect(same.pages.single, isNot(out.pages.first));
+    expect(File('${root.path}$sep${same.pages.single}').existsSync(), isTrue);
     expect(File('${root.path}$sep${out.pages.first}').existsSync(), isTrue);
+    // وثنتين بدون مرفق بنفس الرقم: الثانية «(2)»
+    final a1 = await s.addDoc(f, DocKind.outgoing, [page1], number: '٩٩٠', subject: 'أ', doubts: {'date'});
+    final a2 = await s.addDoc(f, DocKind.incoming, [page2], number: '٩٩٠', subject: 'ب', unit: 'دائرة الخدمات', doubts: {'date'});
+    expect(a1.pages.single.split(sep).last, '٩٩٠.jpg');
+    expect(a2.pages.single.split(sep).last, '٩٩٠ (2).jpg');
+    s.trash(a1);
+    s.trash(a2);
     s.trash(same);
     // مجلد فارغ بقايا كتاب داخل الاضبارة ينشال، ومجلد الاضبارة يبقى
     final junk = Directory('${root.path}$sep${s.folderPath(f)}$sep٢٩٠٠ (واردة)')..createSync(recursive: true);
