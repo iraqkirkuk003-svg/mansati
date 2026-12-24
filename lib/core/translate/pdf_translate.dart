@@ -85,10 +85,28 @@ Future<PdfTranslateResult> translatePdf(
           // عنوان بالنص أو كتابة على رسمة: يتوسع للجهتين
           final grow = q.inImage ? box.width * 0.3 : (lay.width - 2 * contentLeft - box.width).clamp(0.0, double.infinity) / 2;
           box = DRect(math.max(2, box.left - grow), box.top, math.min(lay.width - 2, box.right + grow), box.bottom);
-        } else if (toArabic) {
-          box = DRect(box.left, box.top, math.max(box.right, contentRight), box.bottom);
         } else {
-          box = DRect(math.min(box.left, contentLeft), box.top, box.right, box.bottom);
+          // العربي يصطف على حافة النص اليمين (والإنجليزي اليسار)، بس ما يعبر فقرة أو صورة جنبه بنفس السطر
+          // (كلمات بأعمدة مثل «Dichloromethane   Hexanes   Ethyl Acetate» كل وحدة تبقى بعمودها وما تتراكب)
+          final beside = [
+            for (final x in lay.paras)
+              if (x != q && !x.inImage && x.rect.top < box.bottom - 1 && x.rect.bottom > box.top + 1) x.rect,
+            for (final r in lay.images)
+              if (r.top < box.bottom - 1 && r.bottom > box.top + 1) r,
+          ];
+          if (toArabic) {
+            var right = math.max(box.right, contentRight);
+            for (final o in beside) {
+              if (o.left >= box.right - 1 && o.left - 4 < right) right = math.max(box.right, o.left - 4);
+            }
+            box = DRect(box.left, box.top, right, box.bottom);
+          } else {
+            var left = math.min(box.left, contentLeft);
+            for (final o in beside) {
+              if (o.right <= box.left + 1 && o.right + 4 > left) left = math.min(box.left, o.right + 4);
+            }
+            box = DRect(left, box.top, box.right, box.bottom);
+          }
         }
         // المساحة المتاحة للأسفل لحد الشي الي تحته
         var room = lay.height - 4 - box.bottom;

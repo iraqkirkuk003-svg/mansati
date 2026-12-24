@@ -169,4 +169,86 @@ void main() {
       await doc.dispose();
     }
   });
+
+  test('اتجاه السطر العربي بيه إنجليزي بأوله أو بقوسين: تجربة أشكال (صورة للمراجعة)', () async {
+    const lines = [
+      '• (GC) كروماتوغرافيا الغاز تُستخدم لفصل المكونات المتطايرة في الخليط.',
+      'كروماتوغرافيا الغاز (GC) تُستخدم لفصل المكونات المتطايرة في الخليط.',
+      'GC كروماتوغرافيا الغاز تُستخدم لفصل المكونات.',
+      'الكروماتوغرافيا الطبقية الرقيقة (TLC)',
+      'جزيء ماء H2O و m/z ونسبة 151.165',
+      '١. الترشيح.',
+    ];
+    String rlm(String s) => '\u200F$s';
+    String iso(String s) => s.replaceAllMapped(RegExp(r'[A-Za-z0-9][A-Za-z0-9./\-]*'), (m) => '\u2066${m[0]}\u2069');
+    final d = pw.Document();
+    d.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(30),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        for (final (name, f) in [('plain', (String s) => s), ('rlm', rlm), ('isolate', iso), ('rlm+isolate', (String s) => rlm(iso(s)))]) ...[
+          pw.Text(name, style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
+          for (final l in lines)
+            pw.Text(f(l),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12)),
+          pw.SizedBox(height: 8),
+        ],
+      ]),
+    ));
+    File('${out.path}/bidi_probe.pdf').writeAsBytesSync(await d.save());
+  });
+
+  test('ترجمة PDF: كلمات بأعمدة (ثلاث بكل سطر) كل وحدة تبقى بعمودها وما تتراكب', () async {
+    final d = pw.Document();
+    final style = pw.TextStyle(font: pw.Font.times(), fontSize: 13);
+    d.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4.landscape,
+      margin: const pw.EdgeInsets.all(40),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Text('The organic solvents that are usually chosen for extracting :', style: style),
+        pw.SizedBox(height: 30),
+        for (final row in [
+          ['Dichloromethane', 'Hexanes', 'Ethyl Acetate'],
+          ['Diethyl ether', 'Toluene', 'Chloroform'],
+        ]) ...[
+          pw.Row(children: [for (final w in row) pw.SizedBox(width: 230, child: pw.Text(w, style: style))]),
+          pw.SizedBox(height: 60),
+        ],
+      ]),
+    ));
+    final p = '${out.path}/columns_source.pdf';
+    File(p).writeAsBytesSync(await d.save());
+    const ar = {
+      'Dichloromethane': 'ثنائي كلورو الميثان',
+      'Hexanes': 'الهكسانات',
+      'Ethyl Acetate': 'أسيتات الإيثيل',
+      'Diethyl ether': 'ثنائي إيثيل الإيثر',
+      'Toluene': 'التولوين',
+      'Chloroform': 'الكلوروفورم',
+    };
+    final r = await translatePdf(p, (items) async => [for (final s in items) ar[s.trim()] ?? 'المذيبات العضوية التي تُختار عادة للاستخلاص:'],
+        toArabic: true, font: fonts.regular, arabicFont: fonts.regular, arabicBold: fonts.bold);
+    File('${out.path}/columns_translated.pdf').writeAsBytesSync(r.pdf);
+    final doc = await PdfDocument.openData(r.pdf, sourceName: 'cols');
+    try {
+      final lay = await analyzePage(doc, 0);
+      final words = {for (final q in lay.paras) for (final l in q.lines) if (ar.values.any((v) => l.text.contains(v.split(' ').last))) l};
+      // كل كلمة لحالها وبعمودها: ما اكو سطرين يتراكبون
+      final list = words.toList();
+      for (var i = 0; i < list.length; i++) {
+        for (var j = i + 1; j < list.length; j++) {
+          final a = list[i].rect, b = list[j].rect;
+          final overlap = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          expect(overlap, isFalse, reason: 'تراكب: «${list[i].text}» و«${list[j].text}»');
+        }
+      }
+      for (final v in ar.values) {
+        expect(lay.paras.any((q) => q.text.contains(v.split(' ').last)), isTrue, reason: 'موجودة: $v');
+      }
+    } finally {
+      await doc.dispose();
+    }
+  });
 }
