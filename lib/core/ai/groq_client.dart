@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show SocketException;
+import 'dart:io' show HandshakeException, SocketException;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -174,7 +174,7 @@ class GroqClient {
   /// يرسل الطلب، وإذا الخدمة مزحومة (429) أو عطلانة مؤقتاً (5xx) أو انقطع الاتصال يعيد بعد انتظار
   /// (حسب retry-after إذا موجود، وأقصى 20 ثانية)، 3 محاولات.
   Future<http.Response> _post(Map<String, dynamic> body) async {
-    const tries = 3;
+    const tries = 3, netTries = 3;
     for (var i = 1;; i++) {
       try {
         final r = await _http
@@ -188,8 +188,15 @@ class GroqClient {
       } on TimeoutException {
         if (i >= tries) throw GroqException('لم تردّ الخدمة (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
       } on SocketException {
-        if (i >= tries) throw GroqException('لا يوجد اتصال بالإنترنت');
-        await Future<void>.delayed(Duration(seconds: 2 * i));
+        // النت انقطع لحظة (تبديل واي فاي/بيانات، أو طلعت من البرنامج): ننتظر أطول ونعيد قبل ما نستسلم
+        if (i >= netTries) throw GroqException('لا يوجد اتصال بالإنترنت ');
+        await Future<void>.delayed(_netWait(i));
+      } on HandshakeException {
+        if (i >= netTries) throw GroqException('لا يوجد اتصال بالإنترنت');
+        await Future<void>.delayed(_netWait(i));
+      } on http.ClientException {
+        if (i >= netTries) throw GroqException('انقطع الاتصال بالخدمة، تأكد من الإنترنت وحاول مجدداً');
+        await Future<void>.delayed(_netWait(i));
       }
     }
   }
@@ -223,3 +230,6 @@ Map<String, dynamic> decodeJsonLoose(String text) {
   if (decoded is! Map<String, dynamic>) throw GroqException('الرد ليس بصيغة JSON');
   return decoded;
 }
+
+/// انتظار بين محاولات انقطاع النت: ٢، ٤، ٨، ١٥، ٢٥ ثانية.
+Duration _netWait(int i) => Duration(seconds: const [2, 4, 8, 15, 25, 30][(i - 1).clamp(0, 5)]);

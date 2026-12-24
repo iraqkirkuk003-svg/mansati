@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show SocketException;
+import 'dart:io' show HandshakeException, SocketException;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -163,7 +163,7 @@ class GeminiClient {
   }
 
   Future<http.Response> _post(String model, Map<String, dynamic> body) async {
-    const tries = 3;
+    const tries = 3, netTries = 3;
     final uri = Uri.parse('$_base/models/$model:generateContent');
     for (var i = 1;; i++) {
       try {
@@ -178,8 +178,15 @@ class GeminiClient {
       } on TimeoutException {
         if (i >= tries) throw GroqException('لم يردّ Gemini (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
       } on SocketException {
-        if (i >= tries) throw GroqException('لا يوجد اتصال بالإنترنت');
-        await Future<void>.delayed(Duration(seconds: 2 * i));
+        // النت انقطع لحظة (تبديل واي فاي/بيانات، أو طلعت من البرنامج): ننتظر أطول ونعيد قبل ما نستسلم
+        if (i >= netTries) throw GroqException('لا يوجد اتصال بالإنترنت ');
+        await Future<void>.delayed(_netWait(i));
+      } on HandshakeException {
+        if (i >= netTries) throw GroqException('لا يوجد اتصال بالإنترنت');
+        await Future<void>.delayed(_netWait(i));
+      } on http.ClientException {
+        if (i >= netTries) throw GroqException('انقطع الاتصال بالخدمة، تأكد من الإنترنت وحاول مجدداً');
+        await Future<void>.delayed(_netWait(i));
       }
     }
   }
@@ -190,3 +197,6 @@ class GeminiClient {
     return 'image/jpeg';
   }
 }
+
+/// انتظار بين محاولات انقطاع النت: ٢، ٤، ٨، ١٥، ٢٥ ثانية.
+Duration _netWait(int i) => Duration(seconds: const [2, 4, 8, 15, 25, 30][(i - 1).clamp(0, 5)]);

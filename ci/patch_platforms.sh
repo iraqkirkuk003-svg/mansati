@@ -17,6 +17,7 @@ perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS"/>
 '''
 if 'android.permission.INTERNET' not in s:
@@ -57,6 +58,10 @@ if 'SystemForegroundService' not in s:
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+        <service
+            android:name=".NexaWorkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name="com.bbflight.background_downloader.UIDTJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
@@ -176,6 +181,29 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        // الشغل الطويل يكمل بالخلفية: خدمة أمامية بإشعار النسبة (NexaWorkService)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/work").setMethodCallHandler { call, result ->
+            try {
+                val i = Intent(this, NexaWorkService::class.java)
+                    .setAction(call.method)
+                    .putExtra("title", call.argument<String>("title") ?: "")
+                    .putExtra("text", call.argument<String>("text") ?: "")
+                    .putExtra("percent", call.argument<Int>("percent") ?: -1)
+                when (call.method) {
+                    "start" -> {
+                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4712)
+                        }
+                        ContextCompat.startForegroundService(this, i)
+                    }
+                    "update" -> if (NexaWorkService.running) startService(i)
+                    "stop" -> if (NexaWorkService.running) startService(i)
+                }
+                result.success(true)
+            } catch (e: Throwable) {
+                result.error("work", e.message, null)
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/ocr").setMethodCallHandler { call, result ->
             if (call.method != "recognize") {
                 result.notImplemented()
@@ -223,6 +251,87 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }.start()
         }
+    }
+}
+KT
+    cat > "$(dirname "$main_kt")/NexaWorkService.kt" <<KT
+$pkg
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+
+/// خدمة أمامية: الترجمة والتعبئة والتدقيق تكمل لو طلعت من البرنامج أو طفت الشاشة، وبالإشعار النسبة.
+class NexaWorkService : Service() {
+    companion object {
+        @Volatile var running = false
+        const val CH = "nexa_work"
+        const val ID = 4713
+    }
+    private var lock: PowerManager.WakeLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun build(title: String, text: String, percent: Int): Notification {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
+            nm.createNotificationChannel(NotificationChannel(CH, "شغل نيكسا", NotificationManager.IMPORTANCE_LOW))
+        }
+        val open = packageManager.getLaunchIntentForPackage(packageName)
+        val pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, CH)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(if (title.isEmpty()) "نيكسا يشتغل" else title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .setProgress(100, if (percent < 0) 0 else percent, percent < 0)
+            .build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val title = intent?.getStringExtra("title") ?: ""
+        val text = intent?.getStringExtra("text") ?: ""
+        val percent = intent?.getIntExtra("percent", -1) ?: -1
+        when (intent?.action) {
+            "stop" -> {
+                running = false
+                try { lock?.let { if (it.isHeld) it.release() } } catch (e: Throwable) {}
+                lock = null
+                if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+                stopSelf()
+            }
+            "update" -> {
+                (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build(title, text, percent))
+            }
+            else -> {
+                val n = build(title, text, percent)
+                if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(ID, n)
+                running = true
+                if (lock == null) {
+                    lock = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nexa:work").apply {
+                        setReferenceCounted(false)
+                        acquire(3 * 60 * 60 * 1000L)
+                    }
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        try { lock?.let { if (it.isHeld) it.release() } } catch (e: Throwable) {}
+        super.onDestroy()
     }
 }
 KT

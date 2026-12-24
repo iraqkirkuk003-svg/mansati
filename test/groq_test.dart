@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -86,5 +87,33 @@ void main() {
     final tr = groqTranslator(GroqClient(apiKey: 'x', client: c), toArabic: false);
     final out = await tr(['عزيزي {{الاسم}}', 'مرحبا {{الرتبة}}']);
     expect(out, ['عزيزي {{الاسم}}', 'Hello {{الرتبة}}']);
+  });
+
+  test('الترجمة: النت ينقطع بالنص ← تنتظر وتكمل من نفس الدفعة، والنسبة تبدي من الصفر وتوصل للكل', () async {
+    translateNetWait = (_) => Duration.zero;
+    var calls = 0, fails = 0;
+    final c = MockClient((req) async {
+      if (req.url.path.endsWith('/models')) return http.Response('{"data":[{"id":"${GroqClient.visionModels.first}"}]}', 200);
+      calls++;
+      // الدفعة الثانية: النت يطيح ٤ مرات ورا بعض (مثل ما يطلع المستخدم من البرنامج)
+      if (calls >= 2 && fails < 4) {
+        fails++;
+        throw const SocketException('Connection reset');
+      }
+      final items = (jsonDecode(((jsonDecode(req.body) as Map)['messages'] as List).last['content'].toString().split('\n\n').last) as List);
+      return ok(jsonEncode({'t': [for (final x in items) 'ترجمة $x']}));
+    });
+    final progress = <(int, int)>[];
+    final tr = groqTranslator(GroqClient(apiKey: 'x', client: c), toArabic: true, onProgress: (d, t) => progress.add((d, t)));
+    final lines = [for (var i = 0; i < 60; i++) 'Line number $i of the report'];
+    final out = await tr(lines);
+    expect(out.length, 60);
+    for (var i = 0; i < 60; i++) {
+      expect(out[i], contains('ترجمة'), reason: 'سطر $i');
+    }
+    expect(progress.first, (0, 60));
+    expect(progress.last, (60, 60));
+    expect(progress.length, greaterThan(2), reason: 'دفعات صغيرة: النسبة تتحرك');
+    expect(fails, 4);
   });
 }

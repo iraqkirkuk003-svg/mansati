@@ -11,6 +11,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
+import '../../core/work/background_work.dart';
 import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
@@ -232,6 +233,16 @@ class _FolderScreenState extends State<FolderScreen> {
   /// [keepOriginal]: أول صفحة هي الأصل (المستخدم علّم عليها)، البرنامج ما يرتب.
   Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
     setState(() => _busy = true);
+    // يكمل بالخلفية لو طلعت من البرنامج (إشعار بالعدد)
+    await BackgroundWork.start('إضافة ${groups.length} كتاب ${kind.label}');
+    try {
+      return await _ingestAll(kind, groups, route: route, autoApprove: autoApprove, keepOriginal: keepOriginal);
+    } finally {
+      await BackgroundWork.stop();
+    }
+  }
+
+  Future<int> _ingestAll(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
     final c = widget.ctx;
     var ok = 0, aiCount = 0, offline = 0;
     final failed = <String>[];
@@ -239,7 +250,10 @@ class _FolderScreenState extends State<FolderScreen> {
     final engine = await c.engine();
     final digits = c.digits;
     var layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
+    var gi = 0;
     for (var pages in groups) {
+      gi++;
+      BackgroundWork.update((gi - 1) / groups.length, 'كتاب $gi من ${groups.length}');
       if (pages.isEmpty) continue;
       try {
         // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته

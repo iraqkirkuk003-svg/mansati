@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/errors.dart';
+import '../../core/work/background_work.dart';
 
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
@@ -163,8 +164,13 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
       ),
     ),
   );
+  await BackgroundWork.start(message);
   try {
-    return await job();
+    try {
+      return await job();
+    } finally {
+      await BackgroundWork.stop();
+    }
   } catch (e) {
     if (context.mounted) {
       Navigator.of(context, rootNavigator: true).pop();
@@ -278,8 +284,20 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
     }
   }
 
+  // يكمل بالخلفية (إشعار بالنسبة) لو طلعت من البرنامج أو طفت الشاشة
+  void notify() => BackgroundWork.update(task.value.value, [if (task.value.value != null) '${(task.value.value! * 100).round()}٪', task.text.value].where((e) => e.isNotEmpty).join(' • '));
+  task.value.addListener(notify);
+  task.text.addListener(notify);
+  await BackgroundWork.start(message);
   try {
-    final r = await job(task);
+    final T r;
+    try {
+      r = await job(task);
+    } finally {
+      task.value.removeListener(notify);
+      task.text.removeListener(notify);
+      await BackgroundWork.stop();
+    }
     close();
     return r;
   } on TaskCancelled {

@@ -22,6 +22,7 @@ import 'package:nexa/features/checker/checker_screen.dart';
 import 'package:nexa/features/fill/fill_screen.dart' show fillChunk;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:nexa/core/convert/conversions.dart';
+import 'package:nexa/core/work/background_work.dart';
 import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/pdf/pdf_edit.dart';
@@ -283,6 +284,13 @@ void main() {
       expect(filled[i].$2, isNotNull);
     }
     step('bg fill ok');
+    // الخدمة الأمامية (الشغل يكمل بالخلفية): تشتغل وتتحدث وتوكف بدون خطأ
+    expect(await BackgroundWork.start('اختبار الخلفية'), isTrue);
+    BackgroundWork.update(0.5, 'نص الشغل');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    BackgroundWork.update(1, 'خلص');
+    await BackgroundWork.stop();
+    step('bg service ok');
   });
 
   testWidgets('تحديث من داخل البرنامج: تنزيل، إيقاف، استئناف بدون إعادة، ونفس الحجم', (tester) async {

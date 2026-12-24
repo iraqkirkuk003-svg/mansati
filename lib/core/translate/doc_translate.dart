@@ -50,11 +50,13 @@ LineTranslator groqTranslator(GroqClient ai, {required bool toArabic, void Funct
     ];
     var done = 0;
     var i = 0;
+    // النسبة تبين من البداية (0 من الكل) وتتحدث بعد كل دفعة
+    onProgress?.call(0, todo.length);
     while (i < todo.length) {
-      // دفعة: لحد 40 سطر أو 3500 حرف
+      // دفعة: لحد 25 سطر أو 2500 حرف (دفعات أصغر = النسبة تتحرك أكثر، وإذا انقطع النت تنعاد دفعة صغيرة بس)
       final batch = <String>[];
       var chars = 0;
-      while (i < todo.length && batch.length < 40 && (batch.isEmpty || chars + todo[i].length < 3500)) {
+      while (i < todo.length && batch.length < 25 && (batch.isEmpty || chars + todo[i].length < 2500)) {
         batch.add(todo[i]);
         chars += todo[i].length;
         i++;
@@ -128,7 +130,28 @@ String translatePrompt(List<String> batch, bool toArabic) {
       '${jsonEncode(batch)}';
 }
 
+/// انقطاع النت بنص الترجمة (تبديل الشبكة، أو الهاتف بالخلفية): ننتظر ونكمل من نفس الدفعة
+/// بدل ما تنلغي الترجمة كلها. المجموع لحد دقيقتين تقريباً.
+const translateNetWaits = [10, 20, 30, 45];
+Duration Function(int) translateNetWait = (i) => Duration(seconds: translateNetWaits[i]);
+
+bool _netError(Object e) {
+  final m = '$e';
+  return m.contains('اتصال') || m.contains('انتهى الوقت') || m.contains('لا يستجيب');
+}
+
 Future<List<String>> _translateBatch(GroqClient ai, List<String> batch, bool toArabic) async {
+  for (var net = 0;; net++) {
+    try {
+      return await _translateBatchOnce(ai, batch, toArabic);
+    } catch (e) {
+      if (!_netError(e) || net >= translateNetWaits.length) rethrow;
+      await Future<void>.delayed(translateNetWait(net));
+    }
+  }
+}
+
+Future<List<String>> _translateBatchOnce(GroqClient ai, List<String> batch, bool toArabic) async {
   final prompt = translatePrompt(batch, toArabic);
   for (var attempt = 0; attempt < 3; attempt++) {
     try {
