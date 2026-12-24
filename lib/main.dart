@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
+import 'features/common/device_identity.dart';
 import 'features/common/incoming.dart';
 import 'core/update/update_check.dart';
 import 'features/common/update_ui.dart';
@@ -24,7 +25,11 @@ Future<void> main() async {
   await pdfrxFlutterInitialize();
   final prefs = await SharedPreferences.getInstance();
   OutputStyle.arabicDigits = prefs.getBool(kArabicDigits) ?? true;
-  runApp(MansatiApp(state: AppState(prefs)));
+  final state = AppState(prefs);
+  // التحكم بالأجهزة (إذا البناء بيه Firebase): الحالة المحفوظة فوراً، والتأكد من السيرفر بالخلفية
+  state.initLicense(await currentDeviceInfo());
+  runApp(MansatiApp(state: state));
+  unawaited(state.recheckLicense(force: true));
 }
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -131,6 +136,7 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
       final p = _pausedAt;
       _pausedAt = null;
       if (p != null && DateTime.now().difference(p).inSeconds >= 30) state.lock();
+      unawaited(state.recheckLicense());
     }
   }
 

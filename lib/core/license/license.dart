@@ -1,0 +1,275 @@
+import '../owner_lock.dart';
+import 'backend.dart';
+
+/// حالة نيكسا على هالجهاز.
+enum LicenseStatus {
+  /// شغّال
+  active,
+
+  /// يحتاج كلمة السر (جهاز جديد، أو المطور حذفه، أو تغيّرت الكلمة)
+  needsPassword,
+
+  /// المطور أوقف هالجهاز
+  blocked,
+
+  /// بقى بدون نت أكثر من المسموح: لازم يتصل حتى يتأكد
+  needsInternet,
+}
+
+/// مخزن صغير (SharedPreferences بالبرنامج، خريطة بالاختبارات).
+abstract class KeyStore {
+  String? getString(String k);
+  int? getInt(String k);
+  Future<void> setString(String k, String v);
+  Future<void> setInt(String k, int v);
+  Future<void> remove(String k);
+}
+
+/// معلومات الجهاز الي تبين للمطور.
+class DeviceInfo {
+  const DeviceInfo({required this.name, required this.platform, required this.model, required this.version});
+  final String name, platform, model, version;
+  Map<String, Object?> toMap() => {'name': name, 'platform': platform, 'model': model, 'version': version};
+}
+
+/// جهاز باللوحة.
+class LicensedDevice {
+  LicensedDevice(this.id, this.data);
+  final String id;
+  final Map<String, Object?> data;
+  String get name => '${data['name'] ?? ''}';
+  String get platform => '${data['platform'] ?? ''}';
+  String get model => '${data['model'] ?? ''}';
+  String get version => '${data['version'] ?? ''}';
+  bool get blocked => data['status'] == 'blocked';
+  DateTime? get lastSeen => data['lastSeen'] as DateTime?;
+  DateTime? get firstSeen => data['firstSeen'] as DateTime?;
+}
+
+/// التفعيل والتحكم: كل جهاز يتفعّل مرة وحدة بكلمة سر المطور (تنحفظ بصمتها على Firebase)،
+/// والمطور يشوف الأجهزة ويوقفها أو يحذفها ويغيّر الكلمة. الجهاز المحذوف/الموقوف يتوقف أول ما
+/// يتصل بالنت، وبدون نت يكمل [offlineDays] يوم بعد آخر تأكد وبعدها يطلب اتصال.
+class License {
+  License(this.backend, this.store, this.device, {DateTime Function()? now, this.offlineDays = 7}) : _now = now ?? DateTime.now;
+  final LicenseBackend backend;
+  final KeyStore store;
+  final DeviceInfo device;
+  final int offlineDays;
+  final DateTime Function() _now;
+
+  static const kRefresh = 'lic_refresh', kUid = 'lic_uid', kStatus = 'lic_status', kPassVer = 'lic_passver', kLastOk = 'lic_lastok';
+  static const kAdminRefresh = 'lic_admin_refresh', kAdminUid = 'lic_admin_uid';
+  static const configPath = 'nexa/config';
+  static const devices = 'devices';
+
+  String? get deviceId => store.getString(kUid);
+  bool get isAdmin => (store.getString(kAdminRefresh) ?? '').isNotEmpty;
+
+  /// الحالة بدون نت (من آخر تأكد محفوظ): تنعرف فوراً وقت فتح البرنامج.
+  LicenseStatus get cached {
+    switch (store.getString(kStatus)) {
+      case 'blocked':
+        return LicenseStatus.blocked;
+      case 'active':
+        final last = store.getInt(kLastOk) ?? 0;
+        final age = _now().difference(DateTime.fromMillisecondsSinceEpoch(last));
+        return age.inHours > offlineDays * 24 ? LicenseStatus.needsInternet : LicenseStatus.active;
+      default:
+        return LicenseStatus.needsPassword;
+    }
+  }
+
+  Future<void> _set(String status) async {
+    await store.setString(kStatus, status);
+    if (status == 'active') await store.setInt(kLastOk, _now().millisecondsSinceEpoch);
+  }
+
+  Future<AuthSession> _deviceSession() async {
+    final r = store.getString(kRefresh);
+    if (r != null && r.isNotEmpty) {
+      try {
+        final s = await backend.refresh(r);
+        await store.setString(kRefresh, s.refreshToken);
+        return s;
+      } on DeniedError {
+        // الجلسة انتهت: جلسة جديدة (الجهاز يرجع جديد ويحتاج كلمة السر)
+        await store.remove(kRefresh);
+        await store.remove(kUid);
+      }
+    }
+    final s = await backend.signUpAnon();
+    await store.setString(kRefresh, s.refreshToken);
+    await store.setString(kUid, s.uid);
+    return s;
+  }
+
+  /// يتأكد من السيرفر: هالجهاز بعده مسموح؟ بدون نت يرجع الحالة المحفوظة.
+  Future<LicenseStatus> check() async {
+    if (store.getString(kStatus) != 'active' && store.getString(kStatus) != 'blocked') return LicenseStatus.needsPassword;
+    try {
+      final s = await _deviceSession();
+      final doc = await backend.get('$devices/${s.uid}', s.idToken);
+      if (doc == null) {
+        // المطور حذف الجهاز: يرجع يحتاج كلمة السر
+        await _set('none');
+        return LicenseStatus.needsPassword;
+      }
+      if (doc['status'] == 'blocked') {
+        await _set('blocked');
+        return LicenseStatus.blocked;
+      }
+      final cfg = await backend.get(configPath, s.idToken);
+      final minVer = (cfg?['minVer'] as int?) ?? 0;
+      final myVer = (doc['passVer'] as int?) ?? 0;
+      if (myVer < minVer) {
+        // المطور غيّر كلمة السر وطلبها من كل الأجهزة
+        await _set('none');
+        return LicenseStatus.needsPassword;
+      }
+      try {
+        await backend.update('$devices/${s.uid}', {'lastSeen': _now(), 'version': device.version}, s.idToken);
+      } on DeniedError {
+        // ما يأثر على الحالة
+      }
+      await _set('active');
+      return LicenseStatus.active;
+    } on OfflineError {
+      return cached;
+    } on DeniedError {
+      // السيرفر رفض قراءة الجهاز (مثلاً قواعد): نكمل على المحفوظ بدون ما نوقف الشغل
+      return cached;
+    }
+  }
+
+  /// التفعيل بكلمة السر. يرجع null إذا تفعّل، أو سبب الرفض. [verify] للتحقق بخيط ثاني.
+  Future<String?> activate(String password, {Future<bool> Function(String password, String hash)? verify}) async {
+    if (password.trim().isEmpty) return 'اكتب كلمة السر';
+    try {
+      final s = await _deviceSession();
+      final cfg = await backend.get(configPath, s.idToken);
+      final hash = '${cfg?['passHash'] ?? ''}';
+      if (hash.isEmpty) return 'المطور ما حدد كلمة السر بعد';
+      final ok = verify == null ? checkOwnerPassword(password, hash) : await verify(password, hash);
+      if (!ok) return 'كلمة السر غلط';
+      final ver = (cfg?['passVer'] as int?) ?? 1;
+      final doc = await backend.get('$devices/${s.uid}', s.idToken);
+      if (doc?['status'] == 'blocked') {
+        await _set('blocked');
+        return 'المطور أوقف هالجهاز';
+      }
+      if (doc == null) {
+        await backend.create(devices, s.uid, {
+          ...device.toMap(),
+          'status': 'active',
+          'passVer': ver,
+          'firstSeen': _now(),
+          'lastSeen': _now(),
+        }, s.idToken);
+      } else {
+        await backend.update('$devices/${s.uid}', {'passVer': ver, 'lastSeen': _now(), 'version': device.version}, s.idToken);
+      }
+      await store.setInt(kPassVer, ver);
+      await _set('active');
+      return null;
+    } on OfflineError {
+      return 'التفعيل يحتاج نت مرة وحدة: اتصل وجرّب';
+    } on DeniedError catch (e) {
+      return 'ما انقبل: ${e.message}';
+    }
+  }
+
+  // ---------------- المطور ----------------
+
+  Future<AuthSession> _adminSession() async {
+    final r = store.getString(kAdminRefresh);
+    if (r == null || r.isEmpty) throw DeniedError('سجّل دخول المطور');
+    final s = await backend.refresh(r);
+    await store.setString(kAdminRefresh, s.refreshToken);
+    return s;
+  }
+
+  /// دخول المطور (حساب Firebase مالته). إذا نجح يتفعّل هالجهاز هم. يرجع null أو السبب.
+  Future<String?> adminLogin(String email, String password) async {
+    try {
+      final s = await backend.signIn(email, password);
+      // نتأكد إنه المطور فعلاً (القواعد تسمح له بس يشوف الأجهزة)
+      await backend.list(devices, s.idToken);
+      await store.setString(kAdminRefresh, s.refreshToken);
+      await store.setString(kAdminUid, s.uid);
+      // جهاز المطور يتفعّل
+      final d = await _deviceSession();
+      final cfg = await backend.get(configPath, s.idToken);
+      final ver = (cfg?['passVer'] as int?) ?? 0;
+      final doc = await backend.get('$devices/${d.uid}', s.idToken);
+      final data = {...device.toMap(), 'status': 'active', 'passVer': ver, 'lastSeen': _now(), 'admin': true};
+      if (doc == null) {
+        await backend.put('$devices/${d.uid}', {...data, 'firstSeen': _now()}, s.idToken);
+      } else {
+        await backend.update('$devices/${d.uid}', data, s.idToken);
+      }
+      await store.setInt(kPassVer, ver);
+      await _set('active');
+      return null;
+    } on OfflineError catch (e) {
+      return e.message;
+    } on DeniedError catch (e) {
+      return e.message == 'مو مسموح' ? 'هذا الحساب مو حساب المطور' : e.message;
+    }
+  }
+
+  Future<void> adminLogout() async {
+    await store.remove(kAdminRefresh);
+    await store.remove(kAdminUid);
+  }
+
+  Future<List<LicensedDevice>> listDevices() async {
+    final s = await _adminSession();
+    final l = [for (final (id, d) in await backend.list(devices, s.idToken)) LicensedDevice(id, d)];
+    l.sort((a, b) => (b.lastSeen ?? DateTime(2000)).compareTo(a.lastSeen ?? DateTime(2000)));
+    return l;
+  }
+
+  Future<void> setBlocked(String id, bool blocked) async {
+    final s = await _adminSession();
+    await backend.update('$devices/$id', {'status': blocked ? 'blocked' : 'active'}, s.idToken);
+  }
+
+  Future<void> rename(String id, String name) async {
+    final s = await _adminSession();
+    await backend.update('$devices/$id', {'name': name.trim()}, s.idToken);
+  }
+
+  /// حذف الجهاز: إذا رجع يحتاج كلمة السر من جديد.
+  Future<void> deleteDevice(String id) async {
+    final s = await _adminSession();
+    await backend.delete('$devices/$id', s.idToken);
+  }
+
+  /// كلمة سر جديدة. [requireAll] = كل الأجهزة الشغّالة تطلبها من جديد (غير هالجهاز).
+  Future<void> setPassword(String password, {bool requireAll = false, String Function(String)? hasher}) async {
+    final p = password.trim();
+    if (p.length < 8) throw DeniedError('كلمة السر لازم 8 حروف أو أكثر');
+    final s = await _adminSession();
+    final cfg = await backend.get(configPath, s.idToken);
+    final ver = ((cfg?['passVer'] as int?) ?? 0) + 1;
+    final minVer = requireAll ? ver : ((cfg?['minVer'] as int?) ?? 0);
+    final hash = hasher == null ? pbkdf2Sha256Hex(p, ownerSalt, ownerIterations) : hasher(p);
+    await backend.put(configPath, {'passHash': hash, 'passVer': ver, 'minVer': minVer, 'updated': _now()}, s.idToken);
+    final me = deviceId;
+    if (me != null) {
+      try {
+        await backend.update('$devices/$me', {'passVer': ver}, s.idToken);
+      } on DeniedError {
+        // جهاز المطور ما مسجّل بعد
+      }
+    }
+    await store.setInt(kPassVer, ver);
+  }
+
+  /// كلمة السر محددة بعد؟ (للوحة)
+  Future<bool> hasPassword() async {
+    final s = await _adminSession();
+    final cfg = await backend.get(configPath, s.idToken);
+    return '${cfg?['passHash'] ?? ''}'.isNotEmpty;
+  }
+}

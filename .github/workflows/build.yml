@@ -49,7 +49,7 @@ jobs:
           # بصمة كلمة مرور صاحب نيكسا (الكلمة نفسها ما تنحط بالبرنامج)
           OWNER_HASH=$(python3 ci/owner_hash.py)
           [ -n "$OWNER_HASH" ] || echo "::warning::سر NEXA_OWNER_PASS غير موجود: النسخة بدون قفل التفعيل"
-          flutter build apk --release --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build apk --release --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk out/nexa-$APP_VERSION.apk
 
@@ -103,7 +103,7 @@ jobs:
           flutter pub get
           OWNER_HASH=$( (python ci/owner_hash.py 2>/dev/null || python3 ci/owner_hash.py) | tr -d "\r")
           [ -n "$OWNER_HASH" ] || echo "::warning::سر NEXA_OWNER_PASS غير موجود: النسخة بدون قفل التفعيل"
-          flutter build windows --release --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build windows --release --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
 
       - name: قارئ العربي بدون إنترنت (Tesseract)
         shell: pwsh

@@ -4,6 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/license/backend.dart';
+import 'core/license/license.dart';
 import 'core/owner_lock.dart';
 
 /// حالة التطبيق العامة: الوضع (داكن/فاتح) وإعدادات القفل.
@@ -28,9 +30,42 @@ class AppState extends ChangeNotifier {
   late bool _biometricEnabled;
   late bool _onboarded;
 
-  /// نيكسا متفعّل على هالجهاز بكلمة مرور صاحبه (مرة وحدة بكل جهاز). إذا تغيّرت الكلمة
-  /// بإصدار جديد ينطلب التفعيل من جديد. بناء بدون كلمة (تجريبي) = بدون تفعيل.
-  bool get ownerActivated => ownerHash.isEmpty || _prefs.getString(_kOwner) == ownerHash;
+  /// التفعيل والتحكم بالأجهزة (Firebase). null = البناء بدون Firebase (يرجع لكلمة البناء أو بدون قفل).
+  License? license;
+  DateTime? _lastLicenseCheck;
+
+  /// يشغّل التحكم بالأجهزة إذا البناء بيه مفاتيح Firebase.
+  void initLicense(DeviceInfo device, {LicenseBackend? backend}) {
+    if (backend == null && (firebaseApiKey.isEmpty || firebaseProjectId.isEmpty)) return;
+    license = License(backend ?? FirebaseBackend(firebaseApiKey, firebaseProjectId), _PrefsStore(_prefs), device);
+  }
+
+  /// حالة الجهاز (للشاشات).
+  LicenseStatus get licenseStatus => license?.cached ?? (ownerActivated ? LicenseStatus.active : LicenseStatus.needsPassword);
+
+  /// يتأكد من السيرفر (عند الفتح، وعند الرجوع للبرنامج إذا مرت 6 ساعات). بدون نت ما يوقف الشغل.
+  Future<void> recheckLicense({bool force = false}) async {
+    final l = license;
+    if (l == null) return;
+    final last = _lastLicenseCheck;
+    if (!force && last != null && DateTime.now().difference(last).inHours < 6) return;
+    _lastLicenseCheck = DateTime.now();
+    try {
+      await l.check();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// بعد التفعيل أو تغيير بالوحة.
+  void licenseChanged() => notifyListeners();
+
+  /// نيكسا متفعّل على هالجهاز بكلمة مرور صاحبه (مرة وحدة بكل جهاز).
+  /// ويا Firebase: حسب حالة الجهاز بالسيرفر. بدونه: بصمة كلمة البناء (فارغة = بدون قفل).
+  bool get ownerActivated {
+    final l = license;
+    if (l != null) return l.cached == LicenseStatus.active;
+    return ownerHash.isEmpty || _prefs.getString(_kOwner) == ownerHash;
+  }
 
   Future<void> activateOwner() async {
     await _prefs.setString(_kOwner, ownerHash);
@@ -107,4 +142,23 @@ class AppScope extends InheritedNotifier<AppState> {
   /// قراءة بدون اشتراك بالتحديثات (للاستخدام خارج build).
   static AppState read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+/// مفاتيح Firebase (من أسرار GitHub وقت البناء؛ مو سرية بس ما تنحط بالكود).
+const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
+const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+
+class _PrefsStore implements KeyStore {
+  _PrefsStore(this.p);
+  final SharedPreferences p;
+  @override
+  String? getString(String k) => p.getString(k);
+  @override
+  int? getInt(String k) => p.getInt(k);
+  @override
+  Future<void> setString(String k, String v) => p.setString(k, v);
+  @override
+  Future<void> setInt(String k, int v) => p.setInt(k, v);
+  @override
+  Future<void> remove(String k) => p.remove(k);
 }

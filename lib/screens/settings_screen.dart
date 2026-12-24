@@ -4,6 +4,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import 'developer_panel.dart';
 import '../core/ai/gemini_client.dart';
 import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
@@ -23,6 +24,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  int _taps = 0;
+  DateTime _tapStart = DateTime(2000);
+
   final _auth = LocalAuthentication();
   bool _bioAvailable = false;
 
@@ -111,10 +115,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('الإعدادات'),
-          Text('نيكسا • الإصدار $appVersion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
-        ]),
+        // ٧ ضغطات على العنوان: دخول المطور (مخفي عن الباقين)
+        title: GestureDetector(
+          key: const Key('settings_title'),
+          onTap: () async {
+            final lic = state.license;
+            if (lic == null || lic.isAdmin) return;
+            final now = DateTime.now();
+            if (_taps == 0 || now.difference(_tapStart).inSeconds > 5) _tapStart = now;
+            _taps++;
+            if (_taps < 7) return;
+            _taps = 0;
+            if (await showAdminLogin(context, lic)) state.licenseChanged();
+          },
+          child: const Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('الإعدادات'),
+            Text('نيكسا • الإصدار $appVersion', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+          ]),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -143,6 +161,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(),
           const _Header('القفل والأمان'),
+          // تبين بس بجهاز المطور (بعد دخوله)
+          if (state.license?.isAdmin == true)
+            ListTile(
+              key: const Key('settings_dev_panel'),
+              leading: const Icon(Icons.admin_panel_settings_rounded),
+              title: const Text('لوحة المطور'),
+              subtitle: const Text('الأجهزة الي يشتغل عليها نيكسا وكلمة السر'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeveloperPanel())),
+            ),
           SwitchListTile(
             secondary: const Icon(Icons.pin_rounded),
             title: const Text('قفل بالرمز السري'),

@@ -144,7 +144,7 @@ class MainActivity : FlutterFragmentActivity() {
                     val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).absolutePath
                     val ok = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
                         else ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-                    result.success(mapOf("docs" to docs, "granted" to ok, "sdk" to Build.VERSION.SDK_INT))
+                    result.success(mapOf("docs" to docs, "granted" to ok, "sdk" to Build.VERSION.SDK_INT, "model" to (Build.MANUFACTURER + " " + Build.MODEL), "release" to Build.VERSION.RELEASE))
                 }
                 "request" -> {
                     try {

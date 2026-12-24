@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../core/license/license.dart';
 import '../core/owner_lock.dart';
+import 'developer_panel.dart';
 
 /// تفعيل نيكسا على الجهاز: يشتغل بس بكلمة مرور صاحبه (مرة وحدة بكل جهاز، وبدون إنترنت).
 class ActivationScreen extends StatefulWidget {
@@ -36,10 +38,30 @@ class _ActivationScreenState extends State<ActivationScreen> {
       _busy = true;
       _error = null;
     });
+    final state = AppScope.read(context);
+    final lic = state.license;
+    if (lic != null) {
+      // التفعيل ويا السيرفر (يحتاج نت مرة وحدة)
+      final err = await lic.activate(_ctl.text, verify: (p, h) => compute(checkOwnerPasswordArgs, [p, h]));
+      if (!mounted) return;
+      if (err == null) {
+        state.licenseChanged();
+        return;
+      }
+      if (err == 'كلمة السر غلط') {
+        _wrong++;
+        if (_wrong >= 5) _waitUntil = DateTime.now().add(Duration(seconds: 30 * (_wrong - 4)));
+      }
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+      return;
+    }
     final ok = await compute(checkOwnerPasswordArgs, [_ctl.text, ownerHash]);
     if (!mounted) return;
     if (ok) {
-      await AppScope.read(context).activateOwner();
+      await state.activateOwner();
       return;
     }
     _wrong++;
@@ -51,8 +73,55 @@ class _ActivationScreenState extends State<ActivationScreen> {
     });
   }
 
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    await AppScope.read(context).recheckLicense(force: true);
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _admin() async {
+    final state = AppScope.read(context);
+    final lic = state.license;
+    if (lic == null) return;
+    if (await showAdminLogin(context, lic)) state.licenseChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final status = AppScope.of(context).licenseStatus;
+    if (status == LicenseStatus.blocked || status == LicenseStatus.needsInternet) {
+      final blocked = status == LicenseStatus.blocked;
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(
+                  onLongPress: _admin,
+                  child: Icon(blocked ? Icons.block_rounded : Icons.wifi_off_rounded, size: 64),
+                ),
+                const SizedBox(height: 12),
+                Text(blocked ? 'نيكسا موقوف على هالجهاز' : 'نيكسا يحتاج نت', style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 8),
+                Text(
+                    blocked
+                        ? 'صاحب نيكسا أوقف التشغيل على هالجهاز.'
+                        : 'صارلك مدة بدون نت. اتصل بالنت حتى يتأكد نيكسا إن هالجهاز بعده مسموح.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('owner_retry'),
+                  onPressed: _busy ? null : _retry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('تحقق هسه'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -61,11 +130,16 @@ class _ActivationScreenState extends State<ActivationScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Icon(Icons.verified_user_rounded, size: 64),
+                // ضغطة طويلة: دخول المطور (مخفي)
+                GestureDetector(onLongPress: _admin, child: const Icon(Icons.verified_user_rounded, size: 64)),
                 const SizedBox(height: 12),
                 Text('تفعيل نيكسا', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 8),
-                const Text('نيكسا ما يشتغل على هالجهاز إلا بكلمة مرور صاحبه. تنكتب مرة وحدة بس.', textAlign: TextAlign.center),
+                Text(
+                    AppScope.of(context).license != null
+                        ? 'نيكسا ما يشتغل على هالجهاز إلا بكلمة مرور صاحبه. تنكتب مرة وحدة بس (وتحتاج نت أول مرة).'
+                        : 'نيكسا ما يشتغل على هالجهاز إلا بكلمة مرور صاحبه. تنكتب مرة وحدة بس.',
+                    textAlign: TextAlign.center),
                 const SizedBox(height: 20),
                 TextField(
                   key: const Key('owner_pass'),
