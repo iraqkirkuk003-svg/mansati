@@ -7,7 +7,6 @@ import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/ai/gemini_client.dart';
 import '../../core/archive/ai_reader.dart';
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
@@ -67,20 +66,31 @@ class ArchiveCtx {
   static void close() => _current = null;
 
   /// قارئ Gemini (مفتاحه مبني بالتطبيق). الاختبارات تبدّله بقارئ وهمي.
-  static GeminiClient? Function() aiFactory = () => GeminiClient.hasBuiltInKey ? GeminiClient() : null;
-  GeminiClient? _ai;
-  GeminiClient? get ai => _ai ??= aiFactory();
+  static AiReaders? Function() aiFactory = AiReaders.builtIn;
+  AiReaders? _ai;
+  bool _aiMade = false;
+  AiReaders? get ai {
+    if (!_aiMade) {
+      _ai = aiFactory();
+      _aiMade = true;
+    }
+    return _ai;
+  }
 
   /// يقرا الكتاب بـ Gemini من صورة صفحته الأولى. null = ماكو نت/مفتاح أو ما انفهم الجواب (يرجع للقارئ الداخلي).
   Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false}) async {
     final c = ai;
-    if (c == null || !c.hasKey) return null;
+    if (c == null || !c.first.hasKey) return null;
     // النت انقطع قبل شوية: باقي الكتب بالدفعة تنقرا بالقارئ الداخلي مباشرة (بدون انتظار كل مرة)
     if (!force && _aiDownUntil != null && DateTime.now().isBefore(_aiDownUntil!)) return null;
     try {
       final bytes = await compute(shrinkForAi, await firstPage.readAsBytes());
-      return await aiReadDocument(store, c, bytes, kind, folder,
-          onError: (_) => _aiDownUntil = DateTime.now().add(const Duration(minutes: 2)));
+      Object? err;
+      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, onError: (e) => err = e);
+      // كل القراءات فشلت بخطأ (نت/زحمة): الدفعة تكمل بالقارئ الداخلي دقيقتين بدون انتظار
+      if (r == null && err != null) _aiDownUntil = DateTime.now().add(const Duration(minutes: 2));
+      if (r != null) _aiDownUntil = null;
+      return r;
     } catch (_) {
       return null;
     }

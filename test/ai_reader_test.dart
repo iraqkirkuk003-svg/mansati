@@ -227,4 +227,82 @@ void main() {
     expect(await aiReadDocument(s, GeminiClient(apiKey: 'k', client: junk), img, DocKind.incoming, f312), isNull);
     expect(await aiReadDocument(s, GeminiClient(apiKey: '', client: ok), img, DocKind.incoming, f312), isNull, reason: 'بدون مفتاح');
   });
+
+  group('قراءتين + حَكَم', () {
+    final img = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 9, 9]);
+    // كل نموذج يرجع جوابه، ونعدّ كم مرة انسأل
+    GeminiClient model(String name, String? reply, Map<String, int> calls) => GeminiClient(
+        apiKey: 'k',
+        models: [name],
+        thinkingLevel: null,
+        client: MockClient((r) async {
+          if (r.method == 'GET') return http.Response(jsonEncode({'models': [{'name': 'models/$name'}]}), 200);
+          calls[name] = (calls[name] ?? 0) + 1;
+          if (reply == null) throw const SocketException('x');
+          return _gem(reply);
+        }));
+    const good = '{"number":"456","date":"2026/12/15","subject":"طلب نقل","sender":"السرية الثانية","unclear":[]}';
+    const other = '{"number":"458","date":"2026/12/15","subject":"طلب نقل","sender":"السرية الثانية","unclear":[]}';
+    const third = '{"number":"459","date":"2026/12/15","subject":"طلب نقل","sender":"السرية الثانية","unclear":[]}';
+
+    test('متطابقين: بدون حَكَم وبدون شك', () async {
+      final calls = <String, int>{};
+      final r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', good, calls), judge: model('j', good, calls)))!;
+      expect(r.number, '456');
+      expect(r.doubts, isEmpty);
+      expect(r.verified, isTrue);
+      expect(calls['j'], isNull);
+    });
+
+    test('مختلفين بالرقم: الحَكَم ويه الأول ← رقمه؛ ويه الثاني ← رقم الثاني؛ ويه ولا وحدة ← شك', () async {
+      var calls = <String, int>{};
+      var r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', other, calls), judge: model('j', good, calls)))!;
+      expect((r.number, r.doubts), ('456', <String>{}));
+      expect(calls['j'], 1);
+      calls = {};
+      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', other, calls), judge: model('j', other, calls)))!;
+      expect((r.number, r.doubts), ('458', <String>{}));
+      expect(r.aiVals['number'], '458', reason: 'يتعلم من القيمة الي انكتبت');
+      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', other, calls), judge: model('j', third, calls)))!;
+      expect(r.doubts, {'number'});
+      expect(r.notes['number'], contains('قراءتين مختلفتين'));
+      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', other, calls), judge: model('j', null, calls)))!;
+      expect(r.doubts, {'number'}, reason: 'الحَكَم ما رد');
+    });
+
+    test('الثاني فشل: الحَكَم يأكد؛ وإذا هم فشل = الأرقام والتاريخ شك؛ والكل فشل = null', () async {
+      final calls = <String, int>{};
+      var r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', null, calls), judge: model('j', good, calls)))!;
+      expect(r.doubts, isEmpty);
+      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+          second: model('b', null, calls), judge: model('j', null, calls)))!;
+      expect(r.doubts, {'number', 'date'});
+      expect(r.number, '456', reason: 'القيمة تبقى بس تحتاج تأكيد');
+      expect(
+          await aiReadDocument(s, model('a', null, calls), img, DocKind.incoming, f312,
+              second: model('b', null, calls), judge: model('j', good, calls)),
+          isNull);
+    });
+
+    test('صادرة: اختلاف شكل الترويسة بس ما يعتبر اختلاف (الجهة وحدتي)', () async {
+      final calls = <String, int>{};
+      final r = (await aiReadDocument(
+          s,
+          model('a', '{"file_ref":"2/7","number":"812","date":"2026/12/20","subject":"تعميم","sender":"فوج المثال الأول"}', calls),
+          img,
+          DocKind.outgoing,
+          f27,
+          second: model('b', '{"file_ref":"2/7","number":"812","date":"2026/12/20","subject":"تعميم","sender":"فوج المثال الاول"}', calls),
+          judge: model('j', null, calls)))!;
+      expect(r.doubts, isEmpty);
+      expect(r.unit, 'فوج المثال الأول');
+      expect(calls['j'], isNull);
+    });
+  });
 }

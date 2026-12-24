@@ -432,6 +432,9 @@ class ReadResult {
   Map<String, String> aiVals = const {};
   List<String>? attachNames;
   bool byAi = false;
+
+  /// انقرت بقراءتين متطابقات (أو انحسم المختلف).
+  bool verified = false;
 }
 
 /// الثقة الأقل من هذا = مشكوك.

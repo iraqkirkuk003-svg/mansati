@@ -273,20 +273,139 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
   return r;
 }
 
-/// صورة الصفحة الأولى ← قراءة. يرجع null إذا ماكو مفتاح/نت أو الجواب مو مفهوم (والبرنامج يقرا بالقارئ الداخلي).
-Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient ai, Uint8List page, DocKind kind, ArchiveFolder folder,
-    {Duration timeout = const Duration(seconds: 90), void Function(Object error)? onError}) async {
+/// النماذج: أول وثاني (مختلفين، سريعين) يقرون سوا، وحَكَم أقوى للحقل المختلف.
+class AiReaders {
+  const AiReaders(this.first, {this.second, this.judge});
+  final GeminiClient first;
+  final GeminiClient? second, judge;
+
+  /// المبنية بالتطبيق (المفتاح من سر GitHub). الاختيار بالقياس على كتب تجريبية (24 ديسمبر 2026).
+  static AiReaders? builtIn() => GeminiClient.hasBuiltInKey
+      ? AiReaders(GeminiClient(models: firstModels, thinkingLevel: null),
+          second: GeminiClient(models: secondModels, thinkingLevel: null),
+          judge: GeminiClient(models: judgeModels, thinkingLevel: 'minimal'))
+      : null;
+
+  // بالقياس: 3.5-lite و flash-lite-latest نفس النموذج (نفس الأجوبة)، وقروا رقم خط يد «٨١٢» = 813،
+  // و3.1-lite قراه صح؛ فالاثنين المختلفين يكشفون الغلط والحَكَم يحسم (والا يبقى «مشكوك»).
+  static const firstModels = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+  static const secondModels = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+  static const judgeModels = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest'];
+}
+
+/// قراءة وحدة خام. null = خطأ (نت/مفتاح/زحمة) أو جواب مو مفهوم.
+Future<AiRead?> _raw(GeminiClient ai, Uint8List page, String system, DocKind kind, Duration timeout, void Function(Object)? onError) async {
   if (!ai.hasKey) return null;
   try {
-    final text = await ai
-        .ask('اقرأ هذا الكتاب (${kind.label}) وارجع JSON بس.', images: [page], system: aiInstructions(s, kind, folder), json: true, temperature: 0)
-        .timeout(timeout);
-    final a = parseAiRead(text);
-    return a == null ? null : aiToResult(s, a, kind, folder);
+    final text = await ai.ask('اقرأ هذا الكتاب (${kind.label}) وارجع JSON بس.', images: [page], system: system, json: true, temperature: 0).timeout(timeout);
+    return parseAiRead(text);
   } catch (e) {
     onError?.call(e);
     return null;
   }
+}
+
+/// قيم الحقول بعد الفحص (للمقارنة بين قراءتين).
+Map<String, String> _compareKeys(ReadResult r) => {
+      'number': r.number,
+      'fileRef': r.fileRef,
+      'inRef': r.inRef,
+      'date': r.date,
+      'subject': arabicKey(r.subject),
+      'unit': arabicKey(r.readUnit),
+      'grade': arabicKey(r.gradeText),
+    };
+
+/// ينقل حقل [f] من قراءة [from] إلى [to].
+void _take(AiRead to, AiRead from, String f) {
+  switch (f) {
+    case 'number':
+      to.number = from.number;
+      to.issue = from.issue;
+    case 'fileRef':
+      to.fileRef = from.fileRef;
+      to.issue = from.issue;
+    case 'inRef':
+      to.inRef = from.inRef;
+    case 'date':
+      to.date = from.date;
+    case 'subject':
+      to.subject = from.subject;
+    case 'unit':
+      to.sender = from.sender;
+    case 'grade':
+      to.gradeWord = from.gradeWord;
+  }
+}
+
+/// صورة الصفحة الأولى ← قراءة مؤكدة:
+/// - نموذجين مختلفين يقرون الكتاب بنفس الوقت، وكل حقل يتقارن.
+/// - الحقل المختلف يحسمه نموذج ثالث أقوى: إذا اتفق ويه وحدة منهن تنكتب، والا تبقى «مشكوك».
+/// - قراءة وحدة بس (الثاني فشل) والحَكَم ما أكدها = الأرقام والتاريخ «مشكوك».
+/// يرجع null إذا ماكو نت/مفتاح أو كل القراءات فشلت (البرنامج يقرا بالقارئ الداخلي).
+Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder folder,
+    {GeminiClient? second, GeminiClient? judge, Duration timeout = const Duration(seconds: 90), void Function(Object error)? onError}) async {
+  if (!first.hasKey) return null;
+  final system = aiInstructions(s, kind, folder);
+  final reads = await Future.wait([
+    _raw(first, page, system, kind, timeout, onError),
+    if (second != null) _raw(second, page, system, kind, timeout, onError),
+  ]);
+  final a = reads[0];
+  final b = reads.length > 1 ? reads[1] : null;
+  if (a == null && b == null) return null;
+  if (second == null) return aiToResult(s, a!, kind, folder);
+  final base = a ?? b!;
+  final other = a == null ? null : b;
+  final ra = aiToResult(s, base, kind, folder);
+  final ka = _compareKeys(ra);
+  final unsure = <String>{};
+  var diff = <String>{};
+  if (other != null) {
+    final kb = _compareKeys(aiToResult(s, other, kind, folder));
+    diff = {for (final f in ka.keys) if (ka[f] != kb[f]) f};
+    // الصادرة: الجهة هي وحدتي المثبّتة (شكل الترويسة يتفحص بكل قراءة لحاله)
+    if (kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty) diff.remove('unit');
+    base.unclear.addAll(other.unclear);
+    if (diff.isNotEmpty) {
+      final c = judge == null ? null : await _raw(judge, page, system, kind, timeout * 2, onError);
+      final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder));
+      for (final f in diff) {
+        if (kc != null && kc[f] == ka[f]) continue; // الحَكَم ويه الأول
+        if (kc != null && kc[f] == kb[f]) {
+          _take(base, other, f); // الحَكَم ويه الثاني
+        } else {
+          unsure.add(f);
+        }
+      }
+    }
+  } else {
+    // قراءة وحدة: الحَكَم يأكدها
+    final c = judge == null ? null : await _raw(judge, page, system, kind, timeout * 2, onError);
+    if (c == null) {
+      unsure.addAll(['number', 'date', if (kind == DocKind.outgoing) 'fileRef']);
+    } else {
+      final kc = _compareKeys(aiToResult(s, c, kind, folder));
+      unsure.addAll([
+        for (final f in ka.keys)
+          if (ka[f] != kc[f] && !(f == 'unit' && kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty)) f
+      ]);
+    }
+  }
+  base.unclear.addAll(unsure.where(aiFields.contains));
+  final r = aiToResult(s, base, kind, folder);
+  // الصنف المختلف: يسأل (ما يختار)
+  if (unsure.contains('grade') && r.gradeText.isNotEmpty) {
+    r.doubts.add('grade');
+    r.notes['grade'] = 'كلمة التصنيف مو واضحة: اختار الصنف';
+  }
+  // حقل مختلف بين القراءتين وما انحسم: تنبيه واضح حتى لو القيمة فارغة
+  for (final f in unsure.where(aiFields.contains)) {
+    r.doubts.add(f);
+    r.notes[f] = 'قراءتين مختلفتين لـ«${aiFieldName(f)}» وما انحسمت: تأكد منها بالصورة';
+  }
+  r.verified = other != null || unsure.isEmpty;
+  return r;
 }
 
 /// اسم الحقل بالعربي.
