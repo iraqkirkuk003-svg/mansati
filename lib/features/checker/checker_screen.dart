@@ -474,6 +474,26 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     return names;
   }();
 
+  /// «ما يتصحح لأنك ما أشّرته بالإعداد»: لكل ملف، الحقول المختلفة الي مو ضمن «ما يُصحَّح في هذا الملف».
+  String? _blockedHint() {
+    final parts = <String, int>{};
+    for (final s in widget.report.sheets) {
+      final ff = s.fixFields;
+      if (ff == null) continue;
+      for (final r in s.rows) {
+        for (final d in r.diffs) {
+          if (ff.contains(d.field) || _forced.contains(cellId(s, r, d))) continue;
+          final k = '${_fieldNames[d.field] ?? fieldLabel(d.field)} بـ«${prettyName(s.file.name)}»';
+          parts[k] = (parts[k] ?? 0) + 1;
+        }
+      }
+    }
+    if (parts.isEmpty) return null;
+    final n = parts.values.fold(0, (a, b) => a + b);
+    return 'ⓘ $n اختلاف ما ينحسب بالتصحيح لأن حقله مو مؤشر «يُصحَّح» بإعداد ملفه: ${parts.keys.join('، ')}. '
+        'إذا تريده ارجع لإعداد التدقيق وأشّره، أو صحّحه خلية من «اعرض الملف».';
+  }
+
   String _chipText(String f) {
     final name = _fieldNames[f] ?? fieldLabel(f); // أول قراءة تحسب العدادات
     final real = _fieldCounts[f] ?? 0, spell = _spellCounts[f] ?? 0, more = _moreCounts[f] ?? 0;
@@ -944,6 +964,14 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                           onSelected: (v) => setState(() => v ? _chosen.add(f) : _chosen.remove(f)),
                         ),
                     ]),
+                    // اختلافات ما تنطبق لأن حقلها مو مؤشر «يُصحَّح» بإعداد ملفها (مثل الرقم الإحصائي): نوضّح ليش العدد أقل
+                    if (_blockedHint() case final hint?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(hint,
+                            key: const Key('checker_blocked_hint'),
+                            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.tertiary)),
+                      ),
                     Row(children: [
                       Expanded(
                         child: CheckboxListTile(
