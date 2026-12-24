@@ -173,7 +173,7 @@ class _FolderScreenState extends State<FolderScreen> {
   Future<void> _ingest(DocKind kind, List<List<File>> groups) async {
     setState(() => _busy = true);
     final c = widget.ctx;
-    var ok = 0;
+    var ok = 0, aiCount = 0, offline = 0;
     final failed = <String>[];
     final engine = await c.engine();
     final digits = c.digits;
@@ -206,6 +206,19 @@ class _FolderScreenState extends State<FolderScreen> {
         }
         final d = await s.addDoc(widget.folder, kind, pages);
         if (conf < 0 && engine != null) conf = (await _pageOcr(engine, File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'))).confidence;
+        // التعبئة التلقائية بـ Gemini (أدق بالأرقام العربية وخط اليد)، وبدون نت يرجع للقارئ الداخلي تحت
+        final byAi = await c.aiRead(File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'), kind, widget.folder);
+        if (byAi != null) {
+          aiCount++;
+          await applyRead(s, d, byAi);
+          if (byAi.attachNames == null && texts != null) {
+            d.attachNames = parseAttachmentList(texts.first);
+            await s.place(d);
+          }
+          ok++;
+          continue;
+        }
+        offline++;
         // تعبئة تلقائية من نص الكتاب كامل (حتى بدون تعليم مواضع)
         final fromText = texts == null ? null : readFromText(s, texts.first, conf, kind: kind);
         ReadResult? best;
@@ -249,7 +262,14 @@ class _FolderScreenState extends State<FolderScreen> {
     await c.commit();
     if (!mounted) return;
     setState(() => _busy = false);
-    _snack('انضافت $ok وثيقة ${kind.label} (جديدة: راجعها واعتمدها)${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    final how = c.ai == null
+        ? ''
+        : offline > 0 && aiCount == 0
+            ? ' • ماكو نت: انقرت بالقارئ الداخلي'
+            : offline > 0
+                ? ' • $offline منها بالقارئ الداخلي (النت انقطع)'
+                : '';
+    _snack('انضافت $ok وثيقة ${kind.label} (جديدة: راجعها واعتمدها)$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
   }
 
   Future<void> _template() async {
@@ -499,6 +519,23 @@ String fieldName(String f) => switch (f) {
 /// يكتب نتيجة القراءة بالوثيقة، ورقم الاضبارة المقروء يتقارن مع الاضبارة الي اختارها المستخدم:
 /// إذا مختلف ما ينقلها بصمت؛ تتعلّم «الاضبارة» مشكوك بيها مع تنبيه.
 Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
+  // ما ينكتب رقم بيه رموز أو حروف (مثل «؟v؟؟») ولا تاريخ مو مفهوم: يبقى فارغ ويطلع تنبيه
+  final okNum = RegExp(r'^[0-9٠-٩]+$');
+  final okRef = RegExp(r'^[0-9٠-٩]+(/[0-9٠-٩]+)*$');
+  if (r.number.isNotEmpty && !okNum.hasMatch(plainNumber(r.number))) {
+    r.number = '';
+    r.doubts.add('number');
+    r.notes['number'] = 'رقم الوثيقة ما انقرى واضح: اكتبه';
+  }
+  if (r.fileRef.isNotEmpty && !okRef.hasMatch(plainNumber(r.fileRef).replaceAll(' ', ''))) {
+    r.fileRef = '';
+    r.doubts.add('fileRef');
+  }
+  if (r.inRef.isNotEmpty && !okRef.hasMatch(plainNumber(r.inRef).replaceAll(' ', ''))) r.inRef = '';
+  if (r.date.isNotEmpty && normalizeDate(r.date).isEmpty) {
+    r.date = '';
+    r.doubts.add('date');
+  }
   d.fileRef = r.fileRef;
   d.date = r.date;
   d.subject = r.subject;
@@ -508,12 +545,16 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
   d.readVals = {
     if (r.readSubject.isNotEmpty) 'subject': r.readSubject,
     if (r.readUnit.isNotEmpty) 'unit': r.readUnit,
+    // قراءة Gemini مثل ما رجعت: وقت الاعتماد يقارنها بالي صححته ويتعلم
+    for (final e in r.aiVals.entries) 'ai.${e.key}': e.value,
   };
+  if (r.byAi && r.attachNames != null) d.attachNames = r.attachNames;
   if (r.grade.isNotEmpty) d.grade = r.grade;
   d.doubts
     ..clear()
     ..addAll(r.doubts);
   if (r.number.isNotEmpty) await s.updateDoc(d, number: r.number);
+  // تغيير الرقم يشيل شكّه: نرجّع شكوك القراءة
   d.doubts.addAll(r.doubts);
   final f = s.folderOf(d);
   if (r.fileRef.isNotEmpty && !r.doubts.contains('fileRef') && numberKey(r.fileRef) != numberKey(f.number)) d.doubts.add('folder');

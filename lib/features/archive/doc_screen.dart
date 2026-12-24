@@ -254,16 +254,28 @@ class _DocScreenState extends State<DocScreen> {
 
   Future<void> _read([DocLayout? lay]) async {
     final l = lay ?? _layoutFor();
-    if (l == null) {
+    final canAi = lay == null && widget.ctx.ai != null && d.pages.isNotEmpty;
+    if (l == null && !canAi) {
       _snack('علّم مواضع المعلومات أولاً');
       return;
     }
     setState(() => _busy = true);
     try {
-      final page = await loadPage(s, d);
-      if (page == null) return;
-      final engine = await widget.ctx.engine();
-      final r = await readDocument(s, page, await layoutOnPage(l, page, engine, kind: d.kind), engine, widget.ctx.digits, kind: d.kind);
+      // Gemini أول (إلا إذا المستخدم توّه علّم المواضع ويريد يجربها)، وبدون نت القارئ الداخلي
+      ReadResult? r = canAi
+          ? await widget.ctx.aiRead(File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'), d.kind, s.folderOf(d), force: true)
+          : null;
+      if (r == null) {
+        if (l == null) {
+          _snack('ماكو نت للقراءة الذكية، والقارئ الداخلي يحتاج «علّم المواضع» لهذا الشكل');
+          return;
+        }
+        final page = await loadPage(s, d);
+        if (page == null) return;
+        final engine = await widget.ctx.engine();
+        r = await readDocument(s, page, await layoutOnPage(l, page, engine, kind: d.kind), engine, widget.ctx.digits, kind: d.kind);
+        if (canAi) _snack('ماكو نت: انقرت بالقارئ الداخلي');
+      }
       await applyRead(s, d, r);
       _notes
         ..clear()

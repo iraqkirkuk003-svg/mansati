@@ -427,6 +427,11 @@ class ReadResult {
   final notes = <String, String>{};
   List<RefUnit> unitSuggestions = const [];
   DocLayout? layout;
+
+  /// قراءة Gemini: القيم مثل ما رجعت (حتى يتعلم من تصحيحك وقت الاعتماد)، وأسماء المرفقات.
+  Map<String, String> aiVals = const {};
+  List<String>? attachNames;
+  bool byAi = false;
 }
 
 /// الثقة الأقل من هذا = مشكوك.

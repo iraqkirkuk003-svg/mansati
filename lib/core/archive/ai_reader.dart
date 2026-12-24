@@ -1,0 +1,292 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import '../ai/gemini_client.dart';
+import 'archive_store.dart';
+import 'archive_text.dart';
+import 'reader.dart';
+
+/// قراءة الكتاب بـ Gemini (اختيار المستخدم 24 ديسمبر 2026: «Gemini تلقائياً لكل كتاب»).
+/// - القيم الي يرجعها تتفحص بالكود (أرقام بس، تاريخ صحيح، اضبارة موجودة، جهة بالمرجع)
+///   والي ما ينطبق يطلع فارغ أو «مشكوك» — ما ينكتب شي ما متأكدين منه.
+/// - يتعلم كل مرة: الي قراه والي صححه المستخدم وقت الاعتماد ينحفظ، ويندز ويا كل قراءة جاية كأمثلة.
+/// - بدون نت أو أي خطأ: يرجع null والبرنامج يقرا بالقارئ الداخلي.
+
+/// اسم الحقل بالعربي (بالتعليمات وبالتنبيهات).
+const _fieldAr = {
+  'number': 'رقم الوثيقة',
+  'fileRef': 'رقم الاضبارة',
+  'inRef': 'رقم الوارد',
+  'date': 'التاريخ',
+  'subject': 'الموضوع',
+  'unit': 'الجهة',
+};
+
+/// الي رجع من Gemini (قبل الفحص).
+class AiRead {
+  String issue = '', number = '', fileRef = '', inRef = '', date = '', subject = '', sender = '', to = '', gradeWord = '';
+  List<String>? attachments;
+  final unclear = <String>{};
+}
+
+/// يفك جواب Gemini (JSON، وأحياناً داخل ``` ). null إذا مو JSON مفهوم.
+AiRead? parseAiRead(String text) {
+  final a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  Object? j;
+  try {
+    j = jsonDecode(text.substring(a, b + 1));
+  } catch (_) {
+    return null;
+  }
+  if (j is! Map) return null;
+  String str(String k) {
+    final v = j[k];
+    if (v == null) return '';
+    if (v is String) return v.trim();
+    if (v is num) return '$v';
+    return '';
+  }
+
+  final r = AiRead()
+    ..issue = str('issue')
+    ..number = str('number')
+    ..fileRef = str('file_ref')
+    ..inRef = str('in_ref')
+    ..date = str('date')
+    ..subject = str('subject')
+    ..sender = str('sender')
+    ..to = str('to')
+    ..gradeWord = str('grade_word');
+  final att = j['attachments'];
+  if (att is List) r.attachments = [for (final x in att) if ('$x'.trim().isNotEmpty) '$x'.trim()];
+  final u = j['unclear'];
+  if (u is List) {
+    for (final x in u) {
+      final k = switch ('$x'.trim()) {
+        'file_ref' => 'fileRef',
+        'in_ref' => 'inRef',
+        'sender' => 'unit',
+        final o => o,
+      };
+      if (aiFields.contains(k)) r.unclear.add(k);
+    }
+  }
+  return r;
+}
+
+/// تعليمات القراءة: شرح الحقول + الي يعرفه البرنامج عن أرشيفك (الاضابير، المرجع، وحدتك) + تصحيحاتك السابقة.
+String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
+  final b = StringBuffer()
+    ..writeln('You read scanned Iraqi official letters (كتب رسمية عسكرية) in Arabic and return ONLY one JSON object.')
+    ..writeln('Absolute rule: never guess. If a value is not printed/written clearly, return "" for it and put its key in "unclear".')
+    ..writeln('Digits: always output western digits 0-9. Arabic-Indic digits map exactly: ٠=0 ١=1 ٢=2 ٣=3 ٤=4 ٥=5 ٦=6 ٧=7 ٨=8 ٩=9.')
+    ..writeln('Ignore decorative dashes/tatweel (ـــ) around numbers: «ـ٥٠ـ» is 50.')
+    ..writeln('Keys:')
+    ..writeln('- issue: everything written after «العدد/» (folder number and document number), parts joined with "/", in Arabic reading order (right to left).');
+  if (kind == DocKind.outgoing) {
+    b
+      ..writeln('This letter is OUTGOING (صادرة): issued by our own unit.')
+      ..writeln('- file_ref: the folder (اضبارة) number = all parts of العدد except the last one. It should be one of OUR FOLDERS below when it matches.')
+      ..writeln('- number: the document number = the last part of العدد (often handwritten in pen).')
+      ..writeln('- in_ref: "".');
+  } else {
+    b
+      ..writeln('This letter is INCOMING (واردة): issued by another unit and received by us.')
+      ..writeln('- number: the sender\'s document number = the last part of العدد.')
+      ..writeln('- file_ref: OUR folder number written by hand by our clerk on the page (usually at the top, near the receipt stamp or the margin note), NOT the sender\'s folder part of العدد. "" if there is none.')
+      ..writeln('- in_ref: our handwritten incoming registration number (رقم الوارد) if written next to it, else "".');
+  }
+  b
+    ..writeln('- date: the date next to «التاريخ» as YYYY/MM/DD. If day or month is missing or unreadable, return "".')
+    ..writeln('- subject: the complete text after «الموضوع/», exactly as written, no summary, no added words.')
+    ..writeln('- sender: the issuing unit = the lowest (most specific) line of the header block at the top right, above العدد/التاريخ, exactly as written (without a section in parentheses).')
+    ..writeln('- to: the text after «إلى/» or «الى/».')
+    ..writeln('- grade_word: the classification stamp word at the top (محدود، سري، سري جداً، سري للغاية، مكتوم، شخصي) or "".')
+    ..writeln('- attachments: list of the items under «المرفقات» ([] if the heading exists without items, null if there is no المرفقات heading).')
+    ..writeln('- unclear: list of keys among number, file_ref, in_ref, date, subject, sender that you are not fully sure of (handwriting, blur, stamp or signature over it).');
+  // اضابير نفس السنة (أرقامها تتكرر كل سنة)
+  final yearId = s.yearOf(s.sectionOf(folder)).id;
+  final folders = s.foldersOfYear(yearId).where((f) => f.number.trim().isNotEmpty).toList();
+  if (folders.isNotEmpty) {
+    b.writeln('OUR FOLDERS (number — name):');
+    for (final f in folders.take(120)) {
+      b.writeln('  ${f.number} — ${f.name}');
+    }
+  }
+  if (s.ownUnit.trim().isNotEmpty) {
+    b.writeln('OUR UNIT: ${s.ownUnit}${s.ownCodes.isEmpty ? '' : ' (also written as: ${s.ownCodes.join(' | ')})'}');
+  }
+  if (kind == DocKind.incoming && s.units.isNotEmpty) {
+    b.writeln('KNOWN SENDER UNITS (if the sender is one of them or one of its written forms, return its official name exactly):');
+    for (final u in s.units.take(150)) {
+      b.writeln('  ${u.name}${u.codes.isEmpty ? '' : ' (written as: ${u.codes.join(' | ')})'}');
+    }
+  }
+  final fixes = s.aiFixes.where((x) => x.kind == kind.name).toList();
+  if (fixes.isNotEmpty) {
+    b.writeln('CORRECTIONS the user made to your previous readings of this kind of letter (learn the pattern; apply it when the same case appears):');
+    for (final x in fixes.skip(fixes.length > aiFixesSent ? fixes.length - aiFixesSent : 0)) {
+      b.writeln('  ${x.field == 'unit' ? 'sender' : x.field == 'fileRef' ? 'file_ref' : x.field == 'inRef' ? 'in_ref' : x.field}: «${x.read}» → «${x.value}»');
+    }
+  }
+  b.writeln('Output format: {"issue":"","file_ref":"","number":"","in_ref":"","date":"","subject":"","sender":"","to":"","grade_word":"","attachments":null,"unclear":[]}');
+  return b.toString();
+}
+
+/// رقم من أرقام بس (بدون حروف ولا رموز غريبة)، أو ''.
+String _digits(String s) {
+  final t = westernDigits(s).replaceAll(RegExp(r'[\sـ\-–.]'), '');
+  return RegExp(r'^\d+$').hasMatch(t) ? t : '';
+}
+
+/// رقم مثل 45/2 أو 1/2/1 (أرقام وخطوط مائلة بس)، أو ''.
+String _ref(String s) {
+  final p = issueParts(s);
+  if (p.isEmpty) return '';
+  final w = [for (final x in p) westernDigits(x)];
+  return w.every((x) => RegExp(r'^\d+$').hasMatch(x)) ? w.join('/') : '';
+}
+
+/// يحوّل قراءة الذكاء لنتيجة قراءة البرنامج، ويفحص كل حقل. [folder] الاضبارة الي انضاف بيها الكتاب.
+ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder folder) {
+  final r = ReadResult();
+  final folders = [for (final f in s.folders) f.number];
+  r.aiVals = {
+    'number': a.number,
+    'fileRef': a.fileRef,
+    'inRef': a.inRef,
+    'date': a.date,
+    'subject': a.subject,
+    'unit': a.sender,
+  };
+  void doubt(String f, String note) {
+    r.doubts.add(f);
+    r.notes[f] = note;
+  }
+
+  // رقم الوثيقة
+  var number = _digits(a.number);
+  if (number.isEmpty && a.number.isEmpty) {
+    final p = issueParts(a.issue);
+    if (p.length > 1) number = _digits(p.last);
+  }
+  r.number = number;
+  if (number.isEmpty) {
+    doubt('number', 'رقم الوثيقة ما انقرى واضح: اكتبه من العدد');
+  } else if (a.unclear.contains('number')) {
+    doubt('number', 'رقم الوثيقة مو واضح بالصورة (ممكن خط يد): تأكد منه');
+  }
+
+  // رقم الاضبارة
+  if (kind == DocKind.outgoing) {
+    var ref = _ref(a.fileRef);
+    var m = ref.isEmpty ? null : matchFolderNumber(ref, folders);
+    if (m == null && a.issue.isNotEmpty) {
+      final sp = splitIssueNumber(a.issue, fileParts: s.fileRefParts, folders: folders);
+      final m2 = matchFolderNumber(sp.fileRef, folders);
+      if (m2 != null) {
+        m = m2;
+        if (r.number.isEmpty) r.number = _digits(sp.docNumber);
+      }
+    }
+    r.fileRef = m ?? ref;
+    if (r.fileRef.isEmpty) {
+      doubt('fileRef', 'رقم الاضبارة ما انقرى من العدد: اكتبه');
+    } else if (m == null) {
+      doubt('fileRef', 'رقم الاضبارة المقروء «${rtlNumber(r.fileRef)}» مو من اضابيرك: صحّحه');
+    } else if (a.unclear.contains('fileRef')) {
+      doubt('fileRef', 'رقم الاضبارة مو واضح بالصورة: تأكد منه');
+    }
+  } else {
+    final ref = _ref(a.fileRef);
+    if (ref.isEmpty) {
+      // ماكو رقم مكتوب باليد: الاضبارة هي الي اخترتها وانت تضيف الكتاب (معلومة، مو تخمين)
+      r.fileRef = folderNumberOnly(folder.number);
+    } else {
+      r.fileRef = matchFolderNumber(ref, folders) ?? ref;
+      if (a.unclear.contains('fileRef')) doubt('fileRef', 'رقم الاضبارة بخط اليد مو واضح: تأكد منه');
+    }
+    final inRef = _ref(a.inRef);
+    r.inRef = inRef;
+    if (inRef.isNotEmpty && a.unclear.contains('inRef')) doubt('inRef', 'رقم الوارد بخط اليد مو واضح: تأكد منه');
+  }
+
+  // التاريخ
+  r.date = normalizeDate(a.date);
+  if (r.date.isEmpty) {
+    doubt('date', 'التاريخ ما انقرى كامل (يوم/شهر/سنة): اكتبه');
+  } else if (a.unclear.contains('date')) {
+    doubt('date', 'التاريخ مو واضح بالصورة: تأكد منه');
+  }
+
+  // الموضوع
+  r.subject = cleanSubject(a.subject);
+  r.readSubject = r.subject;
+  if (r.subject.isEmpty) {
+    doubt('subject', 'الموضوع ما انقرى: اكتبه كامل');
+  } else if (a.unclear.contains('subject')) {
+    doubt('subject', 'بعض كلمات الموضوع مو واضحة: راجعه');
+  }
+
+  // الجهة
+  final sender = cleanUnit(a.sender);
+  r.readUnit = sender;
+  if (kind == DocKind.incoming) {
+    final m = s.matchUnit(sender);
+    if (m.exact != null) {
+      r.unit = m.exact!.name;
+      if (a.unclear.contains('unit')) doubt('unit', 'اسم الجهة مو واضح بالصورة: تأكد منه');
+    } else {
+      r.unit = sender;
+      r.unitSuggestions = sender.isEmpty ? const [] : m.suggestions;
+      doubt(
+          'unit',
+          sender.isEmpty
+              ? 'الجهة ما انقرت: اكتبها (أو اختارها من الاقتراحات)'
+              : 'الجهة «$sender» مو موجودة بالمرجع: إذا صحيحة اضغط ✓، والا صحّحها. بعد الاعتماد تنحفظ ويعرفها المرة الجاية');
+    }
+  } else {
+    r.unit = s.ownUnit;
+    if (s.ownUnit.trim().isEmpty) {
+      r.unit = sender;
+      doubt('unit', 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابت لكل الصادرة');
+    } else if (sender.isNotEmpty && !s.isOwnUnitText(sender)) {
+      doubt('unit', 'بالترويسة مكتوب «$sender» وما يشبه اسم وحدتك: إذا الكتاب من وحدتك اضغط ✓ (ويتعلم هالشكل)، والا صحّح');
+    }
+  }
+
+  // الصنف
+  r.gradeText = a.gradeWord;
+  if (a.gradeWord.isNotEmpty) {
+    final g = s.gradeFromText(a.gradeWord);
+    if (g != null) {
+      r.grade = g;
+    } else {
+      r.doubts.add('grade');
+      r.notes['grade'] = 'كلمة تصنيف جديدة «${a.gradeWord}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
+    }
+  }
+  r.attachNames = a.attachments;
+  r.byAi = true;
+  return r;
+}
+
+/// صورة الصفحة الأولى ← قراءة. يرجع null إذا ماكو مفتاح/نت أو الجواب مو مفهوم (والبرنامج يقرا بالقارئ الداخلي).
+Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient ai, Uint8List page, DocKind kind, ArchiveFolder folder,
+    {Duration timeout = const Duration(seconds: 90), void Function(Object error)? onError}) async {
+  if (!ai.hasKey) return null;
+  try {
+    final text = await ai
+        .ask('اقرأ هذا الكتاب (${kind.label}) وارجع JSON بس.', images: [page], system: aiInstructions(s, kind, folder), json: true, temperature: 0)
+        .timeout(timeout);
+    final a = parseAiRead(text);
+    return a == null ? null : aiToResult(s, a, kind, folder);
+  } catch (e) {
+    onError?.call(e);
+    return null;
+  }
+}
+
+/// اسم الحقل بالعربي.
+String aiFieldName(String f) => _fieldAr[f] ?? f;

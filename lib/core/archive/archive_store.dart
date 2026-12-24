@@ -13,6 +13,28 @@ String newId() {
   return List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join();
 }
 
+/// حقول القراءة الي يتعلم من تصحيحها.
+const aiFields = ['number', 'fileRef', 'inRef', 'date', 'subject', 'unit'];
+
+/// تصحيح سابق: الي قراه الذكاء ← الي اعتمده المستخدم.
+class AiFix {
+  const AiFix(this.kind, this.field, this.read, this.value);
+  final String kind, field, read, value;
+  Map<String, String> toJson() => {'k': kind, 'f': field, 'r': read, 'v': value};
+  static AiFix? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final f = '${j['f'] ?? ''}';
+    if (!aiFields.contains(f)) return null;
+    return AiFix('${j['k'] ?? ''}', f, '${j['r'] ?? ''}', '${j['v'] ?? ''}');
+  }
+}
+
+/// كم تصحيح ينحفظ (الأحدث يبقى).
+const aiFixesKept = 60;
+
+/// كم تصحيح يندز ويا كل قراءة.
+const aiFixesSent = 30;
+
 enum DocKind { outgoing, incoming }
 
 extension DocKindName on DocKind {
@@ -623,6 +645,7 @@ class ArchiveStore {
     if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);
     learnGrade(d.gradeText, d.grade);
     learnFromCorrections(d);
+    learnAiFixes(d);
     d.status = DocStatus.approved;
     d.approvedAt = DateTime.now();
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
@@ -718,6 +741,44 @@ class ArchiveStore {
         learnOwnCode(readUnit);
       }
     }
+  }
+
+  // ───────── التعلم من تصحيح قراءة Gemini ─────────
+
+  List<AiFix> get aiFixes => [for (final j in (extra['aiFixes'] as List? ?? const [])) AiFix.fromJson(j)].whereType<AiFix>().toList();
+
+  /// وقت الاعتماد: كل حقل قراه الذكاء وصحّحه المستخدم ينحفظ مثال (يتكرر نفس الغلط = يتحدّث، ما يتكرر).
+  /// يرجع عدد التصحيحات الجديدة.
+  int learnAiFixes(ArchiveDoc d) {
+    final list = aiFixes;
+    var n = 0;
+    for (final f in aiFields) {
+      final read = d.readVals['ai.$f'];
+      // ما قراه أصلاً: ماكو شكل غلط يتعلمه
+      if (read == null || read.trim().isEmpty) continue;
+      final value = switch (f) {
+        'number' => d.number,
+        'fileRef' => d.fileRef,
+        'inRef' => d.inRef,
+        'date' => d.date,
+        'subject' => d.subject,
+        _ => d.unit,
+      }
+          .trim();
+      if (value.isEmpty) continue;
+      final same = f == 'number' || f == 'fileRef' || f == 'inRef' || f == 'date'
+          ? numberKey(read) == numberKey(value)
+          : arabicKey(read) == arabicKey(value);
+      if (same) continue;
+      list.removeWhere((x) => x.kind == d.kind.name && x.field == f && arabicKey(x.read) == arabicKey(read));
+      list.add(AiFix(d.kind.name, f, read, value));
+      n++;
+    }
+    if (n > 0) {
+      final keep = list.length > aiFixesKept ? list.sublist(list.length - aiFixesKept) : list;
+      extra['aiFixes'] = [for (final x in keep) x.toJson()];
+    }
+    return n;
   }
 
   // ───────── درجة التصنيف (أ/ب/ج) ─────────

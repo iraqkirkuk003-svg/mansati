@@ -1,10 +1,14 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/ai/gemini_client.dart';
+import '../../core/archive/ai_reader.dart';
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_store.dart';
@@ -61,6 +65,28 @@ class ArchiveCtx {
   }
 
   static void close() => _current = null;
+
+  /// قارئ Gemini (مفتاحه مبني بالتطبيق). الاختبارات تبدّله بقارئ وهمي.
+  static GeminiClient? Function() aiFactory = () => GeminiClient.hasBuiltInKey ? GeminiClient() : null;
+  GeminiClient? _ai;
+  GeminiClient? get ai => _ai ??= aiFactory();
+
+  /// يقرا الكتاب بـ Gemini من صورة صفحته الأولى. null = ماكو نت/مفتاح أو ما انفهم الجواب (يرجع للقارئ الداخلي).
+  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false}) async {
+    final c = ai;
+    if (c == null || !c.hasKey) return null;
+    // النت انقطع قبل شوية: باقي الكتب بالدفعة تنقرا بالقارئ الداخلي مباشرة (بدون انتظار كل مرة)
+    if (!force && _aiDownUntil != null && DateTime.now().isBefore(_aiDownUntil!)) return null;
+    try {
+      final bytes = await compute(shrinkForAi, await firstPage.readAsBytes());
+      return await aiReadDocument(store, c, bytes, kind, folder,
+          onError: (_) => _aiDownUntil = DateTime.now().add(const Duration(minutes: 2)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  DateTime? _aiDownUntil;
 
   /// يحفظ البيانات ويعيد كتابة سجل كل اضبارة تغيّرت (إكسل/وورد بنموذجها).
   Future<void> commit({Iterable<ArchiveFolder> registers = const []}) async {
@@ -207,4 +233,17 @@ Future<img.Image?> loadPage(ArchiveStore s, ArchiveDoc d) async {
   if (!await f.exists()) return null;
   final im = img.decodeImage(await f.readAsBytes());
   return im == null ? null : img.bakeOrientation(im);
+}
+
+
+/// صورة أصغر للإرسال (أسرع على النت): أطول ضلع 2000 بكسل، JPEG. صورة ما تنفك = تنبعث مثل ما هي.
+Uint8List shrinkForAi(Uint8List bytes) {
+  final im = img.decodeImage(bytes);
+  if (im == null) return bytes;
+  var o = img.bakeOrientation(im);
+  final long = o.width > o.height ? o.width : o.height;
+  if (long > 2000) {
+    o = o.width >= o.height ? img.copyResize(o, width: 2000, interpolation: img.Interpolation.average) : img.copyResize(o, height: 2000, interpolation: img.Interpolation.average);
+  }
+  return Uint8List.fromList(img.encodeJpg(o, quality: 88));
 }
