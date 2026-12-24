@@ -107,7 +107,7 @@ Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) as
   } catch (e) {
     if (!context.mounted || '$e'.toLowerCase().contains('cancel')) return const [];
     // الماسح ما اشتغل: التفاصيل كاملة (للمطور) والتصوير بالكاميرا بداله حتى الشغل ما يوكف
-    final details = e is PlatformException ? '${e.code}: ${e.message}\n${e.details ?? ''}' : '$e';
+    final details = e is PlatformException ? '${e.code}: ${e.message}\n${e.details ?? ''}\n${e.stacktrace ?? ''}' : '$e';
     debugPrint('NEXA scanner error: $details');
     final go = await showDialog<bool>(
       context: context,
