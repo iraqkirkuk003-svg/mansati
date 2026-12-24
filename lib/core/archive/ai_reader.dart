@@ -344,7 +344,13 @@ void _take(AiRead to, AiRead from, String f) {
 /// - قراءة وحدة بس (الثاني فشل) والحَكَم ما أكدها = الأرقام والتاريخ «مشكوك».
 /// يرجع null إذا ماكو نت/مفتاح أو كل القراءات فشلت (البرنامج يقرا بالقارئ الداخلي).
 Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder folder,
-    {GeminiClient? second, GeminiClient? judge, Duration timeout = const Duration(seconds: 90), void Function(Object error)? onError}) async {
+    {GeminiClient? second,
+    GeminiClient? judge,
+    Duration timeout = const Duration(seconds: 40),
+    Duration? judgeTimeout,
+    void Function(Object error)? onError}) async {
+  // الخدمة المجانية أحياناً مزحومة: القراءة الي تتأخر تنترك (والحقل يطلع «مشكوك» بدل الانتظار دقايق)
+  final jt = judgeTimeout ?? timeout * 1.5;
   if (!first.hasKey) return null;
   final system = aiInstructions(s, kind, folder);
   final reads = await Future.wait([
@@ -368,7 +374,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     if (kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty) diff.remove('unit');
     base.unclear.addAll(other.unclear);
     if (diff.isNotEmpty) {
-      final c = judge == null ? null : await _raw(judge, page, system, kind, timeout * 2, onError);
+      final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
       final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder));
       for (final f in diff) {
         if (kc != null && kc[f] == ka[f]) continue; // الحَكَم ويه الأول
@@ -381,7 +387,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     }
   } else {
     // قراءة وحدة: الحَكَم يأكدها
-    final c = judge == null ? null : await _raw(judge, page, system, kind, timeout * 2, onError);
+    final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
     if (c == null) {
       unsure.addAll(['number', 'date', if (kind == DocKind.outgoing) 'fileRef']);
     } else {
