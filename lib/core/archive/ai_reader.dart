@@ -27,6 +27,9 @@ class AiRead {
   String issue = '', number = '', fileRef = '', inRef = '', date = '', subject = '', sender = '', to = '', gradeWord = '';
   List<String>? attachments;
   final unclear = <String>{};
+
+  /// حقول مكتوبة بخط اليد (ولو رقم واحد منها).
+  final handwritten = <String>{};
 }
 
 /// يفك جواب Gemini (JSON، وأحياناً داخل ``` ). null إذا مو JSON مفهوم.
@@ -61,16 +64,24 @@ AiRead? parseAiRead(String text) {
     ..gradeWord = str('grade_word');
   final att = m['attachments'];
   if (att is List) r.attachments = [for (final x in att) if ('$x'.trim().isNotEmpty) '$x'.trim()];
-  final u = m['unclear'];
-  if (u is List) {
-    for (final x in u) {
-      final k = switch ('$x'.trim()) {
+  String key(Object? x) => switch ('$x'.trim()) {
         'file_ref' => 'fileRef',
         'in_ref' => 'inRef',
         'sender' => 'unit',
         final o => o,
       };
+  final u = m['unclear'];
+  if (u is List) {
+    for (final x in u) {
+      final k = key(x);
       if (aiFields.contains(k)) r.unclear.add(k);
+    }
+  }
+  final h = m['handwritten'];
+  if (h is List) {
+    for (final x in h) {
+      final k = key(x);
+      if (aiFields.contains(k)) r.handwritten.add(k);
     }
   }
   return r;
@@ -110,6 +121,7 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
     ..writeln('- to: the text after «إلى/» or «الى/».')
     ..writeln('- grade_word: the classification stamp word at the top (محدود، سري، سري جداً، سري للغاية، مكتوم، شخصي) or "".')
     ..writeln('- attachments: list of the items under «المرفقات» ([] if the heading exists without items, null if there is no المرفقات heading).')
+    ..writeln('- handwritten: list of keys among number, file_ref, in_ref, date whose value (or ANY digit of it) is written by hand in pen rather than printed.')
     ..writeln('- unclear: list of keys among number, file_ref, in_ref, date, subject, sender that you are not fully sure of (handwriting, blur, stamp or signature over it).');
   // اضابير نفس السنة (أرقامها تتكرر كل سنة)
   final yearId = s.yearOf(s.sectionOf(folder)).id;
@@ -136,7 +148,7 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
       b.writeln('  ${x.field == 'unit' ? 'sender' : x.field == 'fileRef' ? 'file_ref' : x.field == 'inRef' ? 'in_ref' : x.field}: «${x.read}» → «${x.value}»');
     }
   }
-  b.writeln('Output format: {"issue":"","file_ref":"","number":"","in_ref":"","date":"","subject":"","sender":"","to":"","grade_word":"","attachments":null,"unclear":[]}');
+  b.writeln('Output format: {"issue":"","file_ref":"","number":"","in_ref":"","date":"","subject":"","sender":"","to":"","grade_word":"","attachments":null,"handwritten":[],"unclear":[]}');
   return b.toString();
 }
 
@@ -278,6 +290,18 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
       r.notes['grade'] = 'كلمة تصنيف جديدة «${a.gradeWord}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
     }
   }
+  // الأرقام بخط اليد: حتى لو القراءات اتفقت ممكن تغلط (بالقياس: «٨١٢» انقرى 813 من نموذجين)،
+  // فتنكتب بس تحتاج تأكيدك بضغطة ✓
+  for (final f in a.handwritten) {
+    final v = switch (f) {
+      'number' => r.number,
+      'fileRef' => r.fileRef,
+      'inRef' => r.inRef,
+      'date' => r.date,
+      _ => '',
+    };
+    if (v.isNotEmpty && !r.doubts.contains(f)) doubt(f, '${aiFieldName(f)} مكتوب بخط اليد: تأكد منه بالصورة واضغط ✓ (أو صحّحه والبرنامج يتعلم)');
+  }
   r.attachNames = a.attachments;
   r.byAi = true;
   return r;
@@ -383,6 +407,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     // الصادرة: الجهة هي وحدتي المثبّتة (شكل الترويسة يتفحص بكل قراءة لحاله)
     if (kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty) diff.remove('unit');
     base.unclear.addAll(other.unclear);
+    base.handwritten.addAll(other.handwritten);
     if (diff.isNotEmpty) {
       final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
       final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder));

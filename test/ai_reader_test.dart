@@ -320,4 +320,15 @@ void main() {
     expect(ins, contains('FULL name'));
     expect(ins, contains('«السرية م فوج ل لواء ع قيادة الفرقة ص»'));
   });
+
+  test('رقم بخط اليد: ينكتب بس يحتاج تأكيد ✓ حتى لو القراءة واضحة', () {
+    final r = aiToResult(
+        s,
+        parseAiRead('{"file_ref":"2/7","number":"813","date":"2026/12/20","subject":"س","sender":"فوج المثال الأول","handwritten":["number"],"unclear":[]}')!,
+        DocKind.outgoing,
+        f27);
+    expect(r.number, '813');
+    expect(r.doubts, {'number'});
+    expect(r.notes['number'], contains('بخط اليد'));
+  });
 }

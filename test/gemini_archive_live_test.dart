@@ -49,6 +49,7 @@ void main() {
     test('واردة${hard ? ' بخط اليد ومصوّرة' : ''}', () async {
       final r = await read(hard ? 'incoming_hard' : 'incoming', DocKind.incoming, inc);
       exact(r, 'number', r.number, '456');
+      if (hard) expect(r.doubts, contains('number'), reason: 'الرقم بخط اليد لازم يطلب تأكيد');
       exact(r, 'fileRef', r.fileRef, '1/5');
       if (hard) exact(r, 'inRef', r.inRef, '150');
       exact(r, 'date', r.date, '2026/12/15');
@@ -61,6 +62,7 @@ void main() {
     test('صادرة${hard ? ' بخط اليد ومصوّرة' : ''}', () async {
       final r = await read(hard ? 'outgoing_hard' : 'outgoing', DocKind.outgoing, out);
       exact(r, 'number', r.number, '812');
+      if (hard) expect(r.doubts, contains('number'), reason: 'الرقم بخط اليد لازم يطلب تأكيد');
       exact(r, 'fileRef', r.fileRef, '2/7');
       exact(r, 'date', r.date, '2026/12/20');
       exact(r, 'subject', r.subject, 'تعميم الدوام الرسمي خلال العطلة');
