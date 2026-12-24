@@ -624,7 +624,7 @@ Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8L
 // ───────── سجل أرقام الكتب لكل قسم (صادرة وحده، واردة وحده) ─────────
 
 /// أعمدة سجل أرقام الكتب (طلب عباس 24 ديسمبر 2026).
-const sectionBookHeader = ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'الملاحظات'];
+const sectionBookHeader = ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'رقم الاضبارة', 'اسم الاضبارة', 'الملاحظات'];
 
 /// مكانه: مجلد القسم نفسه.
 String sectionBookPath(ArchiveStore s, ArchiveSection sec, DocKind kind) {
@@ -633,7 +633,7 @@ String sectionBookPath(ArchiveStore s, ArchiveSection sec, DocKind kind) {
   return '${s.yearOf(sec).year}$sep${safeName(sec.name)}$sep${safeName('سجل أرقام الكتب $label - ${sec.name}')}.xlsx';
 }
 
-/// صفوف السجل: كل كتاب مرحّل (معتمد) بكل اضابير القسم، بتسلسل الترحيل. الملاحظات = اضبارته.
+/// صفوف السجل: كل كتاب مرحّل (معتمد) بكل اضابير القسم، بتسلسل الترحيل، ووياه رقم واسم اضبارته.
 List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind kind) {
   final folderIds = {for (final f in s.foldersOf(sec.id)) f.id};
   final list = s.docs
@@ -652,10 +652,9 @@ List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind k
         rtlNumber(indicDigits(list[i].number)),
         indicDigits(list[i].date),
         list[i].subject,
-        () {
-          final f = s.folderOf(list[i]);
-          return 'اضبارة ${f.name} ${rtlNumber(indicDigits(f.number))}';
-        }(),
+        rtlNumber(indicDigits(s.folderOf(list[i]).number)),
+        s.folderOf(list[i]).name,
+        '',
       ],
   ];
 }

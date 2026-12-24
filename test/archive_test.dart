@@ -860,14 +860,16 @@ void main() {
     s.approve(a);
     s.approve(b);
     final out = sectionBookRows(s, sec, DocKind.outgoing);
-    expect(out.first, ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'الملاحظات']);
+    expect(out.first, ['ت', 'الدائرة الصادر منها الكتاب', 'رقم الكتاب', 'تاريخ الكتاب', 'الموضوع', 'رقم الاضبارة', 'اسم الاضبارة', 'الملاحظات']);
     expect(out.length, 2);
     expect(out[1][0], '١');
     expect(out[1][1], 'فوج المثال الأول');
     expect(plainNumber(out[1][2]), '٨١٢');
     expect(out[1][3], '٢٠٢٦/١٢/٢٠');
     expect(out[1][4], 'تعميم');
-    expect(out[1][5], contains('عام'));
+    expect(plainNumber(out[1][5]), '٤٧/١');
+    expect(out[1][6], 'عام');
+    expect(out[1][7], '');
     final inc = sectionBookRows(s, sec, DocKind.incoming);
     expect(inc.length, 2, reason: 'غير المعتمد ما يدخل');
     expect(inc[1][1], 'السرية الأولى');
