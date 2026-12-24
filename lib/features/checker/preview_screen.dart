@@ -374,7 +374,8 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           border: Border.all(color: on ? Colors.green.shade700 : const Color(0xFF9A9A9A)),
           borderRadius: BorderRadius.circular(3),
         ),
-        child: Text(on ? '⏷✓' : '⏷', style: TextStyle(fontSize: 10, height: 1.1, color: on ? Colors.white : const Color(0xFF555555))),
+        // أيقونة (مو حرف ⏷: ما موجود بخطوط الهاتف ويطلع مربع فارغ)
+        child: Icon(on ? Icons.filter_alt_rounded : Icons.arrow_drop_down_rounded, size: 14, color: on ? Colors.white : const Color(0xFF555555)),
       ),
     ]);
   }
@@ -498,7 +499,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
       for (var i = 0; i < _sheets.length; i++)
         if (_sheets[i].file == _s.file) i,
     ];
-    Widget colHead(String t, double w) => Container(
+    Widget colHead(String t, double w, {bool filter = false, bool on = false}) => Container(
           width: w,
           height: 26,
           alignment: Alignment.center,
@@ -506,7 +507,10 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             color: Color(0xFFF2F2F2),
             border: Border(left: BorderSide(color: Color(0xFFBFBFBF), width: 0.6), bottom: BorderSide(color: Color(0xFFBFBFBF), width: 0.6)),
           ),
-          child: Text(t, style: const TextStyle(color: Color(0xFF444444), fontSize: 12)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(t, style: const TextStyle(color: Color(0xFF444444), fontSize: 12)),
+            if (filter) Icon(on ? Icons.filter_alt_rounded : Icons.arrow_drop_down_rounded, size: 16, color: on ? Colors.green.shade700 : const Color(0xFF666666)),
+          ]),
         );
     return Container(
       color: Colors.white,
@@ -539,7 +543,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                     for (final c in cols)
                       InkWell(
                         onTap: () => _colFilterSheet(c),
-                        child: colHead('${colName(_s.sheet.colOffset + c)} ${_colFilters.containsKey(c) ? '⏷✓' : '⏷'}', _widths[c]),
+                        child: colHead(colName(_s.sheet.colOffset + c), _widths[c], filter: true, on: _colFilters.containsKey(c)),
                       ),
                   ]),
                   Expanded(
