@@ -512,20 +512,26 @@ void main() {
     for (var i = 0; i < 60 && find.byKey(const Key('scanner_page_2')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
-    await tester.tap(find.byKey(const Key('scanner_mark_toggle')));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.byKey(const Key('scanner_page_0')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('scanner_page_1')));
-    await tester.pump();
+    // رسالة «انضافت…» تغطي أسفل الشاشة: نشيلها، وكل ورقة ننزل لها قبل الضغط (مثل المستخدم)
+    tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).clearSnackBars();
+    await tester.pump(const Duration(milliseconds: 500));
+    Future<void> tapKey(String k) async {
+      await tester.ensureVisible(find.byKey(Key(k)));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(Key(k)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    await tapKey('scanner_mark_toggle');
+    await tapKey('scanner_page_0');
+    await tapKey('scanner_page_1');
     expect((tester.widget(find.byKey(const Key('scanner_label_1'))) as Text).data, 'كتاب 1 • مرفق 1');
     await tester.tap(find.text('أصل جديد'));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('scanner_page_2')));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tapKey('scanner_page_2');
     expect((tester.widget(find.byKey(const Key('scanner_label_2'))) as Text).data, 'كتاب 2 • الأصل');
     final before2 = ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length;
-    await tester.tap(find.byKey(const Key('scanner_add_marked')));
+    await tapKey('scanner_add_marked');
     for (var i = 0; i < 240 && ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length < before2 + 2; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
