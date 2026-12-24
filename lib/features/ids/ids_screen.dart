@@ -380,7 +380,9 @@ class _TemplatesTabState extends State<_TemplatesTab> {
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+              const SizedBox(height: 12),
               TextField(controller: w, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'العرض (ملم)')),
+              const SizedBox(height: 12),
               TextField(controller: h, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الارتفاع (ملم)')),
               if (t == null)
                 DropdownButton<TemplateKind>(

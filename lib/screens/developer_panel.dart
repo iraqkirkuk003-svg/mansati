@@ -20,6 +20,7 @@ Future<bool> showAdminLogin(BuildContext context, License license) async {
               keyboardType: TextInputType.emailAddress,
               textDirection: TextDirection.ltr,
               decoration: const InputDecoration(labelText: 'الإيميل')),
+          const SizedBox(height: 12),
           TextField(
               key: const Key('admin_pass'),
               controller: pass,
@@ -143,6 +144,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
                 controller: a,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'كلمة السر الجديدة (8 أو أكثر)')),
+            const SizedBox(height: 12),
             TextField(
                 key: const Key('dev_pass2'),
                 controller: b,

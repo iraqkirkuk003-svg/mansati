@@ -68,7 +68,9 @@ class _PersonsScreenState extends State<PersonsScreen> {
         title: Text(p == null ? 'شخص جديد' : 'تعديل'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
+          const SizedBox(height: 12),
           TextField(controller: stat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرقم الإحصائي (اختياري)')),
+          const SizedBox(height: 12),
           TextField(controller: note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)')),
         ]),
         actions: [

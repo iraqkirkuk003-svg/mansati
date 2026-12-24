@@ -351,6 +351,7 @@ class _SendState extends State<_Send> {
           textDirection: TextDirection.ltr,
           decoration: const InputDecoration(labelText: 'رقم الجهاز (من شاشة الاستقبال)', hintText: '57'),
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: _pin,
           keyboardType: TextInputType.number,

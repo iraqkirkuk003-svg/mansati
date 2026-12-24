@@ -43,6 +43,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         title: Text(u == null ? 'وحدة جديدة بالمرجع' : 'تعديل وحدة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(key: const Key('archive_unit_name'), controller: name, decoration: const InputDecoration(labelText: 'الاسم الرسمي الكامل')),
+          const SizedBox(height: 12),
           TextField(
             key: const Key('archive_unit_codes'),
             controller: codes,

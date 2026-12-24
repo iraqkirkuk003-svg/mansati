@@ -400,8 +400,11 @@ class _DocScreenState extends State<DocScreen> {
           decoration: InputDecoration(
             labelText: label,
             hintText: hint,
-            filled: doubt,
             fillColor: doubt ? scheme.errorContainer.withValues(alpha: 0.5) : null,
+            // المشكوك بحدود حمرة واضحة
+            enabledBorder: doubt
+                ? OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: scheme.error, width: 1.4))
+                : null,
             suffixIcon: doubt
                 ? IconButton(
                     key: Key('archive_confirm_$key'),

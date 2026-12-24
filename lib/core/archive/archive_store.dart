@@ -691,6 +691,8 @@ class ArchiveStore {
       ];
 
   /// اعتماد صريح من المستخدم: ما ينفع والحقول ناقصة أو بيها شك.
+  DateTime? _lastApprovedAt;
+
   void approve(ArchiveDoc d) {
     final miss = missingFields(d);
     if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
@@ -700,7 +702,11 @@ class ArchiveStore {
     learnFromCorrections(d);
     learnAiFixes(d);
     d.status = DocStatus.approved;
-    d.approvedAt = DateTime.now();
+    // وقت الاعتماد يتصاعد دائماً (دفعة كتب تنعتمد بنفس اللحظة على ويندوز): تسلسل السجل يبقى بنفس ترتيب الإضافة
+    var at = DateTime.now();
+    final last = _lastApprovedAt;
+    if (last != null && !at.isAfter(last)) at = last.add(const Duration(microseconds: 1));
+    d.approvedAt = _lastApprovedAt = at;
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
   }
 
@@ -988,6 +994,20 @@ class ArchiveStore {
     }
     return out;
   }
+
+  /// تكرار أكيد يوقف الترحيل التلقائي: نفس الرقم ونفس النوع بنفس السنة، وبالواردة لازم نفس الجهة
+  /// أو نفس التاريخ (الجهات المختلفة ترقيمها مستقل: كتاب ٥ من سرية وكتاب ٥ من سرية ثانية مو مكررين).
+  /// نفس الرقم بنوع ثاني، أو نفس الموضوع والتاريخ برقم ثاني، ما يوقفه (يبقى تنبيه بشاشة الوثيقة).
+  List<DuplicateHit> blockingDuplicatesOf(ArchiveDoc d, {Set<String> ignore = const {}}) => [
+        for (final h in duplicatesOf(d))
+          if (!ignore.contains(h.doc.id) &&
+              h.doc.kind == d.kind &&
+              numberKey(h.doc.number) == numberKey(d.number) &&
+              (d.kind == DocKind.outgoing ||
+                  arabicKey(h.doc.unit) == arabicKey(d.unit) ||
+                  (d.date.isNotEmpty && h.doc.date == d.date)))
+            h,
+      ];
 
   // ───────── المرجع ─────────
 

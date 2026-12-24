@@ -314,43 +314,10 @@ class _FolderScreenState extends State<FolderScreen> {
       }
     }
     // التوزيع على الاضابير والترحيل التلقائي (السكنر)
-    final touched = <ArchiveFolder>{widget.folder};
-    var approved = 0, routed = 0;
-    // تنبيهات الاضبارة: كتاب مو لهاي الاضبارة (انحفظ باضبارته، أو اضبارته ما موجودة فموقوف)
-    final alerts = <String>[];
-    if (route || autoApprove) {
-      final yearId = s.yearOf(s.sectionOf(widget.folder)).id;
-      final yearFolders = s.foldersOfYear(yearId).toList();
-      for (final d in added) {
-        try {
-          if (route && d.fileRef.isNotEmpty && !d.doubts.contains('fileRef')) {
-            ArchiveFolder? target;
-            for (final f in yearFolders) {
-              if (matchFolderNumber(d.fileRef, [f.number]) != null) {
-                target = f;
-                break;
-              }
-            }
-            if (target != null && target.id != d.folderId) {
-              await s.updateDoc(d, folder: target);
-              routed++;
-              alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} مو هاي الاضبارة ← انحفظ باضبارته «${target.name}»');
-            } else if (target == null) {
-              // اضبارته ما موجودة: يبقى هنا موقوف (ما يترحّل) لحد ما تسويها أو تنقله
-              d.doubts.add('folder');
-              alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} وما عندك اضبارة بهالرقم ← موقوف هنا وما يترحّل لحد ما تسوي الاضبارة وتنقله');
-            }
-          }
-          touched.add(s.folderOf(d));
-          if (autoApprove && d.doubts.isEmpty && s.missingFields(d).isEmpty && s.duplicatesOf(d).isEmpty) {
-            s.approve(d);
-            approved++;
-          }
-        } catch (_) {
-          // يبقى «جديد» للمراجعة
-        }
-      }
-    }
+    final rt = (route || autoApprove)
+        ? await routeAndApprove(s, widget.folder, added, route: route, autoApprove: autoApprove)
+        : (touched: <ArchiveFolder>{widget.folder}, approved: 0, routed: 0, alerts: <String>[]);
+    final touched = rt.touched, approved = rt.approved, routed = rt.routed, alerts = rt.alerts;
     await c.commit(registers: touched);
     if (!mounted) return ok;
     setState(() => _busy = false);
@@ -945,4 +912,53 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
       ]),
     );
   }
+}
+
+/// بعد الإضافة: كل كتاب ينحفظ باضبارته حسب رقمها (إذا مقروء بدون شك)، والي اضبارته ما موجودة يبقى
+/// موقوف («الاضبارة» شك)، والي ماكو بيه شك ولا نقص ولا تكرار يترحّل وحده. يرجع الاضابير الي تغيّرت
+/// (لإعادة كتابة سجلاتها) وعدد المرحّلة والمنقولة والتنبيهات.
+Future<({Set<ArchiveFolder> touched, int approved, int routed, List<String> alerts})> routeAndApprove(
+    ArchiveStore s, ArchiveFolder chosen, List<ArchiveDoc> added,
+    {bool route = true, bool autoApprove = true}) async {
+  final touched = <ArchiveFolder>{chosen};
+  var approved = 0, routed = 0;
+  final alerts = <String>[];
+  final yearFolders = s.foldersOfYear(s.yearOf(s.sectionOf(chosen)).id).toList();
+  final later = {for (final d in added) d.id}; // الكتب الجاية بنفس الدفعة: الأول يترحّل والمكرر وراه يوقف
+  for (final d in added) {
+    later.remove(d.id);
+    if (d.isDeleted) continue;
+    try {
+      if (route && d.fileRef.isNotEmpty && !d.doubts.contains('fileRef')) {
+        ArchiveFolder? target;
+        for (final f in yearFolders) {
+          if (matchFolderNumber(d.fileRef, [f.number]) != null) {
+            target = f;
+            break;
+          }
+        }
+        if (target != null && target.id != d.folderId) {
+          touched.add(s.folderOf(d));
+          // الصنف: إذا ما انقرى من الكتاب نفسه ياخذ صنف اضبارته الصحيحة (مو الي انختارت)
+          final gradeFromLetter = d.gradeText.trim().isNotEmpty;
+          await s.updateDoc(d, folder: target);
+          if (!gradeFromLetter) d.grade = s.defaultGrade(target, d.kind);
+          routed++;
+          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} مو هاي الاضبارة ← انحفظ باضبارته «${target.name}»');
+        } else if (target == null) {
+          // اضبارته ما موجودة: يبقى هنا موقوف (ما يترحّل) لحد ما تسويها أو تنقله
+          d.doubts.add('folder');
+          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} وما عندك اضبارة بهالرقم ← موقوف هنا وما يترحّل لحد ما تسوي الاضبارة وتنقله');
+        }
+      }
+      touched.add(s.folderOf(d));
+      if (autoApprove && d.doubts.isEmpty && s.missingFields(d).isEmpty && s.blockingDuplicatesOf(d, ignore: later).isEmpty) {
+        s.approve(d);
+        approved++;
+      }
+    } catch (_) {
+      // يبقى «جديد» للمراجعة
+    }
+  }
+  return (touched: touched, approved: approved, routed: routed, alerts: alerts);
 }

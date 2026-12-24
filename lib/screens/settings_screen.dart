@@ -65,6 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(labelText: 'الرمز (4 إلى 8 أرقام)'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: c2,
                 keyboardType: TextInputType.number,
