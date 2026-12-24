@@ -25,8 +25,8 @@ class ScannerInboxScreen extends StatefulWidget {
   final String folderName;
 
   /// يضيف الأوراق للاضبارة: mode = one (كتاب واحد ويه مرفقاته) / each (كل ورقة كتاب) / arrange (رتبها).
-  /// يرجع عدد الوثائق الي انضافت (0 = ما انضاف شي والأوراق تبقى).
-  final Future<int> Function(List<File> pages, String mode) onAdd;
+  /// [userOriginal]: المستخدم علّم الأصل (أول ورقة) بنفسه. يرجع عدد الوثائق الي انضافت (0 = الأوراق تبقى).
+  final Future<int> Function(List<File> pages, String mode, bool userOriginal) onAdd;
 
   /// يختار مجلد السكنر من جديد (يرجع المسار أو null).
   final Future<String?> Function()? onChangeDir;
@@ -42,6 +42,9 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   final _pages = <File>[];
   Timer? _timer;
   bool _busy = false, _polling = false, _missing = false;
+
+  /// المستخدم علّم على الأصل بنفسه (البرنامج ما يغيّره).
+  bool _userOriginal = false;
   int _added = 0;
 
   @override
@@ -86,11 +89,12 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     setState(() => _busy = true);
     final pages = List<File>.of(_pages);
     try {
-      final n = await widget.onAdd(pages, mode);
+      final n = await widget.onAdd(pages, mode, _userOriginal);
       if (n > 0) {
         await _w.markDone(pages);
         _added += n;
         _pages.removeWhere(pages.contains);
+        _userOriginal = false;
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -132,7 +136,8 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('اضبارة «${widget.folderName}» • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text('امسح الكتاب الأصل أول، وبعده مرفقاته. كل ورقة توصل هنا وحدها.', style: theme.textTheme.bodySmall),
+                  Text('امسح الكتاب ومرفقاته. كل ورقة توصل هنا وحدها. علّم ☆ على الأصل: هو ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه.',
+                      style: theme.textTheme.bodySmall),
                   Text('مجلد السكنر: $_dir', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall, textDirection: TextDirection.ltr),
                   if (_missing) Text('المجلد ما موجود: تأكد إن السكنر مربوط واختار مجلده', style: TextStyle(color: theme.colorScheme.error)),
                   if (_w.oldCount > 0)
@@ -174,8 +179,28 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                         PositionedDirectional(
                           top: 4,
                           start: 4,
-                          child: Chip(visualDensity: VisualDensity.compact, label: Text(i == 0 ? 'الأصل' : 'مرفق $i')),
+                          child: Chip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: i == 0 ? const Icon(Icons.star_rounded, size: 18) : null,
+                              label: Text(i == 0 ? 'الأصل' : 'مرفق $i')),
                         ),
+                        // الأصل: المستخدم يعلّم عليه، ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه
+                        if (i > 0)
+                          PositionedDirectional(
+                            bottom: 0,
+                            start: 0,
+                            child: IconButton.filledTonal(
+                              key: Key('scanner_original_$i'),
+                              tooltip: 'هذا الأصل',
+                              icon: const Icon(Icons.star_outline_rounded),
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                        _userOriginal = true;
+                                        _pages.insert(0, _pages.removeAt(i));
+                                      }),
+                            ),
+                          ),
                         PositionedDirectional(
                           top: 0,
                           end: 0,

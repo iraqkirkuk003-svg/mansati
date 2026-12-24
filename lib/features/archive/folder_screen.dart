@@ -195,14 +195,14 @@ class _FolderScreenState extends State<FolderScreen> {
                   kind: kind,
                   folderName: widget.folder.name,
                   onChangeDir: _pickScannerDir,
-                  onAdd: (files, mode) => _addScanned(kind, files, mode),
+                  onAdd: (files, mode, userOriginal) => _addScanned(kind, files, mode, userOriginal: userOriginal),
                 )));
     if (mounted) setState(() {});
   }
 
   /// أوراق السكنر ← وثائق: كتاب واحد ويه مرفقاته، كل ورقة كتاب، أو ترتيب (البرنامج يقترح من «إلى/» و«المرفقات»).
   /// كل كتاب ينحفظ باضبارته، والكامل بدون شك يترحّل.
-  Future<int> _addScanned(DocKind kind, List<File> files, String mode) async {
+  Future<int> _addScanned(DocKind kind, List<File> files, String mode, {bool userOriginal = false}) async {
     var groups = <List<File>>[];
     if (mode == 'one') {
       groups.add(await pagesFromFiles([for (final f in files) f.path]));
@@ -228,7 +228,7 @@ class _FolderScreenState extends State<FolderScreen> {
       if (regrouped == null || regrouped.isEmpty) return 0;
       groups = regrouped;
     }
-    return _ingest(kind, groups, route: true, autoApprove: true);
+    return _ingest(kind, groups, route: true, autoApprove: true, keepOriginal: mode == 'one' && userOriginal);
   }
 
   Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
@@ -242,7 +242,8 @@ class _FolderScreenState extends State<FolderScreen> {
   /// فشل وحدة ما يوقف الباقي.
   /// [route]: كل كتاب ينحفظ باضبارته حسب رقمها المقروء (بنفس السنة)، والي ما يطابق يبقى هنا.
   /// [autoApprove]: الكتاب الي انقرى كامل بدون أي شك يعتمد ويترحّل بالنموذج وحده؛ الباقي يبقى «جديد» للمراجعة.
-  Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false}) async {
+  /// [keepOriginal]: أول صفحة هي الأصل (المستخدم علّم عليها)، البرنامج ما يرتب.
+  Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
     setState(() => _busy = true);
     final c = widget.ctx;
     var ok = 0, aiCount = 0, offline = 0;
@@ -269,7 +270,7 @@ class _FolderScreenState extends State<FolderScreen> {
             texts = null;
           }
         }
-        if (texts != null && pages.length > 1) {
+        if (texts != null && pages.length > 1 && !keepOriginal) {
           final o = pickOriginal(texts, s.ownNames, outgoing: kind == DocKind.outgoing);
           if (o > 0) {
             pages = [pages[o], ...pages.where((p) => p != pages[o])];

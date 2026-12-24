@@ -472,11 +472,18 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget);
     pageFile.copySync('${scanDir.path}/scan_0001.png');
-    pageFile.copySync('${scanDir.path}/scan_0002.png');
+    // الورقة الثانية مختلفة (علامة بالزاوية) حتى نتأكد أي وحدة صارت الأصل
+    final page2 = img.Image.from(page);
+    img.fillRect(page2, x1: 0, y1: 0, x2: 40, y2: 40, color: img.ColorRgb8(0, 0, 0));
+    File('${scanDir.path}/scan_0002.png').writeAsBytesSync(img.encodePng(page2));
     for (var i = 0; i < 60 && find.textContaining('(2 ورقة)').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
     expect(find.textContaining('(2 ورقة)'), findsOneWidget, reason: 'الورقتين وصلن من مجلد السكنر');
+    // المستخدم يعلّم الورقة الثانية هي الأصل
+    await tester.tap(find.byKey(const Key('scanner_original_1')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    expect(find.byKey(const Key('scanner_original_1')), findsOneWidget, reason: 'الأولى صارت مرفق');
     await tester.tap(find.byKey(const Key('scanner_one_doc')));
     for (var i = 0; i < 240 && find.byKey(const Key('scanner_added')).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
@@ -488,6 +495,8 @@ void main() {
     expect(scanned.pages.length, 2, reason: 'كتاب ويه مرفق');
     expect(scanned.pages.every((p) => File('${store2.root.path}/$p').existsSync()), isTrue);
     expect(scanned.pages[1].split(RegExp(r'[\\/]')).last, startsWith('١'), reason: 'المرفق باسم رقمه');
+    expect(File('${store2.root.path}/${scanned.pages.first}').readAsBytesSync(), File('${scanDir.path}/تم نقلها لنيكسا/scan_0002.png').readAsBytesSync(),
+        reason: 'الأصل هو الي علّمت عليه');
     expect(File('${scanDir.path}/scan_0001.png').existsSync(), isFalse, reason: 'انتقلت من مجلد السكنر');
     expect(File('${scanDir.path}/تم نقلها لنيكسا/scan_0001.png').existsSync(), isTrue, reason: 'ما انمسحت');
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget, reason: 'يكمل يستقبل الكتاب الجاي');
