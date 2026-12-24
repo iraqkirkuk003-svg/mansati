@@ -259,12 +259,14 @@ void main() {
       var calls = <String, int>{};
       var r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', good, calls)))!;
-      expect((r.number, r.doubts), ('456', <String>{}));
+      expect(r.number, '456');
+      expect(r.doubts, isEmpty);
       expect(calls['j'], 1);
       calls = {};
       r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', other, calls)))!;
-      expect((r.number, r.doubts), ('458', <String>{}));
+      expect(r.number, '458');
+      expect(r.doubts, isEmpty);
       expect(r.aiVals['number'], '458', reason: 'يتعلم من القيمة الي انكتبت');
       r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', third, calls)))!;
