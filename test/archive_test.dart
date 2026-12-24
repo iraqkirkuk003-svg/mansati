@@ -202,7 +202,7 @@ void main() {
     var rows = loadTableFile('r.xlsx', (await writeRegister(s, f)).readAsBytesSync()).sheets.first.rows;
     expect(rows.length, 4);
     expect(rows[1].first, anyOf('1', '١'));
-    expect(rows[2][5], 'واردة');
+    expect(rows[2][5], '', reason: 'الملاحظات فارغة (ما ينكتب صادرة/واردة)');
     expect(plainNumber(rows[2][2]), anyOf('٥٣٠/٤٥/٢', '530/45/2'));
     expect(rows[2][2], contains('\u200F'), reason: 'من اليمين لليسار مثل الورقة');
     expect(rows[3][4], 'موضوع ٣٠٠ كامل بدون تلخيص');
@@ -298,7 +298,7 @@ void main() {
     expect(out.path, contains('اضبارة تعاميم 1-19-1'));
     final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
     expect(rows[2][3], '٢٠٢٦/١٢/١٠', reason: 'التاريخ بأرقام عربية مثل الوورد');
-    expect(rows[3][5], 'واردة');
+    expect(rows[3][5], '', reason: 'الملاحظات فارغة');
     expect(rows[8][3], '٢٠٢٦/١٢/١٦', reason: 'حتى الصفوف بعد آخر صف منسّق بالنموذج');
     expect(rows[8][1], 'دائرة الخدمات العامة');
   });
