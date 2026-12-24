@@ -3,6 +3,7 @@ import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/table_writer.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
+import 'package:nexa/features/checker/checker_screen.dart' show applyInBackground, checkInBackground;
 
 /// ملفات كبيرة (آلاف الصفوف): التدقيق والتصحيح يخلصون بوقت معقول وبدون أخطاء.
 void main() {
@@ -34,5 +35,31 @@ void main() {
     // ignore: avoid_print
     print('$n صف: ${sw.elapsedMilliseconds} ms');
     expect(sw.elapsed.inSeconds, lessThan(60));
+  });
+
+  test('التدقيق والتصحيح بخيط منفصل (الشاشة ما توكف): نفس النتيجة بالضبط', () async {
+    final header = ['الرقم الإحصائي', 'الاسم', 'الرتبة', 'المحافظة'];
+    final refRows = [header, for (var i = 0; i < n; i++) person(i)];
+    final tgtRows = [
+      header,
+      for (var i = 0; i < n; i++)
+        if (i % 30 == 0) [person(i)[0], person(i)[1], 'جندي', person(i)[3]] else person(i),
+    ];
+    final ref = loadTableFile('مرجع.xlsx', buildXlsx([('المرجع', refRows)]));
+    final tgt = loadTableFile('ملف.xlsx', buildXlsx([('الملف', tgtRows)]));
+    final sync = runCheck([ref], [tgt]);
+    final sw = Stopwatch()..start();
+    final bg = await checkInBackground([ref], [tgt], const CheckOptions());
+    // ignore: avoid_print
+    print('خيط منفصل: ${sw.elapsedMilliseconds} ms');
+    expect(bg.sheets.length, sync.sheets.length);
+    for (final st in RowStatus.values) {
+      expect(bg.sheets.single.count(st), sync.sheets.single.count(st), reason: st.name);
+    }
+    final e = buildCorrections(bg).entries.single;
+    expect(e.value.length, n ~/ 30);
+    final out = await applyInBackground(e.key, e.value, true);
+    final again = loadTableFile('مصحح.xlsx', out);
+    expect(runCheck([ref], [again]).sheets.single.rows.where((r) => r.diffs.any((d) => !d.spellingOnly)), isEmpty);
   });
 }

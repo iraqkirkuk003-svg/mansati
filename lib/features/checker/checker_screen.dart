@@ -249,15 +249,18 @@ class _CheckerScreenState extends State<CheckerScreen> {
       MaterialPageRoute(builder: (_) => CheckSetupScreen(refs: _refs, targets: _targets, initialKey: _key)),
     );
     if (opt == null || !mounted) return;
-    final report = runCheck(_refs, _targets, options: opt);
+    // التدقيق بخيط منفصل: آلاف الصفوف ما توكّف الشاشة
+    final refs = [..._refs], targets = [..._targets];
+    final report = await runWithProgress(context, 'جارٍ التدقيق...', () => checkInBackground(refs, targets, opt));
+    if (report == null || !mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => CheckResultsScreen(
           report: report,
           refs: _refs,
-          rerunWith: (keys) => runCheck(_refs, _targets,
-              options: CheckOptions(
+          rerunWith: (keys) => checkInBackground(refs, targets,
+              CheckOptions(
                 keyFields: keys,
                 compareFields: opt.compareFields,
                 fileFields: opt.fileFields,
@@ -446,7 +449,7 @@ class CheckResultsScreen extends StatefulWidget {
   final List<TableFile> refs;
 
   /// إعادة التدقيق بحقول مطابقة ثانية (نفس الملفات والأوراق والربط، وكل الحقول تتقارن).
-  final CheckReport Function(List<String> keys)? rerunWith;
+  final Future<CheckReport> Function(List<String> keys)? rerunWith;
   @override
   State<CheckResultsScreen> createState() => _CheckResultsScreenState();
 }
@@ -648,8 +651,9 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
           FilledButton.icon(
             icon: const Icon(Icons.auto_fix_high_rounded),
             label: Text('طابق على ${fieldLabel(k)} فقط وصحّح الباقي'),
-            onPressed: () {
-              final rep = widget.rerunWith!([k]);
+            onPressed: () async {
+              final rep = await runWithProgress(context, 'جارٍ التدقيق...', () => widget.rerunWith!([k]));
+              if (rep == null || !context.mounted) return;
               Navigator.pushReplacement(
                 context,
                 MaterialPageRoute(
@@ -876,11 +880,13 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     );
     if (ok != true || !mounted) return;
     final suffix = _mode == 2 ? 'مظلل' : 'مصحح';
+    final highlight = _mode != 1;
     final out = await runWithProgress(context, _mode == 2 ? 'جارٍ التظليل...' : 'جارٍ التصحيح...', () async {
       return [
         for (final e in edits.entries)
           if (e.key.kind != SourceKind.image)
-            if (applyEdits(e.key, e.value, highlight: _mode != 1) case final bytes)
+            // كل ملف يتصحح بخيط منفصل (الشاشة ما توكف بالملفات الكبيرة)
+            if (await applyInBackground(e.key, e.value, highlight) case final bytes)
               ('${baseName(e.key.name)} ($suffix).${outputExtension(e.key, bytes)}', bytes),
       ];
     });
@@ -1631,3 +1637,15 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
     );
   }
 }
+
+// ───────── الشغل الثقيل بخيط منفصل (Isolate) ─────────
+
+CheckReport _checkJob((List<TableFile>, List<TableFile>, CheckOptions) a) => runCheck(a.$1, a.$2, options: a.$3);
+Uint8List _applyJob((TableFile, List<CellEdit>, bool) a) => applyEdits(a.$1, a.$2, highlight: a.$3);
+
+/// التدقيق بخيط منفصل حتى الشاشة تبقى تتحرك (آلاف الصفوف تاخذ ثواني).
+Future<CheckReport> checkInBackground(List<TableFile> refs, List<TableFile> targets, CheckOptions opt) =>
+    compute(_checkJob, (refs, targets, opt));
+
+/// تطبيق التصحيحات على ملف بخيط منفصل.
+Future<Uint8List> applyInBackground(TableFile f, List<CellEdit> edits, bool highlight) => compute(_applyJob, (f, edits, highlight));

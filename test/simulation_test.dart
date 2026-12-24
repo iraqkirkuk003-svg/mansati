@@ -248,7 +248,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: buildTheme(Brightness.dark),
       builder: (c, w) => Directionality(textDirection: TextDirection.rtl, child: w!),
-      home: CheckResultsScreen(report: composite, refs: refs, rerunWith: rerun),
+      home: CheckResultsScreen(report: composite, refs: refs, rerunWith: (k) async => rerun(k)),
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
