@@ -1,0 +1,72 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:nexa/core/license/backend.dart';
+import 'package:nexa/core/license/license.dart';
+
+import 'fake_license.dart' show MapStore;
+
+/// يشتغل بس ويا محاكي Firebase (CI): `NEXA_FIREBASE_EMULATOR=1` (Auth 9099 + Firestore 8080 بالقواعد الحقيقية).
+void main() {
+  final on = Platform.environment['NEXA_FIREBASE_EMULATOR'] == '1';
+  const project = 'demo-nexa';
+  const adminUid = 'dev-admin-uid';
+  FirebaseBackend be() => FirebaseBackend('demo-key', project,
+      authBase: 'http://127.0.0.1:9099/identitytoolkit.googleapis.com',
+      tokenBase: 'http://127.0.0.1:9099/securetoken.googleapis.com',
+      firestoreBase: 'http://127.0.0.1:8080');
+
+  test('Firebase الحقيقي (محاكي) بالقواعد: تفعيل، لوحة المطور، إيقاف، حذف، تغيير الكلمة، والرفض', () async {
+    // حساب المطور بـ UID ثابت (مثل الي ينحط بالقواعد)
+    final r = await http.post(Uri.parse('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/$project/accounts'),
+        headers: {'authorization': 'Bearer owner', 'content-type': 'application/json'},
+        body: jsonEncode({'localId': adminUid, 'email': 'dev@example.com', 'password': 'dev-pass-123'}));
+    expect(r.statusCode, 200, reason: r.body);
+
+    const info = DeviceInfo(name: 'هاتف المحاكي', platform: 'android', model: 'emu', version: '0.3.73');
+    final admin = License(be(), MapStore(), const DeviceInfo(name: 'لابتوب المطور', platform: 'windows', model: 'w', version: '0.3.73'));
+    expect(await admin.adminLogin('dev@example.com', 'غلط'), isNotNull);
+    expect(await admin.adminLogin('dev@example.com', 'dev-pass-123'), isNull);
+    expect(admin.cached, LicenseStatus.active);
+
+    final phone = License(be(), MapStore(), info);
+    expect(await phone.activate('اي شي'), 'المطور ما حدد كلمة السر بعد');
+    await admin.setPassword('كلمة المحاكي 2026');
+    expect(await phone.activate('غلط غلط'), 'كلمة السر غلط');
+    expect(await phone.activate('كلمة المحاكي 2026'), isNull);
+    expect(await phone.check(), LicenseStatus.active);
+
+    final list = await admin.listDevices();
+    final p = list.firstWhere((d) => d.name == 'هاتف المحاكي');
+    expect(p.lastSeen, isNotNull);
+    expect(list.any((d) => d.name == 'لابتوب المطور'), isTrue);
+
+    // القواعد: الجهاز العادي ما يشوف الأجهزة، وما يرجّع نفسه بعد الإيقاف، وما يكتب جهاز غيره
+    final anon = await be().signUpAnon();
+    await expectLater(be().list('devices', anon.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().create('devices', 'someone-else', {'status': 'active'}, anon.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().put('nexa/config', {'passHash': 'x'}, anon.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().get('devices/${p.id}', anon.idToken), throwsA(isA<DeniedError>()));
+
+    await admin.setBlocked(p.id, true);
+    expect(await phone.check(), LicenseStatus.blocked);
+    expect(await phone.activate('كلمة المحاكي 2026'), 'المطور أوقف هالجهاز');
+    await admin.setBlocked(p.id, false);
+    expect(await phone.check(), LicenseStatus.active);
+
+    await admin.rename(p.id, 'هاتف عباس');
+    expect((await admin.listDevices()).any((d) => d.name == 'هاتف عباس'), isTrue);
+    await admin.deleteDevice(p.id);
+    expect(await phone.check(), LicenseStatus.needsPassword);
+    expect(await phone.activate('كلمة المحاكي 2026'), isNull);
+
+    await admin.setPassword('كلمة جديدة 2027', requireAll: true);
+    expect(await phone.check(), LicenseStatus.needsPassword);
+    expect(await admin.check(), LicenseStatus.active);
+    expect(await phone.activate('كلمة المحاكي 2026'), 'كلمة السر غلط');
+    expect(await phone.activate('كلمة جديدة 2027'), isNull);
+    expect(await phone.check(), LicenseStatus.active);
+  }, skip: on ? false : 'بدون محاكي Firebase', timeout: const Timeout(Duration(minutes: 3)));
+}

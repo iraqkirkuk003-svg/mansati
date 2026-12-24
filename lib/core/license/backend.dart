@@ -47,12 +47,18 @@ abstract class LicenseBackend {
 
 /// Firebase (Auth + Firestore) عن طريق REST: نفس الكود للأندرويد والويندوز، بدون مكتبات Firebase.
 class FirebaseBackend implements LicenseBackend {
-  FirebaseBackend(this.apiKey, this.projectId, {http.Client? client}) : _http = client ?? http.Client();
-  final String apiKey, projectId;
+  /// [authBase]/[tokenBase]/[firestoreBase]: للمحاكي المحلي بالاختبار (Firebase Emulator).
+  FirebaseBackend(this.apiKey, this.projectId,
+      {http.Client? client,
+      this.authBase = 'https://identitytoolkit.googleapis.com',
+      this.tokenBase = 'https://securetoken.googleapis.com',
+      this.firestoreBase = 'https://firestore.googleapis.com'})
+      : _http = client ?? http.Client();
+  final String apiKey, projectId, authBase, tokenBase, firestoreBase;
   final http.Client _http;
   static const _timeout = Duration(seconds: 20);
 
-  String get _docs => 'https://firestore.googleapis.com/v1/projects/$projectId/databases/(default)/documents';
+  String get _docs => '$firestoreBase/v1/projects/$projectId/databases/(default)/documents';
 
   Future<http.Response> _send(Future<http.Response> Function() f) async {
     try {
@@ -92,19 +98,19 @@ class FirebaseBackend implements LicenseBackend {
 
   @override
   Future<AuthSession> signUpAnon() async => _session(_json(await _send(() => _http.post(
-      Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$apiKey'),
+      Uri.parse('$authBase/v1/accounts:signUp?key=$apiKey'),
       headers: {'content-type': 'application/json'},
       body: jsonEncode({'returnSecureToken': true})))));
 
   @override
   Future<AuthSession> refresh(String refreshToken) async => _session(_json(await _send(() => _http.post(
-      Uri.parse('https://securetoken.googleapis.com/v1/token?key=$apiKey'),
+      Uri.parse('$tokenBase/v1/token?key=$apiKey'),
       headers: {'content-type': 'application/x-www-form-urlencoded'},
       body: 'grant_type=refresh_token&refresh_token=${Uri.encodeQueryComponent(refreshToken)}'))));
 
   @override
   Future<AuthSession> signIn(String email, String password) async => _session(_json(await _send(() => _http.post(
-      Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$apiKey'),
+      Uri.parse('$authBase/v1/accounts:signInWithPassword?key=$apiKey'),
       headers: {'content-type': 'application/json'},
       body: jsonEncode({'email': email.trim(), 'password': password, 'returnSecureToken': true})))));
 
