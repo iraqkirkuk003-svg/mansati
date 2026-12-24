@@ -36,7 +36,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _init() async {
-    final saved = ArchiveCtx.current ?? (await ArchiveCtx.savedRoot() == null ? null : await _tryOpen((await ArchiveCtx.savedRoot())!));
+    var saved = ArchiveCtx.current ?? (await ArchiveCtx.savedRoot() == null ? null : await _tryOpen((await ArchiveCtx.savedRoot())!));
+    // البرنامج انحذف وانصب من جديد (أو الإعدادات انمسحت): يلكى الأرشيف القديم بمكانه ويكمل عليه
+    if (saved == null && await ArchiveCtx.savedRoot() == null) {
+      String? found;
+      try {
+        found = await _findOld(ask: false);
+      } catch (_) {}
+      if (found != null) {
+        saved = await _tryOpen(found);
+        if (saved != null) _snack('لقيت أرشيفك السابق وفتحته: $found');
+      }
+    }
     if (!mounted) return;
     setState(() {
       _ctx = saved;
@@ -76,6 +87,47 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
+  /// يدوّر على أرشيف نيكسا سابق: المستندات (ومجلداتها)، ومجلد البرنامج. بالهاتف يحتاج إذن الملفات
+  /// ([ask] = يطلبه إذا ما مفعّل). أكثر من واحد ← تختار. يرجع المسار أو null.
+  Future<String?> _findOld({required bool ask}) async {
+    final bases = <Directory>[Directory(await ArchiveCtx.defaultRoot()).parent];
+    var dev = await DeviceFolder.info();
+    if (dev != null && !dev.granted && ask && mounted) {
+      await _deviceFolderPermission();
+      dev = await DeviceFolder.info();
+    }
+    if (dev != null && dev.granted) bases.insert(0, Directory(dev.docs));
+    final found = await findExistingArchives(bases);
+    if (found.isEmpty) {
+      if (ask) _snack('ما لقيت أرشيف سابق بالمستندات');
+      return null;
+    }
+    if (found.length == 1 || !mounted) return found.first;
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('لقيت أكثر من أرشيف: اختار الي تكمل عليه')),
+          for (final f in found)
+            ListTile(leading: const Icon(Icons.inventory_2_rounded), title: Text(f.split(RegExp(r'[\\/]')).last), subtitle: Text(f), onTap: () => Navigator.pop(ctx, f)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _openOld() async {
+    final f = await _findOld(ask: true);
+    if (f == null || !mounted) return;
+    final c = await _tryOpen(f);
+    if (c == null || !mounted) return;
+    setState(() {
+      _ctx = c;
+      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+    });
+    _snack('انفتح الأرشيف: $f');
+  }
+
   /// اختيار مجلد الأرشيف: مجلد عمل ظاهر بالجهاز باسم تختاره، داخل البرنامج، أو أي مكان (باللابتوب).
   Future<void> _chooseRoot() async {
     final def = await ArchiveCtx.defaultRoot();
@@ -101,7 +153,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ListTile(
             key: const Key('archive_root_default'),
             leading: const Icon(Icons.folder_rounded),
-            title: Text(Platform.isAndroid ? 'داخل البرنامج (ما يبين بمدير الملفات)' : 'مجلد المستندات'),
+            title: Text(Platform.isAndroid ? 'داخل البرنامج (ما يبين، وينمسح إذا حذفت البرنامج)' : 'مجلد المستندات'),
             subtitle: Text(def, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(ctx, def),
           ),
@@ -133,27 +185,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     var info = await DeviceFolder.info();
     if (info == null || !mounted) return null;
     if (!info.granted) {
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('إذن الوصول للملفات'),
-          content: const Text('حتى نيكسا يسوي مجلد العمل بذاكرة الجهاز وتشوفه بمدير الملفات، فعّل «السماح بإدارة كل الملفات» لنيكسا بالشاشة الجاية، وارجع.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(key: const Key('archive_perm_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('فتح الإعدادات')),
-          ],
-        ),
-      );
-      if (go != true || !mounted) return null;
-      await DeviceFolder.request();
-      if (!mounted) return null;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          content: const Text('بعد ما تفعّل الإذن ارجع هنا واضغط «تم».'),
-          actions: [FilledButton(key: const Key('archive_perm_done'), onPressed: () => Navigator.pop(ctx), child: const Text('تم'))],
-        ),
-      );
+      if (!await _deviceFolderPermission()) return null;
       info = await DeviceFolder.info();
       if (info == null || !info.granted) {
         _snack('الإذن ما تفعّل: ما يكدر يسوي المجلد بذاكرة الجهاز');
@@ -169,6 +201,33 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       return null;
     }
     return '${info.docs}${Platform.pathSeparator}$name';
+  }
+
+  /// إذن «إدارة كل الملفات» بالهاتف (مرة وحدة): يرجع true إذا المستخدم راح للإعدادات ورجع.
+  Future<bool> _deviceFolderPermission() async {
+    if (!mounted) return false;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('إذن الوصول للملفات'),
+        content: const Text('حتى نيكسا يوصل لمجلد العمل بذاكرة الجهاز (ويبقى حتى لو انحذف البرنامج)، فعّل «السماح بإدارة كل الملفات» لنيكسا بالشاشة الجاية، وارجع.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_perm_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('فتح الإعدادات')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return false;
+    await DeviceFolder.request();
+    if (!mounted) return false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: const Text('بعد ما تفعّل الإذن ارجع هنا واضغط «تم».'),
+        actions: [FilledButton(key: const Key('archive_perm_done'), onPressed: () => Navigator.pop(ctx), child: const Text('تم'))],
+      ),
+    );
+    return true;
   }
 
   /// يفتح الأرشيف بالمكان الجديد؛ إذا عندك شغل بمكان ثاني يسألك تنقله وياك.
@@ -479,6 +538,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   icon: const Icon(Icons.folder_rounded),
                   label: const Text('اختار مكان الأرشيف'),
                   onPressed: _chooseRoot,
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('archive_find_old'),
+                  icon: const Icon(Icons.manage_search_rounded),
+                  label: const Text('عندي أرشيف سابق (بعد إعادة التنصيب)'),
+                  onPressed: _openOld,
                 ),
               ]),
             ),

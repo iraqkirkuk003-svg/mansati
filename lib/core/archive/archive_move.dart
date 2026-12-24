@@ -60,3 +60,31 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   }
   return files.length;
 }
+
+
+/// أرشيفات نيكسا موجودة (بعد ما ينحذف البرنامج وينصب من جديد): أي مجلد بيه `.nexa_archive/archive.json`
+/// داخل [bases] نفسها أو مجلد واحد تحتها (مثل المستندات ← «الأرشفة والترحيل»). الأحدث تعديلاً أول.
+Future<List<String>> findExistingArchives(Iterable<Directory> bases) async {
+  final sep = Platform.pathSeparator;
+  final found = <String, DateTime>{};
+  Future<void> probe(Directory d) async {
+    final db = File('${d.path}$sep.nexa_archive${sep}archive.json');
+    try {
+      if (await db.exists()) found[d.absolute.path] = await db.lastModified();
+    } catch (_) {}
+  }
+
+  for (final b in bases) {
+    try {
+      if (!await b.exists()) continue;
+      await probe(b);
+      await for (final e in b.list(followLinks: false)) {
+        if (e is Directory && !e.path.split(RegExp(r'[\\/]')).last.startsWith('.')) await probe(e);
+      }
+    } catch (_) {
+      // مجلد ما ينقرا (إذن): نكمل
+    }
+  }
+  final l = found.keys.toList()..sort((a, b) => found[b]!.compareTo(found[a]!));
+  return l;
+}

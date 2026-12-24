@@ -42,6 +42,10 @@ class LicensedDevice {
   String get model => '${data['model'] ?? ''}';
   String get version => '${data['version'] ?? ''}';
   bool get blocked => data['status'] == 'blocked';
+
+  /// المطور سجّل خروجه: يطلب كلمة السر أول ما يتصل.
+  bool get loggedOut => ((data['passVer'] as int?) ?? 0) < 0;
+  bool get isAdmin => data['admin'] == true;
   DateTime? get lastSeen => data['lastSeen'] as DateTime?;
   DateTime? get firstSeen => data['firstSeen'] as DateTime?;
 }
@@ -237,6 +241,25 @@ class License {
   Future<void> rename(String id, String name) async {
     final s = await _adminSession();
     await backend.update('$devices/$id', {'name': name.trim()}, s.idToken);
+  }
+
+  /// تسجيل خروج جهاز (بأي وقت، بدون تغيير كلمة السر): أول ما يتصل يطلب كلمة السر من جديد،
+  /// ويبقى بالقائمة. (passVer سالب أقل من أي minVer، والجهاز يرجّعه بنفسه وقت يتفعّل بالكلمة)
+  Future<void> logoutDevice(String id) async {
+    final s = await _adminSession();
+    await backend.update('$devices/$id', {'passVer': -1, 'loggedOutAt': _now()}, s.idToken);
+  }
+
+  /// تسجيل خروج كل الأجهزة (غير هالجهاز). يرجع العدد.
+  Future<int> logoutAll() async {
+    final s = await _adminSession();
+    var n = 0;
+    for (final (id, _) in await backend.list(devices, s.idToken)) {
+      if (id == deviceId) continue;
+      await backend.update('$devices/$id', {'passVer': -1, 'loggedOutAt': _now()}, s.idToken);
+      n++;
+    }
+    return n;
   }
 
   /// حذف الجهاز: إذا رجع يحتاج كلمة السر من جديد.

@@ -197,6 +197,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
           'الإصدار ${d.version}',
           'آخر اتصال: ${_ago(d.lastSeen)}',
           if (d.blocked) '⛔ موقوف',
+          if (d.loggedOut && !d.blocked) '🚪 مسجّل خروج (يطلب كلمة السر)',
         ].join('\n')),
         isThreeLine: true,
         trailing: PopupMenuButton<String>(
@@ -222,6 +223,10 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
                 }
               case 'allow':
                 await _run(() => _lic.setBlocked(d.id, false), 'رجع مسموح');
+              case 'logout':
+                if (await _confirm('تسجيل خروج ${d.name}؟', 'أول ما يتصل بالنت يطلب كلمة السر من جديد، ويبقى بالقائمة.', 'تسجيل خروج')) {
+                  await _run(() => _lic.logoutDevice(d.id), 'انسجّل خروجه');
+                }
               case 'delete':
                 if (await _confirm('حذف ${d.name}؟', 'ينشال من القائمة، وإذا رجع يحتاج كلمة السر من جديد.', 'حذف')) {
                   await _run(() => _lic.deleteDevice(d.id), 'انحذف');
@@ -230,6 +235,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'rename', child: Text('تسمية')),
+            if (!me && !d.loggedOut) PopupMenuItem(key: Key('dev_logout_${d.id}'), value: 'logout', child: const Text('تسجيل خروج')),
             if (!me && !d.blocked) const PopupMenuItem(value: 'block', child: Text('إيقاف')),
             if (d.blocked) const PopupMenuItem(value: 'allow', child: Text('سماح')),
             if (!me) const PopupMenuItem(value: 'delete', child: Text('حذف')),
@@ -276,6 +282,22 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
               padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
               child: Text('الأجهزة (${d.length}) • الموقوفة ${d.where((x) => x.blocked).length}', style: Theme.of(context).textTheme.titleSmall),
             ),
+            if (d.any((x) => x.id != _lic.deviceId))
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('dev_logout_all'),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('تسجيل خروج من كل الأجهزة'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (await _confirm('تسجيل خروج كل الأجهزة؟', 'كل جهاز (غير هذا) يطلب كلمة السر أول ما يتصل. الكلمة ما تتغيّر.', 'تسجيل خروج')) {
+                            await _run(() => _lic.logoutAll(), 'انسجّل خروج كل الأجهزة');
+                          }
+                        },
+                ),
+              ),
             for (final x in d) _tile(x),
             const Padding(
               padding: EdgeInsets.all(8),

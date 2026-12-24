@@ -30,4 +30,22 @@ void main() {
     expect(() => moveArchiveTree(to, Directory('${to.path}/داخل')), throwsStateError);
     expect(File('${to.path}/${d2.pages.first}').existsSync(), isTrue, reason: 'ما تضرّر شي');
   });
+
+  test('بعد إعادة التنصيب: يلكى الأرشيف القديم بالمستندات (الأحدث أول) بدون ما يمسح شي', () async {
+    final docs = Directory.systemTemp.createTempSync('docs');
+    final a = await ArchiveStore.open(Directory('${docs.path}/الأرشفة والترحيل'));
+    a.addYear(2026);
+    await a.save();
+    File('${docs.path}/الأرشفة والترحيل/.nexa_archive/archive.json').setLastModifiedSync(DateTime(2026, 12, 1));
+    final b = await ArchiveStore.open(Directory('${docs.path}/أرشيف ثاني'));
+    await b.save();
+    Directory('${docs.path}/مجلد عادي').createSync();
+    expect(await findExistingArchives([docs, Directory('${docs.path}/ماكو')]), [
+      Directory('${docs.path}/أرشيف ثاني').absolute.path,
+      Directory('${docs.path}/الأرشفة والترحيل').absolute.path,
+    ]);
+    expect(Directory('${docs.path}/الأرشفة والترحيل').existsSync(), isTrue);
+    expect(await findExistingArchives([Directory('${docs.path}/الأرشفة والترحيل')]), [Directory('${docs.path}/الأرشفة والترحيل').absolute.path],
+        reason: 'المجلد نفسه أرشيف');
+  });
 }

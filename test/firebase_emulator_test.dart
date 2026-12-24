@@ -58,6 +58,17 @@ void main() {
 
     await admin.rename(p.id, 'هاتف عباس');
     expect((await admin.listDevices()).any((d) => d.name == 'هاتف عباس'), isTrue);
+    // تسجيل خروج بأي وقت (بدون تغيير الكلمة): يطلبها، يبقى بالقائمة، ويرجع بالكلمة نفسها
+    await admin.logoutDevice(p.id);
+    expect((await admin.listDevices()).firstWhere((x) => x.id == p.id).loggedOut, isTrue);
+    expect(await phone.check(), LicenseStatus.needsPassword);
+    expect(await phone.activate('كلمة المحاكي 2026'), isNull);
+    expect(await phone.check(), LicenseStatus.active);
+    expect((await admin.listDevices()).firstWhere((x) => x.id == p.id).loggedOut, isFalse);
+    expect(await admin.logoutAll(), greaterThanOrEqualTo(1));
+    expect(await phone.check(), LicenseStatus.needsPassword);
+    expect(await admin.check(), LicenseStatus.active, reason: 'جهاز المطور ما يطلع');
+    expect(await phone.activate('كلمة المحاكي 2026'), isNull);
     await admin.deleteDevice(p.id);
     expect(await phone.check(), LicenseStatus.needsPassword);
     expect(await phone.activate('كلمة المحاكي 2026'), isNull);
