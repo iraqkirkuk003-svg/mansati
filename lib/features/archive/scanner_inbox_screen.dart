@@ -24,9 +24,9 @@ class ScannerInboxScreen extends StatefulWidget {
   final DocKind kind;
   final String folderName;
 
-  /// يضيف الأوراق للاضبارة: mode = one (كتاب واحد ويه مرفقاته) / each (كل ورقة كتاب) / arrange (رتبها).
-  /// [userOriginal]: المستخدم علّم الأصل (أول ورقة) بنفسه. يرجع عدد الوثائق الي انضافت (0 = الأوراق تبقى).
-  final Future<int> Function(List<File> pages, String mode, bool userOriginal) onAdd;
+  /// يضيف الكتب: كل مجموعة = كتاب، أول ورقة بيها الأصل والباقي مرفقاته.
+  /// [keepOriginal]: المستخدم حدد الأصل بنفسه (البرنامج ما يرتب). يرجع عدد الوثائق الي انضافت (0 = الأوراق تبقى).
+  final Future<int> Function(List<List<File>> groups, bool keepOriginal) onAdd;
 
   /// يختار مجلد السكنر من جديد (يرجع المسار أو null).
   final Future<String?> Function()? onChangeDir;
@@ -42,10 +42,15 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   final _pages = <File>[];
   Timer? _timer;
   bool _busy = false, _polling = false, _missing = false;
-
-  /// المستخدم علّم على الأصل بنفسه (البرنامج ما يغيّره).
-  bool _userOriginal = false;
   int _added = 0;
+
+  /// كتاب واحد: المستخدم علّم الأصل بنفسه.
+  bool _userOriginal = false;
+
+  /// تحديد عدة كتب: كل كتاب = [الأصل، مرفقاته...] بترتيب ما علّم عليها.
+  bool _marking = false;
+  bool _nextOriginal = true;
+  final _groups = <List<File>>[];
 
   @override
   void initState() {
@@ -56,6 +61,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   Future<void> _start() async {
     _timer?.cancel();
     _pages.clear();
+    _groups.clear();
     _w = ScannerWatch(Directory(_dir));
     _missing = !await Directory(_dir).exists();
     await _w.start();
@@ -84,17 +90,19 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     }
   }
 
-  Future<void> _add(String mode) async {
-    if (_pages.isEmpty || _busy) return;
+  Future<void> _add(List<List<File>> groups, bool keepOriginal) async {
+    if (groups.isEmpty || _busy) return;
     setState(() => _busy = true);
-    final pages = List<File>.of(_pages);
     try {
-      final n = await widget.onAdd(pages, mode, _userOriginal);
+      final n = await widget.onAdd(groups, keepOriginal);
       if (n > 0) {
-        await _w.markDone(pages);
+        final done = [for (final g in groups) ...g];
+        await _w.markDone(done);
         _added += n;
-        _pages.removeWhere(pages.contains);
+        _pages.removeWhere(done.contains);
+        _groups.clear();
         _userOriginal = false;
+        _nextOriginal = true;
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -106,6 +114,40 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     if (d == null || !mounted) return;
     _dir = d;
     await _start();
+  }
+
+  /// مكان الورقة بالتحديد: (رقم الكتاب، رقمها بالكتاب) أو null.
+  (int, int)? _where(File f) {
+    for (var g = 0; g < _groups.length; g++) {
+      final i = _groups[g].indexOf(f);
+      if (i >= 0) return (g, i);
+    }
+    return null;
+  }
+
+  void _tapMark(File f) {
+    setState(() {
+      final w = _where(f);
+      if (w != null) {
+        // ضغطة ثانية: تنشال من التحديد
+        _groups[w.$1].removeAt(w.$2);
+        if (_groups[w.$1].isEmpty) _groups.removeAt(w.$1);
+        return;
+      }
+      if (_nextOriginal || _groups.isEmpty) {
+        _groups.add([f]);
+        _nextOriginal = false; // بعد الأصل: الي بعده مرفقاته
+      } else {
+        _groups.last.add(f);
+      }
+    });
+  }
+
+  String _label(int i) {
+    if (!_marking) return i == 0 ? 'الأصل' : 'مرفق $i';
+    final w = _where(_pages[i]);
+    if (w == null) return 'غير محدد';
+    return 'كتاب ${w.$1 + 1} • ${w.$2 == 0 ? 'الأصل' : 'مرفق ${w.$2}'}';
   }
 
   @override
@@ -136,7 +178,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('اضبارة «${widget.folderName}» • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
-                  Text('امسح الكتاب ومرفقاته. كل ورقة توصل هنا وحدها. علّم ☆ على الأصل: هو ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه.',
+                  Text(
+                      _marking
+                          ? 'علّم على أصل الكتاب الأول، بعدين على مرفقاته، بعدين «أصل جديد» وعلّم على الكتاب الثاني ومرفقاته… كل أصل ينقرا ويملي النموذج، ومرفقاته وياه بمجلد باسم رقمه.'
+                          : 'كل ورقة توصل هنا وحدها. كتاب واحد: علّم ☆ على الأصل. عدة كتب ويه مرفقاتها: «تحديد عدة كتب».',
                       style: theme.textTheme.bodySmall),
                   Text('مجلد السكنر: $_dir', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall, textDirection: TextDirection.ltr),
                   if (_missing) Text('المجلد ما موجود: تأكد إن السكنر مربوط واختار مجلده', style: TextStyle(color: theme.colorScheme.error)),
@@ -151,6 +196,34 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                 ]),
               ),
             ),
+            Row(children: [
+              FilterChip(
+                key: const Key('scanner_mark_toggle'),
+                label: const Text('تحديد عدة كتب'),
+                selected: _marking,
+                onSelected: _busy
+                    ? null
+                    : (v) => setState(() {
+                          _marking = v;
+                          _groups.clear();
+                          _nextOriginal = true;
+                        }),
+              ),
+              const SizedBox(width: 8),
+              if (_marking)
+                Expanded(
+                  child: SegmentedButton<bool>(
+                    key: const Key('scanner_mark_mode'),
+                    segments: const [
+                      ButtonSegment(value: true, icon: Icon(Icons.star_rounded), label: Text('أصل جديد')),
+                      ButtonSegment(value: false, icon: Icon(Icons.attach_file_rounded), label: Text('مرفق')),
+                    ],
+                    selected: {_nextOriginal},
+                    onSelectionChanged: (v) => setState(() => _nextOriginal = v.first),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 8),
             Expanded(
               child: n == 0
                   ? const Center(
@@ -165,86 +238,106 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                       key: const Key('scanner_pages'),
                       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 160, childAspectRatio: 0.72, crossAxisSpacing: 8, mainAxisSpacing: 8),
                       itemCount: n,
-                      itemBuilder: (_, i) => Stack(fit: StackFit.expand, children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.file(_pages[i],
-                              fit: BoxFit.cover,
-                              cacheWidth: 320,
-                              errorBuilder: (_, __, ___) => Container(
-                                  color: theme.colorScheme.surfaceContainerHighest,
-                                  alignment: Alignment.center,
-                                  child: Text(_pages[i].path.split(RegExp(r'[\\/]')).last, textAlign: TextAlign.center))),
-                        ),
-                        PositionedDirectional(
-                          top: 4,
-                          start: 4,
-                          child: Chip(
-                              visualDensity: VisualDensity.compact,
-                              avatar: i == 0 ? const Icon(Icons.star_rounded, size: 18) : null,
-                              label: Text(i == 0 ? 'الأصل' : 'مرفق $i')),
-                        ),
-                        // الأصل: المستخدم يعلّم عليه، ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه
-                        if (i > 0)
-                          PositionedDirectional(
-                            bottom: 0,
-                            start: 0,
-                            child: IconButton.filledTonal(
-                              key: Key('scanner_original_$i'),
-                              tooltip: 'هذا الأصل',
-                              icon: const Icon(Icons.star_outline_rounded),
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() {
-                                        _userOriginal = true;
-                                        _pages.insert(0, _pages.removeAt(i));
-                                      }),
+                      itemBuilder: (_, i) {
+                        final w = _marking ? _where(_pages[i]) : null;
+                        final isOrig = _marking ? w?.$2 == 0 : i == 0;
+                        return Stack(fit: StackFit.expand, children: [
+                          GestureDetector(
+                            key: Key('scanner_page_$i'),
+                            onTap: _marking && !_busy ? () => _tapMark(_pages[i]) : null,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    width: 3,
+                                    color: !_marking || w == null
+                                        ? Colors.transparent
+                                        : isOrig
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.tertiary),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.file(_pages[i],
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 320,
+                                    errorBuilder: (_, __, ___) => Container(
+                                        color: theme.colorScheme.surfaceContainerHighest,
+                                        alignment: Alignment.center,
+                                        child: Text(_pages[i].path.split(RegExp(r'[\\/]')).last, textAlign: TextAlign.center))),
+                              ),
                             ),
                           ),
-                        PositionedDirectional(
-                          top: 0,
-                          end: 0,
-                          child: IconButton(
-                            key: Key('scanner_remove_$i'),
-                            tooltip: 'شيلها (تبقى بمجلد السكنر)',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() {
-                                      _w.skip(_pages[i]);
-                                      _pages.removeAt(i);
-                                    }),
+                          PositionedDirectional(
+                            top: 4,
+                            start: 4,
+                            child: IgnorePointer(
+                              child: Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  avatar: isOrig ? const Icon(Icons.star_rounded, size: 18) : null,
+                                  label: Text(_label(i), key: Key('scanner_label_$i'))),
+                            ),
                           ),
-                        ),
-                      ]),
+                          // كتاب واحد: المستخدم يعلّم الأصل، ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه
+                          if (!_marking && i > 0)
+                            PositionedDirectional(
+                              bottom: 0,
+                              start: 0,
+                              child: IconButton.filledTonal(
+                                key: Key('scanner_original_$i'),
+                                tooltip: 'هذا الأصل',
+                                icon: const Icon(Icons.star_outline_rounded),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                          _userOriginal = true;
+                                          _pages.insert(0, _pages.removeAt(i));
+                                        }),
+                              ),
+                            ),
+                          if (!_marking)
+                            PositionedDirectional(
+                              top: 0,
+                              end: 0,
+                              child: IconButton(
+                                key: Key('scanner_remove_$i'),
+                                tooltip: 'شيلها (تبقى بمجلد السكنر)',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                          _w.skip(_pages[i]);
+                                          _pages.removeAt(i);
+                                        }),
+                              ),
+                            ),
+                        ]);
+                      },
                     ),
             ),
             if (_busy) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: LinearProgressIndicator()),
             const SizedBox(height: 8),
-            FilledButton.icon(
-              key: const Key('scanner_one_doc'),
-              icon: const Icon(Icons.description_rounded),
-              label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد ويه مرفقاته ($n ورقة)'),
-              onPressed: n == 0 || _busy ? null : () => _add('one'),
-            ),
-            const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('scanner_each'),
-                  onPressed: n < 2 || _busy ? null : () => _add('each'),
-                  child: const Text('كل ورقة كتاب لحاله'),
-                ),
+            if (_marking)
+              FilledButton.icon(
+                key: const Key('scanner_add_marked'),
+                icon: const Icon(Icons.library_add_check_rounded),
+                label: Text('إضافة المحدد (${_groups.length} كتاب)'),
+                onPressed: _groups.isEmpty || _busy ? null : () => _add([for (final g in _groups) List<File>.of(g)], true),
+              )
+            else ...[
+              FilledButton.icon(
+                key: const Key('scanner_one_doc'),
+                icon: const Icon(Icons.description_rounded),
+                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد ويه مرفقاته ($n ورقة)'),
+                onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('scanner_arrange'),
-                  onPressed: n < 2 || _busy ? null : () => _add('arrange'),
-                  child: const Text('عدة كتب: رتبها'),
-                ),
+              const SizedBox(height: 6),
+              OutlinedButton(
+                key: const Key('scanner_each'),
+                onPressed: n < 2 || _busy ? null : () => _add([for (final p in _pages) [p]], true),
+                child: const Text('كل ورقة كتاب لحاله (بدون مرفقات)'),
               ),
-            ]),
+            ],
           ]),
         ),
       ),

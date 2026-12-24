@@ -500,6 +500,41 @@ void main() {
     expect(File('${scanDir.path}/scan_0001.png').existsSync(), isFalse, reason: 'انتقلت من مجلد السكنر');
     expect(File('${scanDir.path}/تم نقلها لنيكسا/scan_0001.png').existsSync(), isTrue, reason: 'ما انمسحت');
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget, reason: 'يكمل يستقبل الكتاب الجاي');
+    // تحديد عدة كتب: أصل ← مرفقه، أصل جديد (كتاب ثاني بدون مرفق)
+    for (var k = 3; k <= 5; k++) {
+      final pk = img.Image.from(page);
+      img.fillRect(pk, x1: 60 * k, y1: 0, x2: 60 * k + 40, y2: 40, color: img.ColorRgb8(0, 0, 0));
+      File('${scanDir.path}/scan_000$k.png').writeAsBytesSync(img.encodePng(pk));
+    }
+    for (var i = 0; i < 60 && find.byKey(const Key('scanner_page_2')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.tap(find.byKey(const Key('scanner_mark_toggle')));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.tap(find.byKey(const Key('scanner_page_0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('scanner_page_1')));
+    await tester.pump();
+    expect((tester.widget(find.byKey(const Key('scanner_label_1'))) as Text).data, 'كتاب 1 • مرفق 1');
+    await tester.tap(find.text('أصل جديد'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('scanner_page_2')));
+    await tester.pump();
+    expect((tester.widget(find.byKey(const Key('scanner_label_2'))) as Text).data, 'كتاب 2 • الأصل');
+    final before2 = ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length;
+    await tester.tap(find.byKey(const Key('scanner_add_marked')));
+    for (var i = 0; i < 240 && ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length < before2 + 2; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    final news = ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).toList().sublist(before2);
+    expect(news.map((x) => x.pages.length).toList(), [2, 1], reason: 'كتاب ويه مرفقه + كتاب لحاله');
+    expect(File('${scanDir.path}/scan_0003.png').existsSync(), isFalse);
+    expect(File('${scanDir.path}/scan_0005.png').existsSync(), isFalse);
+    for (final x in news) {
+      ArchiveCtx.current!.store.trash(x);
+    }
+    step('archive: scanner multi-mark ok');
     await tester.pageBack();
     await tester.pumpAndSettle();
     store2.trash(scanned);

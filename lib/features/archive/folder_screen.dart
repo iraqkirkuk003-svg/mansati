@@ -195,40 +195,19 @@ class _FolderScreenState extends State<FolderScreen> {
                   kind: kind,
                   folderName: widget.folder.name,
                   onChangeDir: _pickScannerDir,
-                  onAdd: (files, mode, userOriginal) => _addScanned(kind, files, mode, userOriginal: userOriginal),
+                  onAdd: (groups, keepOriginal) => _addScanned(kind, groups, keepOriginal),
                 )));
     if (mounted) setState(() {});
   }
 
-  /// أوراق السكنر ← وثائق: كتاب واحد ويه مرفقاته، كل ورقة كتاب، أو ترتيب (البرنامج يقترح من «إلى/» و«المرفقات»).
+  /// أوراق السكنر ← وثائق: كل مجموعة كتاب (أول ورقة الأصل والباقي مرفقاته).
   /// كل كتاب ينحفظ باضبارته، والكامل بدون شك يترحّل.
-  Future<int> _addScanned(DocKind kind, List<File> files, String mode, {bool userOriginal = false}) async {
-    var groups = <List<File>>[];
-    if (mode == 'one') {
-      groups.add(await pagesFromFiles([for (final f in files) f.path]));
-    } else {
-      for (final f in files) {
-        groups.add(await pagesFromFiles([f.path]));
-      }
+  Future<int> _addScanned(DocKind kind, List<List<File>> files, bool keepOriginal) async {
+    final groups = <List<File>>[];
+    for (final g in files) {
+      groups.add(await pagesFromFiles([for (final f in g) f.path]));
     }
-    if (mode == 'arrange' && groups.length > 1) {
-      if (!mounted) return 0;
-      final regrouped = await Navigator.push<List<List<File>>>(
-          context,
-          MaterialPageRoute(
-              builder: (_) => GroupPagesScreen(
-                    groups: groups,
-                    kind: kind,
-                    ownNames: s.ownNames,
-                    textReader: (f) async {
-                      final e = await widget.ctx.engine();
-                      return e == null ? null : _pageText(e, f);
-                    },
-                  )));
-      if (regrouped == null || regrouped.isEmpty) return 0;
-      groups = regrouped;
-    }
-    return _ingest(kind, groups, route: true, autoApprove: true, keepOriginal: mode == 'one' && userOriginal);
+    return _ingest(kind, groups, route: true, autoApprove: true, keepOriginal: keepOriginal);
   }
 
   Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
