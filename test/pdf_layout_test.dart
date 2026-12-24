@@ -195,6 +195,29 @@ void main() {
                 style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12)),
           pw.SizedBox(height: 8),
         ],
+        pw.Text('rich: RLM span + bullet span', style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
+        pw.RichText(
+          textDirection: pw.TextDirection.rtl,
+          textAlign: pw.TextAlign.right,
+          text: pw.TextSpan(style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12), children: const [
+            pw.TextSpan(text: '\u200F'),
+            pw.TextSpan(text: '•  '),
+            pw.TextSpan(text: '(GC) كروماتوغرافيا الغاز تُستخدم لفصل المكونات المتطايرة في الخليط.'),
+          ]),
+        ),
+        pw.SizedBox(height: 8),
+        pw.Text('wrapped rlm (width 260)', style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 9)),
+        pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.SizedBox(
+            width: 260,
+            child: pw.Text(
+                rlm('تُعدّ تقنيات TLC وHPLC والكروماتوغرافيا العمودية تقنيات ذات صلة (نفس مبدأ الفصل) وتُستخدم GC (Gas Chromatography) لفصل المكونات المتطايرة في الخليط m/z 151.165.'),
+                textDirection: pw.TextDirection.rtl,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(font: fonts.regular, fontFallback: [pw.Font.helvetica()], fontSize: 12)),
+          ),
+        ),
       ]),
     ));
     File('${out.path}/bidi_probe.pdf').writeAsBytesSync(await d.save());
@@ -244,8 +267,11 @@ void main() {
           expect(overlap, isFalse, reason: 'تراكب: «${list[i].text}» و«${list[j].text}»');
         }
       }
+      // كل كلمة موجودة بالناتج (نبحث بأطول كلمة بيها)
+      final all = lay.paras.map((q) => q.text).join(' ');
       for (final v in ar.values) {
-        expect(lay.paras.any((q) => q.text.contains(v.split(' ').last)), isTrue, reason: 'موجودة: $v');
+        final w = (v.split(' ')..sort((a, b) => b.length.compareTo(a.length))).first;
+        expect(all.contains(w), isTrue, reason: 'موجودة: $v\n$all');
       }
     } finally {
       await doc.dispose();

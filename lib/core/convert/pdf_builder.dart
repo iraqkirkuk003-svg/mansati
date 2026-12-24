@@ -55,6 +55,8 @@ pw.Widget _pdfParagraph(DocParagraph p) {
   final heading = switch (p.headingLevel) { 1 => 18.0, 2 => 16.0, 3 => 14.0, 0 => null, _ => 13.0 };
   final widgets = <pw.Widget>[];
   final spans = <pw.InlineSpan>[];
+  // سطر عربي يبدي بـ«•» أو بإنجليزي: علامة RLM تثبّت الاتجاه (والا مكتبة PDF تقلب ترتيب الكلمات)
+  if (rtl && RegExp('[\u0600-\u06FF]').hasMatch(text)) spans.add(const pw.TextSpan(text: '\u200F'));
   if (p.listItem) spans.add(const pw.TextSpan(text: '•  '));
   for (final r in p.runs) {
     if (r.image != null) {

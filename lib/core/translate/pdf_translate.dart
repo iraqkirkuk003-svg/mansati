@@ -163,6 +163,9 @@ pw.Widget _paraText(LayoutPara q, String tx, bool toArabic, pw.Font font, pw.Fon
       ? pw.TextAlign.center
       : (toArabic ? pw.TextAlign.right : pw.TextAlign.left);
   final dir = toArabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+  // مكتبة PDF تحدد اتجاه السطر من أول حرف قوي: سطر عربي يبدي بـ«•» أو برمز إنجليزي (GC) ينقلب ترتيب كلماته.
+  // علامة RLM (غير مرئية) بأوله تثبّت الاتجاه يمين ← يسار (مجرّبة بالصورة: bidi_probe.pdf)
+  if (toArabic) tx = rtlMark(tx);
   final colon = tx.indexOf(RegExp(r'[:：]'));
   if (!q.bold && q.boldPrefix > 0 && colon > 0 && colon < 40) {
     return pw.RichText(
@@ -175,6 +178,12 @@ pw.Widget _paraText(LayoutPara q, String tx, bool toArabic, pw.Font font, pw.Fon
     );
   }
   return pw.Text(tx, textAlign: align, textDirection: dir, style: st(q.bold || q.heading));
+}
+
+/// علامة الاتجاه من اليمين بأول كل سطر (بعد كل سطر جديد) إذا النص بيه عربي.
+String rtlMark(String s) {
+  if (!RegExp('[\u0600-\u06FF]').hasMatch(s)) return s;
+  return s.split('\n').map((l) => l.startsWith('\u200F') ? l : '\u200F$l').join('\n');
 }
 
 /// مكتبة PDF ترسم ذيل الحرف الأخير (ر، و، د...) فوك المسافة فتبين الكلمات ملزوگة؛ نوسع المسافة شوية.
