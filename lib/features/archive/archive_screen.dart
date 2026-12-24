@@ -4,12 +4,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_index.dart';
+import '../../core/archive/archive_move.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import 'archive_ctx.dart';
 import 'archive_sync_ui.dart';
+import 'device_folder.dart';
 import 'folder_screen.dart';
 import 'reference_screen.dart';
 
@@ -74,9 +76,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
-  /// اختيار مجلد الأرشيف: المستندات، أو أي مكان (هارد خارجي) باللابتوب.
+  /// اختيار مجلد الأرشيف: مجلد عمل ظاهر بالجهاز باسم تختاره، داخل البرنامج، أو أي مكان (باللابتوب).
   Future<void> _chooseRoot() async {
     final def = await ArchiveCtx.defaultRoot();
+    final dev = await DeviceFolder.info();
     if (!mounted) return;
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -85,12 +88,20 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('مكان الأرشيف: كل السنوات والوثائق وسجلات الترحيل تنحفظ بيه', textAlign: TextAlign.center),
+            child: Text('مكان الأرشيف: كل السنوات والاقسام والاضابير والوثائق والنماذج والسجلات تنحفظ بيه', textAlign: TextAlign.center),
           ),
+          if (dev != null)
+            ListTile(
+              key: const Key('archive_root_device'),
+              leading: const Icon(Icons.create_new_folder_rounded),
+              title: const Text('مجلد عمل بالجهاز (تسمّيه أنت)'),
+              subtitle: Text(Platform.isAndroid ? 'يبين بمدير الملفات: المستندات ← اسم المجلد' : 'بالمستندات: ${dev.docs}', maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () => Navigator.pop(ctx, '__device__'),
+            ),
           ListTile(
             key: const Key('archive_root_default'),
             leading: const Icon(Icons.folder_rounded),
-            title: Text(Platform.isAndroid ? 'داخل البرنامج (الهاتف)' : 'مجلد المستندات'),
+            title: Text(Platform.isAndroid ? 'داخل البرنامج (ما يبين بمدير الملفات)' : 'مجلد المستندات'),
             subtitle: Text(def, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(ctx, def),
           ),
@@ -107,8 +118,110 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         ]),
       ),
     );
-    if (choice == null) return;
-    final c = await _tryOpen(choice);
+    if (choice == null || !mounted) return;
+    var target = choice;
+    if (choice == '__device__') {
+      final t = await _deviceFolder();
+      if (t == null) return;
+      target = t;
+    }
+    await _switchRoot(target);
+  }
+
+  /// مجلد عمل باسم يختاره المستخدم بالمستندات (بالهاتف يحتاج إذن الوصول للملفات مرة وحدة).
+  Future<String?> _deviceFolder() async {
+    var info = await DeviceFolder.info();
+    if (info == null || !mounted) return null;
+    if (!info.granted) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('إذن الوصول للملفات'),
+          content: const Text('حتى نيكسا يسوي مجلد العمل بذاكرة الجهاز وتشوفه بمدير الملفات، فعّل «السماح بإدارة كل الملفات» لنيكسا بالشاشة الجاية، وارجع.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(key: const Key('archive_perm_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('فتح الإعدادات')),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return null;
+      await DeviceFolder.request();
+      if (!mounted) return null;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: const Text('بعد ما تفعّل الإذن ارجع هنا واضغط «تم».'),
+          actions: [FilledButton(key: const Key('archive_perm_done'), onPressed: () => Navigator.pop(ctx), child: const Text('تم'))],
+        ),
+      );
+      info = await DeviceFolder.info();
+      if (info == null || !info.granted) {
+        _snack('الإذن ما تفعّل: ما يكدر يسوي المجلد بذاكرة الجهاز');
+        return null;
+      }
+    }
+    if (!mounted) return null;
+    final raw = await _ask('اسم مجلد العمل', label: 'مثل: أرشيف الادارة', initial: 'أرشيف نيكسا');
+    if (raw == null) return null;
+    final name = safeFolderName(raw);
+    if (name.isEmpty) {
+      _snack('اكتب اسم للمجلد');
+      return null;
+    }
+    return '${info.docs}${Platform.pathSeparator}$name';
+  }
+
+  /// يفتح الأرشيف بالمكان الجديد؛ إذا عندك شغل بمكان ثاني يسألك تنقله وياك.
+  Future<void> _switchRoot(String target) async {
+    final cur = _ctx;
+    final curPath = cur?.store.root.path;
+    if (cur != null && curPath != target && await dirHasFiles(cur.store.root)) {
+      final targetHas = await dirHasFiles(Directory(target));
+      if (!mounted) return;
+      final act = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('شغلك الحالي'),
+          content: Text(targetHas
+              ? 'المجلد الجديد بيه أرشيف. تفتحه (وشغلك الحالي يبقى بمكانه)؟'
+              : 'تنقل شغلك الحالي (السنوات والاقسام والاضابير والوثائق والنماذج) للمجلد الجديد؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            if (!targetHas) TextButton(key: const Key('archive_root_empty'), onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('أرشيف جديد فارغ')),
+            FilledButton(
+                key: const Key('archive_root_move'),
+                onPressed: () => Navigator.pop(ctx, targetHas ? 'open' : 'move'),
+                child: Text(targetHas ? 'فتح' : 'نقل')),
+          ],
+        ),
+      );
+      if (act == null || !mounted) return;
+      if (act == 'move') {
+        final done = ValueNotifier<String>('يبدي النقل…');
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            content: Row(children: [
+              const CircularProgressIndicator(),
+              const SizedBox(width: 16),
+              Expanded(child: ValueListenableBuilder<String>(valueListenable: done, builder: (_, v, __) => Text(v))),
+            ]),
+          ),
+        );
+        try {
+          await cur.store.save();
+          final n = await moveArchiveTree(cur.store.root, Directory(target), progress: (a, b) => done.value = 'نقل $a من $b ملف');
+          if (mounted) Navigator.of(context).pop();
+          _snack('انتقل شغلك ($n ملف) إلى: $target');
+        } catch (e) {
+          if (mounted) Navigator.of(context).pop();
+          _snack('ما انتقل شي وشغلك بمكانه: ${friendlyError(e)}');
+          return;
+        }
+      }
+    }
+    final c = await _tryOpen(target);
     if (c == null || !mounted) return;
     setState(() {
       _ctx = c;

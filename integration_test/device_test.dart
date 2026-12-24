@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/archive/archive_index.dart';
+import 'package:nexa/core/archive/archive_move.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/reader.dart';
@@ -19,6 +20,7 @@ import 'package:nexa/core/update/installer.dart';
 import 'package:nexa/core/update/update_check.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
+import 'package:nexa/features/archive/device_folder.dart';
 import 'package:nexa/features/pdf_edit/pdf_edit_screen.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
@@ -472,6 +474,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('محدد 1'), findsNothing);
     step('archive: multi-select ok');
+    // مجلد عمل ظاهر بذاكرة الجهاز (المستندات ← اسم يختاره المستخدم): نقل الأرشيف كامل وفتحه
+    if (Platform.isAndroid) {
+      var info = await DeviceFolder.info();
+      expect(info, isNotNull, reason: 'قناة nexa/storage');
+      step('archive: device docs ${info!.docs} granted=${info.granted}');
+      for (var i = 0; i < 60 && !info!.granted; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        info = await DeviceFolder.info();
+      }
+      expect(info!.granted, isTrue, reason: 'إذن الوصول للملفات (من appops بالمحاكي)');
+      final work = Directory('${info.docs}/${safeFolderName('أرشيف اختبار ${DateTime.now().millisecondsSinceEpoch}')}');
+      final before = ArchiveCtx.current!.store.docs.length;
+      await ArchiveCtx.current!.store.save();
+      final n = await moveArchiveTree(ArchiveCtx.current!.store.root, work);
+      expect(n, greaterThan(0));
+      final moved = await ArchiveCtx.open(work.path);
+      expect(moved.store.docs.length, before);
+      expect(moved.store.docs.every((d) => d.pages.every((p) => File('${work.path}/$p').existsSync())), isTrue);
+      step('archive: device folder ok ($n files)');
+      await work.delete(recursive: true);
+    }
     step('archive: done');
     ArchiveCtx.close();
   });

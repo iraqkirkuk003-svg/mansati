@@ -4,6 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/owner_lock.dart';
+
 /// حالة التطبيق العامة: الوضع (داكن/فاتح) وإعدادات القفل.
 class AppState extends ChangeNotifier {
   AppState(this._prefs) {
@@ -17,6 +19,7 @@ class AppState extends ChangeNotifier {
   static const _kPin = 'pin_hash';
   static const _kBio = 'biometric_enabled';
   static const _kOnboarded = 'onboarded';
+  static const _kOwner = 'owner_activated';
 
   final SharedPreferences _prefs;
 
@@ -24,6 +27,15 @@ class AppState extends ChangeNotifier {
   String? _pinHash;
   late bool _biometricEnabled;
   late bool _onboarded;
+
+  /// نيكسا متفعّل على هالجهاز بكلمة مرور صاحبه (مرة وحدة بكل جهاز). إذا تغيّرت الكلمة
+  /// بإصدار جديد ينطلب التفعيل من جديد. بناء بدون كلمة (تجريبي) = بدون تفعيل.
+  bool get ownerActivated => ownerHash.isEmpty || _prefs.getString(_kOwner) == ownerHash;
+
+  Future<void> activateOwner() async {
+    await _prefs.setString(_kOwner, ownerHash);
+    notifyListeners();
+  }
 
   /// هل شاف المستخدم شاشة الترحيب (أول تشغيل).
   bool get onboarded => _onboarded;

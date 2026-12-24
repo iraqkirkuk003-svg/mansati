@@ -21,6 +21,17 @@ perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
 '''
 if 'android.permission.INTERNET' not in s:
     s = s.replace('<application', perms + '    <application', 1)
+if 'xmlns:tools' not in s:
+    s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+# مجلد عمل الأرشفة بذاكرة الجهاز (المستندات ← اسم يختاره المستخدم) يبين بمدير الملفات
+storage = '''    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+'''
+if 'MANAGE_EXTERNAL_STORAGE' not in s:
+    s = s.replace('<application', storage + '    <application', 1)
+if 'requestLegacyExternalStorage' not in s:
+    s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
 # استقبال الملفات من التطبيقات الثانية (مشاركة ← منصتي، وفتح بواسطة)
 filters = '''            <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
@@ -105,9 +116,18 @@ PY
     cat > "$main_kt" <<KT
 $pkg
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.googlecode.tesseract.android.TessBaseAPI
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -117,6 +137,34 @@ class MainActivity : FlutterFragmentActivity() {
     // قارئ العربي بدون إنترنت لقسم الأرشفة (القراءة بخيط ثاني حتى الواجهة ما تعلك)
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // مجلد عمل الأرشفة بذاكرة الجهاز: مكان «المستندات» وإذن الوصول للملفات
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/storage").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "info" -> {
+                    val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).absolutePath
+                    val ok = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+                        else ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                    result.success(mapOf("docs" to docs, "granted" to ok, "sdk" to Build.VERSION.SDK_INT))
+                }
+                "request" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName)))
+                            } catch (e: Exception) {
+                                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                            }
+                        } else {
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE), 4711)
+                        }
+                        result.success(true)
+                    } catch (e: Throwable) {
+                        result.error("perm", e.message, null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/ocr").setMethodCallHandler { call, result ->
             if (call.method != "recognize") {
                 result.notImplemented()

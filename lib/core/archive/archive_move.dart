@@ -1,0 +1,62 @@
+import 'dart:io';
+
+/// اسم مجلد عمل صالح (بدون رموز ممنوعة بأسماء الملفات).
+String safeFolderName(String name) {
+  final n = name.replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return n.replaceAll(RegExp(r'^\.+|\.+$'), '').trim();
+}
+
+/// المجلد بيه ملفات؟ (غير موجود = فارغ)
+Future<bool> dirHasFiles(Directory d) async {
+  if (!await d.exists()) return false;
+  await for (final e in d.list(recursive: true, followLinks: false)) {
+    if (e is File) return true;
+  }
+  return false;
+}
+
+/// ينقل الأرشيف كامل لمجلد ثاني: ينسخ كل الملفات (السنوات، الاضابير، الوثائق، النماذج، السجلات)،
+/// ويتأكد من كل ملف (حجمه)، وبعدها بس يمسح القديم. إذا صار أي خطأ القديم يبقى مثل ما هو.
+/// يرجع عدد الملفات المنقولة. [to] لازم فارغ.
+Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int done, int total)? progress}) async {
+  final sep = Platform.pathSeparator;
+  String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
+  final src = norm(from.absolute.path), dst = norm(to.absolute.path);
+  if (src == dst) return 0;
+  if (dst.startsWith('$src$sep')) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختار مكان ثاني');
+  if (await dirHasFiles(to)) throw StateError('المجلد الجديد بيه ملفات: اختار مجلد فارغ أو اسم ثاني');
+  final files = <File>[];
+  if (await from.exists()) {
+    await for (final e in from.list(recursive: true, followLinks: false)) {
+      if (e is File) files.add(e);
+    }
+  }
+  await Directory(dst).create(recursive: true);
+  final copied = <File>[];
+  try {
+    for (var i = 0; i < files.length; i++) {
+      final f = files[i];
+      final rel = norm(f.absolute.path).substring(src.length + 1);
+      final t = File('$dst$sep$rel');
+      await t.parent.create(recursive: true);
+      await f.copy(t.path);
+      copied.add(t);
+      if (await t.length() != await f.length()) throw StateError('ملف ما انسخ كامل: $rel');
+      progress?.call(i + 1, files.length);
+    }
+  } catch (_) {
+    // نرجّع الجديد فارغ والقديم يبقى
+    for (final c in copied) {
+      try {
+        await c.delete();
+      } catch (_) {}
+    }
+    rethrow;
+  }
+  try {
+    await from.delete(recursive: true);
+  } catch (_) {
+    // النسخة الجديدة كاملة؛ القديم إذا ما انمسح ما يضر
+  }
+  return files.length;
+}

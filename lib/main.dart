@@ -14,6 +14,7 @@ import 'core/update/update_check.dart';
 import 'features/common/update_ui.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart' show appVersion;
+import 'screens/activation_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'theme.dart';
@@ -136,6 +137,8 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    // قبل كلشي: نيكسا ما يشتغل على أي جهاز إلا بكلمة مرور صاحبه
+    if (!state.ownerActivated) return const ActivationScreen();
     if (state.lockEnabled && state.locked) return const LockScreen();
     if (!state.onboarded) return const OnboardingScreen();
     return const HomeScreen();

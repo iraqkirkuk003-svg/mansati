@@ -18,6 +18,16 @@ LOGPID=$!
     sleep 1
   done
 ) &
+(
+  # إذن «إدارة كل الملفات» للمحاكي (مثل ما المستخدم يفعّله): كل ما ينصب البرنامج
+  for i in $(seq 1 900); do
+    if adb shell pm list packages 2>/dev/null | grep -q com.nexa.nexa; then
+      adb shell appops set --uid com.nexa.nexa MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true
+    fi
+    sleep 2
+  done
+) &
+PERMPID=$!
 flutter test integration_test/device_test.dart -d emulator-5554 --reporter expanded
 RC=$?
 echo "===== نسخة مثل الإصدار (AOT profile) ====="
@@ -26,6 +36,7 @@ RC2=$?
 [ $RC -eq 0 ] && RC=$RC2
 sleep 2
 kill $LOGPID 2>/dev/null || true
+kill $PERMPID 2>/dev/null || true
 echo "===== NEXA steps ====="
 grep -a "NEXA-STEP" build/logcat.txt | tail -80
 echo "===== downloader ====="

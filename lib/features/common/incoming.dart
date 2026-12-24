@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
+import '../../app_state.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart';
 
@@ -39,8 +40,20 @@ class IncomingFiles {
     for (var i = 0; i < 50 && navigatorKey.currentContext == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    final ctx = navigatorKey.currentContext;
+    var ctx = navigatorKey.currentContext;
     if (ctx == null || !ctx.mounted) return;
+    // الملف ما ينفتح فوق شاشة التفعيل أو القفل: ننتظر لحد ما ينفتح نيكسا
+    for (var i = 0; i < 6000; i++) {
+      final c = navigatorKey.currentContext;
+      if (c == null || !c.mounted) return;
+      final st = AppScope.read(c);
+      if (st.ownerActivated && !(st.lockEnabled && st.locked)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    ctx = navigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    final st = AppScope.read(ctx);
+    if (!st.ownerActivated || (st.lockEnabled && st.locked)) return;
     if (added.length == 1) {
       await openStoredFile(ctx, added.first);
     } else {
