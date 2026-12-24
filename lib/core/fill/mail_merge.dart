@@ -7,6 +7,7 @@ import 'package:xml/xml.dart';
 import '../output_style.dart';
 import '../normalize.dart';
 import '../ooxml/package.dart';
+import '../tables/table_source.dart' show TableSheet, sheetBlocks;
 
 /// الحقول بالقالب تنكتب هيچ: {{الاسم}} أو {{الرقم الإحصائي}}.
 final placeholderRe = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
@@ -110,4 +111,40 @@ void _setText(XmlElement t, String text) {
   if (!t.attributes.any((a) => a.name.local == 'space')) {
     t.attributes.add(XmlAttribute(XmlName('xml:space'), 'preserve'));
   }
+}
+
+/// سجل واحد للتعبئة: قيم الحقول، والاسم (لاسم الملف)، ومن أي ورقة/جدول.
+class MergeRecord {
+  MergeRecord(this.values, this.label, this.source);
+  final Map<String, String> values;
+  final String label, source;
+}
+
+/// سجلات التعبئة من أوراق البيانات:
+/// - الجداول الي جنب بعض بنفس العناوين (الوجبة الأولى | الوجبة الثانية) كل جدول ينقرا لحاله، فما يضيع النص الثاني.
+/// - الصف الفارغ بالحقول المطلوبة (مثل صف ما بيه غير الجدول الثاني، أو التواقيع تحت) ما يطلع ملف فارغ:
+///   السجل لازم نص حقوله المربوطة (أو أكثر) بيها قيمة.
+List<MergeRecord> mergeRecords(Iterable<TableSheet> sheets, List<String> fields) {
+  final out = <MergeRecord>[];
+  for (final sheet in sheets) {
+    for (final b in sheetBlocks(sheet)) {
+      final fr = b.frame;
+      if (fr.headerRow < 0) continue;
+      final map = {for (final f in fields) f: matchColumn(f, fr.headers)};
+      final used = map.values.where((c) => c >= 0).length;
+      if (used == 0) continue;
+      final nameCol = fr.col('name');
+      for (var r = fr.headerRow + 1; r < b.rows.length; r++) {
+        final row = b.rows[r];
+        final values = {for (final e in map.entries) e.key: e.value >= 0 && e.value < row.length ? row[e.value].trim() : ''};
+        final filled = map.entries.where((e) => e.value >= 0 && values[e.key]!.isNotEmpty).length;
+        if (filled == 0 || filled * 2 < used) continue;
+        // صف عناوين مكرر بنص الورقة (نفس العناوين): مو سجل
+        if (map.entries.where((e) => e.value >= 0).every((e) => compareKey(values[e.key]!) == compareKey(fr.headers[e.value]))) continue;
+        final name = nameCol >= 0 && nameCol < row.length ? row[nameCol].trim() : '';
+        out.add(MergeRecord(values, name, b.name));
+      }
+    }
+  }
+  return out;
 }

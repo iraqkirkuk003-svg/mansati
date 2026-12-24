@@ -30,6 +30,7 @@ class _FillScreenState extends State<FillScreen> {
   List<String> _fields = [];
   TableFile? _data;
   int _sheet = 0;
+  bool _allSheets = true;
   bool _word = true, _pdf = true;
 
   Future<void> _pickTemplate() async {
@@ -53,16 +54,21 @@ class _FillScreenState extends State<FillScreen> {
     });
   }
 
+  /// الأوراق المستخدمة: كل الأوراق الي بيها عناوين، أو الورقة المختارة.
+  List<TableSheet> _sheets() {
+    final d = _data!;
+    return _allSheets ? [for (final s in d.sheets) if (s.frame.headerRow >= 0) s] : [d.sheets[_sheet]];
+  }
+
   Future<void> _run() async {
-    final tpl = _tpl!, data = _data!;
-    final s = data.sheets[_sheet];
-    final fr = s.frame;
-    final map = {for (final f in _fields) f: matchColumn(f, fr.headers)};
-    final nameCol = fr.col('name');
-    final rows = [
-      for (var r = fr.headerRow + 1; r < s.rows.length; r++)
-        if (s.rows[r].any((c) => c.trim().isNotEmpty)) s.rows[r],
-    ];
+    final tpl = _tpl!;
+    // كل جدول بالورقة لحاله (الوجبة الأولى والثانية)، والصفوف الفارغة/التواقيع ما تطلع ملفات
+    final records = mergeRecords(_sheets(), _fields);
+    if (records.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما لكيت صفوف بيانات للحقول')));
+      return;
+    }
+    final rows = records;
     final out = await runTask(context, 'جارٍ تعبئة ${rows.length} ملف', (task) async {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
@@ -71,12 +77,10 @@ class _FillScreenState extends State<FillScreen> {
       for (var i = 0; i < rows.length; i++) {
         task.check();
         task.update(i, rows.length, 'ملف ${i + 1} من ${rows.length}');
-        final row = rows[i];
-        final values = {
-          for (final e in map.entries) e.key: e.value >= 0 && e.value < row.length ? row[e.value] : '',
-        };
-        final filled = fillDocx(tpl, values);
-        final label = nameCol >= 0 && row[nameCol].trim().isNotEmpty ? row[nameCol].trim() : '${i + 1}';
+        final rec = rows[i];
+        final filled = fillDocx(tpl, rec.values);
+        // رقم السجل أول الاسم: الملفات تترتب، وما يتكرر اسم ملف لو تشابهت الأسماء
+        final label = '${i + 1} - ${rec.label.isEmpty ? 'سجل' : rec.label}';
         final safe = label.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ');
         if (_word) files.add(('${baseName(_tplFile!.name)} - $safe.docx', filled));
         if (fonts != null) {
@@ -123,7 +127,15 @@ class _FillScreenState extends State<FillScreen> {
             label: Text(data == null ? '٢. اختر ملف البيانات' : data.name),
             onPressed: _pickData,
           ),
-          if (data != null && data.sheets.length > 1)
+          if (data != null && data.sheets.where((s) => s.frame.headerRow >= 0).length > 1)
+            CheckboxListTile(
+              key: const Key('fill_all_sheets'),
+              value: _allSheets,
+              onChanged: (v) => setState(() => _allSheets = v ?? true),
+              title: Text('كل الأوراق (${data.sheets.where((s) => s.frame.headerRow >= 0).length})'),
+              subtitle: const Text('شيل العلامة حتى تختار ورقة وحدة'),
+            ),
+          if (data != null && data.sheets.length > 1 && !_allSheets)
             DropdownButton<int>(
               value: _sheet,
               isExpanded: true,
@@ -143,6 +155,12 @@ class _FillScreenState extends State<FillScreen> {
                     ),
                   ),
               ]),
+            ),
+          if (data != null && _fields.isNotEmpty && (fr?.headerRow ?? -1) >= 0)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text('راح يطلع ${mergeRecords(_sheets(), _fields).length} ملف (كل جدول لحاله، والصفوف الفارغة ما تنحسب)',
+                  key: const Key('fill_count'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           if (fr != null && fr.headerRow < 0)
             const Text('⚠️ لم نجد صف عناوين في البيانات'),
