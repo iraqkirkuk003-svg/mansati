@@ -38,6 +38,11 @@ jobs:
           sha256sum assets/tessdata/ara.traineddata /tmp/tess_fast/ara.traineddata
       - name: الاختبارات
         run: flutter test
+      - name: فحص Firebase الحقيقي (مشروع المطور)
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: flutter test test/firebase_live_test.dart --reporter expanded
       - name: التحكم بالأجهزة على Firebase (محاكي بالقواعد الحقيقية)
         run: |
           npm install -g firebase-tools@13 --silent
