@@ -165,13 +165,15 @@ final _itemStart = RegExp(r'^\s*(\*|[(\[]\s*[0-9٠-٩\u0621-\u064A]{1,3}\s*[)\]]
 /// الذكاء أحياناً يكتب كل سطر من كلام الخلية بصف لحاله. صف بيه كلام بخلية وحدة بس (بلا أرقام)،
 /// وما يبدي ببند جديد، وفوكه صف بيه كلام بنفس العمود = تكملة: ينضم للي فوكه.
 void _joinContinuationLines(List<List<String>> table) {
+  // بس بجداول الدرجات (بيها عمود درجة)؛ جدول أسماء أو غيره يبقى مثل ما انقرى
+  if (!table.take(2).any((r) => r.any((c) => RegExp('درج|المخصص').hasMatch(c)))) return;
   for (var i = 2; i < table.length; i++) {
     final r = table[i];
     final filled = [for (var c = 0; c < r.length; c++) if (r[c].trim().isNotEmpty) c];
     if (filled.length != 1) continue;
     final c = filled.single;
     final v = r[c].trim();
-    if (_numCell(v) || _itemStart.hasMatch(v)) continue;
+    if (_numCell(v) || _itemStart.hasMatch(v) || RegExp(r'^(ال)?مجموع|الكلي|^المجموع').hasMatch(v)) continue;
     final p = table[i - 1];
     if (c >= p.length || p[c].trim().isEmpty || _numCell(p[c])) continue;
     p[c] = '${p[c].trimRight()} $v';
@@ -187,7 +189,7 @@ final _ordinals = RegExp(r'^(?:ا|أ|إ)?(?:ولا|ولاً|حد عشر|ثنا �
 
 /// علامة البند بأول الكلام: «رابعا.» «(٣)» «(أ)» «ب.» «هـ.» «احد عشر.» — مفتاح موحّد، أو null.
 String? itemMarker(String text) {
-  var s = text.trim().replaceAll('*', '').replaceAll('ـ', '');
+  var s = text.trim().replaceAll('*', '').replaceAll('ـ', '').replaceAll(RegExp('[\u064B-\u0652]'), '');
   s = s.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
   final paren = RegExp(r'^\(\s*([0-9]{1,3}|[\u0621-\u064A]{1,2})\s*\)').firstMatch(s);
   if (paren != null) return '(${_normAr(paren[1]!)})';

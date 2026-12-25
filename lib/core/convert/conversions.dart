@@ -82,6 +82,14 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
       }
       var fixes = verifyChanged ? 1 : 0;
       final secs = aiTextToSections(text, newPage: i > 0, onTableFixes: (n) => fixes += n);
+      // جدول درجات: قراءة مركّزة ثانية (كل بند ودرجته بس) تصلّح الدرجة الي انزاحت لبند ثاني
+      if (secs.any((s) => s.table.take(2).any((r) => r.any((c) => RegExp('درج|المخصص').hasMatch(c))))) {
+        try {
+          fixes += applyItemGrades(secs, await withNetRetry(() => readItemGrades(ai, png)));
+        } catch (_) {
+          // القراءة المركّزة فشلت: الجدول يبقى من القراءة الأولى
+        }
+      }
       if (fixes > 0) {
         // الجدول انقرى بصفوف مزاحة وانصلح وحده: ينطلب تدقيق بالعين
         secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) ويه الأصل${verifyChanged ? ' (التدقيق الثاني صحّح درجات)' : ''}'], newPage: i > 0));

@@ -184,8 +184,14 @@ Future<List<(String, String)>> readItemGrades(GroqClient ai, Uint8List image, {i
   );
   return [
     for (final x in (j['items'] as List? ?? const []))
-      if (x is Map) ('${x['marker'] ?? ''} ${x['start'] ?? ''}'.trim(), '${x['grade'] ?? ''}'.trim()),
+      if (x is Map) ('${_markerDot('${x['marker'] ?? ''}')} ${x['start'] ?? ''}'.trim(), '${x['grade'] ?? ''}'.trim()),
   ];
+}
+
+/// علامة البند تنتهي بنقطة («رابعا» ← «رابعا.»، «أ» ← «أ.»)، و«(١)» تبقى.
+String _markerDot(String m) {
+  final s = m.trim();
+  return s.isEmpty || RegExp(r'[.\-):]$').hasMatch(s) ? s : '$s.';
 }
 
 /// يقرا النص من صورة ويترجمه (عربي ↔ إنجليزي) بنفس ترتيب الأسطر.

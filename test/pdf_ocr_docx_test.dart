@@ -90,6 +90,29 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     expect(text.contains('⚠'), isFalse, reason: 'التدقيق ما غيّر شي');
   });
 
+  test('صفحة بجدول درجات: القراءة المركّزة للبنود تصلّح الدرجة المنزاحة بالوورد وتعلّم الصفحة للمراجعة', () async {
+    translateNetWait = (_) => Duration.zero;
+    const shifted = '| ت | التفاصيل | الدرجة المخصصة |\n| --- | --- | --- |\n| | رابعا. بند تجريبي | ٥ |\n| | خامسا. بند ثاني | |\n| | تكملة البند | ١٠ |';
+    var itemCalls = 0;
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/models')) return http.Response('{"data":[{"id":"${GroqClient.visionModels.first}"}]}', 200);
+      final body = utf8.decode(req.bodyBytes);
+      if (body.contains('وأول كلمتين')) {
+        itemCalls++;
+        return _ok('{"items":[{"marker":"رابعا","start":"بند تجريبي","grade":"١٠"},{"marker":"خامسا","start":"بند ثاني","grade":"٥"}]}');
+      }
+      return _ok(shifted); // القراءة الأولى والتدقيق نفس الشي
+    });
+    final docx = await pdfOcrToDocx(GroqClient(apiKey: 'x', client: client), pdfPath, 1);
+    final d = parseDocx(docx);
+    final rows = d.blocks.whereType<DocTable>().first.rows.map((r) => r.map((c) => c.plainText.trim()).toList()).toList();
+    expect(itemCalls, 1);
+    expect(rows[1], ['', 'رابعا. بند تجريبي', '١٠']);
+    expect(rows[2], ['', 'خامسا. بند ثاني', '٥']);
+    expect(rows[3], ['', 'تكملة البند', '']);
+    expect(d.plainText, contains('⚠ راجع درجات جدول هذه الصفحة (1)'));
+  });
+
   test('تحويل «PDF ← وورد» على PDF مخربط: ما يطلع صور ونص مخربط (يروح للذكاء، وبدونه رسالة واضحة)', () async {
     final c = conversionsFor({FileKind.pdf}).firstWhere((c) => c.id == 'pdf_docx');
     if (GroqClient().hasKey) return; // بالـCI ماكو مفتاح بهالخطوة
@@ -166,5 +189,26 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
       '(١) فرع أول|٢',
       'أ. فرع حرفي البديلة.|٢',
     ]);
+  });
+
+  test('القراءة المركّزة للبنود تصلّح الدرجات المنزاحة (مثل الصفحة ٣): كل بند ياخذ درجته والتكملة تنشال منها', () {
+    const text = '| ت | التفاصيل | الدرجة المخصصة | الملاحظات |\n| --- | --- | --- | --- |\n'
+        '| | ثالثا. بند تجريبي | | |\n| | الزيارات والمتابعة | ١٠ | |\n| | رابعاً . بند الحركة | ٥ | |\n'
+        '| | خامسا. بند ثاني | | |\n| | تكملة البند الثاني | ١٠ | |\n| | سادسا. بند ثالث | ١٠ | |\n| | احد عشر. بند أخير | ١٠ | |';
+    final secs = aiTextToSections(text);
+    final fixes = applyItemGrades(secs, [('ثالثا. بند', '5'), ('رابعا. بند', '10'), ('خامسا. بند', '٥'), ('سادسا. بند', '10'), ('احد عشر. بند', '10')]);
+    final table = secs.firstWhere((s) => s.table.isNotEmpty).table;
+    String gradeOf(String start) => table.firstWhere((r) => r[1].startsWith(start))[2].replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
+    expect(gradeOf('ثالثا'), '5');
+    expect(gradeOf('الزيارات'), '', reason: 'تكملة ثالثا ما إلها درجة');
+    expect(gradeOf('رابعاً'), '10');
+    expect(gradeOf('خامسا'), '5');
+    expect(gradeOf('تكملة'), '');
+    expect(gradeOf('سادسا'), '10');
+    expect(gradeOf('احد عشر'), '10');
+    expect(fixes, greaterThanOrEqualTo(5));
+    // القراءة الثانية ما بيها بنود (أو فشلت): الجدول ما يتغير
+    final again = aiTextToSections(text);
+    expect(applyItemGrades(again, const []), 0);
   });
 }
