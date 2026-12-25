@@ -170,6 +170,24 @@ Future<String> verifyTextFromImage(GroqClient ai, Uint8List image, String firstR
       system: 'أنت مدقق دقيق جداً لقراءة الجداول من الصور.',
     );
 
+/// تدقيق ثاني للجداول بصفحة: كل بند (أولاً، ثانياً، (١)، (أ)، أ. …) ورقمه بعمود الدرجة، بالترتيب.
+/// سؤال مركّز على ربط البند بدرجته بس (الدرجة تكون بنص ارتفاع خلية البند).
+Future<List<(String, String)>> readItemGrades(GroqClient ai, Uint8List image, {int maxSide = 2600}) async {
+  final j = await ai.askJson(
+    'بهاي الصفحة جدول بيه بنود (تبدي بـ: أ. ب. ج. أو أولا ثانيا ثالثا… أو (١) (٢)… أو (أ) (ب)…) وعمود درجة.\n'
+    'لكل بند بالجدول من فوك لجوه، اكتب علامته كما هي مكتوبة وأول كلمتين من كلامه، والرقم المكتوب بعمود الدرجة المخصصة بنفس صفه.\n'
+    '- صف البند = المسافة بين الخطين الأفقيين الي فوكه وجوه؛ الرقم يكون بنص ارتفاع هالصف حتى لو كلام البند عدة أسطر.\n'
+    '- إذا البند ما إله رقم اكتب "". لا تخمّن ولا تجمع.\n'
+    'أرجع JSON: {"items": [{"marker": "رابعا", "start": "سياق الحركة", "grade": "١٠"}]}',
+    images: [prepareImage(image, maxSide: maxSide)],
+    system: 'أنت قارئ جداول دقيق جداً. ترجع JSON فقط.',
+  );
+  return [
+    for (final x in (j['items'] as List? ?? const []))
+      if (x is Map) ('${x['marker'] ?? ''} ${x['start'] ?? ''}'.trim(), '${x['grade'] ?? ''}'.trim()),
+  ];
+}
+
 /// يقرا النص من صورة ويترجمه (عربي ↔ إنجليزي) بنفس ترتيب الأسطر.
 Future<String> translateImageText(GroqClient ai, Uint8List image, {bool? toArabic}) => ai.ask(
       '${toArabic == null ? 'اقرأ كل النص بالصورة؛ إذا عربي ترجمه للإنجليزي وإذا إنجليزي ترجمه للعربي الفصيح' : toArabic ? 'اقرأ كل النص بالصورة وترجمه للعربي الفصيح' : 'Read all the text in the image and translate it into English'}. '

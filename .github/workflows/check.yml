@@ -47,6 +47,10 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: flutter test test/gemini_archive_live_test.dart --reporter expanded
+      - name: درجات الجداول المصوّرة بـ Gemini (فحص حقيقي على صفحة تجريبية)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: flutter test test/ocr_grades_live_test.dart --reporter expanded
       - name: الترجمة (فحص حقيقي)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

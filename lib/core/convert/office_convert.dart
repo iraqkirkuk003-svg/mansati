@@ -180,6 +180,92 @@ void _joinContinuationLines(List<List<String>> table) {
   }
 }
 
+
+// ───────── تدقيق درجات البنود (قراءة ثانية مركّزة) ─────────
+
+final _ordinals = RegExp(r'^(?:ا|أ|إ)?(?:ولا|ولاً|حد عشر|ثنا عشر)|^ثاني|^ثالث|^رابع|^خامس|^سادس|^سابع|^ثامن|^تاسع|^عاشر|^ثلاث|^اربع|^أربع|^خمس|^ست|^سبع|^ثمان|^تسع|^عشر');
+
+/// علامة البند بأول الكلام: «رابعا.» «(٣)» «(أ)» «ب.» «هـ.» «احد عشر.» — مفتاح موحّد، أو null.
+String? itemMarker(String text) {
+  var s = text.trim().replaceAll('*', '').replaceAll('ـ', '');
+  s = s.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
+  final paren = RegExp(r'^\(\s*([0-9]{1,3}|[\u0621-\u064A]{1,2})\s*\)').firstMatch(s);
+  if (paren != null) return '(${_normAr(paren[1]!)})';
+  final letter = RegExp(r'^([\u0621-\u064A]{1,2})\s*[.\-]').firstMatch(s);
+  if (letter != null) return '${_normAr(letter[1]!)}.';
+  final num = RegExp(r'^([0-9]{1,3})\s*[.\-)]').firstMatch(s);
+  if (num != null) return '${num[1]}.';
+  final word = RegExp(r'^([\u0621-\u064A]+(?:\s+عشر)?)\s*[.\-:،]').firstMatch(s);
+  if (word != null && _ordinals.hasMatch(_normAr(word[1]!))) return _normAr(word[1]!).replaceAll(RegExp(r'ا$'), '');
+  return null;
+}
+
+String _normAr(String s) => s.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي').replaceAll(RegExp(r'[ًٌٍَُِّْ]'), '').trim();
+
+/// يطابق البنود بالجدول ويه القراءة الثانية (بالترتيب) ويصلّح الدرجة الي انزاحت: البند ياخذ درجته،
+/// والسطور التكملة تحته (بدون علامة) تنشال منها الدرجة الي انكتبت بيها غلط. يرجع عدد التصليحات.
+int applyItemGrades(List<DocxSection> secs, List<(String, String)> verified) {
+  final want = [for (final v in verified) (itemMarker(v.$1), v.$2)].where((e) => e.$1 != null).toList();
+  if (want.isEmpty) return 0;
+  var wi = 0, fixes = 0;
+  for (final s in secs) {
+    final tb = s.table;
+    if (tb.length < 2) continue;
+    final cols = tb.fold<int>(0, (a, r) => r.length > a ? r.length : a);
+    // عمود الكلام = أطول كلام بالمتوسط، وعمود الدرجة = من العنوان أو أكثر عمود بيه أرقام
+    int? gradeCol;
+    for (final h in tb.take(2)) {
+      for (var c = 0; c < h.length && gradeCol == null; c++) {
+        if (RegExp('درج|المخصص').hasMatch(h[c])) gradeCol = c;
+      }
+    }
+    if (gradeCol == null) continue;
+    var textCol = 0, best = -1.0;
+    for (var c = 0; c < cols; c++) {
+      if (c == gradeCol) continue;
+      final avg = tb.skip(1).map((r) => c < r.length ? r[c].length : 0).fold<int>(0, (a, b) => a + b) / tb.length;
+      if (avg > best) {
+        best = avg;
+        textCol = c;
+      }
+    }
+    String cell(List<String> r, int c) => c < r.length ? r[c].trim() : '';
+    for (var i = 0; i < tb.length; i++) {
+      final m = itemMarker(cell(tb[i], textCol));
+      if (m == null) continue;
+      // البند الجاي بالقراءة الثانية بنفس العلامة (نسمح بتجاوز ٣ لو القراءة الثانية زادت/نقصت بند)
+      var k = wi;
+      while (k < want.length && k < wi + 4 && want[k].$1 != m) {
+        k++;
+      }
+      if (k >= want.length || want[k].$1 != m) continue;
+      wi = k + 1;
+      final g = want[k].$2;
+      if (g.isEmpty || !_numCell(g)) continue;
+      final r = tb[i];
+      while (r.length <= gradeCol) {
+        r.add('');
+      }
+      if (_digitsKey(r[gradeCol]) != _digitsKey(g)) {
+        r[gradeCol] = g;
+        fixes++;
+      }
+      // سطور التكملة تحت البند: الدرجة المنزاحة تنشال
+      for (var j = i + 1; j < tb.length && itemMarker(cell(tb[j], textCol)) == null; j++) {
+        final cont = tb[j];
+        final others = [for (var c = 0; c < cont.length; c++) if (c != textCol && c != gradeCol && cont[c].trim().isNotEmpty) c];
+        if (others.isEmpty && cell(cont, gradeCol).isNotEmpty && _numCell(cont[gradeCol])) {
+          cont[gradeCol] = '';
+          fixes++;
+        }
+      }
+    }
+  }
+  return fixes;
+}
+
+String _digitsKey(String s) => s.trim().replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
+
 Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(
       title: title,
       sections: [
