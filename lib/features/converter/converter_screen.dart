@@ -47,7 +47,18 @@ class _ConverterScreenState extends State<ConverterScreen> {
 
   Future<void> _run(Conversion c) async {
     final files = [for (final f in _files) (name: f.name, path: f.path)];
-    final res = await runWithProgress(context, 'جارٍ التحويل...', () => c.run(files));
+    // بالنسبة (صفحة من كذا) والإلغاء، ويكمل بالخلفية
+    final res = await runTask(context, 'جارٍ التحويل...', (task) async {
+      conversionProgress = (f, t) {
+        task.check();
+        task.fraction(f, t);
+      };
+      try {
+        return await c.run(files);
+      } finally {
+        conversionProgress = null;
+      }
+    });
     if (res != null && mounted) {
       await deliverOutputs(context, res, title: 'اكتمل التحويل ✅', op: 'تحويل: ${c.label}');
     }

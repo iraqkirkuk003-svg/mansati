@@ -1,0 +1,89 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:nexa/core/ai/groq_client.dart';
+import 'package:nexa/core/convert/conversions.dart';
+import 'package:nexa/core/file_kind.dart';
+import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/pdf/text_quality.dart';
+import 'package:nexa/core/translate/doc_translate.dart' show translateNetWait;
+import 'package:pdf/pdf.dart' show PdfPageFormat;
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart';
+
+http.Response _ok(String text) => http.Response.bytes(
+    utf8.encode(jsonEncode({
+      'choices': [
+        {'message': {'content': text}}
+      ]
+    })),
+    200);
+
+/// PDF مصوّر بطبقة نص مخربطة (ترميز خط قديم، مثل ملف «أسس فوج» الي جرّبه عباس):
+/// التحويل لوورد ينقراه بالذكاء صفحة صفحة ويطلع نص وجداول قابلة للتعديل، مو صور.
+void main() {
+  // نص مخربط من نفس النوع (مو من ملف عباس)
+  const garbled = r'''i.,r."3S.Jl 4+rll i,a.a3.lt rr-trJ! +lrdl t. OJlt-ll +r.!3J13 otS..;sJt cft \Ll 5.lril3 6_;lrYl !.lt d.e
+otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill tp.!,dl tprill d.JJll Yl CrlJl+.ll''';
+
+  test('كشف النص المخربط: المخربط يتعرف، والعربي والإنجليزي السليم لا', () {
+    expect(looksGarbled(garbled), isTrue);
+    expect(looksGarbled('The organic solvents that are usually chosen for extracting are less polar than water, '
+        'such as H2O and m/z 151.165 in the TLC and HPLC methods of separation.'), isFalse);
+    expect(looksGarbled('يقوم الفوج بتنفيذ الواجبات المكلف بها وفق الخطة الموضوعة من قبل القيادة '
+        'ويتم التنسيق مع الوحدات المجاورة والجهات الساندة في جميع المراحل'), isFalse);
+    expect(looksGarbled('١٢ ٣٤'), isFalse, reason: 'نص قليل ما يحكم عليه');
+  });
+
+  late Directory tmp;
+  late String pdfPath;
+  setUpAll(() async {
+    await pdfrxInitialize();
+    tmp = Directory.systemTemp.createTempSync('ocr');
+    final d = pw.Document();
+    for (var i = 0; i < 3; i++) {
+      d.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        build: (_) => pw.Text(garbled, style: pw.TextStyle(font: pw.Font.helvetica(), fontSize: 12)),
+      ));
+    }
+    pdfPath = '${tmp.path}/مصور.pdf';
+    File(pdfPath).writeAsBytesSync(await d.save());
+  });
+
+  test('الذكاء يقرا كل صفحة: فقرات + جدول وورد حقيقي، والصفحة الي تفشل ملاحظة والباقي يكمل، والنسبة تتحرك', () async {
+    translateNetWait = (_) => Duration.zero;
+    var page = 0;
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/models')) return http.Response('{"data":[{"id":"${GroqClient.visionModels.first}"}]}', 200);
+      page++;
+      if (page == 2) return http.Response('bad request', 400); // الصفحة الثانية تفشل (مو نت)
+      return _ok('أسس تنظيم الفوج التجريبي\nيقوم الفوج بتنفيذ واجباته.\n| ت | الواجب | الملاحظات |\n| --- | --- | --- |\n| ١ | الحراسة | يومي |\n| ٢ | التدريب |  |');
+    });
+    final progress = <String>[];
+    conversionProgress = (f, t) => progress.add(t);
+    final docx = await pdfOcrToDocx(GroqClient(apiKey: 'x', client: client), pdfPath, 3);
+    conversionProgress = null;
+    final d = parseDocx(docx);
+    final text = d.plainText;
+    expect(text, contains('أسس تنظيم الفوج التجريبي'));
+    expect(text, contains('تعذّرت قراءة الصفحة 2'));
+    expect(text, contains('ملاحظة: الصفحات 2'));
+    final tables = d.blocks.whereType<DocTable>().toList();
+    expect(tables.length, 2, reason: 'جدول بكل صفحة انقرت');
+    expect(tables.first.rows.length, 3);
+    expect(tables.first.rows[1].map((c) => c.plainText.trim()).toList(), ['١', 'الحراسة', 'يومي']);
+    expect(tables.first.rows[2].last.plainText.trim(), '', reason: 'الخلية الفارغة تبقى فارغة');
+    expect(progress.where((p) => p.startsWith('قراءة الصفحة')).length, 3);
+  });
+
+  test('تحويل «PDF ← وورد» على PDF مخربط: ما يطلع صور ونص مخربط (يروح للذكاء، وبدونه رسالة واضحة)', () async {
+    final c = conversionsFor({FileKind.pdf}).firstWhere((c) => c.id == 'pdf_docx');
+    if (GroqClient().hasKey) return; // بالـCI ماكو مفتاح بهالخطوة
+    await expectLater(c.run([(name: 'مصور.pdf', path: pdfPath)]),
+        throwsA(predicate((e) => '$e'.contains('مصوّر') && '$e'.contains('الذكاء'))));
+  });
+}

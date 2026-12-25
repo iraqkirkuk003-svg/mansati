@@ -13,7 +13,9 @@ import '../ooxml/spreadsheet.dart';
 import '../tables/table_writer.dart' show encodeCsv;
 import '../tables/docx_builder.dart';
 import '../tables/xlsx_builder.dart';
+import '../pdf/text_quality.dart';
 import '../text_decode.dart';
+import '../translate/doc_translate.dart' show withNetRetry;
 import 'fonts.dart';
 import 'office_convert.dart';
 import 'pdf_builder.dart';
@@ -46,6 +48,37 @@ Future<List<(String, Uint8List)>> _each(
     out.addAll(await fn(f));
   }
   return out;
+}
+
+/// تقدّم التحويل الطويل (صفحة من كذا) — تضبطه شاشة التحويل، والإلغاء يطلع منه.
+void Function(double fraction, String text)? conversionProgress;
+
+/// PDF مصوّر (أو نصه مخربط) ← وورد قابل للتعديل: كل صفحة تنقرا بالذكاء (Gemini أولاً) صفحة صفحة،
+/// النص فقرات والجداول جداول وورد حقيقية، وكل صفحة بصفحة. الصفحة الي تفشل تنعاد، وإذا ما نفعت
+/// تنكتب ملاحظة بمكانها والباقي يكمل.
+Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async {
+  final sections = <DocxSection>[];
+  final failed = <int>[];
+  Object? lastError;
+  for (var i = 0; i < pageCount; i++) {
+    conversionProgress?.call(i / pageCount, 'قراءة الصفحة ${i + 1} من $pageCount بالذكاء');
+    try {
+      final png = (await pdfToPngs(path, pages: [i], dpi: 200)).first;
+      final text = await withNetRetry(() => readTextFromImage(ai, png));
+      sections.addAll(aiTextToSections(text, newPage: i > 0));
+    } catch (e) {
+      if (e.runtimeType.toString() == 'TaskCancelled') rethrow;
+      lastError = e;
+      failed.add(i + 1);
+      sections.add(DocxSection(paragraphs: ['(تعذّرت قراءة الصفحة ${i + 1} — حوّلها مرة ثانية)'], newPage: i > 0));
+    }
+  }
+  conversionProgress?.call(1, 'تجهيز ملف الوورد');
+  if (failed.length == pageCount && lastError != null) throw lastError;
+  if (failed.isNotEmpty) {
+    sections.insert(0, DocxSection(paragraphs: ['ملاحظة: الصفحات ${failed.join('، ')} ما انقرت (النت أو الخدمة). حوّل الملف مرة ثانية لهن.']));
+  }
+  return buildDocx(sections: sections);
 }
 
 /// PDF مصوّر (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
@@ -99,6 +132,16 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
             return [('${_base(f.name)}.txt', Uint8List.fromList(utf8.encode(text)))];
           })));
       out.add(Conversion('pdf_docx', 'PDF ← وورد (بنفس الشكل: فقرات وعناوين وصور)', (files) => _each(files, (f) async {
+            // PDF مصوّر أو نصه مخربط (ترميز خط قديم): ينقرا بالذكاء حتى يطلع وورد قابل للتعديل، مو صور
+            final pages = await pdfToText(f.path);
+            final bad = [for (var i = 0; i < pages.length; i++) if (pages[i].trim().isEmpty || looksGarbled(pages[i])) i];
+            if (pages.isNotEmpty && bad.length * 2 >= pages.length) {
+              final ai = GroqClient();
+              if (!ai.hasKey) {
+                throw Exception('هذا PDF مصوّر (أو نصه غير مقروء)، وتحويله لوورد قابل للتعديل يحتاج الذكاء الاصطناعي والإنترنت');
+              }
+              return [('${_base(f.name)}.docx', await pdfOcrToDocx(ai, f.path, pages.length))];
+            }
             final docx = await pdfToRichDocx(f.path);
             if (docx == null) _needText(const ['']);
             return [('${_base(f.name)}.docx', docx!)];
@@ -128,13 +171,8 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
               })));
       out.add(Conversion('pdf_docx_ai', 'PDF مصوّر ← وورد بالذكاء الاصطناعي (يحتاج إنترنت)',
           (files) => _eachAi(files, (ai, f, b) async {
-                final pngs = await pdfToPngs(f.path, dpi: 200);
-                final sections = <DocxSection>[];
-                for (var i = 0; i < pngs.length; i++) {
-                  sections.addAll(aiTextToSections(await readTextFromImage(ai, pngs[i]),
-                      heading: pngs.length > 1 ? 'صفحة ${i + 1}' : '', newPage: i > 0));
-                }
-                return [('${_base(f.name)}.docx', buildDocx(sections: sections))];
+                final n = (await pdfToText(f.path)).length;
+                return [('${_base(f.name)}.docx', await pdfOcrToDocx(ai, f.path, n))];
               })));
     }
     if (all(FileKind.word)) {
