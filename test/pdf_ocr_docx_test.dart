@@ -210,5 +210,11 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     // القراءة الثانية ما بيها بنود (أو فشلت): الجدول ما يتغير
     final again = aiTextToSections(text);
     expect(applyItemGrades(again, const []), 0);
+    // القراءة الثانية غلطت بالرقم نفسه (٥ انقرت ٠، مثل الي صار بالفحص الحقيقي): ما نغيّر، بس الصفحة تنعلّم
+    const right = '| التفاصيل | الدرجة |\n| --- | --- |\n| ثالثا. بند | ٥ |\n| رابعا. بند | ١٠ |\n| خامسا. بند | ٥ |';
+    final r = aiTextToSections(right);
+    final doubt = applyItemGrades(r, [('ثالثا. بند', '٠'), ('رابعا. بند', '١٠'), ('خامسا. بند', '٠')]);
+    expect(r.firstWhere((s) => s.table.isNotEmpty).table.map((x) => x[1]).toList(), ['الدرجة', '٥', '١٠', '٥']);
+    expect(doubt, 2, reason: 'اختلافين ينحسبون حتى الصفحة تنعلّم للمراجعة');
   });
 }

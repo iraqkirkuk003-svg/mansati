@@ -232,9 +232,13 @@ int applyItemGrades(List<DocxSection> secs, List<(String, String)> verified) {
       }
     }
     String cell(List<String> r, int c) => c < r.length ? r[c].trim() : '';
-    for (var i = 0; i < tb.length; i++) {
+    // الدرجات مثل ما انقرت أول مرة (المقارنة عليها، مو على الي تصلّح بهالدور)
+    final orig = [for (final r in tb) _digitsKey(cell(r, gradeCol))];
+    final itemRows = [for (var i = 1; i < tb.length; i++) if (itemMarker(cell(tb[i], textCol)) != null) i];
+    final fixed = <int, String>{}; // صف البند ← الدرجة الجديدة
+    for (var n = 0; n < itemRows.length; n++) {
+      final i = itemRows[n];
       final m = itemMarker(cell(tb[i], textCol));
-      if (m == null) continue;
       // البند الجاي بالقراءة الثانية بنفس العلامة (نسمح بتجاوز ٣ لو القراءة الثانية زادت/نقصت بند)
       var k = wi;
       while (k < want.length && k < wi + 4 && want[k].$1 != m) {
@@ -243,25 +247,40 @@ int applyItemGrades(List<DocxSection> secs, List<(String, String)> verified) {
       if (k >= want.length || want[k].$1 != m) continue;
       wi = k + 1;
       final g = want[k].$2;
-      if (g.isEmpty || !_numCell(g)) continue;
+      if (g.isEmpty || !_numCell(g) || _digitsKey(g) == orig[i]) continue;
+      // انزياح بس: الدرجة الصحيحة لازم تكون مكتوبة بصف قريب (البند الي قبله لحد البند الي بعده وتكملته).
+      // رقم ما موجود قريب = القراءتين مختلفات بالرقم نفسه: ما نغيّر، بس الصفحة تنعلّم للمراجعة.
+      final from = n > 0 ? itemRows[n - 1] : 1;
+      final to = n + 2 < itemRows.length ? itemRows[n + 2] - 1 : tb.length - 1;
+      final near = [for (var j = from; j <= to; j++) if (j != i) orig[j]].contains(_digitsKey(g));
+      fixes++;
+      if (!near) continue;
       final r = tb[i];
       while (r.length <= gradeCol) {
         r.add('');
       }
-      if (_digitsKey(r[gradeCol]) != _digitsKey(g)) {
-        r[gradeCol] = g;
-        fixes++;
-      }
-      // سطور التكملة تحت البند: الدرجة المنزاحة تنشال
-      for (var j = i + 1; j < tb.length && itemMarker(cell(tb[j], textCol)) == null; j++) {
+      r[gradeCol] = g;
+      fixed[i] = _digitsKey(g);
+    }
+    // سطور التكملة (بلا علامة): رقمها الي انتقل لبند قريب تصلّح = منزاح، ينشال
+    for (var n = 0; n < itemRows.length; n++) {
+      final i = itemRows[n];
+      final end = n + 1 < itemRows.length ? itemRows[n + 1] : tb.length;
+      final moved = {
+        for (var x = n - 2; x <= n + 2; x++)
+          if (x >= 0 && x < itemRows.length && fixed.containsKey(itemRows[x])) fixed[itemRows[x]]!,
+      };
+      if (moved.isEmpty) continue;
+      for (var j = i + 1; j < end; j++) {
         final cont = tb[j];
         final others = [for (var c = 0; c < cont.length; c++) if (c != textCol && c != gradeCol && cont[c].trim().isNotEmpty) c];
-        if (others.isEmpty && cell(cont, gradeCol).isNotEmpty && _numCell(cont[gradeCol])) {
+        if (others.isEmpty && moved.contains(orig[j]) && _numCell(cell(cont, gradeCol))) {
           cont[gradeCol] = '';
           fixes++;
         }
       }
     }
+    // صفوف قبل أول بند (تكملة بند من الصفحة/الجدول السابق) ما نلمسها
   }
   return fixes;
 }
