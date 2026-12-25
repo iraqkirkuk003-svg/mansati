@@ -1,0 +1,409 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/archive/archive_store.dart';
+import '../../core/archive/archive_text.dart';
+import '../../core/archive/folder_refs.dart';
+import '../../core/archive/folder_refs_import.dart';
+import '../../core/errors.dart';
+import '../common/pick.dart';
+import '../common/ui.dart';
+import 'archive_ctx.dart';
+
+/// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
+class FolderRefsPanel extends StatefulWidget {
+  const FolderRefsPanel({super.key, required this.ctx, this.yearId});
+  final ArchiveCtx ctx;
+  final String? yearId;
+  @override
+  State<FolderRefsPanel> createState() => _FolderRefsPanelState();
+}
+
+class _FolderRefsPanelState extends State<FolderRefsPanel> {
+  @override
+  Widget build(BuildContext context) {
+    final refs = folderRefsOf(widget.ctx.store);
+    return FormGroup(
+      title: 'مرجع الأضابير لكل قسم',
+      icon: Icons.playlist_add_check_rounded,
+      subtitle: 'قائمة أضابير كل قسم (الاسم والرقم) تنحفظ مرة وحدة لكل السنين: بكل سنة جديدة الأقسام وأضابيرها تنعمل وحدها، '
+          'وبزر القسم تنضاف الناقصة. الموجودة ما تتغير.',
+      trailing: FilledButton.tonalIcon(
+        key: const Key('refs_import'),
+        icon: const Icon(Icons.upload_file_rounded),
+        label: const Text('من ملف'),
+        onPressed: () async {
+          await importFolderRefs(context, widget.ctx, yearId: widget.yearId);
+          if (mounted) setState(() {});
+        },
+      ),
+      children: [
+        if (refs.isEmpty)
+          Text('ما اكو مرجع بعد. اختار ملف (وورد، إكسل، صورة أو PDF) بي جدول الأضابير: اسمها ورقمها.',
+              style: Theme.of(context).textTheme.bodySmall),
+        for (final e in refs.entries)
+          ListTile(
+            key: Key('refs_section_${e.key}'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.apartment_rounded),
+            title: Text(e.key),
+            subtitle: Text('${e.value.length} اضبارة بالمرجع'),
+            trailing: const Icon(Icons.edit_rounded),
+            onTap: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => FolderRefsEditScreen(
+                    ctx: widget.ctx,
+                    yearId: widget.yearId,
+                    replace: true,
+                    groups: [(e.key, [for (final r in e.value) ParsedFolderRef(e.key, FolderRef(r.name, r.number))])],
+                  ),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// يختار ملف ويقراه، ويفتح شاشة المراجعة. [section] = القسم إذا فتحتها من القسم نفسه.
+Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? section, String? yearId}) async {
+  final picked = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['xlsx', 'xls', 'docx', 'csv', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic'],
+    dialogTitle: 'ملف بي قائمة الأضابير (اسم ورقم)',
+  );
+  final p = picked.firstOrNull;
+  if (p == null || !context.mounted) return;
+  final bytes = await p.readAsBytes();
+  // نسخة مؤقتة (بعض الأجهزة ما تعطي مسار، والـ PDF يحتاج مسار)
+  final tmp = File('${Directory.systemTemp.path}${Platform.pathSeparator}refs_${DateTime.now().microsecondsSinceEpoch}_${safeName(p.name)}');
+  await tmp.writeAsBytes(bytes);
+  if (!context.mounted) return;
+  final rows = await runTask(context, 'قراءة الأضابير من «${p.name}»', allowBackground: false, (task) async {
+    return folderRefsFromFile(p.name, bytes, path: tmp.path, progress: (f, t) {
+      task.check();
+      task.fraction(f, t);
+    });
+  });
+  if (rows == null || !context.mounted) return;
+  if (rows.isEmpty) {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ما لگيت أضابير بالملف'),
+        content: const Text('لازم يكون بي جدول: عمود لاسم الاضبارة وعمود لرقمها (مثل «رقم الاضبارة» و«اسم الاضبارة»).'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+      ),
+    );
+    return;
+  }
+  // مجموعات حسب عمود القسم بالملف (إذا ماكو: قسم وحد، اسمه من القسم الي فتحت منه أو تكتبه)
+  final groups = <(String, List<ParsedFolderRef>)>[];
+  for (final r in rows) {
+    final name = r.section.isNotEmpty ? r.section : (section ?? '');
+    final g = groups.where((x) => arabicKey(x.$1) == arabicKey(name)).firstOrNull;
+    if (g == null) {
+      groups.add((name, [r]));
+    } else {
+      g.$2.add(r);
+    }
+  }
+  await Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => FolderRefsEditScreen(ctx: c, groups: groups, yearId: yearId, source: p.name)),
+  );
+}
+
+class _Row {
+  _Row(String name, String number, this.note)
+      : name = TextEditingController(text: name),
+        number = TextEditingController(text: rtlNumber(number));
+  final TextEditingController name, number;
+  String note;
+  bool on = true;
+}
+
+class _Group {
+  _Group(String section, this.rows) : section = TextEditingController(text: section);
+  final TextEditingController section;
+  final List<_Row> rows;
+}
+
+/// مراجعة قبل الحفظ: كل اضبارة باسمها ورقمها (تنعدل أو تنشال)، واسم قسمها.
+/// [replace]: تعديل مرجع موجود (القائمة تبدّله)؛ وإلا استيراد (يندمج: الجديد ينضاف، ونفس الرقم ياخذ الاسم الجديد).
+class FolderRefsEditScreen extends StatefulWidget {
+  const FolderRefsEditScreen({super.key, required this.ctx, required this.groups, this.yearId, this.replace = false, this.source});
+  final ArchiveCtx ctx;
+  final List<(String, List<ParsedFolderRef>)> groups;
+  final String? yearId;
+  final bool replace;
+  final String? source;
+  @override
+  State<FolderRefsEditScreen> createState() => _FolderRefsEditScreenState();
+}
+
+class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
+  ArchiveStore get s => widget.ctx.store;
+  late final List<_Group> _groups = [
+    for (final (sec, rows) in widget.groups) _Group(sec, [for (final r in rows) _Row(r.ref.name, r.ref.number, r.note)]),
+  ];
+  late final _oldNames = [for (final g in widget.groups) g.$1];
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final g in _groups) {
+      g.section.dispose();
+      for (final r in g.rows) {
+        r.name.dispose();
+        r.number.dispose();
+      }
+    }
+    super.dispose();
+  }
+
+  List<String> get _knownSections {
+    final names = <String>{};
+    for (final x in s.sections) {
+      names.add(x.name);
+    }
+    names.addAll(folderRefsOf(s).keys);
+    return names.toList();
+  }
+
+  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  Future<void> _save() async {
+    // تدقيق: كل اضبارة مأشرة إلها اسم ورقم، وكل مجموعة إلها قسم، وماكو رقم مكرر
+    final seen = <String, String>{};
+    for (final g in _groups) {
+      final on = g.rows.where((r) => r.on).toList();
+      if (on.isEmpty) continue;
+      if (g.section.text.trim().isEmpty) {
+        _snack('اكتب اسم القسم');
+        return;
+      }
+      for (final r in on) {
+        final k = numberKey(r.number.text);
+        if (r.name.text.trim().isEmpty || k.isEmpty) {
+          _snack('اضبارة بلا ${r.name.text.trim().isEmpty ? 'اسم' : 'رقم'}: كمّلها أو شيل التأشير منها');
+          return;
+        }
+        if (seen.containsKey(k)) {
+          _snack('الرقم ${rtlNumber(r.number.text)} مكرر («${seen[k]}» و«${r.name.text.trim()}»)');
+          return;
+        }
+        seen[k] = r.name.text.trim();
+      }
+    }
+    setState(() => _saving = true);
+    try {
+      final saved = <String>[];
+      for (var gi = 0; gi < _groups.length; gi++) {
+        final g = _groups[gi];
+        final name = g.section.text.trim();
+        final list = [for (final r in g.rows) if (r.on) FolderRef(r.name.text.trim(), westernDigits(r.number.text.trim()))];
+        if (widget.replace) {
+          // القسم انعاد تسميته بالمرجع: القديم ينشال
+          final old = gi < _oldNames.length ? _oldNames[gi] : '';
+          if (old.isNotEmpty && arabicKey(old) != arabicKey(name)) setFolderRefs(s, old, []);
+          setFolderRefs(s, name, list);
+        } else {
+          if (list.isEmpty) continue;
+          final merged = [for (final r in folderRefsFor(s, name)) FolderRef(r.name, r.number)];
+          for (final r in list) {
+            final i = merged.indexWhere((m) => numberKey(m.number) == numberKey(r.number));
+            if (i >= 0) {
+              merged[i].name = r.name;
+            } else {
+              merged.add(r);
+            }
+          }
+          setFolderRefs(s, name, merged);
+        }
+        if (list.isNotEmpty) saved.add(name);
+      }
+      await s.save();
+      if (!mounted) return;
+      if (saved.isNotEmpty && s.years.isNotEmpty) await _offerApply(saved);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _snack(friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// بعد الحفظ: يضيف الأضابير الناقصة لسنة (الأقسام الناقصة تنعمل).
+  Future<void> _offerApply(List<String> sections) async {
+    var yearId = widget.yearId ?? s.years.first.id;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('انحفظ المرجع ✅'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('أضيف الأضابير الناقصة هسه لـ ${sections.length == 1 ? 'قسم «${sections.first}»' : '${sections.length} أقسام'} بسنة:'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: [
+              for (final y in s.years)
+                ChoiceChip(label: Text('${y.year}'), selected: y.id == yearId, onSelected: (_) => set(() => yearId = y.id)),
+            ]),
+            const SizedBox(height: 8),
+            Text('الموجودة ما تتغير. وكل سنة جديدة تضيفها تاخذ المرجع وحدها.', style: Theme.of(ctx).textTheme.bodySmall),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعدين')),
+            FilledButton(key: const Key('refs_apply'), onPressed: () => Navigator.pop(ctx, true), child: const Text('أضف')),
+          ],
+        ),
+      ),
+    );
+    if (go != true || !mounted) return;
+    final res = RefApplyResult();
+    for (final name in sections) {
+      var sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(name)).firstOrNull;
+      if (sec == null) {
+        sec = s.addSection(yearId, name);
+        res.addedSections.add(sec);
+      }
+      applyFolderRefs(s, sec, res);
+    }
+    if (!mounted) return;
+    await commitRefResult(context, widget.ctx, res);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final total = _groups.fold<int>(0, (n, g) => n + g.rows.where((r) => r.on).length);
+    final known = _knownSections;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.replace ? 'مرجع الأضابير' : 'مراجعة الأضابير المقروءة')),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+          child: FilledButton.icon(
+            key: const Key('refs_save'),
+            icon: const Icon(Icons.save_rounded),
+            label: Text('حفظ المرجع ($total اضبارة)'),
+            onPressed: _saving ? null : _save,
+          ),
+        ),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 24), children: [
+        if (widget.source != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('من «${widget.source}». راجعها: الي بيها ⚠ تحتاج تصحيح، والي ما تريدها شيل التأشير منها.',
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
+        for (var gi = 0; gi < _groups.length; gi++)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                TextField(
+                  key: Key('refs_group_section_$gi'),
+                  controller: _groups[gi].section,
+                  decoration: const InputDecoration(labelText: 'القسم', prefixIcon: Icon(Icons.apartment_rounded)),
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (known.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(spacing: 6, runSpacing: 4, children: [
+                      for (final k in known)
+                        ActionChip(
+                          label: Text(k),
+                          onPressed: () => setState(() => _groups[gi].section.text = k),
+                        ),
+                    ]),
+                  ),
+                const SizedBox(height: 8),
+                for (var ri = 0; ri < _groups[gi].rows.length; ri++) _rowTile(gi, ri, cs),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: Key('refs_add_row_$gi'),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('اضبارة'),
+                    onPressed: () => setState(() => _groups[gi].rows.add(_Row('', '', ''))),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget _rowTile(int gi, int ri, ColorScheme cs) {
+    final r = _groups[gi].rows[ri];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Checkbox(key: Key('refs_on_${gi}_$ri'), value: r.on, onChanged: (v) => setState(() => r.on = v ?? true)),
+          Expanded(
+            child: TextField(
+              key: Key('refs_name_${gi}_$ri'),
+              controller: r.name,
+              enabled: r.on,
+              decoration: const InputDecoration(labelText: 'اسم الاضبارة', isDense: true),
+              onChanged: (_) => setState(() => r.note = ''),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 104,
+            child: TextField(
+              key: Key('refs_number_${gi}_$ri'),
+              controller: r.number,
+              enabled: r.on,
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(labelText: 'الرقم', isDense: true),
+              onChanged: (_) => setState(() => r.note = ''),
+            ),
+          ),
+        ]),
+        if (r.note.isNotEmpty && r.on)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 48, top: 2),
+            child: Text('⚠ ${r.note}', style: TextStyle(color: cs.error, fontSize: 12)),
+          ),
+      ]),
+    );
+  }
+}
+
+/// يحفظ الأضابير الي انضافت من المرجع (سجلاتها والفهرس) ويبين النتيجة.
+Future<void> commitRefResult(BuildContext context, ArchiveCtx c, RefApplyResult res) async {
+  if (res.added.isNotEmpty || res.addedSections.isNotEmpty) {
+    await runWithProgress(context, 'جارٍ إضافة ${res.added.length} اضبارة…', () async {
+      await c.store.ensureFolders();
+      await c.commit(registers: res.added);
+    });
+  }
+  if (!context.mounted) return;
+  final lines = [
+    if (res.addedSections.isNotEmpty) 'انضاف ${res.addedSections.length} قسم: ${res.addedSections.map((x) => x.name).join('، ')}',
+    'انضافت ${res.added.length} اضبارة',
+    if (res.existing > 0) '${res.existing} موجودة من قبل (ما تغيّرت)',
+    if (res.skipped.isNotEmpty) 'ما انضافت ${res.skipped.length}:\n${res.skipped.join('\n')}',
+  ];
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('الأضابير من المرجع'),
+      content: SingleChildScrollView(child: Text(lines.join('\n'))),
+      actions: [TextButton(key: const Key('refs_result_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+    ),
+  );
+}

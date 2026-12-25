@@ -6,6 +6,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
+import 'folder_refs_ui.dart';
 import 'templates_ui.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
@@ -236,6 +237,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
               ),
           ],
         ),
+        FolderRefsPanel(ctx: widget.ctx, yearId: _year),
         FormGroup(
           title: 'الأقسام والاضبارات',
           icon: Icons.folder_copy_rounded,

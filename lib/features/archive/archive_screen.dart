@@ -7,12 +7,14 @@ import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
+import '../../core/archive/folder_refs.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
 import 'device_folder.dart';
+import 'folder_refs_ui.dart';
 import 'folder_screen.dart';
 import 'reference_screen.dart';
 
@@ -329,8 +331,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final y = int.tryParse(westernDigits(v ?? ''));
     if (y == null) return;
     await _run((s) => _yearId = s.addYear(y).id);
-    // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
     final c = _ctx!;
+    // مرجع الأضابير: أقسام السنة الجديدة وأضابيرها تنعمل وحدها
+    if (mounted) {
+      if (folderRefsOf(c.store).isNotEmpty && c.store.years.any((x) => x.id == _yearId && x.year == y)) {
+        final res = applyFolderRefsToYear(c.store, _yearId!);
+        await commitRefResult(context, c, res);
+        if (mounted) setState(() {});
+      }
+    }
+    // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
     for (final x in c.store.years.where((x) => x.id == _yearId)) {
       try {
         await writeIndex(c.store, x);
@@ -542,8 +552,34 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             title: const Text('إضافة اضبارة'),
             onTap: () => _addFolder(sec),
           ),
+          _refsTile(s, sec),
         ],
       ),
+    );
+  }
+
+  /// أضابير القسم من مرجعه (الناقصة بس)، أو استيراد مرجعه من ملف إذا ماكو.
+  Widget _refsTile(ArchiveStore s, ArchiveSection sec) {
+    final refs = folderRefsFor(s, sec.name);
+    final missing = refs.where((r) => s.folderByNumber(sec.yearId, r.number) == null).length;
+    return ListTile(
+      key: Key('archive_refs_${sec.name}'),
+      leading: const Icon(Icons.playlist_add_check_rounded),
+      title: Text(refs.isEmpty ? 'أضابير القسم من ملف (مرجع)' : 'إضافة الأضابير من المرجع'),
+      subtitle: Text(refs.isEmpty
+          ? 'وورد أو إكسل أو صورة أو PDF بي أسماء الأضابير وأرقامها'
+          : missing == 0
+              ? 'كل أضابير المرجع (${refs.length}) موجودة'
+              : '$missing ناقصة من ${refs.length} بالمرجع'),
+      onTap: () async {
+        if (refs.isEmpty) {
+          await importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId);
+        } else {
+          final res = applyFolderRefs(s, sec);
+          await commitRefResult(context, _ctx!, res);
+        }
+        if (mounted) setState(() {});
+      },
     );
   }
 
