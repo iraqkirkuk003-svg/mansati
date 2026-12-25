@@ -58,9 +58,15 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
 
   test('الذكاء يقرا كل صفحة: فقرات + جدول وورد حقيقي، والصفحة الي تفشل ملاحظة والباقي يكمل، والنسبة تتحرك', () async {
     translateNetWait = (_) => Duration.zero;
-    var page = 0;
+    var page = 0, verifies = 0;
     final client = MockClient((req) async {
       if (req.url.path.endsWith('/models')) return http.Response('{"data":[{"id":"${GroqClient.visionModels.first}"}]}', 200);
+      // التدقيق الثاني (صفحة بيها جدول): يرجّع نفس القراءة
+      final body = utf8.decode(req.bodyBytes);
+      if (body.contains('قراءة أولى')) {
+        verifies++;
+        return _ok('أسس تنظيم الفوج التجريبي\nيقوم الفوج بتنفيذ واجباته.\n| ت | الواجب | الملاحظات |\n| --- | --- | --- |\n| ١ | الحراسة | يومي |\n| ٢ | التدريب |  |');
+      }
       page++;
       if (page == 2) return http.Response('bad request', 400); // الصفحة الثانية تفشل (مو نت)
       return _ok('أسس تنظيم الفوج التجريبي\nيقوم الفوج بتنفيذ واجباته.\n| ت | الواجب | الملاحظات |\n| --- | --- | --- |\n| ١ | الحراسة | يومي |\n| ٢ | التدريب |  |');
@@ -80,6 +86,8 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     expect(tables.first.rows[1].map((c) => c.plainText.trim()).toList(), ['١', 'الحراسة', 'يومي']);
     expect(tables.first.rows[2].last.plainText.trim(), '', reason: 'الخلية الفارغة تبقى فارغة');
     expect(progress.where((p) => p.startsWith('قراءة الصفحة')).length, 3);
+    expect(verifies, 2, reason: 'كل صفحة بيها جدول تندقق مرة ثانية');
+    expect(text.contains('⚠'), isFalse, reason: 'التدقيق ما غيّر شي');
   });
 
   test('تحويل «PDF ← وورد» على PDF مخربط: ما يطلع صور ونص مخربط (يروح للذكاء، وبدونه رسالة واضحة)', () async {
@@ -144,6 +152,19 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
       '|تكملة بند سابق||',
       '|رابعا. بند طويل|١٠|',
       '|خامسا. بند ثاني|٥|',
+    ]);
+  });
+
+  test('سطور كلام الخلية الي انكتبت صفوف: تنضم لبندها، والبنود الجديدة تبقى', () {
+    const text = '| التفاصيل | الدرجة |\n| --- | --- |\n| رابعا. بند أول طويل | ١٠ |\n| تكملة البند الأول | |\n| على سطر ثالث | |\n'
+        '| خامسا. بند ثاني | ٥ |\n| (١) فرع أول | ٢ |\n| أ. فرع حرفي | ٢ |\n| البديلة. | |';
+    final table = aiTextToSections(text).firstWhere((s) => s.table.isNotEmpty).table;
+    expect(table.map((r) => r.join('|')).toList(), [
+      'التفاصيل|الدرجة',
+      'رابعا. بند أول طويل تكملة البند الأول على سطر ثالث|١٠',
+      'خامسا. بند ثاني|٥',
+      '(١) فرع أول|٢',
+      'أ. فرع حرفي البديلة.|٢',
     ]);
   });
 }

@@ -96,6 +96,7 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
   var fixes = 0;
   for (final s in out) {
     fixes += _attachLoneNumbers(s.table);
+    _joinContinuationLines(s.table);
   }
   onTableFixes?.call(fixes);
   // أعمدة متساوية بكل صفوف الجدول
@@ -155,6 +156,28 @@ int _attachLoneNumbers(List<List<String>> table) {
     fixes++;
   }
   return fixes;
+}
+
+/// بداية بند: «أولاً/ثانياً…/احد عشر»، «أ.» «ب-»، «(١)» «(أ)»، «١.» «٢-»، أو «*».
+final _itemStart = RegExp(r'^\s*(\*|[(\[]\s*[0-9٠-٩\u0621-\u064A]{1,3}\s*[)\]]|[0-9٠-٩]{1,3}\s*[.\-)]|[\u0621-\u064A]{1,2}\s*[.\-)]\s|'
+    r'(أ|ا)ولا|ثانيا|ثالثا|رابعا|خامسا|سادسا|سابعا|ثامنا|تاسعا|عاشرا|(أ|ا|إ)حد عشر|اثنا عشر|ثلاثة عشر|(أ|ا)ربعة عشر|خمسة عشر|ستة عشر|سبعة عشر|ثمانية عشر|تسعة عشر|عشرون)');
+
+/// الذكاء أحياناً يكتب كل سطر من كلام الخلية بصف لحاله. صف بيه كلام بخلية وحدة بس (بلا أرقام)،
+/// وما يبدي ببند جديد، وفوكه صف بيه كلام بنفس العمود = تكملة: ينضم للي فوكه.
+void _joinContinuationLines(List<List<String>> table) {
+  for (var i = 2; i < table.length; i++) {
+    final r = table[i];
+    final filled = [for (var c = 0; c < r.length; c++) if (r[c].trim().isNotEmpty) c];
+    if (filled.length != 1) continue;
+    final c = filled.single;
+    final v = r[c].trim();
+    if (_numCell(v) || _itemStart.hasMatch(v)) continue;
+    final p = table[i - 1];
+    if (c >= p.length || p[c].trim().isEmpty || _numCell(p[c])) continue;
+    p[c] = '${p[c].trimRight()} $v';
+    table.removeAt(i);
+    i--;
+  }
 }
 
 Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(

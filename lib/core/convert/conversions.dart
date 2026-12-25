@@ -66,12 +66,25 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
     try {
       // صفحة كثيفة (جداول بخط صغير): دقة أعلى (٢٥٠ نقطة، لحد ٢٦٠٠ بكسل) حتى الذكاء يقرا الأعمدة صح
       final png = (await pdfToPngs(path, pages: [i], dpi: 250)).first;
-      final text = await withNetRetry(() => readTextFromImage(ai, png, maxSide: 2600));
-      var fixes = 0;
-      final secs = aiTextToSections(text, newPage: i > 0, onTableFixes: (n) => fixes = n);
+      var text = await withNetRetry(() => readTextFromImage(ai, png, maxSide: 2600));
+      // صفحة بيها جدول: تدقيق ثاني (الدرجة ويه بندها، والأعمدة). إذا غيّر درجات، الصفحة تنعلّم للمراجعة
+      var verifyChanged = false;
+      if (RegExp(r'^\s*\|.*\|\s*$', multiLine: true).allMatches(text).length >= 3) {
+        try {
+          final checked = await withNetRetry(() => verifyTextFromImage(ai, png, text, maxSide: 2600));
+          if (RegExp(r'^\s*\|.*\|\s*$', multiLine: true).hasMatch(checked)) {
+            verifyChanged = _tableNumbers(checked) != _tableNumbers(text);
+            text = checked;
+          }
+        } catch (_) {
+          // التدقيق الثاني فشل: تبقى القراءة الأولى
+        }
+      }
+      var fixes = verifyChanged ? 1 : 0;
+      final secs = aiTextToSections(text, newPage: i > 0, onTableFixes: (n) => fixes += n);
       if (fixes > 0) {
         // الجدول انقرى بصفوف مزاحة وانصلح وحده: ينطلب تدقيق بالعين
-        secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) ويه الأصل: انصلح ترتيب $fixes صف'], newPage: i > 0));
+        secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) ويه الأصل${verifyChanged ? ' (التدقيق الثاني صحّح درجات)' : ''}'], newPage: i > 0));
         if (secs.length > 1) {
           final s1 = secs[1];
           secs[1] = DocxSection(heading: s1.heading, paragraphs: s1.paragraphs, table: s1.table);
@@ -96,6 +109,14 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
   }
   return buildDocx(sections: sections);
 }
+
+/// أرقام خلايا الجداول بالترتيب (لمقارنة قراءتين).
+String _tableNumbers(String text) => [
+      for (final l in text.split('\n'))
+        if (l.trim().startsWith('|'))
+          for (final c in l.split('|'))
+            if (RegExp(r'^\s*[0-9٠-٩۰-۹]+\s*$').hasMatch(c)) c.trim().replaceAllMapped(RegExp('[۰-۹]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x06F0 + 0x0660)),
+    ].join(',');
 
 /// PDF مصوّر (سكانر) ما بيه نص: نوجه للذكاء الاصطناعي.
 void _needText(List<String> pages) {
