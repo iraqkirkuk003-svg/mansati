@@ -68,6 +68,8 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
   }
 
   bool isRow(String l) => l.startsWith('|') && l.endsWith('|') && l.length > 1;
+  // الأرقام الفارسية (۰-۹) الي يكتبها الذكاء أحياناً ← نفس الأرقام العربية (٠-٩) حتى ما تختلط
+  text = text.replaceAllMapped(RegExp('[۰-۹]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x06F0 + 0x0660));
   for (final raw in text.replaceAll('\r', '').split('\n')) {
     final l = raw.trim();
     if (l.startsWith('```')) continue; // سياج ``` من الذكاء

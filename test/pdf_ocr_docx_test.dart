@@ -9,6 +9,8 @@ import 'package:nexa/core/convert/conversions.dart';
 import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
 import 'package:nexa/core/pdf/text_quality.dart';
+import 'package:nexa/core/convert/office_convert.dart';
+import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/translate/doc_translate.dart' show translateNetWait;
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
@@ -85,5 +87,29 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     if (GroqClient().hasKey) return; // بالـCI ماكو مفتاح بهالخطوة
     await expectLater(c.run([(name: 'مصور.pdf', path: pdfPath)]),
         throwsA(predicate((e) => '$e'.contains('مصوّر') && '$e'.contains('الذكاء'))));
+  });
+
+  test('جدول من الذكاء: عمود التفاصيل الطويلة عريض والأرقام ضيقة، ** تصير غامق، والأرقام الفارسية تتوحد', () async {
+    final rows = [
+      for (var i = 1; i <= 12; i++) '| ${'$i'} | البند التجريبي رقم $i: متابعة تنفيذ الواجبات اليومية وإدامة السجلات والوثائق الخاصة بالوحدة | ۱۰ |  |',
+    ];
+    final text = '**تصنيف تجريبي**\n**أسس تقييم تجريبية لوحدة (۵۰۰) درجة**\n| ت | التفاصيل | الدرجة المخصصة | الملاحظات |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n( ۲۳ - ۱ )';
+    final secs = aiTextToSections(text);
+    final docx = buildDocx(sections: secs);
+    Directory('build/test_out/pdf_layout').createSync(recursive: true);
+    File('build/test_out/pdf_layout/ocr_table.docx').writeAsBytesSync(docx);
+    final d = parseDocx(docx);
+    final all = d.plainText;
+    expect(all.contains('**'), isFalse, reason: 'النجوم تنشال');
+    expect(all.contains(RegExp('[۰-۹]')), isFalse, reason: 'ماكو أرقام فارسية');
+    expect(all, contains('٥٠٠'));
+    final firstPara = d.blocks.whereType<DocParagraph>().first;
+    expect(firstPara.plainText.trim(), 'تصنيف تجريبي');
+    expect(firstPara.runs.first.bold, isTrue);
+    final w = tableWidths(secs.firstWhere((s) => s.table.isNotEmpty).table, 4);
+    expect(w.reduce((a, b) => a + b), 9638);
+    expect(w[1], greaterThan(w[0] * 3), reason: 'التفاصيل أعرض بهواية من التسلسل');
+    expect(w[1], greaterThan(w[2] * 2));
+    expect(w.every((x) => x >= 560), isTrue);
   });
 }

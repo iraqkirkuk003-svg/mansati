@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -44,21 +45,58 @@ class DocxSection {
   final bool newPage;
 }
 
+/// نص من الذكاء بعلامات ماركداون: «**كلمة**» = غامق (وتنشال النجوم).
+(String, bool) _md(String s) {
+  final t = s.trim();
+  final whole = RegExp(r'^\*\*(.+)\*\*$').firstMatch(t);
+  if (whole != null && !whole[1]!.contains('**')) return (whole[1]!.trim(), true);
+  return (s.replaceAll('**', ''), false);
+}
+
+/// عرض كل عمود حسب طول الكلام بيه (عمود التفاصيل الطويلة عريض وأعمدة الأرقام ضيقة)، والمجموع عرض الصفحة.
+List<int> tableWidths(List<List<String>> table, int cols, {int total = 9638}) {
+  final weights = <double>[];
+  for (var c = 0; c < cols; c++) {
+    final lens = <int>[
+      for (var r = 0; r < table.length; r++)
+        if (c < table[r].length) _md(table[r][c]).$1.trim().length,
+    ]..sort();
+    // أطول كلام بالعمود (بدون الشواذ: ٩٠٪)، والعنوان ينلف فيحسب نصه
+    final p90 = lens.isEmpty ? 0 : lens[((lens.length - 1) * 0.9).floor()];
+    // عنوان العمود ينلف لسطرين، فنصه يكفي حد أدنى
+    final head = table.isNotEmpty && c < table.first.length ? _md(table.first[c]).$1.trim().length / 2 : 0;
+    weights.add(math.max(p90.toDouble(), head).clamp(4, 60).toDouble());
+  }
+  final sum = weights.fold<double>(0, (a, b) => a + b);
+  final w = [for (final x in weights) (total * x / sum).floor().clamp(560, total)];
+  // التصحيح حتى يبقى المجموع عرض الصفحة
+  final over = w.fold<int>(0, (a, b) => a + b) - total;
+  if (over != 0 && w.isNotEmpty) {
+    var big = 0;
+    for (var i = 1; i < w.length; i++) {
+      if (w[i] > w[big]) big = i;
+    }
+    w[big] = (w[big] - over).clamp(560, total);
+  }
+  return w;
+}
+
 void _writeTable(StringBuffer body, List<List<String>> table) {
   if (table.isNotEmpty) {
     final cols = table.fold<int>(0, (a, r) => r.length > a ? r.length : a);
     final rtl = table.any((r) => r.any((c) => c.trim().isNotEmpty && _isRtl(c)));
-    final colW = (9600 / (cols == 0 ? 1 : cols)).floor();
+    final widths = tableWidths(table, cols);
     body.write('<w:tbl><w:tblPr>${rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="5000" w:type="pct"/>'
         '<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((b) => '<w:$b w:val="single" w:sz="4" w:space="0" w:color="000000"/>').join()}</w:tblBorders>'
-        '</w:tblPr><w:tblGrid>${List.filled(cols, '<w:gridCol w:w="$colW"/>').join()}</w:tblGrid>');
+        '<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${widths.map((x) => '<w:gridCol w:w="$x"/>').join()}</w:tblGrid>');
     for (var r = 0; r < table.length; r++) {
       body.write('<w:tr>');
       for (var c = 0; c < cols; c++) {
-        final v = c < table[r].length ? table[r][c] : '';
-        body.write('<w:tc><w:tcPr><w:tcW w:w="$colW" w:type="dxa"/>'
+        final (v, bold) = _md(c < table[r].length ? table[r][c] : '');
+        // الكلام الطويل يبدي من بداية الخلية، والقصير (أرقام، درجات) بالنص
+        body.write('<w:tc><w:tcPr><w:tcW w:w="${widths[c]}" w:type="dxa"/>'
             '${r == 0 ? '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>' : ''}</w:tcPr>'
-            '${_para(v, bold: r == 0, center: true, sizeHalfPt: 22)}</w:tc>');
+            '${_para(v, bold: bold || r == 0, center: r == 0 || v.trim().length <= 14, sizeHalfPt: 22)}</w:tc>');
       }
       body.write('</w:tr>');
     }
@@ -84,7 +122,9 @@ Uint8List buildDocx({
     if (sec.newPage) body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
     if (sec.heading.isNotEmpty) body.write(_para(sec.heading, bold: true, sizeHalfPt: 28));
     for (final p in sec.paragraphs) {
-      body.write(_para(p));
+      // سطر غامق كامل من الذكاء (**سري**، العنوان): غامق، وإذا قصير بالنص
+      final (v, bold) = _md(p);
+      body.write(_para(v, bold: bold, center: bold && v.trim().length <= 90));
     }
     _writeTable(body, sec.table);
   }
