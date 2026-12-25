@@ -1,7 +1,11 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:pdfrx/pdfrx.dart';
+
+import '../pdf/pdf_edit.dart' show loadLayoutChars;
+import '../pdf/pdf_layout.dart' show LayoutLine, buildLines;
 
 /// أدوات PDF (تشتغل على الجهاز بمحرك PDFium، بالهاتف واللابتوب).
 
@@ -96,13 +100,46 @@ Future<List<Uint8List>> pdfToPngs(String path, {List<int>? pages, double dpi = 1
   });
 }
 
-/// نص كل الصفحات (صفحة بصفحة).
+/// نص كل الصفحات (صفحة بصفحة)، بترتيب القراءة: كل سطر بالصفحة سطر، وخلايا الجدول بنفس السطر
+/// تفصلها Tab (من اليمين لليسار للعربي). الحروف تمر بنفس تصحيح العربي الي بتحليل الصفحة
+/// (شكل «لا» المدموج الي برامج مثل ليبر أوفيس تقسمه بالعكس: «االسم» ← «الاسم»).
 Future<List<String>> pdfToText(String path) {
   return _withDocs([path], (docs) async {
     final out = <String>[];
-    for (final p in docs.first.pages) {
-      out.add((await p.loadStructuredText(ensureLoaded: true)).fullText);
+    for (var i = 0; i < docs.first.pages.length; i++) {
+      final data = await loadLayoutChars(docs.first, i);
+      out.add(layoutText(buildLines(data.chars)));
     }
     return out;
   });
+}
+
+/// أسطر التحليل ← نص: المقاطع الي بنفس الارتفاع (خلايا صف) سطر واحد بينها Tab.
+String layoutText(List<LayoutLine> lines) {
+  final rows = <List<LayoutLine>>[];
+  for (final l in [...lines]..sort((a, b) => a.rect.top.compareTo(b.rect.top))) {
+    final cy = (l.rect.top + l.rect.bottom) / 2;
+    List<LayoutLine>? row;
+    for (final r in rows.reversed) {
+      final top = r.map((x) => x.rect.top).reduce(math.min), bottom = r.map((x) => x.rect.bottom).reduce(math.max);
+      if (cy > top && cy < bottom) {
+        row = r;
+        break;
+      }
+      if (bottom < l.rect.top - 2) break;
+    }
+    if (row == null) {
+      rows.add([l]);
+    } else {
+      row.add(l);
+    }
+  }
+  return [
+    for (final r in rows)
+      () {
+        final rtl = r.where((x) => x.rtl).length * 2 >= r.length;
+        r.sort((a, b) => rtl ? b.rect.right.compareTo(a.rect.right) : a.rect.left.compareTo(b.rect.left));
+        return r.map((x) => x.text).join('\t');
+      }(),
+  ].join('\n');
 }

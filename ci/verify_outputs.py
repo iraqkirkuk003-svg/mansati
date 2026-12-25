@@ -180,6 +180,14 @@ if mf.exists():
                 print('matrix', 'OK' if good else 'FAIL', name, sizes)
                 failures += 0 if good else 1
                 continue
+            # PDF ← صور: صورة لكل صفحة، لازم تنفتح وبيها رسم (مو فارغة)
+            if f.suffix == '.png':
+                from PIL import Image
+                im = Image.open(f).convert('L')
+                good = im.width > 300 and im.height > 300 and im.getextrema()[0] < 128
+                print('matrix', 'OK' if good else 'FAIL', name, im.size)
+                failures += 0 if good else 1
+                continue
             text, rtl = output_text(f)
             hay = norm(text)
             rev = hay[::-1]
