@@ -100,21 +100,34 @@ List<LayoutLine> buildLines(List<LayoutCharData> chars) {
   }
 
   LayoutCharData? prev;
+  // حدود السطر الحالي أفقياً: الفجوة تنقاس من طرف السطر كله مو من آخر حرف بس، لأن بعض البرامج
+  // تكتب حروف الكلمة العربية بترتيب مو مرتب (LibreOffice يبدّل حرفين)، فآخر حرف مو دائماً على الطرف
+  var curL = double.infinity, curR = double.negativeInfinity;
   for (final c in chars) {
     if (c.code == _lineBreak) {
       flush();
       prev = null;
+      curL = double.infinity;
+      curR = double.negativeInfinity;
       continue;
     }
     final inkC = c.r > c.l && c.code != 0x20;
     if (prev != null && inkC) {
       final h = math.max(prev.size, c.size).clamp(1.0, 200.0);
-      final gap = c.l > prev.r ? c.l - prev.r : (prev.l > c.r ? prev.l - c.r : 0.0);
+      final gap = c.l > curR ? c.l - curR : (curL > c.r ? curL - c.r : 0.0);
       final dy = ((c.t + c.b) / 2 - (prev.t + prev.b) / 2).abs();
-      if (gap > h * 1.2 || dy > h * 0.7) flush();
+      if (gap > h * 1.2 || dy > h * 0.7) {
+        flush();
+        curL = double.infinity;
+        curR = double.negativeInfinity;
+      }
     }
     cur.add(c);
-    if (inkC) prev = c;
+    if (inkC) {
+      prev = c;
+      curL = math.min(curL, c.l);
+      curR = math.max(curR, c.r);
+    }
   }
   flush();
   return out;

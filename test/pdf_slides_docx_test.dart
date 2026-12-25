@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/convert/pdf_to_docx.dart';
 import 'package:nexa/core/edit/docx_edit.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:nexa/core/pdf/pdf_edit.dart' show LayoutCharData, dropInnerZeroWidth;
+import 'package:nexa/core/pdf/pdf_layout.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 /// PDF شرائح عرض (عريض 960×540، صور جنب بعض وكلام جنب الصور) ← وورد:
@@ -77,5 +79,28 @@ void main() {
     expect(ex, contains('Caption changed'));
     expect(ex.contains('Caption under the picture'), isFalse);
     expect('<wp:anchor '.allMatches(ex).length, '<wp:anchor '.allMatches(xml).length, reason: 'الصور والمربعات كلها باقية');
+  });
+
+  test('حروف LibreOffice العربية: الفراغ بلا عرض جوه الحرف ينشال، والحرفين المتبدلين ما يكسرون السطر', () {
+    // نفس أرقام pdfium لعنوان «عنوان تجريبي للشريحة» (30 نقطة) بالملف الوهمي
+    LayoutCharData ch(int code, double l, double r, double t, double b) =>
+        (code: code, l: l, t: t, r: r, b: b, size: 30, bold: true, color: 0xFF960000);
+    final cs = <LayoutCharData>[
+      ch(0x639, 735.6, 751.9, 62.3, 80), ch(0x646, 725.6, 736.9, 58, 80), ch(0x648, 717.3, 728.5, 65.4, 85), ch(0x627, 712.5, 715.7, 52.6, 80),
+      ch(0x646, 692.4, 708.2, 58.3, 80), ch(0x20, 690.8, 690.8, 73.5, 73.5), // فراغ حقيقي بين كلمتين (بالفجوة)
+      ch(0x62a, 672.2, 681.9, 55.8, 80), ch(0x62c, 654.9, 673.3, 62.1, 85), ch(0x631, 642.5, 655.8, 66.2, 80.9),
+      ch(0x20, 629.8, 629.8, 73.8, 73.8), // فراغ بلا عرض جوه «ب»
+      ch(0x64a, 603.2, 623.1, 67.5, 80.5), ch(0x628, 622.0, 633.3, 62.7, 79.5), ch(0x64a, 633.2, 641.3, 76.8, 81.3), // الياءين متبدلين
+      ch(0x20, 593.2, 601.5, 73.5, 73.5),
+      ch(0x644, 585.5, 592.8, 52.9, 80), ch(0x644, 576.7, 586.2, 52.9, 80), ch(0x634, 559.0, 577.8, 58.8, 80), ch(0x631, 546.7, 560.1, 66.2, 80.9),
+      ch(0x20, 534.0, 534.0, 73.8, 73.8), // فراغ بلا عرض جوه «ح»
+      ch(0x64a, 537.4, 545.6, 76.8, 81.3), ch(0x62d, 519.0, 537.5, 62.1, 73.5), ch(0x629, 508.7, 520.0, 55.3, 80),
+    ];
+    final kept = dropInnerZeroWidth(cs);
+    expect(cs.length - kept.length, 2, reason: 'بس الفراغين الي جوه الحروف');
+    expect(kept.where((c) => c.code == 0x20 && c.l == 690.8), isNotEmpty, reason: 'الفراغ بين الكلمتين يبقى');
+    final lines = buildLines(kept);
+    expect(lines.length, 1, reason: 'سطر واحد مو اثنين');
+    expect(lines.single.text, 'عنوان تجريبي للشريحة');
   });
 }

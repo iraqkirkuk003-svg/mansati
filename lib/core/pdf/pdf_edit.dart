@@ -991,7 +991,7 @@ Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutCh
       final rect = g.rectToDisplay(l.value, math.min(b.value, t.value), r.value, math.max(b.value, t.value));
       out.add((code: c, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom, size: size, bold: bold, color: color));
     }
-    return (width: g.displayWidth, height: g.displayHeight, chars: out);
+    return (width: g.displayWidth, height: g.displayHeight, chars: dropInnerZeroWidth(out));
   } finally {
     calloc.free(l);
     calloc.free(r);
@@ -1003,4 +1003,31 @@ Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutCh
     p.FPDFText_ClosePage(tp);
     p.FPDF_ClosePage(page);
   }
+}
+
+/// بعض البرامج (مثل LibreOffice بالعربي) تكتب حروف فارغة بلا عرض (cid بلا معنى) جوه كلمة عربية:
+/// تنقرا فراغ وتكسر الكلمة («تجري بي») أو تفصل السطر. الحرف الفارغ/المجهول الي عرضه صفر
+/// ونازل جوه حرف جاره ينشال؛ الفراغ الحقيقي بين كلمتين عرضه موجود أو يكون بالفجوة مو جوه حرف.
+List<LayoutCharData> dropInnerZeroWidth(List<LayoutCharData> cs) {
+  bool blankish(int c) => c == 0x20 || c == 0xA0 || c == 0xFFFD || (c >= 0xE000 && c <= 0xF8FF) || c == 0x200B;
+  bool ink(LayoutCharData c) => c.code != 0x0A && !blankish(c.code) && c.r > c.l;
+  final out = <LayoutCharData>[];
+  for (var i = 0; i < cs.length; i++) {
+    final c = cs[i];
+    if (c.code != 0x0A && blankish(c.code) && (c.r - c.l) < math.max(0.3, c.size * 0.05)) {
+      final x = (c.l + c.r) / 2;
+      var inside = false;
+      for (var j = math.max(0, i - 3); j <= math.min(cs.length - 1, i + 3) && !inside; j++) {
+        final o = cs[j];
+        if (j == i || !ink(o)) continue;
+        // الحرف الفارغ صندوقه خط (ارتفاعه صفر عند السطر): يكفي يكون ضمن ارتفاع جاره تقريباً
+        final cy = (c.t + c.b) / 2, tol = o.size * 0.3;
+        final vert = cy >= o.t - tol && cy <= o.b + tol;
+        inside = vert && x > o.l + 0.5 && x < o.r - 0.5;
+      }
+      if (inside) continue;
+    }
+    out.add(c);
+  }
+  return out;
 }
