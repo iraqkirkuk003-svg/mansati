@@ -41,6 +41,8 @@ void main() {
   test('بوربوينت ← كل الصيغ', () => runAll('matrix_source.pptx', FileKind.powerpoint, [fx('matrix_source.pptx')]));
   test('CSV ← كل الصيغ', () => runAll('matrix_source.csv', FileKind.csv, [fx('matrix_source.csv')]));
   test('نص ← كل الصيغ', () => runAll('matrix_source.txt', FileKind.text, [fx('matrix_source.txt')]));
+  // PDF حقيقي من برنامج ثاني (LibreOffice حوّل matrix_source.docx): عربي وإنجليزي وجدول
+  test('PDF ← كل الصيغ', () => runAll('matrix_source.pdf', FileKind.pdf, [fx('matrix_source.pdf')]));
   test('صور ← PDF (ثلاث طرق)', () async {
     final dir = Directory.systemTemp.createTempSync('imgs');
     final files = <ConvInput>[];

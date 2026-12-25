@@ -81,6 +81,9 @@ def num_variants(v):
     return out
 
 def source_cells(src, sheet=None):
+    # matrix_source.pdf انعمل من matrix_source.docx (LibreOffice): نفس المحتوى
+    if src == 'matrix_source.pdf':
+        src = 'matrix_source.docx'
     p = pathlib.Path('test/fixtures') / src
     if src.endswith('.xlsx'):
         wb = openpyxl.load_workbook(p)
@@ -187,7 +190,8 @@ if mf.exists():
             for cell in cells:
                 # PDF: النص المستخرج منه يرتّب الرموز المحايدة (/ : ( ) حسب اتجاه السطر،
                 # فنفحص كل كلمة ورقم موجود بالخلية (الحروف والأرقام نفسها لازم تكون كاملة)
-                if f.suffix != '.pdf':
+                # والمصدر PDF: الخلية الطويلة ممكن تنلف بسطور، فنفحص كلمة كلمة هم
+                if f.suffix != '.pdf' and not src.endswith('.pdf'):
                     words = [cell]
                 else:
                     words = []
@@ -204,7 +208,7 @@ if mf.exists():
                     # PDF: الخلية الطويلة تنلف على أكثر من سطر، فكل كلمة لازم تكون مرسومة كاملة
                     # (نقبلها كلمة كلمة بس إذا كل كلماتها حرفين أو أكثر)
                     ws = w.split()
-                    if f.suffix == '.pdf' and len(ws) > 1 and all(len(x) >= 2 for x in ws) and all(found(x) for x in ws):
+                    if (f.suffix == '.pdf' or src.endswith('.pdf')) and len(ws) > 1 and all(len(x) >= 2 for x in ws) and all(found(x) for x in ws):
                         continue
                     missing.append(w)
             arabic = any(re.search('[\u0600-\u06FF]', c) for c in source_cells(src))
