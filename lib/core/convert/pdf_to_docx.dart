@@ -94,16 +94,22 @@ Future<Uint8List?> pdfToRichDocx(String path, {double scale = 2.0}) async {
 /// (العربي من اليمين)، وما تطلع برة الصفحة. المسافة بين الأسطر مثل الأصل.
 RichPara _boxPara(LayoutPara p, double pageW) {
   final r = p.rect;
-  final w = math.min(pageW, r.width * 1.12 + 6);
+  final n = p.lines.length;
+  // سطر واحد: عرض زايد هواية من جهة ما يكبر الكلام (المربع بلا خلفية ولا حدود فما يبين)، حتى ما ينكسر
+  // ببرنامج ما يحترم «بلا التفاف». عدة أسطر: قريب من الأصل حتى الأسطر تنكسر بنفس الأماكن.
+  var w = n == 1 ? r.width * 1.4 + p.size * 2 : r.width * 1.12 + 6;
   final double x;
   if (p.align == LayoutAlign.center) {
+    w = math.min(w, 2 * math.min(r.cx, pageW - r.cx));
     x = r.cx - w / 2;
   } else if (p.rtl) {
+    w = math.min(w, r.right);
     x = r.right - w;
   } else {
+    w = math.min(w, pageW - r.left);
     x = r.left;
   }
-  final n = p.lines.length;
+  w = math.max(w, r.width);
   final gap = n > 1 ? (p.lines.last.rect.top - p.lines.first.rect.top) / (n - 1) : null;
   return RichPara(p.text,
       size: p.size,
@@ -114,5 +120,5 @@ RichPara _boxPara(LayoutPara p, double pageW) {
       center: p.align == LayoutAlign.center,
       lineGap: gap != null && gap > p.size * 0.9 ? gap : null,
       singleLine: n == 1,
-      box: (x.clamp(0.0, pageW - w), r.top, w, r.height));
+      box: (x, r.top, w, r.height));
 }
