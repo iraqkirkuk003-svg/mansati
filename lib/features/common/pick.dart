@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -9,6 +10,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/errors.dart';
 import '../../core/work/background_work.dart';
+import 'task_hub.dart';
 
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
@@ -207,6 +209,7 @@ class ProgressTask {
   final text = ValueNotifier<String>('');
   bool _cancelled = false;
   bool get cancelled => _cancelled;
+  VoidCallback? _onCancel;
 
   /// [done] من [total] + سطر يوضح شنو يصير هسه.
   void update(int done, int total, [String? what]) {
@@ -220,99 +223,148 @@ class ProgressTask {
     if (what != null) text.value = what;
   }
 
+  /// إلغاء: العملية تنتهي هسه (والخطوة الي بنصها توكف بأول فحص وناتجها ينرمى).
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _onCancel?.call();
+  }
+
   /// ينادى بين الخطوات: إذا المستخدم ألغى يوقف الشغل هنا.
   void check() {
     if (_cancelled) throw TaskCancelled();
   }
 }
 
-/// مثل [runWithProgress] بس بشريط تقدّم ونسبة وزر إلغاء.
+final _cancelMark = Object();
+
+/// مثل [runWithProgress] بس بشريط تقدّم ونسبة وزر إلغاء وزر «بالخلفية».
 /// الشغل يحدّث التقدم بـ task.update وينادي task.check بين الخطوات.
-/// إذا انلغى يرجع null بدون رسالة خطأ.
+/// - الإلغاء فوري: البطاقة تنسكر بنفس اللحظة ويرجع null (الخطوة الي بنصها ناتجها ينرمى).
+/// - «بالخلفية»: البطاقة تنسكر والشغل يكمل، وتگدر تروح لأي قسم؛ شريط صغير بأسفل البرنامج يبين النسبة.
 Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(ProgressTask task) job,
-    {String cancelLabel = 'إلغاء', bool quietCancel = false}) async {
+    {String cancelLabel = 'إلغاء', bool quietCancel = false, bool allowBackground = true}) async {
   final task = ProgressTask();
-  final nav = Navigator.of(context, rootNavigator: true);
-  var open = true;
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => PopScope(
-      canPop: false,
-      child: AlertDialog(
-        title: Text(message),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ValueListenableBuilder<double?>(
-            valueListenable: task.value,
-            builder: (_, v, __) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              LinearProgressIndicator(value: v, minHeight: 6, borderRadius: BorderRadius.circular(4)),
-              const SizedBox(height: 6),
-              Text(v == null ? 'جارٍ العمل...' : '${(v * 100).round()}٪', textAlign: TextAlign.center),
-            ]),
-          ),
-          ValueListenableBuilder<String>(
-            valueListenable: task.text,
-            builder: (_, t, __) => t.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(t, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ),
-          ),
-        ]),
-        actions: [
-          StatefulBuilder(
-            builder: (ctx, setB) => TextButton(
-              key: const Key('task_cancel'),
-              onPressed: task.cancelled
-                  ? null
-                  : () => setB(() {
-                        task._cancelled = true;
-                        task.text.value = 'جارٍ الإيقاف بعد الخطوة الحالية...';
-                      }),
-              child: Text(cancelLabel),
-            ),
-          ),
-        ],
-      ),
-    ),
-  ).whenComplete(() => open = false);
+  final cancelGate = Completer<Object>();
+  task._onCancel = () {
+    if (!cancelGate.isCompleted) cancelGate.complete(_cancelMark);
+  };
+  NavigatorState? dialogNav;
+  var open = false;
+  late final HubTask hub;
+
   void close() {
     if (open) {
       open = false;
-      nav.pop();
+      dialogNav?.pop();
     }
   }
+
+  void showCard(BuildContext ctx) {
+    if (open || !ctx.mounted) return;
+    open = true;
+    dialogNav = Navigator.of(ctx, rootNavigator: true);
+    showDialog<void>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(message),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            ValueListenableBuilder<double?>(
+              valueListenable: task.value,
+              builder: (_, v, __) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                LinearProgressIndicator(value: v, minHeight: 6, borderRadius: BorderRadius.circular(4)),
+                const SizedBox(height: 6),
+                Text(v == null ? 'جارٍ العمل...' : '${(v * 100).round()}٪', textAlign: TextAlign.center),
+              ]),
+            ),
+            ValueListenableBuilder<String>(
+              valueListenable: task.text,
+              builder: (_, t, __) => t.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(t, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    ),
+            ),
+          ]),
+          actions: [
+            if (allowBackground)
+              TextButton.icon(
+                key: const Key('task_background'),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('بالخلفية'),
+                onPressed: () {
+                  hub.background = true;
+                  TaskHub.instance.changed();
+                  close();
+                  appMessengerKey.currentState?.showSnackBar(const SnackBar(
+                      content: Text('العملية تكمل بالخلفية: تگدر تشتغل بأي قسم، والنسبة بالشريط الي جوه. تضغط عليه ترجع البطاقة.')));
+                },
+              ),
+            TextButton(
+              key: const Key('task_cancel'),
+              onPressed: task.cancel,
+              child: Text(cancelLabel),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() => open = false);
+  }
+
+  hub = HubTask(message, task.value, task.text, task.cancel, () {
+    final c = appNavigatorKey.currentContext;
+    if (c == null) return;
+    hub.background = false;
+    TaskHub.instance.changed();
+    showCard(c);
+  });
+  TaskHub.instance.add(hub);
+  showCard(context);
 
   // يكمل بالخلفية (إشعار بالنسبة) لو طلعت من البرنامج أو طفت الشاشة
   void notify() => BackgroundWork.update(task.value.value, [if (task.value.value != null) '${(task.value.value! * 100).round()}٪', task.text.value].where((e) => e.isNotEmpty).join(' • '));
   task.value.addListener(notify);
   task.text.addListener(notify);
   await BackgroundWork.start(message);
+  Future<T>? running;
   try {
-    final T r;
+    final Object? r;
     try {
-      r = await job(task);
+      running = job(task);
+      r = await Future.any<Object?>([running, cancelGate.future]);
     } finally {
       task.value.removeListener(notify);
       task.text.removeListener(notify);
       await BackgroundWork.stop();
     }
+    if (identical(r, _cancelMark)) throw TaskCancelled();
+    final bg = hub.background;
     close();
-    return r;
+    TaskHub.instance.remove(hub);
+    if (bg) TaskHub.instance.markBackgroundDone();
+    return r as T;
   } on TaskCancelled {
+    // الخطوة الي بنصها تكمل لحد أول فحص؛ خطأها أو ناتجها ينرمى
+    running?.ignore();
     close();
-    if (context.mounted && !quietCancel) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أُلغيت العملية، ولم يتغيّر شيء.')));
+    TaskHub.instance.remove(hub);
+    if (!quietCancel) {
+      appMessengerKey.currentState?.showSnackBar(const SnackBar(content: Text('أُلغيت العملية، ولم يتغيّر شيء.')));
     }
     return null;
   } catch (e) {
     close();
-    if (context.mounted) {
+    TaskHub.instance.remove(hub);
+    final c = liveContext(context);
+    if (c != null && c.mounted) {
       await showDialog<void>(
-        context: context,
+        context: c,
         builder: (ctx) => AlertDialog(
-          title: const Text('حدث خطأ'),
+          title: Text(hub.background ? 'حدث خطأ: $message' : 'حدث خطأ'),
           content: Text(friendlyError(e)),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),

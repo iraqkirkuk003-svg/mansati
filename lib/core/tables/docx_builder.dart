@@ -153,7 +153,10 @@ Uint8List buildDocx({
 
 /// قطعة بملف وورد منسّق: فقرة أو صورة.
 sealed class RichBlock {
-  const RichBlock({this.spaceBefore = 0, this.center = false});
+  const RichBlock({this.spaceBefore = 0, this.center = false, this.box});
+
+  /// مكانها بالصفحة (يسار، فوك، عرض، ارتفاع بالنقاط): للصفحات المرسومة بمكانها (شرائح العرض)
+  final (double, double, double, double)? box;
 
   /// فراغ قبلها (نقاط)
   final double spaceBefore;
@@ -162,7 +165,15 @@ sealed class RichBlock {
 
 class RichPara extends RichBlock {
   const RichPara(this.text,
-      {this.size = 11, this.bold = false, this.color = 0xFF000000, this.boldPrefix = 0, this.heading = false, super.spaceBefore, super.center});
+      {this.size = 11,
+      this.bold = false,
+      this.color = 0xFF000000,
+      this.boldPrefix = 0,
+      this.heading = false,
+      this.lineGap,
+      super.spaceBefore,
+      super.center,
+      super.box});
   final String text;
   final double size;
   final bool bold;
@@ -171,10 +182,13 @@ class RichPara extends RichBlock {
   /// أول [boldPrefix] حرف عريض (مثل «ملاحظة:»)
   final int boldPrefix;
   final bool heading;
+
+  /// المسافة بين سطر وسطر بالأصل (نقاط)، null = عادي
+  final double? lineGap;
 }
 
 class RichImage extends RichBlock {
-  const RichImage(this.png, this.width, this.height, {super.spaceBefore, super.center});
+  const RichImage(this.png, this.width, this.height, {super.spaceBefore, super.center, super.box});
   final Uint8List png;
 
   /// بالنقاط
@@ -182,9 +196,13 @@ class RichImage extends RichBlock {
 }
 
 class RichPage {
-  RichPage(this.blocks, {this.width = 595.3, this.height = 841.9, this.margin = 56.7});
+  RichPage(this.blocks, {this.width = 595.3, this.height = 841.9, this.margin = 56.7, this.positioned = false});
   final List<RichBlock> blocks;
   final double width, height, margin;
+
+  /// كل شي بمكانه بالضبط (صور + مربعات نص قابلة للتعديل) بدل ما ينرصف تحت بعض:
+  /// شرائح العرض والصفحات الي بيها صور جنب الكلام، حتى الصفحة ما تنكسر لصفحتين.
+  final bool positioned;
 }
 
 String _hex(int argb) => (argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
@@ -197,6 +215,50 @@ String _richRun(String text, {required bool bold, required double size, required
       '<w:t xml:space="preserve">${_e(text)}</w:t></w:r>';
 }
 
+String _richParaXml(RichPara b, {required String pPrExtra, String lead = ''}) {
+  final text = outDigits(b.text);
+  final rtl = _isRtl(text);
+  final runs = StringBuffer(lead);
+  final k = b.boldPrefix.clamp(0, text.length);
+  if (k > 0 && !b.bold) {
+    runs.write(_richRun(text.substring(0, k), bold: true, size: b.size, color: b.color, rtl: rtl));
+    runs.write(_richRun(text.substring(k), bold: false, size: b.size, color: b.color, rtl: rtl));
+  } else {
+    runs.write(_richRun(text, bold: b.bold, size: b.size, color: b.color, rtl: rtl));
+  }
+  return '<w:p><w:pPr>$pPrExtra${rtl ? '<w:bidi/>' : '<w:bidi w:val="0"/>'}${b.center ? '<w:jc w:val="center"/>' : ''}</w:pPr>$runs</w:p>';
+}
+
+int _emu(double pt) => (pt * 12700).round();
+
+String _anchor(int id, (double, double, double, double) box, String graphic, {required bool behind, required int z}) {
+  final (x, y, w, h) = box;
+  final open = behind ? '<w:r>' : '<w:r><mc:AlternateContent><mc:Choice Requires="wps">';
+  final close = behind ? '</w:r>' : '</mc:Choice></mc:AlternateContent></w:r>';
+  return '$open<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="$z" '
+      'behindDoc="${behind ? 1 : 0}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+      '<wp:positionH relativeFrom="page"><wp:posOffset>${_emu(x)}</wp:posOffset></wp:positionH>'
+      '<wp:positionV relativeFrom="page"><wp:posOffset>${_emu(y)}</wp:posOffset></wp:positionV>'
+      '<wp:extent cx="${_emu(w)}" cy="${_emu(h)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+      '<wp:docPr id="$id" name="${behind ? 'صورة' : 'نص'} $id"/><wp:cNvGraphicFramePr/>$graphic</wp:anchor></w:drawing>$close';
+}
+
+String _picGraphic(int id, int imgNo, double w, double h) =>
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+    '<pic:nvPicPr><pic:cNvPr id="$id" name="image$imgNo.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+    '<pic:blipFill><a:blip r:embed="rIdImg$imgNo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${_emu(w)}" cy="${_emu(h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+    '</pic:pic></a:graphicData></a:graphic>';
+
+/// مربع نص (يتعدل بالوورد): بلا حدود وبلا خلفية، يكبر لتحت إذا الخط أعرض من الأصل.
+String _textBoxGraphic(double w, double h, String paras) =>
+    '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>'
+    '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${_emu(w)}" cy="${_emu(h)}"/></a:xfrm>'
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>'
+    '<wps:txbx><w:txbxContent>$paras</w:txbxContent></wps:txbx>'
+    '<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit/></wps:bodyPr>'
+    '</wps:wsp></a:graphicData></a:graphic>';
+
 /// ملف وورد بنفس شكل الصفحات: فقرات كاملة بحجمها وعرضها ولونها ومحاذاتها، والصور بمكانها،
 /// وكل صفحة تبدي بصفحة جديدة.
 Uint8List buildRichDocx(List<RichPage> pages) {
@@ -206,6 +268,29 @@ Uint8List buildRichDocx(List<RichPage> pages) {
   for (var pi = 0; pi < pages.length; pi++) {
     final pg = pages[pi];
     final textW = pg.width - 2 * pg.margin;
+    if (pg.positioned) {
+      // صفحة مرسومة: فقرة وحدة صغيرة بيها كل الصور ومربعات النص بمكانها من حافة الصفحة
+      final runs = StringBuffer();
+      var z = 1;
+      for (final b in pg.blocks) {
+        final box = b.box;
+        if (box == null) continue;
+        final id = 1000 * (pi + 1) + z;
+        switch (b) {
+          case RichImage():
+            media.add(('image${media.length + 1}.png', b.png));
+            runs.write(_anchor(id, box, _picGraphic(id, media.length, box.$3, box.$4), behind: true, z: z));
+          case RichPara():
+            _isRtl(b.text) ? anyRtl++ : anyLtr++;
+            final line = b.lineGap == null ? 'w:line="240" w:lineRule="auto"' : 'w:line="${(b.lineGap! * 20).round()}" w:lineRule="exact"';
+            final para = _richParaXml(b, pPrExtra: '<w:spacing w:before="0" w:after="0" $line/>');
+            runs.write(_anchor(id, box, _textBoxGraphic(box.$3, box.$4, para), behind: false, z: 100 + z));
+        }
+        z++;
+      }
+      body.write('<w:p><w:pPr>${pi > 0 ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>$runs</w:p>');
+      continue;
+    }
     var first = true;
     for (final b in pg.blocks) {
       final before = (b.spaceBefore.clamp(0, 36) * 20).round();
@@ -277,7 +362,9 @@ Uint8List buildRichDocx(List<RichPage> pages) {
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
       'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" '
+      'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" '
+      'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
       '<w:body>$body<w:sectPr><w:pgSz w:w="$tw" w:h="$th"/>'
       '<w:pgMar w:top="$mg" w:right="$mg" w:bottom="$mg" w:left="$mg" w:header="709" w:footer="709" w:gutter="0"/>'
       '${anyRtl > anyLtr ? '<w:bidi/>' : ''}</w:sectPr></w:body></w:document>');

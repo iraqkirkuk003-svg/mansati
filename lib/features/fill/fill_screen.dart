@@ -101,7 +101,7 @@ class _FillScreenState extends State<FillScreen> {
       }
       return files;
     });
-    if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتملت التعبئة ✅');
+    if (out != null) await deliverOutputs(context, out, title: 'اكتملت التعبئة ✅');
   }
 
   @override

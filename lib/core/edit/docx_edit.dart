@@ -16,12 +16,15 @@ class EditablePara {
 
 List<XmlElement> _paras(XmlDocument doc) {
   final body = descendantsNamed(doc, 'body').first;
-  return descendantsNamed(body, 'p').toList();
+  // فقرات بديل الإصدارات القديمة (Fallback) نسخة من مربع النص نفسه: ما تنحسب
+  return descendantsNamed(body, 'p').where((p) => !p.ancestors.whereType<XmlElement>().any((a) => a.localName == 'Fallback')).toList();
 }
 
 String _paraText(XmlElement p) {
   final sb = StringBuffer();
   for (final n in p.descendants.whereType<XmlElement>()) {
+    // نص مربع نص جوه الفقرة إله فقرات خاصة بي (تنعدل لحالها)، مو جزء من هالفقرة
+    if (n.ancestors.takeWhile((a) => a != p).whereType<XmlElement>().any((a) => a.localName == 'txbxContent' || a.localName == 'Fallback')) continue;
     switch (n.localName) {
       case 't':
         // نص محذوف بتتبع التغييرات ما نحسبه

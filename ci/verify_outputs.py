@@ -129,7 +129,11 @@ def output_text(f):
     if ext == '.docx':
         d = docx.Document(f)
         xml = zipfile.ZipFile(f).read('word/document.xml').decode('utf8')
-        t = [x.text for x in d.paragraphs] + [c.text for tb in d.tables for r in tb.rows for c in r.cells]
+        # كل الفقرات، حتى الي بمربعات النص (شرائح محوّلة)، بدون بديل الإصدارات القديمة
+        W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        t = [''.join(n.text or '' for n in p.iter(W + 't')) for p in d.element.body.iter(W + 'p')
+             if not any(a.tag.endswith('}Fallback') for a in p.iterancestors())]
+        t += [c.text for tb in d.tables for r in tb.rows for c in r.cells]
         return ' '.join(t), ('w:bidi' in xml or 'w:rtl' in xml)
     if ext == '.pptx':
         pr = pptx.Presentation(f)

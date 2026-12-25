@@ -103,7 +103,7 @@ class _BatchScreenState extends State<BatchScreen> {
       }
       return res;
     });
-    if (out != null && mounted) {
+    if (out != null) {
       await deliverOutputs(
         context,
         out,

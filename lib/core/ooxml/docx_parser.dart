@@ -117,6 +117,11 @@ List<DocBlock> _blocks(XmlElement container, OoxmlPackage pkg, Map<String, Strin
     switch (e.localName) {
       case 'p':
         out.add(_paragraph(e, pkg, rels));
+        // مربعات النص (شرائح عرض محوّلة، أو نص بمربع): فقراتها تنقرا بعد الفقرة الي بيها،
+        // وبديل الإصدارات القديمة (Fallback/VML) ما ينحسب حتى ما يتكرر
+        for (final box in _textBoxes(e)) {
+          out.addAll(_blocks(box, pkg, rels));
+        }
       case 'tbl':
         out.add(_table(e, pkg, rels));
       case 'sdt':
@@ -127,6 +132,17 @@ List<DocBlock> _blocks(XmlElement container, OoxmlPackage pkg, Map<String, Strin
     }
   }
   return out;
+}
+
+Iterable<XmlElement> _textBoxes(XmlElement e) sync* {
+  for (final c in e.childElements) {
+    if (c.localName == 'Fallback') continue;
+    if (c.localName == 'txbxContent') {
+      yield c;
+    } else {
+      yield* _textBoxes(c);
+    }
+  }
 }
 
 DocParagraph _paragraph(XmlElement p, OoxmlPackage pkg, Map<String, String> rels) {

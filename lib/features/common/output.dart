@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,12 +13,16 @@ import '../history/history_screen.dart';
 import '../reader/reader_screen.dart';
 import '../../core/history/op_log.dart';
 import '../../core/errors.dart';
+import 'task_hub.dart';
 
 /// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
 Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
     {String title = 'تم ✅', String? op, List<String> changes = const []}) async {
+  // عملية خلصت بالخلفية (وانت بقسم ثاني، أو الشاشة الي بدتها انسكرت): الملفات تنحفظ،
+  // وبدل ما تنفتح نافذة فوك شغلك تطلع رسالة «عرض»
+  final background = TaskHub.instance.takeBackgroundDone() || !context.mounted;
   if (outputs.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
+    appMessengerKey.currentState?.showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
     return;
   }
   final store = await FileStore.instance();
@@ -37,7 +42,25 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
   } catch (_) {
     // السجل إضافة: إذا فشل ما يوقف الحفظ
   }
+  if (background) {
+    appMessengerKey.currentState?.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: Text('$title (${saved.length == 1 ? saved.first.name : '${saved.length} ملفات'}) — محفوظ بالقارئ'),
+      action: SnackBarAction(
+        label: 'عرض',
+        onPressed: () {
+          final c = appNavigatorKey.currentContext;
+          if (c != null) unawaited(_showOutputs(c, title, saved, entry));
+        },
+      ),
+    ));
+    return;
+  }
   if (!context.mounted) return;
+  await _showOutputs(context, title, saved, entry);
+}
+
+Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> saved, OpEntry? entry) async {
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,

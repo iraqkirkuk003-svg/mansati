@@ -11,6 +11,7 @@ import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
 import 'features/common/device_identity.dart';
 import 'features/common/incoming.dart';
+import 'features/common/task_hub.dart';
 import 'core/update/update_check.dart';
 import 'features/common/update_ui.dart';
 import 'screens/home_screen.dart';
@@ -32,7 +33,7 @@ Future<void> main() async {
   unawaited(state.recheckLicense(force: true));
 }
 
-final navigatorKey = GlobalKey<NavigatorState>();
+final navigatorKey = appNavigatorKey;
 
 class MansatiApp extends StatefulWidget {
   const MansatiApp({super.key, required this.state});
@@ -80,6 +81,7 @@ class _MansatiAppState extends State<MansatiApp> {
         listenable: state,
         builder: (context, _) => MaterialApp(
           navigatorKey: navigatorKey,
+          scaffoldMessengerKey: appMessengerKey,
           title: 'NEXA نيكسا',
           debugShowCheckedModeBanner: false,
           locale: const Locale('ar'),
@@ -95,7 +97,16 @@ class _MansatiAppState extends State<MansatiApp> {
           // أندرويد 15+ يرسم البرنامج تحت شريط التنقل السفلي: نحجز مكانه حتى آخر سطر بكل قائمة يبين
           builder: (context, child) => ColoredBox(
             color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(top: false, left: false, right: false, child: child!),
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              // العمليات الي بالخلفية تبين بشريط صغير بأسفل البرنامج، بكل الأقسام
+              child: Stack(children: [
+                Positioned.fill(child: child!),
+                const Positioned(left: 0, right: 0, bottom: 0, child: BackgroundTasksBar()),
+              ]),
+            ),
           ),
           home: const _LockGate(),
         ),

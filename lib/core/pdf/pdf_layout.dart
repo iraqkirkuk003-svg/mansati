@@ -370,3 +370,22 @@ Uint8List cropPng(img.Image raster, double scale, DRect r) {
 bool _isArabic(int c) =>
     (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF);
 bool _isLatin(int c) => (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A) || (c >= 0xC0 && c <= 0x24F);
+
+/// نفس [cropPng] بس الكلام الي فوك الصورة (الي ينكتب بالوورد نص) ينمسح بلون الخلفية جنبه.
+Uint8List cropPngErasing(img.Image raster, double scale, DRect r, List<DRect> erase) {
+  final x = (r.left * scale).floor().clamp(0, raster.width - 1);
+  final y = (r.top * scale).floor().clamp(0, raster.height - 1);
+  final w = ((r.right * scale).ceil() - x).clamp(1, raster.width - x);
+  final h = ((r.bottom * scale).ceil() - y).clamp(1, raster.height - y);
+  final c = img.copyCrop(raster, x: x, y: y, width: w, height: h);
+  for (final e in erase) {
+    final x1 = ((e.left - 1) * scale).floor() - x, y1 = ((e.top - 1) * scale).floor() - y;
+    final x2 = ((e.right + 1) * scale).ceil() - x, y2 = ((e.bottom + 1) * scale).ceil() - y;
+    if (x2 <= 0 || y2 <= 0 || x1 >= w || y1 >= h) continue;
+    // لون الخلفية: البكسل جنب السطر (فوكه، وإذا ماكو يساره)
+    final sx = (x1 - 1).clamp(0, w - 1), sy = (y1 - 1).clamp(0, h - 1);
+    final bg = c.getPixel(sx, sy);
+    img.fillRect(c, x1: x1.clamp(0, w - 1), y1: y1.clamp(0, h - 1), x2: x2.clamp(0, w - 1), y2: y2.clamp(0, h - 1), color: bg);
+  }
+  return Uint8List.fromList(img.encodePng(c));
+}

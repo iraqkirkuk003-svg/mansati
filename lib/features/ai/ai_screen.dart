@@ -20,6 +20,7 @@ import '../../core/translate/doc_translate.dart';
 import '../../core/translate/pdf_translate.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/task_hub.dart';
 import '../reader/table_view.dart';
 
 /// أدوات الذكاء الاصطناعي (تحتاج نت).
@@ -194,7 +195,7 @@ Future<void> _translate(BuildContext context) async {
         task.update(d, t);
       }));
     });
-    if (out == null || !context.mounted) return;
+    if (out == null) return;
     await deliverOutputs(context, [
       ('ترجمة.docx', buildDocx(paragraphs: out.split('\n'))),
       ('ترجمة.txt', Uint8List.fromList(utf8.encode(out))),
@@ -276,9 +277,9 @@ Future<void> _translate(BuildContext context) async {
     }
     return results;
   });
-  if (out == null || !context.mounted) return;
+  if (out == null) return;
   if (notes.isNotEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notes.join('\n'))));
+    appMessengerKey.currentState?.showSnackBar(SnackBar(content: Text(notes.join('\n'))));
   }
   await deliverOutputs(context, out, title: 'اكتملت الترجمة ✅');
 }

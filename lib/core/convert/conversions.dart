@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -53,6 +54,14 @@ Future<List<(String, Uint8List)>> _each(
 /// تقدّم التحويل الطويل (صفحة من كذا) — تضبطه شاشة التحويل، والإلغاء يطلع منه.
 void Function(double fraction, String text)? conversionProgress;
 
+/// تقدّم التحويل الحالي: كل تحويل إله تقدّمه (تحويلين بنفس الوقت ما يتداخلون)، وإلا العام.
+void _progress(double f, String text) =>
+    ((Zone.current[#nexaConversionProgress] as void Function(double, String)?) ?? conversionProgress)?.call(f, text);
+
+/// يشغّل [job] ويوصل تقدّمه لـ [onProgress] بس (مو لتحويل ثاني شغال بنفس الوقت).
+Future<T> withConversionProgress<T>(void Function(double fraction, String text) onProgress, Future<T> Function() job) =>
+    runZoned(job, zoneValues: {#nexaConversionProgress: onProgress});
+
 /// PDF مصوّر (أو نصه مخربط) ← وورد قابل للتعديل: كل صفحة تنقرا بالذكاء (Gemini أولاً) صفحة صفحة،
 /// النص فقرات والجداول جداول وورد حقيقية، وكل صفحة بصفحة. الصفحة الي تفشل تنعاد، وإذا ما نفعت
 /// تنكتب ملاحظة بمكانها والباقي يكمل.
@@ -62,7 +71,7 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
   final reviewPages = <int>[];
   Object? lastError;
   for (var i = 0; i < pageCount; i++) {
-    conversionProgress?.call(i / pageCount, 'قراءة الصفحة ${i + 1} من $pageCount بالذكاء');
+    _progress(i / pageCount, 'قراءة الصفحة ${i + 1} من $pageCount بالذكاء');
     try {
       // صفحة كثيفة (جداول بخط صغير): دقة أعلى (٢٥٠ نقطة، لحد ٢٦٠٠ بكسل) حتى الذكاء يقرا الأعمدة صح
       final png = (await pdfToPngs(path, pages: [i], dpi: 250)).first;
@@ -107,7 +116,7 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
       sections.add(DocxSection(paragraphs: ['(تعذّرت قراءة الصفحة ${i + 1} — حوّلها مرة ثانية)'], newPage: i > 0));
     }
   }
-  conversionProgress?.call(1, 'تجهيز ملف الوورد');
+  _progress(1, 'تجهيز ملف الوورد');
   if (failed.length == pageCount && lastError != null) throw lastError;
   if (failed.isNotEmpty) {
     sections.insert(0, DocxSection(paragraphs: ['ملاحظة: الصفحات ${failed.join('، ')} ما انقرت (النت أو الخدمة). حوّل الملف مرة ثانية لهن.']));
