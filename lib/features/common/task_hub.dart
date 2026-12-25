@@ -110,8 +110,8 @@ class BackgroundTasksBar extends StatelessWidget {
                               ),
                               IconButton(
                                 key: const Key('bg_task_cancel'),
-                                tooltip: 'إلغاء',
-                                icon: Icon(Icons.close_rounded, color: cs.onSecondaryContainer),
+                                // بلا tooltip: الشريط فوك الشاشات (ماكو Overlay فوكه)
+                                icon: Icon(Icons.close_rounded, color: cs.onSecondaryContainer, semanticLabel: 'إلغاء'),
                                 onPressed: t.cancel,
                               ),
                             ]);

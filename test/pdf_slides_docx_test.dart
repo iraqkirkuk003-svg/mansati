@@ -2,15 +2,22 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/convert/pdf_to_docx.dart';
 import 'package:nexa/core/edit/docx_edit.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 /// PDF شرائح عرض (عريض 960×540، صور جنب بعض وكلام جنب الصور) ← وورد:
 /// نفس عدد الصفحات (ما تنكسر الشريحة لصفحتين)، كل صورة وكل كلام بمكانه، والكلام ينعدل.
 /// الملف وهمي (انعمل بـ python-pptx + LibreOffice)، مو من ملفات عباس.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final tmp = Directory.systemTemp.createTempSync('slides_tmp');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => tmp.path);
+  setUpAll(() async => pdfrxInitialize());
   final out = Directory('build/test_out/pdf_layout')..createSync(recursive: true);
 
   test('شرائح PDF ← وورد: ٣ صفحات بالضبط، الصور والكلام بمكانهم، والنص ينقرا وينعدل', () async {
