@@ -70,7 +70,12 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
   bool isRow(String l) => l.startsWith('|') && l.endsWith('|') && l.length > 1;
   // الأرقام الفارسية (۰-۹) الي يكتبها الذكاء أحياناً ← نفس الأرقام العربية (٠-٩) حتى ما تختلط
   text = text.replaceAllMapped(RegExp('[۰-۹]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x06F0 + 0x0660));
-  for (final raw in text.replaceAll('\r', '').split('\n')) {
+  for (var raw in text.replaceAll('\r', '').split('\n')) {
+    // سطر عادي وراه خلايا فارغة («سري | | |»): الخلايا الفارغة تنشال
+    if (!raw.trim().startsWith('|')) raw = raw.replaceFirst(RegExp(r'(\s*\|\s*)+$'), '');
+    // التصنيف «سري» تحته خط فالنقاط تختفي ويقراه الذكاء «سرى»
+    raw = raw.replaceFirstMapped(RegExp(r'^(\s*(?:\*\*)?\s*)سرى(\s+(?:للغاية|جدا|جداً|وشخصي))?(\s*(?:\*\*)?\s*)$'),
+        (m) => '${m[1]}سري${m[2] ?? ''}${m[3]}');
     final l = raw.trim();
     if (l.startsWith('```')) continue; // سياج ``` من الذكاء
     if (isRow(l)) {
@@ -88,6 +93,9 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
     }
   }
   flush();
+  for (final s in out) {
+    _attachLoneNumbers(s.table);
+  }
   // أعمدة متساوية بكل صفوف الجدول
   for (final s in out) {
     var n = 0;
@@ -101,6 +109,29 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
     }
   }
   return out;
+}
+
+bool _numCell(String c) => RegExp(r'^[\s0-9٠-٩.,/%()\-]+$').hasMatch(c);
+
+/// الذكاء أحياناً يكتب رقم الخلية (الدرجة) بصف لحاله فوك كلامه، لأن الرقم بنص ارتفاع الخلية
+/// والكلام عدة أسطر. صف بيه أرقام بس، والصف الي وراه بيه كلام وخاناته نفسها فارغة = نفس الصف: يندمجون.
+void _attachLoneNumbers(List<List<String>> table) {
+  for (var i = 0; i + 1 < table.length; i++) {
+    final r = table[i], n = table[i + 1];
+    final filled = [for (var c = 0; c < r.length; c++) if (r[c].trim().isNotEmpty) c];
+    if (filled.isEmpty || !filled.every((c) => _numCell(r[c]))) continue;
+    final nText = [for (var c = 0; c < n.length; c++) if (n[c].trim().isNotEmpty && !_numCell(n[c])) c];
+    if (nText.isEmpty) continue;
+    if (!filled.every((c) => c >= n.length || n[c].trim().isEmpty)) continue;
+    for (final c in filled) {
+      while (n.length <= c) {
+        n.add('');
+      }
+      n[c] = r[c];
+    }
+    table.removeAt(i);
+    i--;
+  }
 }
 
 Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(

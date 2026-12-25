@@ -112,4 +112,24 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     expect(w[1], greaterThan(w[2] * 2));
     expect(w.every((x) => x >= 900), isTrue, reason: "أرقام مثل ٢٥٠٠ ما تنقص");
   });
+
+  test('الدرجة بصف لحالها فوك كلامها (الخلية عالية): تندمج بنفس الصف، و«سرى» تحت خط ← «سري»', () {
+    const text = 'سرى | | |\n| التفاصيل | الدرجة | الملاحظات |\n| --- | --- | --- |\n'
+        '| تكملة بند سابق بدون درجة |  |  |\n| | ١٠ | |\n| رابعا. بند تجريبي طويل على عدة أسطر |  |  |\n'
+        '| | ٥ | |\n| خامسا. بند ثاني |  |  |\n| سادسا. بند بدرجته | ٣ | |\n**سرى**';
+    final secs = aiTextToSections(text);
+    final paras = [for (final s in secs) ...s.paragraphs];
+    expect(paras.first, 'سري');
+    expect(paras.last, '**سري**');
+    final table = secs.firstWhere((s) => s.table.isNotEmpty).table;
+    expect(table.map((r) => r.join('|')).toList(), [
+      'التفاصيل|الدرجة|الملاحظات',
+      'تكملة بند سابق بدون درجة||',
+      'رابعا. بند تجريبي طويل على عدة أسطر|١٠|',
+      'خامسا. بند ثاني|٥|',
+      'سادسا. بند بدرجته|٣|',
+    ]);
+    // كلمة «سرى» بنص جملة ما تتغير
+    expect(aiTextToSections('المصادر سرى والوكالات').first.paragraphs.first, 'المصادر سرى والوكالات');
+  });
 }
