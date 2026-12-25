@@ -171,6 +171,7 @@ class RichPara extends RichBlock {
       this.boldPrefix = 0,
       this.heading = false,
       this.lineGap,
+      this.singleLine = false,
       super.spaceBefore,
       super.center,
       super.box});
@@ -185,6 +186,9 @@ class RichPara extends RichBlock {
 
   /// المسافة بين سطر وسطر بالأصل (نقاط)، null = عادي
   final double? lineGap;
+
+  /// سطر واحد بالأصل (عنوان مثلاً): بمربع النص ما ينكسر لسطرين حتى لو خط الوورد أعرض شوية
+  final bool singleLine;
 }
 
 class RichImage extends RichBlock {
@@ -251,12 +255,12 @@ String _picGraphic(int id, int imgNo, double w, double h) =>
     '</pic:pic></a:graphicData></a:graphic>';
 
 /// مربع نص (يتعدل بالوورد): بلا حدود وبلا خلفية، يكبر لتحت إذا الخط أعرض من الأصل.
-String _textBoxGraphic(double w, double h, String paras) =>
+String _textBoxGraphic(double w, double h, String paras, {bool noWrap = false}) =>
     '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>'
     '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${_emu(w)}" cy="${_emu(h)}"/></a:xfrm>'
     '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>'
     '<wps:txbx><w:txbxContent>$paras</w:txbxContent></wps:txbx>'
-    '<wps:bodyPr rot="0" vert="horz" wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit/></wps:bodyPr>'
+    '<wps:bodyPr rot="0" vert="horz" wrap="${noWrap ? 'none' : 'square'}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit/></wps:bodyPr>'
     '</wps:wsp></a:graphicData></a:graphic>';
 
 /// ملف وورد بنفس شكل الصفحات: فقرات كاملة بحجمها وعرضها ولونها ومحاذاتها، والصور بمكانها،
@@ -284,7 +288,7 @@ Uint8List buildRichDocx(List<RichPage> pages) {
             _isRtl(b.text) ? anyRtl++ : anyLtr++;
             final line = b.lineGap == null ? 'w:line="240" w:lineRule="auto"' : 'w:line="${(b.lineGap! * 20).round()}" w:lineRule="exact"';
             final para = _richParaXml(b, pPrExtra: '<w:spacing w:before="0" w:after="0" $line/>');
-            runs.write(_anchor(id, box, _textBoxGraphic(box.$3, box.$4, para), behind: false, z: 100 + z));
+            runs.write(_anchor(id, box, _textBoxGraphic(box.$3, box.$4, para, noWrap: b.singleLine), behind: false, z: 100 + z));
         }
         z++;
       }

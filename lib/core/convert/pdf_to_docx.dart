@@ -113,5 +113,6 @@ RichPara _boxPara(LayoutPara p, double pageW) {
       heading: p.heading,
       center: p.align == LayoutAlign.center,
       lineGap: gap != null && gap > p.size * 0.9 ? gap : null,
+      singleLine: n == 1,
       box: (x.clamp(0.0, pageW - w), r.top, w, r.height));
 }

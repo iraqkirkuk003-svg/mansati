@@ -61,6 +61,13 @@ void main() {
     final cap = RegExp(r'<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)</wp:posOffset></wp:positionV>(?:(?!</wp:anchor>).)*Caption under the picture')
         .firstMatch(xml)!;
     expect(int.parse(cap[1]!) / 12700, closeTo(383, 12));
+    // العنوان (سطر واحد بالأصل) ما ينكسر، والفقرة الطويلة (سطرين) تلتف بمربعها
+    final title = RegExp(r'<wps:bodyPr[^>]*wrap="(\w+)"(?:(?!</wp:anchor>).)*?</wps:wsp>').allMatches(xml).toList();
+    expect(title.isNotEmpty, isTrue);
+    final head = RegExp(r'wrap="none"(?:(?!<wp:anchor ).)*?Synthetic Slide One|Synthetic Slide One(?:(?!</wp:anchor>).)*?wrap="none"').hasMatch(xml);
+    expect(head, isTrue, reason: 'العنوان سطر واحد');
+    expect(RegExp(r'Left column text that wraps(?:(?!</wp:anchor>).)*?wrap="square"', caseSensitive: false).hasMatch(xml) ||
+        RegExp(r'First point about(?:(?!</wp:anchor>).)*?wrap="square"').hasMatch(xml), isTrue);
 
     // قارئ نيكسا يقرا الكلام الي بالمربعات (مو فارغ)
     final text = parseDocx(bytes).plainText;
