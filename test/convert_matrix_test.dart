@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/convert/conversions.dart';
@@ -11,6 +12,10 @@ import 'package:nexa/core/file_kind.dart';
 /// وتنفحص بعدين ببرامج خارجية (ci/verify_outputs.py): تنفتح، والمحتوى كامل، والاتجاه صح.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // بعض تحويلات الـPDF تشتغل بمجلد مؤقت
+  final tmp = Directory.systemTemp.createTempSync('matrix_tmp');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => tmp.path);
   final out = Directory('build/test_out/matrix')..createSync(recursive: true);
   final manifest = <String, Map<String, Object>>{};
 
