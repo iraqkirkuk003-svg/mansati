@@ -53,7 +53,7 @@ Uint8List linesToDocx(String title, List<String> lines) => buildDocx(title: titl
 
 /// نص من الذكاء (قراءة صورة) ← أقسام وورد: الجدول المكتوب بخطوط | يصير جدول وورد حقيقي،
 /// وسطر الفواصل (| --- |) ينشال، والنص قبله وبعده يبقى فقرات بمكانه.
-List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPage = false}) {
+List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPage = false, void Function(int fixes)? onTableFixes}) {
   final out = <DocxSection>[];
   var paras = <String>[];
   var table = <List<String>>[];
@@ -93,9 +93,11 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
     }
   }
   flush();
+  var fixes = 0;
   for (final s in out) {
-    _attachLoneNumbers(s.table);
+    fixes += _attachLoneNumbers(s.table);
   }
+  onTableFixes?.call(fixes);
   // أعمدة متساوية بكل صفوف الجدول
   for (final s in out) {
     var n = 0;
@@ -114,24 +116,45 @@ List<DocxSection> aiTextToSections(String text, {String heading = '', bool newPa
 bool _numCell(String c) => RegExp(r'^[\s0-9٠-٩.,/%()\-]+$').hasMatch(c);
 
 /// الذكاء أحياناً يكتب رقم الخلية (الدرجة) بصف لحاله فوك كلامه، لأن الرقم بنص ارتفاع الخلية
-/// والكلام عدة أسطر. صف بيه أرقام بس، والصف الي وراه بيه كلام وخاناته نفسها فارغة = نفس الصف: يندمجون.
-void _attachLoneNumbers(List<List<String>> table) {
+/// والكلام عدة أسطر. صف بيه أرقام بس، والصف الي وراه بيه كلام = نفس الصف: يندمجون. إذا الرقم
+/// انكتب بنفس عمود الكلام، يروح لعمود الدرجة (من عنوان الجدول) أو العمود الي بعده. يرجع كم صف اندمج.
+int _attachLoneNumbers(List<List<String>> table) {
+  int? gradeCol;
+  for (final h in table.take(2)) {
+    for (var c = 0; c < h.length && gradeCol == null; c++) {
+      if (RegExp('درج|عدد|نسبة|المخصص').hasMatch(h[c])) gradeCol = c;
+    }
+  }
+  var fixes = 0;
   for (var i = 0; i + 1 < table.length; i++) {
     final r = table[i], n = table[i + 1];
     final filled = [for (var c = 0; c < r.length; c++) if (r[c].trim().isNotEmpty) c];
     if (filled.isEmpty || !filled.every((c) => _numCell(r[c]))) continue;
     final nText = [for (var c = 0; c < n.length; c++) if (n[c].trim().isNotEmpty && !_numCell(n[c])) c];
     if (nText.isEmpty) continue;
-    if (!filled.every((c) => c >= n.length || n[c].trim().isEmpty)) continue;
+    bool free(int c) => c >= n.length || n[c].trim().isEmpty;
+    final moves = <int, int>{};
     for (final c in filled) {
-      while (n.length <= c) {
+      if (free(c)) {
+        moves[c] = c;
+      } else if (filled.length == 1 && nText.contains(c)) {
+        // الرقم بعمود الكلام نفسه: لعمود الدرجة أو الي بعده
+        final to = gradeCol != null && gradeCol != c && free(gradeCol) ? gradeCol : (free(c + 1) ? c + 1 : null);
+        if (to != null) moves[c] = to;
+      }
+    }
+    if (moves.length != filled.length) continue;
+    for (final e in moves.entries) {
+      while (n.length <= e.value) {
         n.add('');
       }
-      n[c] = r[c];
+      n[e.value] = r[e.key];
     }
     table.removeAt(i);
     i--;
+    fixes++;
   }
+  return fixes;
 }
 
 Uint8List pagesToDocx(String title, List<String> pages) => buildDocx(

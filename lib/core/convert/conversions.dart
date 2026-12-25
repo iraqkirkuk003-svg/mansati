@@ -59,13 +59,26 @@ void Function(double fraction, String text)? conversionProgress;
 Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async {
   final sections = <DocxSection>[];
   final failed = <int>[];
+  final reviewPages = <int>[];
   Object? lastError;
   for (var i = 0; i < pageCount; i++) {
     conversionProgress?.call(i / pageCount, 'قراءة الصفحة ${i + 1} من $pageCount بالذكاء');
     try {
-      final png = (await pdfToPngs(path, pages: [i], dpi: 200)).first;
-      final text = await withNetRetry(() => readTextFromImage(ai, png));
-      sections.addAll(aiTextToSections(text, newPage: i > 0));
+      // صفحة كثيفة (جداول بخط صغير): دقة أعلى (٢٥٠ نقطة، لحد ٢٦٠٠ بكسل) حتى الذكاء يقرا الأعمدة صح
+      final png = (await pdfToPngs(path, pages: [i], dpi: 250)).first;
+      final text = await withNetRetry(() => readTextFromImage(ai, png, maxSide: 2600));
+      var fixes = 0;
+      final secs = aiTextToSections(text, newPage: i > 0, onTableFixes: (n) => fixes = n);
+      if (fixes > 0) {
+        // الجدول انقرى بصفوف مزاحة وانصلح وحده: ينطلب تدقيق بالعين
+        secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) ويه الأصل: انصلح ترتيب $fixes صف'], newPage: i > 0));
+        if (secs.length > 1) {
+          final s1 = secs[1];
+          secs[1] = DocxSection(heading: s1.heading, paragraphs: s1.paragraphs, table: s1.table);
+        }
+        reviewPages.add(i + 1);
+      }
+      sections.addAll(secs);
     } catch (e) {
       if (e.runtimeType.toString() == 'TaskCancelled') rethrow;
       lastError = e;
@@ -77,6 +90,9 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
   if (failed.length == pageCount && lastError != null) throw lastError;
   if (failed.isNotEmpty) {
     sections.insert(0, DocxSection(paragraphs: ['ملاحظة: الصفحات ${failed.join('، ')} ما انقرت (النت أو الخدمة). حوّل الملف مرة ثانية لهن.']));
+  }
+  if (reviewPages.isNotEmpty) {
+    sections.insert(0, DocxSection(paragraphs: ['⚠ راجع جداول الصفحات ${reviewPages.join('، ')} ويه الأصل (الذكاء قرا بعض الصفوف مزاحة وانصلحت تلقائياً).']));
   }
   return buildDocx(sections: sections);
 }

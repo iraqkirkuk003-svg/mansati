@@ -144,7 +144,7 @@ Future<String> translateText(GroqClient ai, String text, {bool? toArabic}) async
 }
 
 /// قراءة كل النص من صورة (OCR) بالترتيب.
-Future<String> readTextFromImage(GroqClient ai, Uint8List image) => ai.ask(
+Future<String> readTextFromImage(GroqClient ai, Uint8List image, {int maxSide = 1800}) => ai.ask(
       'اقرأ كل النص الموجود بالصورة حرفياً وبنفس ترتيب الأسطر. لا تضيف أي شرح.\n'
       '- إذا بالصورة جدول: اكتبه جدول بخطوط | (سطر لكل صف، وكل خلية بمكانها، والخلية الفارغة فارغة)، '
       'والنص الملفوف داخل الخلية على أكثر من سطر اجمعه بنفس الخلية.\n'
@@ -153,7 +153,7 @@ Future<String> readTextFromImage(GroqClient ai, Uint8List image) => ai.ask(
       '- انقل الياء (ي) والألف المقصورة (ى) والتاء المربوطة (ة) والهاء (ه) مثل ما مكتوبة بالضبط (مثلاً «سري» تبقى «سري» مو «سرى»).\n'
       '- الخلايا المدموجة بالجدول: اكتب الكلام بأول خلية واترك الباقي فارغ. لا تكتب ** ولا # ولا أي تنسيق ماركداون إلا ** حول السطر الغامق كله.\n'
       '- كل صف بالجدول سطر واحد |...|: الكلام الي على عدة أسطر بالخلية ورقمه (الدرجة المكتوبة بنص ارتفاع الخلية) بنفس السطر، لا تكتب الرقم بصف لحاله.',
-      images: [prepareImage(image)],
+      images: [prepareImage(image, maxSide: maxSide)],
       system: 'أنت قارئ نصوص دقيق جداً.',
     );
 

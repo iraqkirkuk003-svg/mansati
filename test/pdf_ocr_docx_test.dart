@@ -132,4 +132,18 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     // كلمة «سرى» بنص جملة ما تتغير
     expect(aiTextToSections('المصادر سرى والوكالات').first.paragraphs.first, 'المصادر سرى والوكالات');
   });
+
+  test('الرقم بنفس عمود الكلام بصف لحاله: يروح لعمود الدرجة بصف كلامه، وتنحسب التصليحات', () {
+    const text = '| ت | التفاصيل | الدرجة المخصصة | الملاحظات |\n| --- | --- | --- | --- |\n'
+        '| | تكملة بند سابق | | |\n| | ١٠ | | |\n| | رابعا. بند طويل | | |\n| | ٥ | | |\n| | خامسا. بند ثاني | | |';
+    var fixes = -1;
+    final table = aiTextToSections(text, onTableFixes: (n) => fixes = n).firstWhere((s) => s.table.isNotEmpty).table;
+    expect(fixes, 2);
+    expect(table.map((r) => r.join('|')).toList(), [
+      'ت|التفاصيل|الدرجة المخصصة|الملاحظات',
+      '|تكملة بند سابق||',
+      '|رابعا. بند طويل|١٠|',
+      '|خامسا. بند ثاني|٥|',
+    ]);
+  });
 }
