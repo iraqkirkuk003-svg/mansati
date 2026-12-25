@@ -606,6 +606,10 @@ void main() {
     for (var i = 0; i < 240 && ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).length < before2 + 2; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
+    // الكتب تبين بالأرشيف قبل ما تخلص الإضافة؛ أوراق السكنر تنشال بعدها (بالويندوز أبطأ): ننتظر الإضافة تخلص
+    for (var i = 0; i < 120 && File('${scanDir.path}/scan_0003.png').existsSync(); i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
     await tester.pump(const Duration(seconds: 1));
     final news = ArchiveCtx.current!.store.docs.where((x) => !x.isDeleted).toList().sublist(before2);
     expect(news.map((x) => x.pages.length).toList(), [2, 1], reason: 'كتاب ويه مرفقه + كتاب لحاله');
