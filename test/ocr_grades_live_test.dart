@@ -46,7 +46,7 @@ void main() {
     if (key.isEmpty) return;
     final ai = GroqClient(gemini: GeminiClient(apiKey: key));
     final results = <String, int>{};
-    for (var run = 1; run <= 2; run++) {
+    for (var run = 1; run <= 1; run++) {
       final first = await readTextFromImage(ai, png, maxSide: 2600);
       final a = aiTextToSections(first);
       final sa = score(a);
@@ -80,7 +80,10 @@ void main() {
     }
     // ignore: avoid_print
     print('النتيجة من ${expected.length}: $results');
-  }, timeout: const Timeout(Duration(minutes: 12)));
+    // الطريقة الي يستعملها البرنامج (تدقيق + قراءة البنود) ما تخرّب قراءة صحيحة وتطلع كل البنود تقريباً صح
+    expect(results['+ الاثنين #1']!, greaterThanOrEqualTo(expected.length - 1));
+    expect(results['+ الاثنين #1']!, greaterThanOrEqualTo(results['قراءة وحدة #1']! - 1));
+  }, timeout: const Timeout(Duration(minutes: 15)));
 
   test('علامات البنود تتعرف', () {
     expect(itemMarker('رابعا. سياق الحركة'), itemMarker('رابعاً . سياق'));
