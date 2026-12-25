@@ -110,6 +110,6 @@ otJli.iisll (it -JL -ll lo Jlr.Sll J^L.l! J&.ll 4r.. jllJ yl ,.!i1-1r!! .LrLiill
     expect(w.reduce((a, b) => a + b), 9638);
     expect(w[1], greaterThan(w[0] * 3), reason: 'التفاصيل أعرض بهواية من التسلسل');
     expect(w[1], greaterThan(w[2] * 2));
-    expect(w.every((x) => x >= 560), isTrue);
+    expect(w.every((x) => x >= 900), isTrue, reason: "أرقام مثل ٢٥٠٠ ما تنقص");
   });
 }

@@ -68,7 +68,7 @@ List<int> tableWidths(List<List<String>> table, int cols, {int total = 9638}) {
     weights.add(math.max(p90.toDouble(), head).clamp(4, 60).toDouble());
   }
   final sum = weights.fold<double>(0, (a, b) => a + b);
-  final w = [for (final x in weights) (total * x / sum).floor().clamp(560, total)];
+  final w = [for (final x in weights) (total * x / sum).floor().clamp(900, total)];
   // التصحيح حتى يبقى المجموع عرض الصفحة
   final over = w.fold<int>(0, (a, b) => a + b) - total;
   if (over != 0 && w.isNotEmpty) {
@@ -76,7 +76,7 @@ List<int> tableWidths(List<List<String>> table, int cols, {int total = 9638}) {
     for (var i = 1; i < w.length; i++) {
       if (w[i] > w[big]) big = i;
     }
-    w[big] = (w[big] - over).clamp(560, total);
+    w[big] = (w[big] - over).clamp(900, total);
   }
   return w;
 }
