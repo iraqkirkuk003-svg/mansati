@@ -177,7 +177,10 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
     return names.toList();
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  // تنبيه جديد يبدّل الي قبله فوراً (ما ينتظر دوره)
+  void _snack(String m) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _save() async {
     // تدقيق: كل اضبارة مأشرة إلها اسم ورقم، وكل مجموعة إلها قسم، وماكو رقم مكرر

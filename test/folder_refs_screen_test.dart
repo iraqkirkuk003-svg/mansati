@@ -74,7 +74,6 @@ void main() {
     await t.tap(find.byKey(const Key('refs_save')));
     await t.pump();
     expect(find.text('اكتب اسم القسم'), findsOneWidget);
-    await t.pump(const Duration(seconds: 5));
 
     // القسم من الموجودة بضغطة، والي بلا رقم: ما ينحفظ لحد ما تشيل تأشيرها
     await t.tap(find.widgetWithText(ActionChip, 'الإدارة'));
@@ -82,8 +81,9 @@ void main() {
     expect(find.widgetWithText(TextField, 'الإدارة'), findsOneWidget);
     await t.tap(find.byKey(const Key('refs_save')));
     await t.pump();
-    expect(find.text('اضبارة بلا رقم: كمّلها أو شيل التأشير منها'), findsOneWidget);
-    await t.pump(const Duration(seconds: 5));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('اضبارة بلا رقم: كمّلها أو شيل التأشير منها'), findsOneWidget, reason: 'التنبيه الجديد يطلع فوراً');
+    expect(find.text('اكتب اسم القسم'), findsNothing);
     await t.tap(find.byKey(const Key('refs_on_0_2')));
     await t.pump();
     expect(find.text('حفظ المرجع (2 اضبارة)'), findsOneWidget);
