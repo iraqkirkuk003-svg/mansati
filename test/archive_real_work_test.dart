@@ -239,6 +239,7 @@ void main() {
   Future<void> approve(WidgetTester t, ArchiveDoc d) async {
     // الحقول الي القارئ شك بيها وما تغيّرت: «القيمة صحيحة» (مثل المستخدم: يراجعها ويأكدها)
     for (final f in d.doubts.toList()) {
+      if (!d.doubts.contains(f)) continue; // تأكيد حقل قبله حفظ الحقول المعدّلة كلها
       final key = switch (f) { 'grade' => 'archive_grade_ok', 'folder' => 'archive_folder_keep', _ => 'archive_confirm_$f' };
       await reveal(t, k(key), 'تأكيد $f');
       await tapKey(t, key);
@@ -492,6 +493,7 @@ void main() {
     await checkAll(t, st(), 'تغيير اسم القسم');
 
     // ── ١٥) سنة جديدة: كلشي إلها لحالها، والمرجع يسوي أقسامها وأضابيرها ──
+    await tapKey(t, 'archive_year_pick');
     await tapKey(t, 'archive_add_year');
     await type(t, 'archive_ask_field', '2027');
     await tapKey(t, 'archive_ask_ok');
@@ -540,7 +542,25 @@ void main() {
     expect(has(k('archive_hit_${a.id}')), isFalse, reason: 'كتاب ٢٠٢٦ ما يطلع ببحث ٢٠٢٧');
     await type(t, 'archive_search', '');
     // الرجوع لـ ٢٠٢٦: أضابيرها مثل ما هي
-    await tapKey(t, 'archive_year_2026');
+    await tapKey(t, 'archive_year_pick');
+    await tapKey(t, 'archive_year_item_2026');
+    await until(t, () => has(k('archive_year_2026')), 'رجعت ٢٠٢٦');
+    // ترتيب احترافي: الأقسام حسب أرقام أضابيرها (٤٥/… قبل ٥٠/…)، والأضابير بالقسم حسب رقمها
+    double top(Finder f) => t.getTopLeft(f).dy;
+    await reveal(t, k('archive_section_الشؤون الإدارية'), 'قسم الشؤون');
+    await reveal(t, k('archive_section_الأفراد'), 'قسم الأفراد');
+    await until(t, () => has(k('archive_section_الشؤون الإدارية')) && has(k('archive_section_الأفراد')), 'القسمين بالشاشة');
+    expect(top(k('archive_section_الشؤون الإدارية')), lessThan(top(k('archive_section_الأفراد'))), reason: 'ترتيب الأقسام');
+    final adm = [for (final n in ['45/5', '45/7', '45/9']) fol(n)];
+    for (final f in adm) {
+      await reveal(t, k('archive_folder_${f.number}'), 'اضبارة ${f.number}');
+    }
+    if (adm.every((f) => has(k('archive_folder_${f.number}')))) {
+      for (var i = 1; i < adm.length; i++) {
+        expect(top(k('archive_folder_${adm[i - 1].number}')), lessThan(top(k('archive_folder_${adm[i].number}'))), reason: 'ترتيب الأضابير بالرقم');
+      }
+    }
+    expect(has(k('archive_year_summary')), isTrue, reason: 'ملخص السنة');
     await reveal(t, k('archive_folder_${fol('50/2').number}'), 'اضبارة ٢٠٢٦ ترجع تبين');
     // الفهرس: ملف لكل سنة
     final idx = st().root.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.docx')).map((f) => f.path.substring(st().root.path.length + 1)).toList();

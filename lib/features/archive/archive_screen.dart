@@ -76,7 +76,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     setState(() {
       _ctx = saved;
       _loading = false;
-      _yearId = saved?.store.years.isNotEmpty == true ? saved!.store.years.first.id : null;
+      _yearId = saved == null ? null : _latestYear(saved.store);
     });
     _checkReceived();
     if (saved != null) {
@@ -181,7 +181,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       if (n == null || !mounted) return;
       setState(() {
         _ctx = n;
-        _yearId = n.store.years.isNotEmpty ? n.store.years.first.id : null;
+        _yearId = _latestYear(n.store);
       });
       _snack('صار اسم المجلد «$archiveFolderName»: ${t.path}');
     } catch (e) {
@@ -276,7 +276,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (c == null || !mounted) return;
     setState(() {
       _ctx = c;
-      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+      _yearId = _latestYear(c.store);
     });
     _checkReceived();
   }
@@ -305,7 +305,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (c == null || !mounted) return;
     setState(() {
       _ctx = c;
-      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+      _yearId = _latestYear(c.store);
     });
     _snack('انفتح الأرشيف: $f');
   }
@@ -460,7 +460,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (c == null || !mounted) return;
     setState(() {
       _ctx = c;
-      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+      _yearId = _latestYear(c.store);
     });
   }
 
@@ -661,16 +661,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               ),
             ),
           ),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final y in s.years)
-            ChoiceChip(
-              key: Key('archive_year_${y.year}'),
-              label: Text('${y.year}'),
-              selected: y.id == _yearId,
-              onSelected: (_) => setState(() => _yearId = y.id),
-            ),
-          ActionChip(key: const Key('archive_add_year'), avatar: const Icon(Icons.add_rounded, size: 18), label: const Text('سنة'), onPressed: _addYear),
-        ]),
+        _yearPicker(s, year),
         const SizedBox(height: 12),
         if (year == null)
           const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.')))
@@ -692,7 +683,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ),
           const SizedBox(height: 8),
           ..._numberHits(s, year),
-          for (final sec in s.sectionsOf(year.id)) _sectionCard(s, sec),
+          _yearSummary(s, year),
+          for (final sec in _sortedSections(s, year)) _sectionCard(s, sec),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('archive_add_section'),
@@ -731,8 +723,127 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     ];
   }
 
+  /// السنة الأحدث (الشغل الحالي) تنفتح أول شي.
+  static String? _latestYear(ArchiveStore s) =>
+      s.years.isEmpty ? null : (s.years.toList()..sort((a, b) => b.year.compareTo(a.year))).first.id;
+
+  /// السنة: زر منسدل (السنة المختارة ظاهرة، والقائمة بيها كل السنين من الأحدث وإضافة سنة)،
+  /// حتى كل سنة تبين لحالها بأقسامها وأضابيرها بدون زحمة أزرار.
+  Widget _yearPicker(ArchiveStore s, ArchiveYear? year) {
+    final cs = Theme.of(context).colorScheme;
+    if (s.years.isEmpty) {
+      return FilledButton.icon(
+        key: const Key('archive_add_year'),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('إضافة سنة الأرشفة'),
+        onPressed: _addYear,
+      );
+    }
+    final years = s.years.toList()..sort((a, b) => b.year.compareTo(a.year));
+    return Card(
+      margin: EdgeInsets.zero,
+      color: cs.primaryContainer,
+      child: PopupMenuButton<String>(
+        key: const Key('archive_year_pick'),
+        tooltip: 'اختيار السنة',
+        position: PopupMenuPosition.under,
+        onSelected: (v) {
+          if (v == '__add__') {
+            _addYear();
+          } else {
+            setState(() => _yearId = v);
+          }
+        },
+        itemBuilder: (_) => [
+          for (final y in years)
+            PopupMenuItem<String>(
+              key: Key('archive_year_item_${y.year}'),
+              value: y.id,
+              child: Row(children: [
+                Icon(y.id == year?.id ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, size: 20, color: cs.primary),
+                const SizedBox(width: 10),
+                Text('سنة ${y.year}', style: TextStyle(fontWeight: y.id == year?.id ? FontWeight.w800 : FontWeight.w500)),
+                const Spacer(),
+                Text('${s.sectionsOf(y.id).length} قسم', style: Theme.of(context).textTheme.bodySmall),
+              ]),
+            ),
+          const PopupMenuDivider(),
+          const PopupMenuItem<String>(
+            key: Key('archive_add_year'),
+            value: '__add__',
+            child: Row(children: [Icon(Icons.add_rounded, size: 20), SizedBox(width: 10), Text('إضافة سنة')]),
+          ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            Icon(Icons.calendar_month_rounded, color: cs.onPrimaryContainer),
+            const SizedBox(width: 10),
+            Text('سنة الأرشفة', style: TextStyle(color: cs.onPrimaryContainer)),
+            const Spacer(),
+            Text(year == null ? 'اختار' : '${year.year}',
+                key: Key('archive_year_${year?.year ?? ''}'),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onPrimaryContainer)),
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_drop_down_rounded, color: cs.onPrimaryContainer),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// الأقسام بترتيب أرقام أضابيرها (مثل الفهرس: قسم أضابيره ٤٥/… قبل قسم ٥٠/…)، والقسم الفارغ بالأخير حسب الاسم.
+  List<ArchiveSection> _sortedSections(ArchiveStore s, ArchiveYear year) {
+    String? first(ArchiveSection sec) {
+      final fs = s.foldersOf(sec.id).toList()..sort((a, b) => compareFolderNumbers(a.number, b.number));
+      return fs.isEmpty ? null : fs.first.number;
+    }
+
+    final list = s.sectionsOf(year.id).toList();
+    final key = {for (final x in list) x.id: first(x)};
+    list.sort((a, b) {
+      final ka = key[a.id], kb = key[b.id];
+      if (ka == null || kb == null) {
+        if (ka != kb) return ka == null ? 1 : -1;
+        return arabicKey(a.name).compareTo(arabicKey(b.name));
+      }
+      final c = compareFolderNumbers(ka, kb);
+      return c != 0 ? c : arabicKey(a.name).compareTo(arabicKey(b.name));
+    });
+    return list;
+  }
+
+  /// سطر السنة: كم قسم واضبارة وكتاب (مرحّل وينتظر)
+  Widget _yearSummary(ArchiveStore s, ArchiveYear year) {
+    final fs = s.foldersOfYear(year.id).toList();
+    var done = 0, wait = 0;
+    for (final f in fs) {
+      done += s.approvedOf(f).length;
+      wait += s.pendingOf(f).length;
+    }
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: const Key('archive_year_summary'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final (icon, text) in [
+          (Icons.apartment_rounded, '${s.sectionsOf(year.id).length} قسم'),
+          (Icons.folder_copy_rounded, '${fs.length} اضبارة'),
+          (Icons.verified_rounded, '$done كتاب مرحّل'),
+          if (wait > 0) (Icons.pending_actions_rounded, '$wait تنتظر المراجعة'),
+        ])
+          Chip(
+            avatar: Icon(icon, size: 16, color: cs.primary),
+            label: Text(text),
+            visualDensity: VisualDensity.compact,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+      ]),
+    );
+  }
+
   Widget _sectionCard(ArchiveStore s, ArchiveSection sec) {
-    final all = s.foldersOf(sec.id).toList();
+    final all = s.foldersOf(sec.id).toList()..sort((a, b) => compareFolderNumbers(a.number, b.number));
     final folders = _query.isEmpty
         ? all
         : [
@@ -740,20 +851,40 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (arabicKey(f.name).contains(_query) || numberKey(f.number).contains(numberKey(_query)) || arabicKey(sec.name).contains(_query)) f
           ];
     if (_query.isNotEmpty && folders.isEmpty) return const SizedBox.shrink();
+    var done = 0, wait = 0;
+    for (final f in all) {
+      done += s.approvedOf(f).length;
+      wait += s.pendingOf(f).length;
+    }
+    final cs = Theme.of(context).colorScheme;
+    // أقسام هواية: مطوية (تفتح بضغطة)، حتى الشاشة تبقى مرتبة؛ والبحث يفتحها
+    final many = s.sectionsOf(sec.yearId).length > 3;
     return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
-        key: Key('archive_section_${sec.name}'),
-        initiallyExpanded: true,
-        leading: const Icon(Icons.apartment_rounded),
-        title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text('${all.length} اضبارة'),
+        key: Key('archive_section_${sec.name}${_query.isEmpty ? '' : '_q'}'),
+        initiallyExpanded: !many || _query.isNotEmpty,
+        maintainState: true,
+        backgroundColor: cs.surfaceContainerLow,
+        leading: CircleAvatar(backgroundColor: cs.primaryContainer, child: Icon(Icons.apartment_rounded, color: cs.onPrimaryContainer)),
+        title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
+        childrenPadding: const EdgeInsets.only(bottom: 6),
         children: [
+          const Divider(height: 1),
           for (final f in folders)
             ListTile(
               key: Key('archive_folder_${f.number}'),
-              leading: const Icon(Icons.folder_copy_rounded),
-              title: Text(f.name),
-              subtitle: Text('رقم ${rtlNumber(f.number)} • ${s.approvedOf(f).length} وثيقة'
+              leading: Container(
+                constraints: const BoxConstraints(minWidth: 52),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
+                child: Text(rtlNumber(f.number),
+                    textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
+              ),
+              title: Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${s.approvedOf(f).length} كتاب مرحّل'
                   '${s.pendingOf(f).isEmpty ? '' : ' • ${s.pendingOf(f).length} جديدة تنتظر'}'),
               trailing: IconButton(tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded), onPressed: () => _rename(f)),
               onTap: () async {
