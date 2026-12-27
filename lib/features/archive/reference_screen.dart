@@ -5,6 +5,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/folder_refs.dart' show renameSectionRefs;
 import '../../core/archive/reader.dart';
+import '../../core/errors.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
 import 'folder_rename_ui.dart';
@@ -277,6 +278,20 @@ class TrashScreen extends StatefulWidget {
 
 class _TrashScreenState extends State<TrashScreen> {
   ArchiveStore get s => widget.ctx.store;
+  bool _busy = false;
+
+  /// عملية وحدة بوقتها (الضغط مرتين ما يسترجع/يحذف مرتين)، والخطأ يبين.
+  Future<void> _do(Future<void> Function() f) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await f();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر: ${friendlyError(e)}')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -293,18 +308,22 @@ class _TrashScreenState extends State<TrashScreen> {
                   isThreeLine: true,
                   trailing: Wrap(children: [
                     IconButton(
+                      key: Key('trash_restore_${d.id}'),
                       tooltip: 'استرجاع',
                       icon: const Icon(Icons.restore_rounded),
-                      onPressed: () async {
-                        s.restore(d);
-                        await widget.ctx.commit(registers: [s.folderOf(d)]);
-                        setState(() {});
-                      },
+                      onPressed: _busy
+                          ? null
+                          : () => _do(() async {
+                                if (!d.isDeleted) return;
+                                s.restore(d);
+                                await widget.ctx.commit(registers: [s.folderOf(d)]);
+                              }),
                     ),
                     IconButton(
+                      key: Key('trash_purge_${d.id}'),
                       tooltip: 'حذف نهائي',
                       icon: const Icon(Icons.delete_forever_rounded),
-                      onPressed: () async {
+                      onPressed: _busy ? null : () async {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
@@ -312,14 +331,15 @@ class _TrashScreenState extends State<TrashScreen> {
                             content: const Text('الوثيقة وصورها تنحذف ولا ترجع.'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
+                              FilledButton(key: const Key('trash_purge_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
                             ],
                           ),
                         );
                         if (ok != true) return;
-                        await s.purge(only: d);
-                        await s.save();
-                        setState(() {});
+                        await _do(() async {
+                          if (!s.docs.contains(d)) return;
+                          await s.purge(only: d);
+                        });
                       },
                     ),
                   ]),
