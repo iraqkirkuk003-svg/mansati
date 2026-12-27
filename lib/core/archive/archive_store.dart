@@ -1576,6 +1576,7 @@ class ArchiveStore {
 
   /// حذف = نقل لسلة المحذوفات 30 يوم (التسلسل يتعاد تلقائياً).
   void trash(ArchiveDoc d) {
+    if (d.isDeleted) return; // محذوفة من قبل: وقت حذفها (عدّاد الـ 30 يوم) ما يتغير
     d.deletedAt = DateTime.now();
     _log('حذف وثيقة (للسلة)', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
   }
@@ -1589,6 +1590,8 @@ class ArchiveStore {
   }
 
   void restore(ArchiveDoc d) {
+    // مسترجعة من قبل (ضغطة «تراجع» ثانية): ما يتغير تسلسلها
+    if (!d.isDeleted) return;
     d.deletedAt = null;
     // ترجع بآخر التسلسل (وقت الاسترجاع)
     if (d.status == DocStatus.approved) d.approvedAt = _nextApprovedAt();
