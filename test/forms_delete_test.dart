@@ -77,6 +77,7 @@ void main() {
       for (final (n, subj) in [('7001', 'موضوع اول تجريبي'), ('7002', 'موضوع ثاني تجريبي'), ('7003', 'موضوع ثالث تجريبي')]) {
         await addManualDoc(s, f, DocKind.incoming, number: n, date: '2026/12/1${n.substring(3)}', subject: subj, unit: 'اللواء التجريبي');
       }
+      await s.save();
       final c = await ArchiveCtx.open(root.path);
       await c.commit(registers: [c.store.folders.single]);
       return c;
