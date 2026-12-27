@@ -125,6 +125,18 @@ void main() {
       expect(empty, isNot(contains(x)));
     }
     expect(s.trashed.length, 3, reason: 'بالسلة (ترجع خلال 30 يوم)');
+    // فهرس الأضابير: الاضبارة بعدها باسمها ورقمها (التفريغ يمسح الوثائق بس)
+    final idx = (await t.runAsync(() async {
+      final sb = StringBuffer();
+      for (final f in root.listSync(recursive: true).whereType<File>().where((f) => f.path.contains('فهرس') && !f.path.contains('.nexa_archive'))) {
+        for (final e in ZipDecoder().decodeBytes(f.readAsBytesSync()).files) {
+          if (e.isFile && e.name.endsWith('.xml')) sb.write(utf8.decode(e.content as List<int>, allowMalformed: true));
+        }
+      }
+      return sb.toString();
+    }))!;
+    expect(idx, contains('التعاميم'), reason: 'الفهرس بعده بيه الاضبارة');
+    expect(s.folders.single.name, 'التعاميم');
     for (var i = 0; i < 12; i++) {
       await t.pump(const Duration(seconds: 1));
     }

@@ -507,9 +507,16 @@ class ArchiveStore {
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
+    final oldNumber = f.number;
     f
       ..name = name
       ..number = number;
+    // رقم الاضبارة المحفوظ بكل وثيقة (ينطبع بعمود «رقم الاضبارة» بالنماذج) يتبدّل ويا الرقم الجديد
+    if (numberKey(oldNumber) != numberKey(number)) {
+      for (final d in docs.where((d) => d.folderId == f.id)) {
+        if (d.fileRef.isEmpty || matchFolderNumber(d.fileRef, [oldNumber]) != null) d.fileRef = number;
+      }
+    }
     final newPath = folderPath(f);
     if (oldPath == newPath || !await oldDir.exists()) return;
     final target = dir(newPath);

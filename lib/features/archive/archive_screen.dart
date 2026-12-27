@@ -15,6 +15,7 @@ import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
 import 'device_folder.dart';
 import 'folder_refs_ui.dart';
+import 'folder_rename_ui.dart';
 import 'folder_screen.dart';
 import 'forms_delete_screen.dart';
 import 'manual_doc_screen.dart';
@@ -372,18 +373,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _rename(ArchiveFolder f) async {
-    final name = await _ask('تعديل اسم الاضبارة', label: 'الاسم', initial: f.name);
-    if (name == null || name.isEmpty || !mounted) return;
-    final num = await _ask('تعديل رقم الاضبارة', label: 'الرقم', initial: f.number);
-    if (num == null || num.isEmpty) return;
-    final c = _ctx!;
-    try {
-      await c.store.renameFolder(f, name, num);
-    } on StateError catch (e) {
-      _snack(e.message);
-      return;
-    }
-    await c.commit(registers: [f]);
+    await renameFolderEverywhere(context, _ctx!, f);
     if (mounted) setState(() {});
   }
 

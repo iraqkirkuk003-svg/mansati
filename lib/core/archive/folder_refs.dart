@@ -228,3 +228,16 @@ RefApplyResult applyFolderRefsToYear(ArchiveStore s, String yearId) {
   }
   return res;
 }
+
+/// الاضبارة انعدل اسمها/رقمها: نفس الشي بمرجع قسمها (حتى «الناقصة» ما ترجّع القديمة).
+/// يرجع true إذا المرجع تغيّر.
+bool renameFolderRef(ArchiveStore s, String section, String oldNumber, String name, String number) {
+  final refs = [for (final r in folderRefsFor(s, section)) FolderRef(r.name, r.number)];
+  final i = refs.indexWhere((r) => numberKey(r.number) == numberKey(oldNumber));
+  if (i < 0) return false;
+  refs[i]
+    ..name = name
+    ..number = number;
+  setFolderRefs(s, section, refs);
+  return true;
+}
