@@ -103,7 +103,7 @@ class ArchiveMirror {
     final man = await _readManifest();
     var copied = 0, removed = 0;
     final day = (now ?? DateTime.now()).toIso8601String().substring(0, 10);
-    for (final e in cur.entries) {
+    for (final e in cur.entries.toList()) {
       final m = man[e.key];
       final dst = File('${files.path}$_sep${e.key}');
       if (m != null && m == e.value && await dst.exists()) continue;
@@ -114,7 +114,8 @@ class ArchiveMirror {
           if (e.key.endsWith('.zip') && await dst.exists() && await _appendTail(src, dst)) return;
           // الي بالجهاز تلف (كارت خربان): ما ينكتب فوق النسخة السليمة أبداً
           // (النماذج والسجلات xlsx/docx هي zip هم: نفس التأكد)
-          if (e.key.endsWith('.zip') || e.key.endsWith('.xlsx') || e.key.endsWith('.docx')) await ZipBox.verifyAll(src);
+          if (e.key.endsWith('.zip')) await ZipBox.verifyAll(src);
+          if (e.key.endsWith('.xlsx') || e.key.endsWith('.docx')) await ZipBox.list(src);
           if (e.key.endsWith('archive.json')) readArchiveJson(await src.readAsString());
           // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
           if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
@@ -355,7 +356,7 @@ class ArchiveMirror {
       if (f.path.endsWith('.zip')) {
         await ZipBox.list(f); // الفهرس بس (سريع حتى للكبيرة)؛ صورة تالفة بداخله ترجع وقت ما تنقرا
       } else if (f.path.endsWith('.xlsx') || f.path.endsWith('.docx')) {
-        await ZipBox.verifyAll(f);
+        await ZipBox.list(f);
       } else if (f.path.endsWith('archive.json')) {
         readArchiveJson(await f.readAsString()); // ويه البصمة
       } else if (f.path.endsWith('.json')) {

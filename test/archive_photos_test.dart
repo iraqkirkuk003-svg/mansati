@@ -109,6 +109,24 @@ void main() {
       expect(await ZipBox.verifyAll(mz), 41);
     });
 
+    test('ملفات xlsx/docx (النماذج والسجلات) تنقرا بقارئ الـ zip نفسه (التأكد قبل نسخها لنسخة نيكسا)', () async {
+      for (final (name, bytes) in [
+        ('النموذج الجاهز', defaultTemplate()),
+        ('نموذج ترحيل صنف ج', File('assets/templates/register_c.xlsx').readAsBytesSync()),
+        ('فهرس الأضابير', File('assets/templates/index.docx').readAsBytesSync()),
+      ]) {
+        final f = File('${tmp.path}$sep$name.zip')..writeAsBytesSync(bytes);
+        final list = await ZipBox.list(f);
+        expect(list, isNotEmpty, reason: name);
+        expect(await ZipBox.verifyAll(f), list.length, reason: '$name: كل جزء ينقرا ويطابق بصمته');
+      }
+      final (s, fo) = await fresh();
+      await approved(s, fo, DocKind.outgoing, '1', [img('r.jpg', [1])]);
+      await s.save();
+      final reg = (await writeRegisters(s, fo)).single;
+      expect(await ZipBox.verifyAll(reg), greaterThan(0), reason: 'سجل الترحيل المكتوب');
+    });
+
     test('التلف ينكشف، والكتابة الفاشلة ما تخرّب القديم', () async {
       final z = File('${tmp.path}${sep}t.zip');
       await ZipBox.update(z, add: {'a.jpg': List.filled(1000, 3)});
