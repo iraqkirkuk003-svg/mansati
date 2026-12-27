@@ -116,6 +116,8 @@ void main() {
     // تفريغ السنة كلها
     await t.pump(const Duration(seconds: 9));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('forms_clear')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('forms_clear')));
     await t.pumpAndSettle();
     expect(find.textContaining('تفريغ النماذج: سنة 2026 كلها — 3 وثيقة؟'), findsOneWidget);
