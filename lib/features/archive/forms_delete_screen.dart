@@ -7,7 +7,7 @@ import 'archive_ctx.dart';
 
 /// يحذف وثائق ويرجّع النماذج بدونها (سجل الترحيل، سجل أرقام الكتب، الفهرس)، ويه «تراجع».
 /// الوثائق تروح للسلة (ترجع خلال 30 يوم) والتسلسل يتعاد.
-Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<ArchiveDoc> docs, {String? what}) async {
+Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<ArchiveDoc> docs, {String? what, VoidCallback? onUndo}) async {
   if (docs.isEmpty) return false;
   final s = c.store;
   final inForms = docs.where((d) => d.status == DocStatus.approved).length;
@@ -50,6 +50,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
             d.approvedAt = at[d.id];
           }
           await c.commit(registers: touched);
+          onUndo?.call();
         },
       ),
     ));
@@ -74,6 +75,10 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
   String? _sectionId;
   late String? _folderId = widget.folder?.id;
   bool _manualOnly = false;
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -123,8 +128,8 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
           tooltip: 'حذف',
           icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
           onPressed: () async {
-            await deleteDocsFromForms(context, widget.ctx, [d]);
-            if (mounted) setState(() {});
+            await deleteDocsFromForms(context, widget.ctx, [d], onUndo: _refresh);
+            _refresh();
           },
         ),
       ),
@@ -229,9 +234,11 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
           onPressed: !_scopeReady || scopeDocs.isEmpty
               ? null
               : () async {
-                  await deleteDocsFromForms(context, widget.ctx, scopeDocs,
-                      what: 'تفريغ النماذج: $_scopeName${_manualOnly ? ' (بالكتابة بس)' : ''} — ${scopeDocs.length} وثيقة؟');
-                  if (mounted) setState(() {});
+                  // نحسبها وقت الضغط (مو من آخر رسم): وثيقة رجعت بـ«تراجع» تنحسب
+                  final now = _scopeDocs;
+                  await deleteDocsFromForms(context, widget.ctx, now,
+                      what: 'تفريغ النماذج: $_scopeName${_manualOnly ? ' (بالكتابة بس)' : ''} — ${now.length} وثيقة؟', onUndo: _refresh);
+                  _refresh();
                 },
         ),
       ]),

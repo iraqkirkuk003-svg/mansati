@@ -112,6 +112,8 @@ void main() {
     await t.tap(find.widgetWithText(SnackBarAction, 'تراجع'));
     await until(t, () => !d2.isDeleted && allFormsText(root).contains('موضوع ثاني تجريبي'));
     expect(s.approvedOf(f).map((d) => d.number), ['7001', '7002', '7003']);
+    await t.pump();
+    expect(find.byKey(Key('forms_hit_${d2.id}')), findsOneWidget, reason: 'الشاشة تتحدث بعد التراجع');
 
     // تفريغ السنة كلها
     await t.pump(const Duration(seconds: 9));

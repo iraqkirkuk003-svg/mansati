@@ -175,7 +175,15 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
                           ? null
                           : () async {
                               final d = _last!;
-                              if (await deleteDocsFromForms(context, widget.ctx, [d]) && mounted) {
+                              if (await deleteDocsFromForms(context, widget.ctx, [d], onUndo: () {
+                                    if (mounted) {
+                                      setState(() {
+                                        _doneOk = true;
+                                        _done = 'رجعت الوثيقة ${rtlNumber(d.number)} للنماذج (تراجع).';
+                                      });
+                                    }
+                                  }) &&
+                                  mounted) {
                                 setState(() {
                                   _doneOk = false;
                                   _done = 'انحذفت الوثيقة ${rtlNumber(d.number)} وانمسحت من النماذج (بالسلة).';
