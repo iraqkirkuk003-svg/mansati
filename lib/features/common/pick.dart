@@ -249,22 +249,25 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
   task._onCancel = () {
     if (!cancelGate.isCompleted) cancelGate.complete(_cancelMark);
   };
+  // البطاقة المفتوحة هسه (نافذتها بالضبط): السكر يشيل هاي النافذة نفسها حتى لو مو فوق،
+  // وخبر سكر نافذة قديمة (يوصل متأخر بعد الأنيميشن) ما يأثر على بطاقة انفتحت بعدها.
   NavigatorState? dialogNav;
-  var open = false;
+  Route<void>? card;
   late final HubTask hub;
 
   void close() {
-    if (open) {
-      open = false;
-      dialogNav?.pop();
-    }
+    final r = card;
+    card = null;
+    if (r == null) return;
+    try {
+      if (r.isActive) dialogNav?.removeRoute(r);
+    } catch (_) {}
   }
 
   void showCard(BuildContext ctx) {
-    if (open || !ctx.mounted) return;
-    open = true;
+    if (card != null || !ctx.mounted) return;
     dialogNav = Navigator.of(ctx, rootNavigator: true);
-    showDialog<void>(
+    final route = DialogRoute<void>(
       context: ctx,
       barrierDismissible: false,
       builder: (dctx) => PopScope(
@@ -306,13 +309,21 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
               ),
             TextButton(
               key: const Key('task_cancel'),
-              onPressed: task.cancel,
+              onPressed: () {
+                // الإيقاف فوري: البطاقة تنسكر بنفس الضغطة (الشغل يوقف وراها)
+                task.cancel();
+                close();
+              },
               child: Text(cancelLabel),
             ),
           ],
         ),
       ),
-    ).whenComplete(() => open = false);
+    );
+    card = route;
+    dialogNav!.push(route).whenComplete(() {
+      if (identical(card, route)) card = null;
+    });
   }
 
   hub = HubTask(message, task.value, task.text, task.cancel, () {

@@ -105,6 +105,44 @@ void main() {
     await _drain(t);
   });
 
+  testWidgets('البطاقة ترجع بسرعة من الشريط (قبل ما يخلص سكر الأولى): «بالخلفية» و«إيقاف» يشتغلن كل مرة (مشكلة عباس 27 ديسمبر)', (t) async {
+    final step = Completer<String>();
+    Future<String?>? result;
+    await t.pumpWidget(app((ctx) {
+      result = runTask<String>(ctx, 'جارٍ تنزيل التحديث 0.3.92', cancelLabel: 'إيقاف', quietCancel: true, (tk) async {
+        tk.fraction(1, '120.4 من 120.5 ميغابايت');
+        return step.future;
+      });
+    }));
+    await t.tap(find.byKey(const Key('run')));
+    await t.pump(const Duration(milliseconds: 400));
+    for (var round = 0; round < 3; round++) {
+      await t.tap(find.byKey(const Key('task_background')));
+      await t.pump(); // البطاقة بنص أنيميشن السكر
+      await t.tap(find.byKey(const Key('bg_task'))); // يرجعها فوراً من الشريط
+      await t.pump(const Duration(milliseconds: 500)); // خبر سكر الأولى يوصل متأخر
+      expect(find.byType(AlertDialog), findsOneWidget, reason: 'جولة $round: البطاقة رجعت');
+    }
+    // «بالخلفية» على البطاقة الراجعة يسكرها
+    await t.tap(find.byKey(const Key('task_background')));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AlertDialog), findsNothing, reason: '«بالخلفية» يشتغل');
+    // ترجع، و«إيقاف» يسكرها بنفس الضغطة
+    await t.tap(find.byKey(const Key('bg_task')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('task_background')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('bg_task')));
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(find.byKey(const Key('task_cancel')));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AlertDialog), findsNothing, reason: '«إيقاف» يشتغل');
+    expect(await result, isNull);
+    expect(TaskHub.instance.tasks, isEmpty);
+    step.complete('x');
+    await _drain(t);
+  });
+
   testWidgets('إلغاء من الشريط وانت بقسم ثاني', (t) async {
     final step = Completer<String>();
     Future<String?>? result;
