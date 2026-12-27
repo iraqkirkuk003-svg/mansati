@@ -87,7 +87,7 @@ void main() {
     await t.pump();
     await t.enterText(find.byKey(const Key('manual_new_section')), 'التجهيز');
     await t.tap(find.byKey(const Key('manual_save')));
-    await until(t, () => s.docs.length == 2 && find.textContaining('«المخازن»').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('اضبارة جديدة «المخازن»').evaluate().isNotEmpty);
     final d2 = s.docs.firstWhere((x) => x.number == '124');
     final f2 = s.folderOf(d2);
     expect((f2.name, numberKey(f2.number), s.sectionOf(f2).name), ('المخازن', numberKey('99/3'), 'التجهيز'));
