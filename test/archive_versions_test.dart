@@ -64,6 +64,8 @@ void main() {
       keep.subject = 'كتاب يبقى (تعدّل اليوم)';
       await c.commit(registers: [f]);
       await c.mirror.now();
+      // الشاشة تقرا من النسخة؛ التزامن بالخلفية يوقف هنا (مؤقتاته ما تبقى شغالة بالاختبار)
+      await c.mirror.stop();
     });
     expect(c.store.docs.map((x) => x.id), [keep.id]);
     await t.pumpWidget(MaterialApp(home: ArchiveVersionsScreen(ctx: c)));
@@ -87,7 +89,6 @@ void main() {
     });
     expect(s.units.map((u) => u.name), ['الكتيبة التجريبية']);
     expect(s.docs.firstWhere((x) => x.id == keep.id).subject, 'كتاب يبقى (تعدّل اليوم)', reason: 'الأحدث ما يرجع للأقدم');
-    await t.runAsync(() => c.mirror.stop());
     ScaffoldMessenger.of(t.element(find.byType(Scaffold).first)).clearSnackBars();
     await t.pumpAndSettle();
   });
