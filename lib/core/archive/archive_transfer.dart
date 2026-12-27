@@ -108,7 +108,7 @@ Future<int> copyArchiveTree(Directory from, Directory to, {void Function(int don
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
   if (src == dst) throw StateError('نفس المجلد');
   if (dst.startsWith('$src$sep')) throw StateError('المكان الجديد داخل المجلد المنسوخ');
-  if (await to.exists() && await to.list().isNotEmpty) throw StateError('مكان الأرشيف بهذا الجهاز بيه ملفات');
+  if (await to.exists() && !(await to.list().isEmpty)) throw StateError('مكان الأرشيف بهذا الجهاز بيه ملفات');
   final files = <File>[];
   await for (final e in from.list(recursive: true, followLinks: false)) {
     if (e is File) files.add(e);

@@ -171,7 +171,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   // ٣) المقارنة والقرار
   String? act;
   if (hereHasData) {
-    final diff = planMerge(here!, incoming.db);
+    final diff = planMerge(here, incoming.db);
     act = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: diff, source: source)));
   } else {
     act = await showDialog<String>(
@@ -200,7 +200,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       await mergeArchiveZip(s, zip);
       await s.save();
     } else {
-      if (await target.exists() && await target.list().isNotEmpty) backup = await backupExisting(target);
+      if (await target.exists() && !(await target.list().isEmpty)) backup = await backupExisting(target);
       if (incoming.folder != null) {
         await copyArchiveTree(incoming.folder!, target);
       } else {
