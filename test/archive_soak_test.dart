@@ -221,10 +221,13 @@ void main() {
     final tmp = Directory.systemTemp.createTempSync('big');
     final s = await ArchiveStore.open(Directory('${tmp.path}${sep}root'));
     final y = s.addYear(2026);
-    final folders = [
-      for (var k = 0; k < 10; k++)
-        for (var i = 0; i < 10; i++) s.addFolder(s.addSection(y.id, 'قسم $k').id, 'اضبارة $k$i', '${k + 1}/${i + 1}'),
-    ];
+    final folders = <ArchiveFolder>[];
+    for (var k = 0; k < 10; k++) {
+      final sec = s.addSection(y.id, 'قسم $k');
+      for (var i = 0; i < 10; i++) {
+        folders.add(s.addFolder(sec.id, 'اضبارة $k$i', '${k + 1}/${i + 1}'));
+      }
+    }
     for (var n = 0; n < 10000; n++) {
       final d = await s.addDoc(folders[n % folders.length], n.isEven ? DocKind.outgoing : DocKind.incoming, const [],
           number: '${n + 1}', date: '2026/12/01', subject: 'موضوع تجريبي طويل شوية رقم $n', unit: 'جهة ${n % 50}');

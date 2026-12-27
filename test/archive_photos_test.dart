@@ -15,6 +15,7 @@ void main() {
   final sep = Platform.pathSeparator;
 
   setUp(() => tmp = Directory.systemTemp.createTempSync('photos'));
+  tearDown(() => ArchiveStore.debugCrash = null);
 
   File img(String name, List<int> bytes) => File('${tmp.path}$sep$name')..writeAsBytesSync(bytes);
 
@@ -328,6 +329,25 @@ void main() {
       expect(third.folders.single.name, 'اسم جديد', reason: 'البيانات انحفظت ويه تغيير الاسم');
       expect(await third.pageBytes(third.docs.single.pages.single), [4, 4]);
       expect(third.docs.single.id, d.id);
+    });
+
+    test('اسم قديم بانتظار الشيل ما ياخذه كتاب ثاني (لو انطفى الجهاز قبل الحفظ، الكتاب ما يطلع بصورة غيره)', () async {
+      final (s, f) = await fresh();
+      final a = await approved(s, f, DocKind.outgoing, '5', [img('a.jpg', [1, 1])]);
+      await s.save();
+      await s.updateDoc(a, number: '6'); // صورة أ: انسخت لـ «٦» و«٥» بانتظار الشيل
+      final b = await approved(s, f, DocKind.outgoing, '5', [img('b.jpg', [2, 2])]);
+      ArchiveStore.debugCrash = (st) {
+        if (st == 'relocated') throw ArchiveCrash();
+      };
+      await expectLater(s.save(), throwsA(isA<ArchiveCrash>()));
+      ArchiveStore.debugCrash = null;
+      expect(b.pages.single, isNot(endsWith('::٥.jpg')), reason: 'ب ما اخذ «٥»');
+      final again = await ArchiveStore.open(s.root);
+      final a2 = again.docs.firstWhere((d) => d.id == a.id);
+      expect(await again.pageBytes(a2.pages.single), [1, 1], reason: 'أ بصورته هو');
+      await again.save();
+      expect(await again.pageBytes(a2.pages.single), [1, 1]);
     });
 
     test('فشل الكتابة بالـ zip: الكتاب يبقى بمكانه القديم سليم', () async {

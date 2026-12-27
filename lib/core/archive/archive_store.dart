@@ -694,6 +694,13 @@ class ArchiveStore {
         use.putIfAbsent(z, () => {})[e] = d.id;
       }
     }
+    // اسم قديم بانتظار الشيل محجوز: البيانات على القرص لساتها تأشر عليه لحد ما ينحفظ الجديد،
+    // فإذا كتاب ثاني أخذه وانطفى الجهاز قبل الحفظ، الكتاب القديم يطلع بصورة غيره
+    for (final p in _drops) {
+      if (!isZipRef(p)) continue;
+      final (z, e) = splitZipRef(p);
+      use.putIfAbsent(z, () => {}).putIfAbsent(e, () => '');
+    }
     return use;
   }
 
