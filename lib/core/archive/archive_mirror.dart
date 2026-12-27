@@ -112,14 +112,21 @@ class ArchiveMirror {
         await _guarded(() async {
           // zip الكتب انضافت له صور بنهايته (نفس الجيل): تنسخ الزيادة بس، مو الملف كله
           if (e.key.endsWith('.zip') && await dst.exists() && await _appendTail(src, dst)) return;
+          // الي بالجهاز تلف (كارت خربان): ما ينكتب فوق النسخة السليمة أبداً
+          if (e.key.endsWith('.zip')) await ZipBox.verifyAll(src);
+          if (e.key.endsWith('archive.json')) readArchiveJson(await src.readAsString());
           // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
           if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
           await _atomicCopy(src, dst);
         });
         copied++;
       } catch (_) {
-        // الملف انشغل/انمسح بنفس اللحظة: التزامن الجاي يكمله
-        cur.remove(e.key);
+        // الملف انشغل/انمسح/تلف: النسخة السابقة تبقى بالبيان (ما تنحسب محذوفة)، والتزامن الجاي يعيد المحاولة
+        if (m != null) {
+          cur[e.key] = m;
+        } else {
+          cur.remove(e.key);
+        }
       }
     }
     // الي انمسح بالبرنامج من مجلد الجهاز يطلع من النسخة (حتى ما يرجع بالغلط)، ويبقى 30 يوم بـ deleted
@@ -197,6 +204,12 @@ class ArchiveMirror {
         await w.close();
       }
       if (await dst.length() != to) throw const FileSystemException('ما انسخ كامل');
+      // الصور الجديدة (بالزيادة) سليمة ببصمتها، قبل ما تتثبت بالنسخة
+      final entries = await ZipBox.listRaw(dst);
+      final fresh = entries.where((x) => x.offset >= from).map((x) => x.name).toSet();
+      for (final n in fresh) {
+        if (await ZipBox.readRaw(dst, n) == null) throw const FormatException('صورة ناقصة');
+      }
       await side.delete();
       return true;
     } catch (_) {

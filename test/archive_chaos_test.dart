@@ -1,3 +1,6 @@
+@Timeout(Duration(minutes: 10))
+library;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';

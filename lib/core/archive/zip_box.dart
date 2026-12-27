@@ -26,6 +26,19 @@ class ZipBox {
     return _listFile(f);
   }
 
+  /// بدون إصلاح الطول (والملف الجانبي موجود عن قصد وقت النسخ).
+  static Future<List<ZipEntryInfo>> listRaw(File f) => _listFile(f);
+
+  static Future<Uint8List?> readRaw(File f, String name) async {
+    final raf = await f.open();
+    try {
+      final e = (await _list(raf)).where((x) => x.name == name).lastOrNull;
+      return e == null ? null : await _readEntry(raf, e);
+    } finally {
+      await raf.close();
+    }
+  }
+
   static Future<List<ZipEntryInfo>> _listFile(File f) async {
     final raf = await f.open();
     try {
