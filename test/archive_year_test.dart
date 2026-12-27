@@ -129,10 +129,24 @@ void main() {
       await c.mirror.sync(now: today);
       // البرنامج ينسكر وينفتح كل أسبوع
       if (day % 7 == 6) {
+        final trashedAt = {for (final d in s.trashed) d.id: d.deletedAt!};
+        final before = s.docs.map((d) => d.id).toSet();
         ArchiveCtx.close();
         c = await ArchiveCtx.open(root);
         s = c.store;
         await c.mirror.stop();
+        // الفتح يفرّغ السلة بساعة الجهاز الحقيقية: الي انحذف قبل ٣٠ يوم بس (والباقي كله يبقى)
+        final real = DateTime.now();
+        final now = s.docs.map((d) => d.id).toSet();
+        for (final id in before.difference(now)) {
+          final at = trashedAt[id];
+          expect(at, isNotNull, reason: 'يوم $day: كتاب مو بالسلة ضاع بالفتح');
+          expect(real.difference(at!).inDays, greaterThanOrEqualTo(ArchiveStore.trashDays), reason: 'يوم $day: انحذف قبل ٣٠ يوم');
+          want.remove(id);
+        }
+        for (final e in trashedAt.entries) {
+          if (real.difference(e.value).inDays >= ArchiveStore.trashDays) expect(now.contains(e.key), isFalse, reason: 'يوم $day: محذوف قديم بقى');
+        }
       }
       // كل شهر: فحص كامل
       if (day % 30 == 29 || day == 364) {
