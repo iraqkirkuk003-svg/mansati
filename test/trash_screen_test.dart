@@ -71,7 +71,8 @@ void main() {
     await t.tap(find.byKey(Key('trash_purge_${b.id}')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('trash_purge_ok')));
-    await until(t, () => find.text('السلة فارغة').evaluate().isNotEmpty);
+    await until(t, () => find.text('السلة فارغة').evaluate().isNotEmpty && find.byType(LinearProgressIndicator).evaluate().isEmpty);
+    expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'الحذف خلص');
     expect(s.docs.contains(b), isFalse);
     expect(await t.runAsync(() => s.pageExists(ref)), isFalse, reason: 'صورته راحت');
     expect(await t.runAsync(() => s.pageBytes(keep.pages.single)), [2, 2], reason: 'الباقي ما تأثر');

@@ -625,7 +625,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   key: Key('archive_menu_versions'),
                   value: 'versions',
                   child: ListTile(leading: Icon(Icons.restore_rounded), title: Text('النسخ اليومية'), subtitle: Text('آخر 30 يوم: ترجيع المحذوف'))),
-              if (s.root.uri.pathSegments.where((x) => x.isNotEmpty).last != archiveFolderName)
+              if (s.root.absolute.path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last != archiveFolderName)
                 const PopupMenuItem(
                     key: Key('archive_menu_unify'),
                     value: 'unify',

@@ -297,7 +297,10 @@ class _TrashScreenState extends State<TrashScreen> {
   Widget build(BuildContext context) {
     final list = s.trashed;
     return Scaffold(
-      appBar: AppBar(title: const Text('سلة المحذوفات')),
+      appBar: AppBar(
+        title: const Text('سلة المحذوفات'),
+        bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator()) : null,
+      ),
       body: list.isEmpty
           ? const Center(child: Text('السلة فارغة'))
           : ListView(children: [

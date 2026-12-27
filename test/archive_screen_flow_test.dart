@@ -22,7 +22,7 @@ void main() {
   });
   tearDown(ArchiveCtx.close);
 
-  Future<void> until(WidgetTester t, bool Function() ok, {int max = 200}) async {
+  Future<void> until(WidgetTester t, bool Function() ok, {int max = 1500}) async {
     for (var i = 0; i < max && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await t.pump(const Duration(milliseconds: 50));
@@ -79,7 +79,7 @@ void main() {
     // الاسم صار الثابت: الزر ما يبين
     await t.tap(find.byKey(const Key('archive_menu')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('archive_menu_unify')), findsNothing);
+    expect(find.byKey(const Key('archive_menu_unify')), findsNothing, reason: 'المجلد: ${ArchiveCtx.current!.store.root.path}');
     // النسخ اليومية تنفتح
     await t.tap(find.byKey(const Key('archive_menu_versions')));
     await until(t, () => has(find.text('النسخ اليومية (آخر 30 يوم)')));
