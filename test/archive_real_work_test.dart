@@ -94,7 +94,7 @@ void main() {
       for (var i = 0; i < 30 && !has(f); i++) {
         final l = mainList();
         if (l == null) break;
-        await t.drag(l, Offset(0, dy));
+        await t.drag(l, Offset(0, dy), warnIfMissed: false);
         await frames(t, 1);
       }
     }
@@ -124,9 +124,14 @@ void main() {
 
   Future<void> back(WidgetTester t) async {
     await until(t, idle, 'ينتظر قبل الرجوع');
+    // الشاشة السابقة خلصت تسكيرها (زر رجوع واحد بالشاشة)
+    await until(t, () => find.byType(BackButton).evaluate().length == 1, 'زر رجوع واحد');
     noSnacks(t);
+    final n = find.byType(BackButton).evaluate().length;
     await t.pageBack();
     await frames(t, 4);
+    await until(t, () => find.byType(BackButton).evaluate().length < n || n == 1, 'الرجوع');
+    await frames(t, 6);
   }
 
   /// صورة كتاب وهمية (لون مختلف لكل وحدة حتى نعرف أي صورة وين)
