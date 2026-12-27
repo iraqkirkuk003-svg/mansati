@@ -2,10 +2,8 @@
 library;
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -194,10 +192,15 @@ void main() {
         }
       }
       final books = bookRows(s);
+      expect(s.folders.map((f) => s.folderPath(f)).toSet().length, s.folders.length, reason: '$step: كل اضبارة إلها مجلد خاص');
       for (final f in s.folders) {
         // داخل مجلد الاضبارة: النموذج والـ zip بس
         final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
         expect(dir.existsSync(), isTrue, reason: '$step: مجلد ${f.name}');
+        // كل سنة بمجلدها، وكل قسم بمجلده داخلها: ماكو تداخل
+        final yr = s.yearOf(s.sectionOf(f));
+        expect(s.folderPath(f).split(RegExp(r'[\\/]')).first, '${yr.year}', reason: '$step: ${f.name} داخل مجلد سنته ${yr.year}');
+        expect(s.folderPath(f).split(RegExp(r'[\\/]'))[1], safeName(s.sectionOf(f).name), reason: '$step: ${f.name} داخل مجلد قسمه');
         for (final e in dir.listSync()) {
           final name = e.path.split(sep).last;
           expect(e is File && (name.endsWith('.xlsx') || name.endsWith('.docx') || ArchiveStore.photosZipPattern.hasMatch(name)), isTrue,
@@ -233,16 +236,23 @@ void main() {
     if (unit != null) await type(t, 'archive_field_unit', unit);
   }
 
-  Future<void> approve(WidgetTester t) async {
-    // الحقول الي القارئ شك بيها وما تغيّرت: «القيمة صحيحة»
-    for (var i = 0; i < 8; i++) {
-      final c = find.byWidgetPredicate((w) => w.key is ValueKey<String> && '${(w.key as ValueKey<String>).value}'.startsWith('archive_confirm_'));
-      if (!has(c)) break;
-      await tap(t, c, 'تأكيد حقل');
+  Future<void> approve(WidgetTester t, ArchiveDoc d) async {
+    // الحقول الي القارئ شك بيها وما تغيّرت: «القيمة صحيحة» (مثل المستخدم: يراجعها ويأكدها)
+    for (final f in d.doubts.toList()) {
+      final key = switch (f) { 'grade' => 'archive_grade_ok', 'folder' => 'archive_folder_keep', _ => 'archive_confirm_$f' };
+      await reveal(t, k(key), 'تأكيد $f');
+      await tapKey(t, key);
+      await until(t, () => !d.doubts.contains(f) && idle(), 'تأكيد $f انحفظ');
     }
-    if (has(k('archive_grade_ok'))) await tapKey(t, 'archive_grade_ok');
     await tapKey(t, 'archive_approve');
-    await until(t, () => !has(k('archive_doc_form')), 'الاعتماد يرجّع لشاشة الاضبارة');
+    var said = '';
+    for (var i = 0; i < 900 && has(k('archive_doc_form')); i++) {
+      for (final e in find.descendant(of: find.byType(SnackBar), matching: find.byType(Text)).evaluate()) {
+        said = (e.widget as Text).data ?? said;
+      }
+      await frames(t, 1);
+    }
+    if (has(k('archive_doc_form'))) fail('الاعتماد ما صار: «$said» • شك: ${d.doubts} • ناقص: ${st().missingFields(d)}');
     await until(t, idle, 'الحفظ بعد الاعتماد');
   }
 
@@ -324,7 +334,9 @@ void main() {
     await until(t, () => has(k('refs_import')), 'رجع للمرجع');
     var s = st();
     final y = s.years.single;
-    ArchiveFolder fol(String n) => st().folders.firstWhere((f) => numberKey(f.number) == numberKey(n), orElse: () => throw TestFailure('ماكو اضبارة $n'));
+    ArchiveFolder fol(String n, [int year = 2026]) => st().folders.firstWhere(
+        (f) => numberKey(f.number) == numberKey(n) && st().yearOf(st().sectionOf(f)).year == year,
+        orElse: () => throw TestFailure('ماكو اضبارة $n بسنة $year'));
     expect(s.sectionsOf(y.id).map((x) => x.name).toSet(), {'الإدارة', 'الأفراد'});
     expect({fol('45/2').name, fol('45/3').name, fol('50/1').name}, {'التعاميم', 'الإجازات', 'الذاتية'});
     // تعديل مرجع القسم: اضبارة جديدة للمرجع، وتغيير اسم بالمرجع (الاضبارة الموجودة ما تتغير)
@@ -351,6 +363,9 @@ void main() {
     await tapKey(t, 'archive_ask_ok');
     await until(t, () => st().folders.any((f) => f.name == 'السجلات') && idle(), 'الاضبارة اليدوية');
     expect(numberKey(fol('50/2').number), numberKey('50/2'));
+    await until(t, () => st().folders.every((f) => Directory('${st().root.path}$sep${st().folderPath(f)}').existsSync()), 'مجلد كل اضبارة بالقرص');
+    await until(t, () => File('${st().root.path}$sep${st().folderPath(fol('50/2'))}$sep${ArchiveStore.photosZipName(DocKind.incoming, 'ج')}').existsSync(),
+        'zip الاضبارة اليدوية');
     s = st();
     await checkAll(t, s, 'بعد الأضابير');
 
@@ -361,7 +376,7 @@ void main() {
     final a = (await add(t, 'archive_add_out', 'archive_src_single', [page('a', 10)])).single;
     await openDoc(t, a);
     await fill(t, number: '812', date: '2026/12/01', subject: 'كتابنا تعميم أول', unit: 'الفوج التجريبي الأول');
-    await approve(t);
+    await approve(t, a);
     expect(a.status, DocStatus.approved);
     await checkAll(t, st(), 'صادر ٨١٢');
     // وارد ويه مرفق
@@ -369,18 +384,18 @@ void main() {
     await openDoc(t, b);
     await fill(t, number: '5', date: '2026/12/02', subject: 'كتابنا وارد ويه مرفق', unit: 'اللواء التجريبي الثاني');
     await attach(t, b, page('b_att', 70));
-    await approve(t);
+    await approve(t, b);
     await checkAll(t, st(), 'وارد ٥ ويه مرفق');
     // عدة كتب صادرة مرة وحدة: واحد رقمه صغير ويه مرفق (نفس حالة غلط v0.3.90)
     final many = await add(t, 'archive_add_out', 'archive_src_files', [page('c', 100), page('d', 130)]);
     await openDoc(t, many[0]);
     await fill(t, number: '813', date: '2026/12/03', subject: 'كتابنا تعميم ثاني', unit: 'الفوج التجريبي الأول');
-    await approve(t);
+    await approve(t, many[0]);
     await openDoc(t, many[1]);
     await fill(t, number: '1', date: '2026/12/04', subject: 'كتابنا صادر رقمه واحد', unit: 'الفوج التجريبي الأول');
     await attach(t, many[1], page('d_att1', 160));
     await attach(t, many[1], page('d_att2', 190));
-    await approve(t);
+    await approve(t, many[1]);
     final c = many[0], e = many[1];
     await checkAll(t, st(), 'عدة كتب');
     expect([for (final d in st().approvedOf(fol('45/2'))) d.number], ['812', '5', '813', '1']);
@@ -418,7 +433,7 @@ void main() {
     await tapKey(t, 'archive_unapprove_ok');
     await until(t, () => b.status == DocStatus.pending && idle(), 'الإرجاع');
     await checkAll(t, st(), 'الإرجاع للمراجعة');
-    await approve(t);
+    await approve(t, b);
     await checkAll(t, st(), 'الاعتماد من جديد');
     expect([for (final d in st().approvedOf(fol('45/2'))) d.number], ['820', '5']);
     await back(t);
@@ -476,7 +491,64 @@ void main() {
     expect(Directory('${st().root.path}$sep${st().folderPath(fol('45/9'))}').path, contains('الشؤون الإدارية'));
     await checkAll(t, st(), 'تغيير اسم القسم');
 
-    // ── ١٥) الأرشيف من القرص من جديد (مثل ما تسكّر البرنامج وتفتحه) ──
+    // ── ١٥) سنة جديدة: كلشي إلها لحالها، والمرجع يسوي أقسامها وأضابيرها ──
+    await tapKey(t, 'archive_add_year');
+    await type(t, 'archive_ask_field', '2027');
+    await tapKey(t, 'archive_ask_ok');
+    await tapKey(t, 'refs_result_ok');
+    await until(t, () => has(k('archive_year_2027')) && idle(), 'سنة 2027');
+    final y27 = st().years.firstWhere((x) => x.year == 2027);
+    expect(st().sectionsOf(y27.id).map((x) => x.name).toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'أقسام السنة الجديدة من المرجع');
+    expect({for (final f in st().foldersOfYear(y27.id)) numberKey(f.number)}, {for (final n in ['45/9', '45/5', '45/7', '50/1']) numberKey(n)},
+        reason: 'أضابير المرجع بس (اليدوية ما بالمرجع)');
+    expect(st().foldersOfYear(y27.id).every((f) => st().docs.every((d) => d.folderId != f.id)), isTrue, reason: 'السنة الجديدة فارغة');
+    await until(t, () => st().folders.every((f) => Directory('${st().root.path}$sep${st().folderPath(f)}').existsSync()), 'مجلدات السنة الجديدة');
+    // الشاشة تعرض السنة المختارة بس: اضبارة «السجلات» (٢٠٢٦ بس) ما تبين
+    var seen27 = false;
+    for (var i = 0; i < 20; i++) {
+      if (has(k('archive_folder_${fol('50/2').number}'))) seen27 = true;
+      final l = mainList();
+      if (l == null) break;
+      await t.drag(l, const Offset(0, -250), warnIfMissed: false);
+      await frames(t, 1);
+    }
+    expect(seen27, isFalse, reason: 'أضابير ٢٠٢٦ ما تختلط بشاشة ٢٠٢٧');
+    for (var i = 0; i < 20; i++) {
+      final l = mainList();
+      if (l == null) break;
+      await t.drag(l, const Offset(0, 250), warnIfMissed: false);
+      await frames(t, 1);
+    }
+    // كتاب بالسنة الجديدة بنفس رقم كتاب ٢٠٢٦ وبنفس رقم الاضبارة
+    final f27 = fol('45/9', 2027);
+    expect(st().folderPath(f27), isNot(st().folderPath(fol('45/9'))));
+    await tapKey(t, 'archive_folder_${f27.number}');
+    await until(t, () => has(k('archive_add_out')), 'اضبارة ٢٠٢٧');
+    final n27 = (await add(t, 'archive_add_out', 'archive_src_single', [page('y27', 220)])).single;
+    expect(n27.folderId, f27.id);
+    await openDoc(t, n27);
+    await fill(t, number: '820', date: '2027/01/05', subject: 'كتابنا سنة جديدة', unit: 'الفوج التجريبي الأول');
+    await approve(t, n27);
+    await back(t);
+    expect(n27.pages.single, startsWith('2027'), reason: 'صورته بمجلد ٢٠٢٧');
+    expect(st().approvedOf(fol('45/9')).map((d) => d.number).toList(), ['820', '5', '1'], reason: 'سجل ٢٠٢٦ ما تغيّر');
+    expect(st().approvedOf(f27).map((d) => d.number).toList(), ['820']);
+    await checkAll(t, st(), 'السنة الجديدة');
+    // البحث بالرقم بالسنة المختارة بس
+    await type(t, 'archive_search', '820');
+    await until(t, () => has(k('archive_hit_${n27.id}')), 'البحث بـ ٢٠٢٧');
+    expect(has(k('archive_hit_${a.id}')), isFalse, reason: 'كتاب ٢٠٢٦ ما يطلع ببحث ٢٠٢٧');
+    await type(t, 'archive_search', '');
+    // الرجوع لـ ٢٠٢٦: أضابيرها مثل ما هي
+    await tapKey(t, 'archive_year_2026');
+    await reveal(t, k('archive_folder_${fol('50/2').number}'), 'اضبارة ٢٠٢٦ ترجع تبين');
+    // الفهرس: ملف لكل سنة
+    final idx = st().root.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.docx')).map((f) => f.path.substring(st().root.path.length + 1)).toList();
+    for (final yy in ['2026', '2027']) {
+      expect(idx.any((p) => p.startsWith(yy)), isTrue, reason: 'فهرس $yy بمجلده: $idx');
+    }
+
+    // ── ١٦) الأرشيف من القرص من جديد (مثل ما تسكّر البرنامج وتفتحه) ──
     final again = (await t.runAsync(() => ArchiveStore.open(st().root)))!;
     expect(again.docs.length, st().docs.length);
     final byId = {for (final d in again.docs) d.id: d};
