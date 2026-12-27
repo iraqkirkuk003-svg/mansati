@@ -68,7 +68,9 @@ void main() {
     expect(find.byKey(const Key('archive_unify_go')), findsOneWidget, reason: 'نافذة التوحيد: ${screen()}');
     await t.tap(find.byKey(const Key('archive_unify_go')));
     final target = '${docs.path}$sep$archiveFolderName';
-    await until(t, () => ArchiveCtx.current?.store.root.path == target && has(find.byKey(const Key('archive_year_2026'))));
+    // ينتظر لحد ما الشاشة تكمل الفتح بالمكان الجديد (رسالة النجاح)
+    await until(t, () => has(find.textContaining('صار اسم المجلد')) && has(find.byKey(const Key('archive_year_2026'))));
+    expect(find.textContaining('صار اسم المجلد'), findsOneWidget, reason: screen());
     expect(ArchiveCtx.current!.store.root.path, target);
     expect(Directory(old).existsSync(), isFalse, reason: 'القديم انتقل (ما بقى نسختين)');
     final s = ArchiveCtx.current!.store;
