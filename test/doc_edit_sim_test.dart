@@ -167,7 +167,7 @@ void main() {
     await tapKey(t, 'archive_unapprove');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('archive_unapprove_ok')));
-    await until(t, () => d.status == DocStatus.pending && !rowsOf(s, b).any((r) => r.contains('9101')));
+    await until(t, () => d.status == DocStatus.pending && !rowsOf(s, b).any((r) => r.contains('9101')) && !booksOf(s).any((r) => r.contains('9101')));
     expect(d.status, DocStatus.pending);
     expect(d.isDeleted, isFalse);
     expect(rowsOf(s, b).any((r) => r.contains('9101')), isFalse);
