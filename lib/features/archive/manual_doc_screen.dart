@@ -5,6 +5,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/manual_doc.dart';
 import '../../core/errors.dart';
 import 'archive_ctx.dart';
+import 'forms_delete_screen.dart';
 
 /// وثيقة بالكتابة (بدون صورة): الرقم والتاريخ والوحدة والموضوع ورقم الاضبارة.
 /// الاضبارة تنلگه برقمها بالسنة؛ إذا ما موجودة تنعمل من مرجع قسمها، وإذا ما بالمرجع تسأل اسمها وقسمها.
@@ -42,6 +43,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
   bool _busy = false;
   String _done = '';
   bool _doneOk = true;
+  ArchiveDoc? _last; // آخر وثيقة انحفظت: «حذفها» إذا غلط
 
   @override
   void dispose() {
@@ -109,6 +111,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       if (!mounted) return;
       final where = '${created ? 'اضبارة جديدة ' : 'اضبارة '}«${folder.name}» ${rtlNumber(folder.number)} بقسم «${s.sectionOf(folder).name}»';
       setState(() {
+        _last = r.doc;
         _doneOk = r.approved;
         _done = r.approved
             ? '✅ الوثيقة ${rtlNumber(r.doc.number)} انحفظت بـ$where وترحّلت للنماذج (التسلسل ${s.seqOf(r.doc)})'
@@ -157,7 +160,32 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           Card(
             key: const Key('manual_result'),
             color: _doneOk ? cs.secondaryContainer : cs.errorContainer,
-            child: Padding(padding: const EdgeInsets.all(12), child: Text(_done)),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(_done),
+                if (_last != null && !_last!.isDeleted)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton.icon(
+                      key: const Key('manual_delete_last'),
+                      icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                      label: Text('غلط؟ حذفها من النماذج', style: TextStyle(color: cs.error)),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final d = _last!;
+                              if (await deleteDocsFromForms(context, widget.ctx, [d]) && mounted) {
+                                setState(() {
+                                  _doneOk = false;
+                                  _done = 'انحذفت الوثيقة ${rtlNumber(d.number)} وانمسحت من النماذج (بالسلة).';
+                                });
+                              }
+                            },
+                    ),
+                  ),
+              ]),
+            ),
           ),
         const SizedBox(height: 8),
         Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

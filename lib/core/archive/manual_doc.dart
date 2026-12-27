@@ -58,3 +58,26 @@ Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind 
   s.approve(d);
   return (doc: d, approved: true, why: '');
 }
+
+/// وثائق التفريغ (الي بالأرشيف مو بالسلة): سنة كاملة، أو قسم، أو اضبارة؛ و[manualOnly] = الي بالكتابة بس (بدون صورة).
+List<ArchiveDoc> docsToClear(ArchiveStore s, {required String yearId, String? sectionId, String? folderId, bool manualOnly = false}) {
+  final ids = {
+    for (final f in s.foldersOfYear(yearId))
+      if ((folderId == null || f.id == folderId) && (sectionId == null || f.sectionId == sectionId)) f.id,
+  };
+  return [
+    for (final d in s.docs)
+      if (!d.isDeleted && ids.contains(d.folderId) && (!manualOnly || d.pages.isEmpty)) d,
+  ];
+}
+
+/// تفريغ النماذج: الوثائق تروح للسلة (ترجع خلال 30 يوم) وتطلع من كل النماذج بعد [ArchiveCtx.commit]
+/// للاضابير الي يرجعها. التراجع: [ArchiveStore.restore] لكل وحدة.
+Set<ArchiveFolder> clearDocs(ArchiveStore s, List<ArchiveDoc> docs) {
+  final touched = <ArchiveFolder>{};
+  for (final d in docs) {
+    touched.add(s.folderOf(d));
+    s.trash(d);
+  }
+  return touched;
+}

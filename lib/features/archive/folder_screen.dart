@@ -16,6 +16,7 @@ import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
+import 'forms_delete_screen.dart';
 import 'manual_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
@@ -441,6 +442,21 @@ class _FolderScreenState extends State<FolderScreen> {
         actions: [
           IconButton(key: const Key('archive_template'), tooltip: 'نموذج الترحيل', icon: const Icon(Icons.table_chart_rounded), onPressed: _template),
           IconButton(key: const Key('archive_export'), tooltip: 'سجل الترحيل', icon: const Icon(Icons.ios_share_rounded), onPressed: _exportRegister),
+          IconButton(
+            key: const Key('archive_folder_forms_delete'),
+            tooltip: 'حذف من النماذج',
+            icon: const Icon(Icons.delete_sweep_rounded),
+            onPressed: () async {
+              final c = widget.ctx;
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => FormsDeleteScreen(ctx: c, yearId: c.store.yearOf(c.store.sectionOf(widget.folder)).id, folder: widget.folder),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+          ),
         ],
       ),
       body: AbsorbPointer(

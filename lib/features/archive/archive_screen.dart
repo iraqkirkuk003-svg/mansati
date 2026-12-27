@@ -16,6 +16,7 @@ import 'archive_sync_ui.dart';
 import 'device_folder.dart';
 import 'folder_refs_ui.dart';
 import 'folder_screen.dart';
+import 'forms_delete_screen.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 
@@ -413,6 +414,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
               if (v == 'root') await _chooseRoot();
+              if (v == 'forms_delete' && year != null) {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => FormsDeleteScreen(ctx: c, yearId: year.id)));
+              }
               if (v == 'index' && year != null) {
                 final files = await writeIndex(s, year);
                 await s.save();
@@ -425,6 +429,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             itemBuilder: (_) => [
               if (year != null)
                 PopupMenuItem(value: 'index', child: ListTile(leading: const Icon(Icons.format_list_numbered_rtl_rounded), title: Text('فهرس الأضابير ${year.year}'))),
+              if (year != null)
+                const PopupMenuItem(
+                    key: Key('archive_forms_delete'),
+                    value: 'forms_delete',
+                    child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو تفريغ النماذج'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
               const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
