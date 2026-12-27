@@ -73,6 +73,9 @@ class _DocScreenState extends State<DocScreen> {
     return true;
   }
 
+  /// نافذة سؤال مفتوحة بنص العملية: مؤشر الانتظار يختفي (المستخدم هو الي يقرر هسه).
+  bool _asking = false;
+
   /// عملية وحدة بوقتها (الضغط مرتين ما يكررها)، وأي خطأ (قرص ممتلي، ملف مقفول…) يبين برسالة والشاشة ما تعلك.
   Future<void> _guard(Future<void> Function() f) async {
     if (_busy) return;
@@ -111,6 +114,7 @@ class _DocScreenState extends State<DocScreen> {
       if (target == null) {
         _snack('ماكو اضبارة بالرقم ${rtlNumber(ref)} بهالسنة: الوثيقة بقت باضبارتها «${from.name}»');
       } else if (mounted) {
+        setState(() => _asking = true);
         final go = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -123,6 +127,7 @@ class _DocScreenState extends State<DocScreen> {
             ],
           ),
         );
+        if (mounted) setState(() => _asking = false);
         if (go == true) {
           await s.updateDoc(d, folder: target);
           touched.add(target);
@@ -393,9 +398,13 @@ class _DocScreenState extends State<DocScreen> {
       ),
     );
     if (ok != true) return;
-    s.trash(d);
-    await widget.ctx.commit(registers: [s.folderOf(d)]);
-    if (!mounted) return;
+    var done = false;
+    await _guard(() async {
+      s.trash(d);
+      await widget.ctx.commit(registers: [s.folderOf(d)]);
+      done = true;
+    });
+    if (!done || !mounted) return;
     // تراجع مباشر من الرسالة (غير السلة)
     final messenger = ScaffoldMessenger.of(context);
     final ctx = widget.ctx;
@@ -426,8 +435,10 @@ class _DocScreenState extends State<DocScreen> {
       ),
     );
     if (ok != true) return;
-    s.unapprove(d);
-    await widget.ctx.commit(registers: [s.folderOf(d)]);
+    await _guard(() async {
+      s.unapprove(d);
+      await widget.ctx.commit(registers: [s.folderOf(d)]);
+    });
     if (mounted) setState(() {});
   }
 
@@ -767,9 +778,9 @@ class _DocScreenState extends State<DocScreen> {
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
         if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
         OutlinedButton.icon(
-            key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : () => _guard(_delete)),
+            key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : _delete),
       ]),
-      if (_busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
+      if (_busy && !_asking) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
       const SizedBox(height: 12),
       FilledButton.icon(
         key: const Key('archive_approve'),
@@ -786,7 +797,7 @@ class _DocScreenState extends State<DocScreen> {
           key: const Key('archive_unapprove'),
           icon: const Icon(Icons.undo_rounded),
           label: const Text('إرجاع للمراجعة (تراجع عن الاعتماد)'),
-          onPressed: _busy ? null : () => _guard(_unapprove),
+          onPressed: _busy ? null : _unapprove,
         ),
     ]);
     return Scaffold(

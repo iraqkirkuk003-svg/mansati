@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
+import '../../core/archive/folder_refs.dart' show renameSectionRefs;
 import '../../core/archive/reader.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
+import 'folder_rename_ui.dart';
 import 'folder_refs_ui.dart';
 import 'templates_ui.dart';
 
@@ -125,18 +127,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     return r?.trim();
   }
 
+  /// نفس «تعديل الاضبارة بكل النماذج» (المجلد، رقمها بالوثائق، السجلات، الفهرس، ومرجع الأضابير).
   Future<void> _editFolder(ArchiveFolder f) async {
-    final name = await _ask('اسم الاضبارة', 'الاسم', f.name);
-    if (name == null || name.isEmpty || !mounted) return;
-    final num = await _ask('رقم الاضبارة', 'الرقم', f.number);
-    if (num == null || num.isEmpty) return;
-    try {
-      await s.renameFolder(f, name, num);
-      await widget.ctx.commit(registers: [f]);
-      _snack('تعدّلت: مجلدها وسجلها والفهرس');
-    } on StateError catch (e) {
-      _snack(e.message);
-    }
+    await renameFolderEverywhere(context, widget.ctx, f);
     if (mounted) setState(() {});
   }
 
@@ -144,7 +137,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final name = await _ask('اسم القسم', 'الاسم', sec.name);
     if (name == null || name.isEmpty) return;
     try {
+      final old = sec.name;
       final fs = await s.renameSection(sec, name);
+      renameSectionRefs(s, old, sec.name);
       await widget.ctx.commit(registers: fs);
       _snack('تعدّل القسم ومجلده');
     } on StateError catch (e) {

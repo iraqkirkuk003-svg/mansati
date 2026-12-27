@@ -184,6 +184,17 @@ void setFolderRefs(ArchiveStore s, String section, List<FolderRef> refs) {
   s.extra['folderRefs'] = {for (final e in all.entries) e.key: [for (final r in e.value) r.toJson()]};
 }
 
+/// القسم تغيّر اسمه: مرجع أضابيره يمشي وياه. إذا لساته أكو قسم بالاسم القديم (بسنة ثانية) المرجع يبقى إله هم.
+/// ما يكتب فوق مرجع موجود للاسم الجديد. يرجع true إذا انتقل/انسخ.
+bool renameSectionRefs(ArchiveStore s, String oldName, String newName) {
+  final refs = folderRefsFor(s, oldName);
+  if (refs.isEmpty || arabicKey(oldName) == arabicKey(newName) || folderRefsFor(s, newName).isNotEmpty) return false;
+  final stillUsed = s.sections.any((x) => arabicKey(x.name) == arabicKey(oldName));
+  if (!stillUsed) setFolderRefs(s, oldName, const []);
+  setFolderRefs(s, newName, refs);
+  return true;
+}
+
 /// نتيجة تطبيق المرجع: الأضابير الي انضافت، والي ما انضافت وليش.
 class RefApplyResult {
   final added = <ArchiveFolder>[];

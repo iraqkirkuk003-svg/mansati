@@ -657,8 +657,10 @@ class ArchiveStore {
       n++;
     }
     if (d.pages.length <= 1) return [for (final p in d.pages) '$z$zipMark$base${_ext(_entryOf(p))}'];
+    // المرفق الي رقمه نفس رقم الكتاب (كتاب ٢ ومرفقه الثاني) ما ياخذ نفس الاسم: يصير «مرفق ٢»
+    String att(int i) => indicDigits('$i') == num ? 'مرفق ${indicDigits('$i')}' : indicDigits('$i');
     return [
-      for (var i = 0; i < d.pages.length; i++) '$z$zipMark$base/${i == 0 ? num : indicDigits('$i')}${_ext(_entryOf(d.pages[i]))}',
+      for (var i = 0; i < d.pages.length; i++) '$z$zipMark$base/${i == 0 ? num : att(i)}${_ext(_entryOf(d.pages[i]))}',
     ];
   }
 
@@ -670,6 +672,46 @@ class ArchiveStore {
       if (a[i] != b[i]) return false;
     }
     return true;
+  }
+
+  /// إصلاح خطأ v0.3.90: كتاب رقمه صغير (١، ٢…) ويه مرفقات بقدر رقمه، صورة الأصل والمرفق اخذن نفس الاسم
+  /// داخل الـ zip ووحدة مسحت الثانية. [lost] يدوّر على الصورة الضايعة (الوثيقة، رقم الصفحة) ← بايتاتها.
+  /// الي يلگاها ترجع بمكانها؛ الي ما يلگاها: الصفحة المكررة تنشال (الصورة الباقية تبقى) والكتاب يرجع بالقائمة.
+  Future<List<ArchiveDoc>> repairDuplicatePages(Future<List<int>?> Function(ArchiveDoc d, int page) lost) async {
+    final hurt = <ArchiveDoc>[];
+    for (final d in docs) {
+      if (d.pages.toSet().length == d.pages.length) continue;
+      // الصورة الباقية بالـ zip هي آخر صفحة انكتبت بالاسم؛ الي قبلها ضاعت
+      final lastAt = <String, int>{};
+      for (var i = 0; i < d.pages.length; i++) {
+        lastAt[d.pages[i]] = i;
+      }
+      final fixed = <String>[];
+      var missing = false;
+      for (var i = 0; i < d.pages.length; i++) {
+        final p = d.pages[i];
+        if (lastAt[p] == i) {
+          fixed.add(p);
+          continue;
+        }
+        final data = await lost(d, i);
+        if (data == null) {
+          missing = true;
+          continue;
+        }
+        final tmp = dir(_sep('.nexa_archive', 'staging'));
+        await tmp.create(recursive: true);
+        final name = 'fix_${d.id}_${i}_${newId().substring(0, 6)}${_ext(_entryOf(p))}';
+        await writeFileAtomic(File(_sep(tmp.path, name)), data);
+        fixed.add(_sep(_sep('.nexa_archive', 'staging'), name));
+      }
+      d.pages
+        ..clear()
+        ..addAll(fixed);
+      if (missing) hurt.add(d);
+      _log('إصلاح صور كتاب', '${rtlNumber(d.number)}: ${missing ? 'صورة ما انلگت' : 'رجعت الصورة'}');
+    }
+    return hurt;
   }
 
   /// يرتب ملفات الوثيقة بمكانها (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الصنف/الاضبارة، الاعتماد).
@@ -685,6 +727,8 @@ class ArchiveStore {
     final plan = <(ArchiveDoc, int, String, String)>[]; // الوثيقة، الصفحة، من، إلى
     for (final d in list) {
       if (d.pages.isEmpty) continue;
+      // صفحتين بنفس المكان (خطأ v0.3.90): ما تنتقل لحد ما يصلحها [repairDuplicatePages] (حتى ما تنسخ صورة وحدة مرتين)
+      if (d.pages.toSet().length != d.pages.length) continue;
       // الأسماء القديمة لهذي الوثيقة تبقى محجوزة لحد ما تنشال (حتى ما ياخذها كتاب ثاني وتنمسح بعدين)
       final List<String> want;
       try {
@@ -696,6 +740,8 @@ class ArchiveStore {
         if (isZipRef(w)) use.putIfAbsent(splitZipRef(w).$1, () => {})[splitZipRef(w).$2] = d.id;
       }
       if (_sameList(want, d.pages)) continue;
+      // أمان: صورتين بنفس الاسم = وحدة تمسح الثانية. ما ينقل الوثيقة أبداً بهالحالة
+      if (want.toSet().length != want.length) continue;
       for (var i = 0; i < d.pages.length; i++) {
         if (d.pages[i] != want[i]) plan.add((d, i, d.pages[i], want[i]));
       }
@@ -981,14 +1027,13 @@ class ArchiveStore {
       await _journaledRename(oldPath, newPath);
       for (final d in docs.where((d) => d.folderId == f.id)) {
         for (var i = 0; i < d.pages.length; i++) {
-          if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+          if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
         }
       }
       _retargetDrops(oldPath, newPath);
-      if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+      if (f.template.file.startsWith('$oldPath${Platform.pathSeparator}')) f.template.file = newPath + f.template.file.substring(oldPath.length);
       await _commitRename();
     }
-    if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
     _log('تعديل اضبارة', '$name - $number');
   }
 
@@ -1015,18 +1060,15 @@ class ArchiveStore {
           await _journaledRename(oldPath, newPath);
           for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
             for (var i = 0; i < d.pages.length; i++) {
-              if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+              if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
             }
           }
           _retargetDrops(oldPath, newPath);
           for (final f in mine) {
-            if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+            if (f.template.file.startsWith('$oldPath${Platform.pathSeparator}')) f.template.file = newPath + f.template.file.substring(oldPath.length);
           }
           await _commitRename();
         }
-      }
-      for (final f in mine) {
-        if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
       }
     }
     _log('تعديل قسم', name);

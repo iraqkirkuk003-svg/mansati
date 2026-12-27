@@ -32,6 +32,9 @@ class ArchiveCtx {
 
   /// مجلد الأرشيف كله رجع من نسخة نيكسا (كم ملف). 0 = ما احتاج.
   int restoredAll = 0;
+
+  /// كتب صورة من صورها ضاعت (خطأ v0.3.90) وما انلگت بنسخة نيكسا: تبين للمستخدم حتى يعيد إضافتها.
+  final missingImages = <ArchiveDoc>[];
   static ArchiveCtx? _current;
   static const _key = 'archive_root';
 
@@ -201,6 +204,15 @@ class ArchiveCtx {
     }
     final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive);
     if (!on) await mirror.stop();
+    // إصلاح خطأ v0.3.90 (صورة الأصل والمرفق بنفس الاسم): الضايعة ترجع من نسخة نيكسا إذا موجودة
+    final hurt = <ArchiveDoc>[];
+    if (s.docs.any((d) => d.pages.toSet().length != d.pages.length)) {
+      hurt.addAll(await s.repairDuplicatePages((d, i) async {
+        final f = mirror.findDeletedByPrefix(s.pendingDir, '${d.id}-$i-');
+        return f?.readAsBytes();
+      }));
+      await s.save();
+    }
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
     if (s.extra['layoutV'] != 5 && s.docs.any((d) => d.pages.isNotEmpty)) {
       openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لملفات zip باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
@@ -227,6 +239,7 @@ class ArchiveCtx {
     final ctx = _current = ArchiveCtx._(s, mirror);
     ctx.restored.addAll(restored);
     ctx.restoredAll = restoredAll;
+    ctx.missingImages.addAll(hurt);
     // كل اضبارة إلها سجل ترحيل بمجلدها (حتى الفارغة)، وكل سنة إلها فهرس: مرة وحدة للموجود
     // صور انمسحت ورجعت من النسخة: سجلات اضابيرها تنكتب من جديد (أي سجل قديم رجع وياها ينشال)
     final touched = <ArchiveFolder>{

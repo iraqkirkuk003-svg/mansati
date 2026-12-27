@@ -87,6 +87,26 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   /// رجعت ملفات من نسخة نيكسا وقت الفتح: يگلّك شنو رجع.
   Future<void> _reportRestored(ArchiveCtx c) async {
+    if (c.missingImages.isNotEmpty && mounted) {
+      final s = c.store;
+      final lines = [
+        for (final d in c.missingImages.take(20))
+          '• ${d.kind.label} ${rtlNumber(d.number)} — اضبارة «${s.folders.where((f) => f.id == d.folderId).firstOrNull?.name ?? ''}»',
+      ];
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('archive_missing_images'),
+          title: const Text('كتب ناقصة صورة'),
+          content: SingleChildScrollView(
+            child: Text('بالتحديث السابق، كتاب رقمه صغير ويه مرفقات، صورة الأصل ومرفقه أخذن نفس الاسم داخل الـ zip ووحدة راحت. '
+                'هذي الكتب ما لگيت صورتها الضايعة بنسخة نيكسا، فافتح كل كتاب واضغط «إضافة مرفق» وأضف صورته من جديد (من مجلد السكنر أو الصور):\n'
+                '${lines.join('\n')}${c.missingImages.length > 20 ? '\n… و${c.missingImages.length - 20} ثانية' : ''}'),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+        ),
+      );
+    }
     if (c.restored.isEmpty && c.restoredAll == 0) return;
     final names = [for (final r in c.restored.take(12)) '• ${r.replaceAll(RegExp(r'[\\/]+'), ' / ')}'];
     final more = c.restored.length - names.length;

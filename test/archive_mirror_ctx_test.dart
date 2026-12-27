@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_transfer.dart';
+import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -103,5 +105,42 @@ void main() {
     final ca = await ArchiveCtx.open(a);
     expect(ca.archiveId, c.archiveId, reason: 'الأصل يبقى بمعرّفه');
     await ca.mirror.stop();
+  });
+
+  test('إصلاح v0.3.90 وقت الفتح: صورة الأصل الضايعة ترجع من محذوفات نسخة نيكسا، والي ما انلگت تبين بالقائمة', () async {
+    final root = '${tmp.path}${sep}Documents$sep$archiveFolderName';
+    final c = await ArchiveCtx.open(root);
+    final s = c.store;
+    final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    File pic(String n, List<int> b) => File('${tmp.path}$sep$n')..writeAsBytesSync(b);
+    final a = await s.addDoc(f, DocKind.outgoing, [pic('a0.jpg', [1, 1]), pic('a1.jpg', [2, 2])], number: '1', date: '2026/12/01', subject: 'م', unit: 'و');
+    final b = await s.addDoc(f, DocKind.outgoing, [pic('b0.jpg', [3, 3]), pic('b1.jpg', [4, 4])], number: '1', date: '2026/12/02', subject: 'ن', unit: 'و');
+    s.approve(a);
+    s.approve(b);
+    await c.commit(registers: [f]);
+    await c.mirror.stop();
+    // الضرر مثل النسخة السابقة: صفحتين بنفس الاسم، والـ zip بيه المرفق بس
+    final db = File('$root$sep.nexa_archive${sep}archive.json');
+    final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>;
+    final z = ArchiveStore.splitZipRef(a.pages.first).$1;
+    for (final d in (j['docs'] as List)) {
+      final id = (d as Map)['id'];
+      final base = id == a.id ? '١' : '١ (2)';
+      d['pages'] = ['$z::$base/$base.jpg', '$z::$base/$base.jpg'];
+    }
+    db.writeAsStringSync(jsonEncode(j));
+    await ZipBox.update(File('$root$sep$z'), add: {'١/١.jpg': [2, 2], '١ (2)/١ (2).jpg': [4, 4]}, remove: {'١/مرفق ١.jpg', '١ (2)/مرفق ١.jpg'});
+    // صورة أصل «a» موجودة بمحذوفات نسخة نيكسا (كانت جديدة قبل الاعتماد)
+    final keep = File('${c.mirror.deleted.path}${sep}2026-12-27$sep.nexa_archive${sep}pending$sep${a.id}-0-abc123.jpg');
+    keep.parent.createSync(recursive: true);
+    keep.writeAsBytesSync([1, 1]);
+    final c2 = await ArchiveCtx.open(root);
+    final s2 = c2.store;
+    final a2 = s2.docs.firstWhere((d) => d.id == a.id), b2 = s2.docs.firstWhere((d) => d.id == b.id);
+    expect([for (final p in a2.pages) await s2.pageBytes(p)], [[1, 1], [2, 2]], reason: 'الأصل رجع');
+    expect(a2.pages.toSet().length, 2);
+    expect(c2.missingImages.map((d) => d.id), [b.id], reason: 'الثاني ما انلگت صورة أصله: يبين');
+    expect([for (final p in b2.pages) await s2.pageBytes(p)], [[4, 4]]);
+    await c2.mirror.stop();
   });
 }

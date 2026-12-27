@@ -180,6 +180,28 @@ class ArchiveMirror {
     }
   }
 
+  /// ملف انمسح من مجلد [relDir] (مثل الجديدة `.nexa_archive/pending`) واسمه يبدي بـ [prefix]، بآخر 30 يوم (الأحدث).
+  File? findDeletedByPrefix(String relDir, String prefix) {
+    final r = relDir.replaceAll(RegExp(r'[\\/]+'), _sep);
+    if (!deleted.existsSync()) return null;
+    final days = [for (final e in deleted.listSync()) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
+    for (final d in days) {
+      final dir = Directory('$d$_sep$r');
+      if (!dir.existsSync()) continue;
+      for (final e in dir.listSync()) {
+        if (e is File && e.uri.pathSegments.last.startsWith(prefix)) return e;
+      }
+    }
+    // لساته بالنسخة نفسها (ما انمسح بعد)
+    final live = Directory('${files.path}$_sep$r');
+    if (live.existsSync()) {
+      for (final e in live.listSync()) {
+        if (e is File && e.uri.pathSegments.last.startsWith(prefix)) return e;
+      }
+    }
+    return null;
+  }
+
   /// صورة كانت داخل zip الكتب [zipRel] باسم [entry]: من النسخة، أو الي طلعت منه بآخر 30 يوم.
   File? findZipEntry(String zipRel, String entry) {
     final z = zipRel.replaceAll(RegExp(r'[\\/]+'), _sep);

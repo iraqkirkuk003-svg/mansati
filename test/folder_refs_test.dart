@@ -125,4 +125,25 @@ void main() {
       expect(s.foldersOfYear(y26.id).length, 3, reason: 'السنة السابقة ما تتأثر');
     });
   });
+
+  test('تغيير اسم القسم: مرجع أضابيره يمشي وياه، ويبقى للاسم القديم إذا قسم بسنة ثانية لساته بيه', () async {
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('refren'));
+    final a = s.addSection(s.addYear(2026).id, 'الإدارة');
+    s.addSection(s.addYear(2025).id, 'الإدارة');
+    setFolderRefs(s, 'الإدارة', [FolderRef('التعاميم', '45/2')]);
+    await s.renameSection(a, 'الإدارة والقلم');
+    expect(renameSectionRefs(s, 'الإدارة', 'الإدارة والقلم'), isTrue);
+    expect(folderRefsFor(s, 'الإدارة والقلم').single.number, '45/2');
+    expect(folderRefsFor(s, 'الإدارة').single.number, '45/2', reason: 'قسم 2025 لساته بالاسم القديم');
+    // ما بقى أحد بالاسم القديم: ينتقل كلياً
+    final b = s.sections.firstWhere((x) => x.name == 'الإدارة');
+    await s.renameSection(b, 'الأفراد');
+    expect(renameSectionRefs(s, 'الإدارة', 'الأفراد'), isTrue);
+    expect(folderRefsFor(s, 'الإدارة'), isEmpty);
+    expect(folderRefsFor(s, 'الأفراد').single.name, 'التعاميم');
+    // الاسم الجديد عنده مرجع: ما ينكتب فوقه
+    setFolderRefs(s, 'الأرشيف', [FolderRef('ثانية', '9')]);
+    expect(renameSectionRefs(s, 'الأفراد', 'الأرشيف'), isFalse);
+    expect(folderRefsFor(s, 'الأرشيف').single.name, 'ثانية');
+  });
 }

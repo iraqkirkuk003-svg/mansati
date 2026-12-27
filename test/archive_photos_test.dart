@@ -143,6 +143,46 @@ void main() {
       expect(shown.readAsBytesSync(), [5]);
     });
 
+    test('كتاب رقمه صغير ويه مرفقات بقدر رقمه: الأصل والمرفق ما ياخذون نفس الاسم («مرفق ٢»)', () async {
+      final (s, f) = await fresh();
+      final one = await approved(s, f, DocKind.outgoing, '1', [img('o1.jpg', [11]), img('a1.jpg', [12])]);
+      final two = await approved(s, f, DocKind.outgoing, '2', [img('o2.jpg', [21]), img('a21.jpg', [22]), img('a22.jpg', [23])]);
+      await s.save();
+      final z = '${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip';
+      expect(one.pages, ['$z::١/١.jpg', '$z::١/مرفق ١.jpg']);
+      expect(two.pages, ['$z::٢/٢.jpg', '$z::٢/١.jpg', '$z::٢/مرفق ٢.jpg']);
+      expect([for (final p in one.pages) (await s.pageBytes(p))!.single], [11, 12]);
+      expect([for (final p in two.pages) (await s.pageBytes(p))!.single], [21, 22, 23]);
+    });
+
+    test('إصلاح خطأ v0.3.90 (صفحتين بنفس الاسم): الضايعة ترجع إذا انلگت، والباقي ينبّه وما تنسخ صورة وحدة مرتين', () async {
+      final (s, f) = await fresh();
+      final a = await approved(s, f, DocKind.outgoing, '1', [img('x.jpg', [1]), img('y.jpg', [2])]);
+      final b = await approved(s, f, DocKind.incoming, '2', [img('p.jpg', [3]), img('q.jpg', [4]), img('r.jpg', [5])]);
+      await s.save();
+      // نسوي الضرر مثل النسخة السابقة: الصفحتين بنفس الاسم، والـ zip بيه آخر وحدة بس
+      final za = ArchiveStore.splitZipRef(a.pages[0]).$1, zb = ArchiveStore.splitZipRef(b.pages[0]).$1;
+      await ZipBox.update(File('${s.root.path}$sep$za'), add: {'١/١.jpg': [2]}, remove: {'١/مرفق ١.jpg'});
+      await ZipBox.update(File('${s.root.path}$sep$zb'), add: {'٢/٢.jpg': [5]}, remove: {'٢/مرفق ٢.jpg'});
+      a.pages
+        ..clear()
+        ..addAll(['$za::١/١.jpg', '$za::١/١.jpg']);
+      b.pages
+        ..clear()
+        ..addAll(['$zb::٢/٢.jpg', '$zb::٢/١.jpg', '$zb::٢/٢.jpg']);
+      // الحفظ ما يلمس الصفحات المكررة (ما ينسخ الصورة الباقية مرتين)
+      await s.save();
+      expect(a.pages, ['$za::١/١.jpg', '$za::١/١.jpg']);
+      // الإصلاح: صورة أصل «١» انلگت (بنسخة نيكسا)، وصورة أصل «٢» ما انلگت
+      final hurt = await s.repairDuplicatePages((d, i) async => d.id == a.id && i == 0 ? [1] : null);
+      await s.save();
+      expect(hurt.map((d) => d.id), [b.id]);
+      expect([for (final p in a.pages) (await s.pageBytes(p))!.single], [1, 2], reason: 'الأصل رجع بمكانه والمرفق باقي');
+      expect(a.pages.toSet().length, 2);
+      expect([for (final p in b.pages) (await s.pageBytes(p))!.single], [4, 5], reason: 'الضايعة انشالت؛ الباقيات سليمة');
+      expect(b.pages.toSet().length, b.pages.length);
+    });
+
     test('تغيير الصنف أو النوع ينقل الكتاب لـ zip الصحيح، والحذف للسلة، والاسترجاع يرجعه', () async {
       final (s, f) = await fresh();
       final d = await approved(s, f, DocKind.outgoing, '77', [img('a.jpg', [1, 1]), img('b.jpg', [2, 2])]);

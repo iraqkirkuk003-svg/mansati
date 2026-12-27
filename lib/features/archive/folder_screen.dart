@@ -367,7 +367,12 @@ class _FolderScreenState extends State<FolderScreen> {
         ? await routeAndApprove(s, widget.folder, added, route: route, autoApprove: autoApprove)
         : (touched: <ArchiveFolder>{widget.folder}, approved: 0, routed: 0, alerts: <String>[]);
     final touched = rt.touched, approved = rt.approved, routed = rt.routed, alerts = rt.alerts;
-    await c.commit(registers: touched);
+    try {
+      await c.commit(registers: touched);
+    } catch (e) {
+      // الكتب انضافت (العدد يرجع صحيح حتى أوراق السكنر ما تنضاف مرتين)؛ الحفظ يتعاد بالعملية الجاية
+      failed.add('الحفظ: ${friendlyError(e)}');
+    }
     if (!mounted) return ok;
     setState(() => _busy = false);
     final how = c.ai == null
