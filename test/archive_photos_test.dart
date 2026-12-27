@@ -241,6 +241,16 @@ void main() {
       expect(back.length, 2);
       expect(zip.readAsBytesSync(), zipBytes);
       expect(reg.existsSync(), isTrue);
+      // zip الكتب تلف بالجهاز (كارت خربان): يرجع السليم من النسخة، والتالف ينحفظ بمجلد نيكسا المخفي
+      zip.writeAsBytesSync(zipBytes.sublist(0, zipBytes.length - 30));
+      expect(await m.repair(), [ArchiveStore.splitZipRef(s.docs.single.pages.single).$1]);
+      expect(zip.readAsBytesSync(), zipBytes);
+      expect(Directory('${s.root.path}$sep.nexa_archive${sep}damaged').listSync(recursive: true).whereType<File>().length, 1);
+      // ملف سليم تغيّر (مو تالف) ما ينكتب فوقه
+      reg.writeAsBytesSync([...reg.readAsBytesSync(), 0]);
+      expect(await m.repair(), isEmpty);
+      await writeRegisters(s, f);
+      await m.sync();
       // النسخة نفسها انمسحت: التزامن الجاي يبنيها كاملة
       m.files.deleteSync(recursive: true);
       expect((await m.sync()).copied, greaterThan(2));

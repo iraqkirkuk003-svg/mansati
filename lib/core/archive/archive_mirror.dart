@@ -223,17 +223,45 @@ class ArchiveMirror {
   Future<List<String>> repair() async {
     final man = await _readManifest();
     final back = <String>[];
-    for (final rel in man.keys) {
+    for (final e in man.entries) {
+      final rel = e.key;
       final here = File('${root.path}$_sep$rel');
-      if (await here.exists()) continue;
       final src = File('${files.path}$_sep$rel');
       if (!await src.exists()) continue;
+      if (await here.exists()) {
+        // موجود بس تالف (zip الكتب أو بيانات ما تنقرا، وحجمه غير آخر تزامن): يرجع السليم والتالف ينحفظ جنبه
+        try {
+          if ((await here.length()) == e.value.$1 || !await _broken(here) || await _broken(src)) continue;
+          // التالف ينحفظ بمجلد نيكسا المخفي (مو داخل الاضبارة)
+          final bad = File('${root.path}$_sep.nexa_archive${_sep}damaged$_sep${DateTime.now().millisecondsSinceEpoch}$_sep$rel');
+          await bad.parent.create(recursive: true);
+          await here.copy(bad.path);
+        } catch (_) {
+          continue;
+        }
+      }
       try {
         await _atomicCopy(src, here);
         back.add(rel);
       } catch (_) {}
     }
     return back;
+  }
+
+  /// ملف zip أو json ما ينقرا.
+  static Future<bool> _broken(File f) async {
+    try {
+      if (f.path.endsWith('.zip')) {
+        await ZipBox.list(f);
+      } else if (f.path.endsWith('.json')) {
+        jsonDecode(await f.readAsString());
+      } else {
+        return false;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
   }
 
   /// بيانات الأرشيف راحت من مجلد الجهاز (المجلد انمسح): كل ملف بالنسخة ومو موجود بالجهاز يرجع لـ [to].
