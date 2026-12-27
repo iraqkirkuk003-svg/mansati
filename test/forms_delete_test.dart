@@ -88,7 +88,7 @@ void main() {
     expect(allFormsText(root), contains('موضوع ثاني تجريبي'));
     expect(s.approvedOf(f).map((d) => d.number), ['7001', '7002', '7003']);
 
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: FormsDeleteScreen(ctx: ctx, yearId: s.years.single.id))));
+    await t.pumpWidget(MaterialApp(home: FormsDeleteScreen(ctx: ctx, yearId: s.years.single.id)));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('forms_search')), '٧٠٠٢');
     await t.pump();
@@ -108,7 +108,8 @@ void main() {
     expect(s.seqOf(s.docs.firstWhere((d) => d.number == '7003')), 2, reason: 'التسلسل يتعاد');
 
     // تراجع: ترجع بنفس مكانها بالتسلسل (مو بالآخر)
-    await t.tap(find.text('تراجع'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(SnackBarAction, 'تراجع'));
     await until(t, () => !d2.isDeleted && allFormsText(root).contains('موضوع ثاني تجريبي'));
     expect(s.approvedOf(f).map((d) => d.number), ['7001', '7002', '7003']);
 

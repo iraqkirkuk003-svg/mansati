@@ -34,7 +34,8 @@ void main() {
         if (e.isFile && e.name.endsWith('.xml')) sb.write(utf8.decode(e.content as List<int>, allowMalformed: true));
       }
     }
-    return westernDigits(plainNumber(sb.toString()));
+    // الأرقام إنجليزية وعلامات الاتجاه تنشال (المسافات تبقى)
+    return westernDigits(sb.toString().replaceAll(RegExp('[\u200e\u200f\u202a-\u202e\u2066-\u2069]'), ''));
   }
 
   Future<void> until(WidgetTester t, bool Function() ok, {int max = 150}) async {
@@ -109,7 +110,8 @@ void main() {
     await t.enterText(find.byKey(const Key('rename_name')), 'التعاميم والأوامر');
     await t.enterText(find.byKey(const Key('rename_number')), '47/1');
     await t.tap(find.byKey(const Key('rename_ok')));
-    await until(t, () => find.textContaining('بكل النماذج').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('انعدلت:').evaluate().isNotEmpty);
+    expect(find.textContaining('انعدلت:'), findsOneWidget);
     expect((f.name, westernDigits(f.number)), ('التعاميم والأوامر', '47/1'));
     expect(westernDigits(s.docs.single.fileRef), '47/1');
     final after = (await t.runAsync(() async => formsText(s.root)))!;
