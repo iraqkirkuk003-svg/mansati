@@ -649,7 +649,7 @@ List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind k
       .where((d) => folderIds.contains(d.folderId) && d.kind == kind && !d.isDeleted && d.status == DocStatus.approved)
       .toList()
     ..sort((a, b) {
-      final c = a.approvedAt!.compareTo(b.approvedAt!);
+      final c = (a.approvedAt ?? a.createdAt).compareTo(b.approvedAt ?? b.createdAt);
       return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
     });
   return [
@@ -693,7 +693,7 @@ List<ArchiveDoc> sectionBookDocs(ArchiveStore s, ArchiveSection sec, DocKind kin
       .where((d) => folderIds.contains(d.folderId) && d.kind == kind && !d.isDeleted && d.status == DocStatus.approved)
       .toList()
     ..sort((a, b) {
-      final c = a.approvedAt!.compareTo(b.approvedAt!);
+      final c = (a.approvedAt ?? a.createdAt).compareTo(b.approvedAt ?? b.createdAt);
       return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
     });
 }

@@ -204,6 +204,27 @@ void main() {
       expect(await rec.cleanOrphans(), 0);
     });
 
+    test('انطفاء بين تغيير اسم مجلد الاضبارة وحفظ البيانات: وقت الفتح يرجع المجلد للمكان المعروف', () async {
+      final (s, f) = await fresh();
+      final d = await approved(s, f, DocKind.outgoing, '4', [img('a.jpg', [4, 4])]);
+      await s.save();
+      final from = s.folderPath(f);
+      final to = '$from - جديد';
+      // نفس الي يسويه تغيير الاسم: سجل الحركة ← تغيير الاسم بالقرص… والجهاز طفى قبل حفظ البيانات
+      File('${s.root.path}$sep.nexa_archive${sep}rename.json').writeAsStringSync(jsonEncode({'from': from, 'to': to}));
+      Directory('${s.root.path}$sep$from').renameSync('${s.root.path}$sep$to');
+      final again = await ArchiveStore.open(s.root);
+      expect(Directory('${s.root.path}$sep$from').existsSync(), isTrue, reason: 'رجع لمكانه');
+      expect(await again.pageBytes(again.docs.single.pages.single), [4, 4]);
+      expect(File('${s.root.path}$sep.nexa_archive${sep}rename.json').existsSync(), isFalse);
+      // تغيير الاسم الكامل (مو منقطع): البيانات والمجلد بالجديد
+      await again.renameFolder(again.folders.single, 'اسم جديد', '45/2');
+      final third = await ArchiveStore.open(s.root);
+      expect(third.folders.single.name, 'اسم جديد', reason: 'البيانات انحفظت ويه تغيير الاسم');
+      expect(await third.pageBytes(third.docs.single.pages.single), [4, 4]);
+      expect(third.docs.single.id, d.id);
+    });
+
     test('فشل الكتابة بالـ zip: الكتاب يبقى بمكانه القديم سليم', () async {
       final (s, f) = await fresh();
       final d = await s.addDoc(f, DocKind.outgoing, [img('a.jpg', [8])], number: '9', date: '2026/12/01', subject: 'م', unit: 'و');
@@ -211,11 +232,18 @@ void main() {
       // مكان الـ zip محجوز بمجلد (مثل قرص ممتلي/مقفول): الكتابة تفشل
       Directory('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip').createSync(recursive: true);
       s.approve(d);
-      await expectLater(s.save(), throwsA(anything));
+      await s.save(); // الحفظ ما يفشل: البيانات تنحفظ والصورة تبقى بمكانها، والسبب يبين
+      expect(s.placeIssue, isNotNull);
       expect(d.pages.single, pend);
       expect(await s.pageBytes(pend), [8]);
       final again = await ArchiveStore.open(s.root);
       expect(again.docs.single.status, DocStatus.approved, reason: 'البيانات انحفظت');
+      expect(await again.pageBytes(again.docs.single.pages.single), [8]);
+      // المانع انشال: الحفظ الجاي ينقلها وحده، والتنبيه يروح
+      Directory('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip').deleteSync();
+      await again.save();
+      expect(again.placeIssue, isNull);
+      expect(again.docs.single.pages.single, endsWith('.zip::٩.jpg'));
       expect(await again.pageBytes(again.docs.single.pages.single), [8]);
     });
   });

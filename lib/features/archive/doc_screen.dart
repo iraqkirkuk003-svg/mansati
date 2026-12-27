@@ -73,6 +73,19 @@ class _DocScreenState extends State<DocScreen> {
     return true;
   }
 
+  /// عملية وحدة بوقتها (الضغط مرتين ما يكررها)، وأي خطأ (قرص ممتلي، ملف مقفول…) يبين برسالة والشاشة ما تعلك.
+  Future<void> _guard(Future<void> Function() f) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await f();
+    } catch (e) {
+      _snack('تعذّر: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// تعديل وثيقة مرحّلة: الحقول اللازمة ما تنفرغ، ورقم اضبارة لاضبارة ثانية = نقلها لها (بتأكيد)،
   /// وبعدها كل النماذج تنكتب من جديد (سجل الترحيل، سجل أرقام الكتب، الفهرس).
   Future<void> _saveApprovedEdit() async {
@@ -753,7 +766,8 @@ class _DocScreenState extends State<DocScreen> {
         OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: Text(d.pages.isEmpty ? 'إضافة صورة' : 'إضافة مرفق'), onPressed: _busy ? null : _attach),
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
         if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
-        OutlinedButton.icon(key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _delete),
+        OutlinedButton.icon(
+            key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : () => _guard(_delete)),
       ]),
       if (_busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
       const SizedBox(height: 12),
@@ -764,11 +778,7 @@ class _DocScreenState extends State<DocScreen> {
         onPressed: _busy
             ? null
             : () async {
-                if (d.status == DocStatus.approved) {
-                  await _saveApprovedEdit();
-                } else {
-                  await _approve();
-                }
+                await _guard(d.status == DocStatus.approved ? _saveApprovedEdit : _approve);
               },
       ),
       if (d.status == DocStatus.approved)
@@ -776,7 +786,7 @@ class _DocScreenState extends State<DocScreen> {
           key: const Key('archive_unapprove'),
           icon: const Icon(Icons.undo_rounded),
           label: const Text('إرجاع للمراجعة (تراجع عن الاعتماد)'),
-          onPressed: _busy ? null : _unapprove,
+          onPressed: _busy ? null : () => _guard(_unapprove),
         ),
     ]);
     return Scaffold(

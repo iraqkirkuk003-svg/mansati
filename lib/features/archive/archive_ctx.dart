@@ -17,6 +17,7 @@ import '../../core/archive/archive_move.dart' show findExistingArchives;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
+import '../../core/errors.dart';
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
@@ -89,6 +90,21 @@ class ArchiveCtx {
     await writeFileAtomic(File('${base.path}${Platform.pathSeparator}roots.json'), utf8.encode(jsonEncode(roots)));
   }
 
+  /// نسخ نيكسا لأرشيفات ما بقت مستخدمة (انبدلت بالنقل) ومضى عليها 30 يوم بدون تزامن: تنمسح (حتى ما تاكل المساحة).
+  static Future<void> _dropStaleMirrors(Directory base, Set<String> live) async {
+    try {
+      final cut = DateTime.now().subtract(const Duration(days: ArchiveMirror.keepDays));
+      await for (final e in base.list(followLinks: false)) {
+        if (e is! Directory) continue;
+        final id = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
+        if (live.contains(id)) continue;
+        final meta = File('${e.path}${Platform.pathSeparator}meta.json');
+        final at = await meta.exists() ? await meta.lastModified() : (await e.stat()).modified;
+        if (at.isBefore(cut)) await e.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
   /// معرّف الأرشيف المكتوب ببياناته (أو نسختها السابقة). ماكو = null.
   static Future<String?> archiveIdAt(String root) async {
     final sep = Platform.pathSeparator;
@@ -132,6 +148,14 @@ class ArchiveCtx {
   }
 
   static Future<ArchiveCtx> open(String root) async {
+    try {
+      return await _open(root);
+    } finally {
+      openStatus.value = null;
+    }
+  }
+
+  static Future<ArchiveCtx> _open(String root) async {
     final sep = Platform.pathSeparator;
     final on = mirrorOn;
     final base = await mirrorBase();
@@ -154,6 +178,7 @@ class ArchiveCtx {
       final m = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'));
       try {
         if (!had && m.hasData) {
+          openStatus.value = 'مجلد الأرشيف ما موجود: يرجّعه كامل من نسخة نيكسا…';
           restoredAll = await m.restoreAll(Directory(root));
         } else if (had) {
           restored.addAll(await m.repair());
@@ -172,11 +197,15 @@ class ArchiveCtx {
       try {
         await _writeRoots(base, roots);
       } catch (_) {}
+      unawaited(_dropStaleMirrors(base, roots.values.toSet()));
     }
     final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive);
     if (!on) await mirror.stop();
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
-    await s.relayoutAll(); // الترتيب الجديد: ملف وحده إذا بدون مرفقات، ومجلد إذا وياه مرفقات
+    if (s.extra['layoutV'] != 5 && s.docs.any((d) => d.pages.isNotEmpty)) {
+      openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لملفات zip باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
+    }
+    await s.relayoutAll(); // الكتب المصورة: zip لكل نوع وصنف بالاضبارة
     // الأرقام المطبوعة من أول كتاب (بذرة مرة وحدة)
     if (s.extra['digitsSeeded'] != 1) {
       try {
@@ -218,6 +247,7 @@ class ArchiveCtx {
         await ctx.commit(registers: {...fixed, ...touched});
       } catch (_) {}
     }
+    unawaited(cleanTemp());
     // بقايا انطفاء بالنص (صورة ما إلها كتاب) تنحفظ جانباً 30 يوم
     try {
       await s.cleanOrphans();
@@ -229,6 +259,35 @@ class ArchiveCtx {
   }
 
   static void close() => _current = null;
+
+  /// شنو يسوي وقت الفتح (يبين تحت مؤشر الانتظار، حتى الفتح الطويل ما يبين معلّك).
+  static final openStatus = ValueNotifier<String?>(null);
+
+  /// الملفات المؤقتة (نسخ الصور المختارة، صفحات PDF، صور العرض من الـ zip) الأقدم من يوم تنمسح،
+  /// حتى المؤقت ما يكبر بمرور الشهور. ملفات نيكسا بس (بأسمائها)، والأرشيف نفسه ما ينمس.
+  static Future<int> cleanTemp({DateTime? now}) async {
+    final cut = (now ?? DateTime.now()).subtract(const Duration(days: 1));
+    final ours = RegExp(r'^(in|scan|merge|att|pdf|upright|ocr)_\d{10,}');
+    var n = 0;
+    Future<void> sweep(Directory d, bool Function(String) pick) async {
+      if (!await d.exists()) return;
+      await for (final e in d.list(followLinks: false)) {
+        if (e is! File || !pick(e.uri.pathSegments.last)) continue;
+        try {
+          if ((await e.lastModified()).isBefore(cut)) {
+            await e.delete();
+            n++;
+          }
+        } catch (_) {}
+      }
+    }
+
+    try {
+      await sweep(Directory.systemTemp, ours.hasMatch);
+      await sweep(Directory('${Directory.systemTemp.path}${Platform.pathSeparator}nexa_pages'), (_) => true);
+    } catch (_) {}
+    return n;
+  }
 
   /// قارئ Gemini (مفتاحه مبني بالتطبيق). الاختبارات تبدّله بقارئ وهمي.
   static AiReaders? Function() aiFactory = AiReaders.builtIn;
@@ -266,34 +325,74 @@ class ArchiveCtx {
   /// يحفظ البيانات ويعيد كتابة سجل كل اضبارة تغيّرت (إكسل/وورد بنموذجها).
   Future<void> commit({Iterable<ArchiveFolder> registers = const []}) => store.exclusive(() => _commit(registers));
 
+  /// نماذج ما انكتبت (الملف مفتوح بإكسل باللابتوب، أو المكان ما يسمح): الاضبارة/القسم/السنة ← السبب.
+  /// تنعاد وحدها بكل حفظ جاي، والشاشات تبين تنبيه بزر «إعادة».
+  final unwritten = <String, String>{};
+  final formsIssue = ValueNotifier<int>(0);
+  final _badSecs = <String>{}, _badYears = <String>{};
+
+  String _why(Object e) => e is FileSystemException ? 'الملف مفتوح ببرنامج ثاني (مثل إكسل) أو المكان ما يسمح: سكّره واضغط «إعادة»' : friendlyError(e);
+
   Future<void> _commit(Iterable<ArchiveFolder> registers) async {
     await store.save();
-    final years = <String>{};
-    final secs = <ArchiveSection>{};
-    // أي اضبارة ناقصها شي مطلوب (اضبارة جديدة من أي مكان، أو صنف انضاف نموذجه): نموذجها وملفات كتبها تنسوي
+    final years = <String>{..._badYears.where((y) => store.years.any((x) => x.id == y))};
+    final secs = <ArchiveSection>{...store.sections.where((x) => _badSecs.contains(x.id))};
+    // أي اضبارة ناقصها شي مطلوب (اضبارة جديدة من أي مكان، أو صنف انضاف نموذجه)، أو نموذجها ما انكتب قبل
     final all = registers.toSet();
     final sep = Platform.pathSeparator;
     for (final f in store.folders) {
       if (all.contains(f)) continue;
-      if (store.photoZipsOf(f).any((z) => !File('${store.root.path}$sep$z').existsSync())) all.add(f);
+      if (unwritten.containsKey(f.id)) {
+        all.add(f);
+        continue;
+      }
+      try {
+        if (store.photoZipsOf(f).any((z) => !File('${store.root.path}$sep$z').existsSync())) all.add(f);
+      } catch (_) {}
     }
+    // نموذج مفتوح ببرنامج ثاني ما يوقف الباقي: كل الاضابير تنكتب، والي ما انكتب ينعاد بعدين
     for (final f in all) {
-      await writeRegisters(store, f);
-      years.add(store.yearOf(store.sectionOf(f)).id);
-      secs.add(store.sectionOf(f));
+      try {
+        years.add(store.yearOf(store.sectionOf(f)).id);
+        secs.add(store.sectionOf(f));
+        await writeRegisters(store, f);
+        unwritten.remove(f.id);
+      } catch (e) {
+        unwritten[f.id] = 'نموذج اضبارة «${f.name}»: ${_why(e)}';
+      }
     }
     // سجل أرقام الكتب (صادرة/واردة) لكل قسم تغيّر
     for (final sec in secs) {
       try {
         await writeSectionBooks(store, sec);
-      } catch (_) {}
+        _badSecs.remove(sec.id);
+        unwritten.remove('sec:${sec.id}');
+      } catch (e) {
+        _badSecs.add(sec.id);
+        unwritten['sec:${sec.id}'] = 'سجل أرقام الكتب لقسم «${sec.name}»: ${_why(e)}';
+      }
     }
     // فهرس الأضابير السنوي ينحدّث وياها
     for (final y in years) {
+      final yr = store.years.where((x) => x.id == y).firstOrNull;
+      if (yr == null) continue;
       try {
-        await writeIndex(store, store.years.firstWhere((x) => x.id == y));
-      } catch (_) {}
+        await writeIndex(store, yr);
+        _badYears.remove(y);
+        unwritten.remove('year:$y');
+      } catch (e) {
+        _badYears.add(y);
+        unwritten['year:$y'] = 'فهرس الأضابير ${yr.year}: ${_why(e)}';
+      }
     }
+    if (store.placeIssue != null) {
+      unwritten['photos'] = 'بعض الكتب المصورة ما انتقلت لملف zip اضبارتها (صورها سليمة بمكانها): ${store.placeIssue}';
+    } else {
+      unwritten.remove('photos');
+    }
+    // اضبارة انشالت من البيانات: تنبيهها يروح
+    unwritten.removeWhere((k, _) => k != 'photos' && !k.contains(':') && !store.folders.any((f) => f.id == k));
+    formsIssue.value++;
     await store.save();
   }
 

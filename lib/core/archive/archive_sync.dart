@@ -28,8 +28,9 @@ String localPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), Platform.pathS
 String zipPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), '/');
 
 /// حزمة الأرشيف كامل (البيانات + كل الملفات). النسخ المؤقتة (.tmp) ما تنحط.
-Future<Uint8List> exportArchiveZip(ArchiveStore s) async {
-  await s.save();
+/// [save] = false لأرشيف جاي من جهاز ثاني (فلاش/هارد): ينقرا مثل ما هو وما يتغير بيه شي.
+Future<Uint8List> exportArchiveZip(ArchiveStore s, {bool save = true}) async {
+  if (save) await s.save();
   final out = Archive();
   final root = s.root.path;
   await for (final e in s.root.list(recursive: true, followLinks: false)) {

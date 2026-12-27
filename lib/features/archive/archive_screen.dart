@@ -21,6 +21,7 @@ import 'folder_refs_ui.dart';
 import 'folder_rename_ui.dart';
 import 'folder_screen.dart';
 import 'forms_delete_screen.dart';
+import 'forms_issue_banner.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 
@@ -528,7 +529,20 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_loading) {
+      return Scaffold(
+        body: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            ValueListenableBuilder<String?>(
+              valueListenable: ArchiveCtx.openStatus,
+              builder: (_, v, __) => v == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.all(16), child: Text(v, textAlign: TextAlign.center)),
+            ),
+          ]),
+        ),
+      );
+    }
     final c = _ctx;
     if (c == null) return _welcome();
     final s = c.store;
@@ -602,6 +616,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         ],
       ),
       body: ListView(padding: const EdgeInsets.all(12), children: [
+        FormsIssueBanner(ctx: c),
         Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 8),
         for (final f in _received)

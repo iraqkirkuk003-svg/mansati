@@ -196,10 +196,12 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   final res = await runWithProgress(context, act == 'merge' ? 'جارٍ الدمج…' : 'جارٍ نقل الأرشيف…', () async {
     if (act == 'merge') {
       final s = here!;
-      final zip = incoming.zip ?? await exportArchiveZip(await ArchiveStore.open(incoming.folder!));
+      final zip = incoming.zip ?? await exportArchiveZip(await ArchiveStore.open(incoming.folder!), save: false);
       await mergeArchiveZip(s, zip);
       await s.save();
     } else {
+      // التزامن للأرشيف الحالي يوقف قبل ما ينحفظ جانباً (ما ينسخ ملف بنص الحركة)
+      await current?.mirror.stop();
       if (await target.exists() && !(await target.list().isEmpty)) backup = await backupExisting(target);
       if (incoming.folder != null) {
         await copyArchiveTree(incoming.folder!, target);

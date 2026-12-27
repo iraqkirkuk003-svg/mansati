@@ -279,6 +279,7 @@ class ArchiveStore {
       s.fileRefParts = j['fileRefParts'] ?? 2;
       s.extra.addAll((j['extra'] as Map<String, dynamic>?) ?? {});
       s._localizePaths();
+      await s._recoverRename();
     }
     return s;
   }
@@ -328,19 +329,27 @@ class ArchiveStore {
   /// يحفظ: أول شي الصور تنتقل لمكانها (الكتب المعتمدة لـ zip صنفها ونوعها)، بعدين البيانات،
   /// وآخر شي ينشال الأصل القديم. إذا انطفى الجهاز بأي خطوة: يا القديم يا الجديد سليم، وما يضيع شي.
   Future<void> save() => exclusive(() async {
-        Object? err;
-        StackTrace? st;
+        // نقل الصور فشل (zip مقفول، قرص ممتلي…): البيانات تنحفظ والصور تبقى بمكانها القديم سليمة،
+        // والسبب يبين ([placeIssue]) ويتعاد وحده بكل حفظ جاي. الحفظ نفسه ما يفشل بسببه.
         try {
           await _relocate(docs);
-        } catch (e, s) {
-          err = e;
-          st = s;
+          placeIssue = null;
+        } catch (e) {
+          if (e is ArchiveCrash) rethrow;
+          placeIssue = e is FileSystemException ? 'ملف مقفول أو القرص ممتلي (${e.path ?? ''})' : '$e';
         }
+        debugCrash?.call('relocated');
         await _writeDb();
+        debugCrash?.call('saved');
         await _flushDrops();
         onSaved?.call();
-        if (err != null) Error.throwWithStackTrace(err, st!);
       });
+
+  /// للاختبار بس: انقطاع (إطفاء) بنقطة من الحفظ. null بالبرنامج.
+  static void Function(String stage)? debugCrash;
+
+  /// آخر سبب ما انتقلت بيه صور لـ zip الاضبارة (null = كلشي بمكانه).
+  String? placeIssue;
 
   /// كتابة وحدة بالأرشيف بنفس الوقت (الحفظ، كتابة النماذج، والنسخة المتزامنة ما يتداخلون).
   /// داخلها تكدر تنادي نفسها (ما تعلك).
@@ -677,7 +686,12 @@ class ArchiveStore {
     for (final d in list) {
       if (d.pages.isEmpty) continue;
       // الأسماء القديمة لهذي الوثيقة تبقى محجوزة لحد ما تنشال (حتى ما ياخذها كتاب ثاني وتنمسح بعدين)
-      final want = layoutFor(d, use);
+      final List<String> want;
+      try {
+        want = layoutFor(d, use);
+      } catch (_) {
+        continue; // وثيقة بيانات اضبارتها ناقصة (ملف تالف): تبقى صورها بمكانها، والباقي يكمل
+      }
       for (final w in want) {
         if (isZipRef(w)) use.putIfAbsent(splitZipRef(w).$1, () => {})[splitZipRef(w).$2] = d.id;
       }
@@ -726,12 +740,53 @@ class ArchiveStore {
         err ??= x;
         st ??= s;
       }
+      debugCrash?.call('placed');
     }
     for (final (d, i, from, to) in done) {
       d.pages[i] = to;
       _drops.add(from);
     }
     if (err != null) Error.throwWithStackTrace(err, st!);
+  }
+
+  File get _renameJournal => File(_sep(_sep(root.path, '.nexa_archive'), 'rename.json'));
+
+  /// تغيير اسم مجلد (اضبارة/قسم) بالقرص: قبلها ينكتب «سجل الحركة»، وبعد ما تنحفظ البيانات بالمسار الجديد ينشال.
+  /// إذا انطفى الجهاز بالنص: وقت الفتح [_recoverRename] يرجّع المجلد للمكان الي تعرفه البيانات.
+  Future<void> _journaledRename(String from, String to) async {
+    await _renameJournal.parent.create(recursive: true);
+    await writeFileAtomic(_renameJournal, utf8.encode(jsonEncode({'from': from, 'to': to})));
+    await dir(from).rename(dir(to).path);
+  }
+
+  Future<void> _commitRename() async {
+    await _writeDb();
+    try {
+      if (await _renameJournal.exists()) await _renameJournal.delete();
+    } catch (_) {}
+  }
+
+  /// وقت الفتح: حركة مجلد ما كملت (انطفاء بين تغيير الاسم وحفظ البيانات) ترجع للمكان الي بالبيانات.
+  Future<void> _recoverRename() async {
+    final j = _renameJournal;
+    if (!await j.exists()) return;
+    try {
+      final m = jsonDecode(await j.readAsString()) as Map;
+      final from = '${m['from']}', to = '${m['to']}';
+      final paths = <String>{};
+      for (final f in folders) {
+        try {
+          paths.add(folderPath(f));
+        } catch (_) {}
+      }
+      final sep = Platform.pathSeparator;
+      final dbUsesTo = paths.any((p) => p == to || p.startsWith('$to$sep'));
+      if (!dbUsesTo && !await dir(from).exists() && await dir(to).exists()) {
+        await dir(from).parent.create(recursive: true);
+        await dir(to).rename(dir(from).path);
+      }
+      await j.delete();
+    } catch (_) {}
   }
 
   /// المجلد انتقل بإعادة تسمية: الأصول الي تنتظر تنشال صارت بالمكان الجديد.
@@ -764,7 +819,12 @@ class ArchiveStore {
         } catch (_) {}
       }
     }
-    final wanted = {for (final f in folders) ...photoZipsOf(f)};
+    final wanted = <String>{};
+    for (final f in folders) {
+      try {
+        wanted.addAll(photoZipsOf(f));
+      } catch (_) {}
+    }
     for (final e in byZip.entries) {
       final file = File(_sep(root.path, e.key));
       try {
@@ -778,9 +838,15 @@ class ArchiveStore {
       } catch (_) {
         // ما انشال هسه: التنظيف وقت الفتح يكمله
       }
+      debugCrash?.call('drop');
     }
     // مجلدات فرغت (كتاب انتقل)؛ مجلدات الاضابير ومجلدات نيكسا تبقى
-    final keep = {for (final f in folders) dir(folderPath(f)).path, root.path};
+    final keep = <String>{root.path};
+    for (final f in folders) {
+      try {
+        keep.add(dir(folderPath(f)).path);
+      } catch (_) {}
+    }
     for (var p in dirs) {
       while (p.startsWith(root.path) && p.length > root.path.length && !keep.contains(p)) {
         final dd = Directory(p);
@@ -820,7 +886,12 @@ class ArchiveStore {
     }
 
     for (final fo in folders) {
-      final fd = dir(folderPath(fo));
+      final Directory fd;
+      try {
+        fd = dir(folderPath(fo));
+      } catch (_) {
+        continue;
+      }
       if (!await fd.exists()) continue;
       await for (final e in fd.list(followLinks: false)) {
         if (e is! File) continue;
@@ -907,13 +978,15 @@ class ArchiveStore {
       } catch (_) {}
     } else {
       await target.parent.create(recursive: true);
-      await oldDir.rename(target.path);
+      await _journaledRename(oldPath, newPath);
       for (final d in docs.where((d) => d.folderId == f.id)) {
         for (var i = 0; i < d.pages.length; i++) {
           if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
         }
       }
       _retargetDrops(oldPath, newPath);
+      if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+      await _commitRename();
     }
     if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
     _log('تعديل اضبارة', '$name - $number');
@@ -939,13 +1012,17 @@ class ArchiveStore {
           // مجلد بنفس الاسم موجود: كل وثيقة تنتقل لحالها
           await _relocate(docs.where((d) => mine.any((f) => f.id == d.folderId)).toList());
         } else {
-          await oldDir.rename(target.path);
+          await _journaledRename(oldPath, newPath);
           for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
             for (var i = 0; i < d.pages.length; i++) {
               if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
             }
           }
           _retargetDrops(oldPath, newPath);
+          for (final f in mine) {
+            if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
+          }
+          await _commitRename();
         }
       }
       for (final f in mine) {
@@ -1120,6 +1197,8 @@ class ArchiveStore {
   DateTime? _lastApprovedAt;
 
   void approve(ArchiveDoc d) {
+    // معتمدة من قبل (ضغطة ثانية): ما يتغير تسلسلها ولا تتكرر
+    if (d.status == DocStatus.approved && d.approvedAt != null) return;
     final miss = missingFields(d);
     if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
     if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
@@ -1338,7 +1417,8 @@ class ArchiveStore {
   List<ArchiveDoc> approvedOf(ArchiveFolder f) {
     final list = docs.where((d) => d.folderId == f.id && !d.isDeleted && d.status == DocStatus.approved).toList()
       ..sort((a, b) {
-        final c = a.approvedAt!.compareTo(b.approvedAt!);
+        // بيانات قديمة/تالفة بدون وقت اعتماد ما توقع الشاشة
+        final c = (a.approvedAt ?? a.createdAt).compareTo(b.approvedAt ?? b.createdAt);
         return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
       });
     return list;
@@ -1494,6 +1574,9 @@ double _charSimilar(String a, String b) {
   }
   return 1 - prev[b.length] / max(a.length, b.length);
 }
+
+/// للاختبار: انقطاع مقصود (مثل إطفاء الجهاز) بنص الحفظ.
+class ArchiveCrash implements Exception {}
 
 /// يكتب ملف (نموذج/سجل/فهرس) بأمان: بملف مؤقت جنبه وبعدين يبدّله مرة وحدة، حتى الملف
 /// ما يبقى نص مكتوب إذا البرنامج انسكر أو الجهاز طفى بنص الكتابة، ولا أحد يقراه نص.

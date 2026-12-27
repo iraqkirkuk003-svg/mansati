@@ -18,6 +18,7 @@ import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'folder_rename_ui.dart';
 import 'forms_delete_screen.dart';
+import 'forms_issue_banner.dart';
 import 'manual_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
@@ -258,7 +259,12 @@ class _FolderScreenState extends State<FolderScreen> {
     await BackgroundWork.start('إضافة ${groups.length} كتاب ${kind.label}');
     try {
       return await _ingestAll(kind, groups, route: route, autoApprove: autoApprove, keepOriginal: keepOriginal);
+    } catch (e) {
+      // خطأ بالحفظ (قرص ممتلي، ملف مقفول…): الشاشة ما تبقى معلّكة، والي انضاف يبقى «جديد» سليم
+      _snack('تعذّر إكمال الإضافة: ${friendlyError(e)}');
+      return 0;
     } finally {
+      if (mounted) setState(() => _busy = false);
       await BackgroundWork.stop();
     }
   }
@@ -473,12 +479,16 @@ class _FolderScreenState extends State<FolderScreen> {
         absorbing: _busy,
         // الوثائق تنبني بالتدريج (اضبارة بمئات الكتب ما تثقل)
         child: Builder(builder: (context) {
+          final gt = gradeTemplates(s);
           final head = <Widget>[
+          FormsIssueBanner(ctx: widget.ctx),
           Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
           Text(
-              f.template.file.isEmpty
-                  ? 'النموذج: مؤقت (التسلسل، القسم/الوحدة، رقم الوثيقة، التاريخ، الموضوع، النوع) — بدّله بالرسمي من زر الجدول'
-                  : 'النموذج: ${f.template.file.split(Platform.pathSeparator).last}',
+              f.template.file.isNotEmpty
+                  ? 'النموذج: ${f.template.file.split(Platform.pathSeparator).last} (خاص بهاي الاضبارة)'
+                  : gt.isEmpty
+                      ? 'النموذج: مؤقت (التسلسل، القسم/الوحدة، رقم الوثيقة، التاريخ، الموضوع، النوع) — بدّله بالرسمي من زر الجدول'
+                      : 'النموذج حسب الصنف: ${[for (final g in ArchiveStore.grades) if (gt[g] != null) 'صنف $g: ${gt[g]!.file.split(Platform.pathSeparator).last}'].join(' • ')}',
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 10),
           Row(children: [
