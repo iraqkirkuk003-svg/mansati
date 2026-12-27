@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -102,6 +103,24 @@ void main() {
     await invariants(s, want, 'بعد التداخل');
     final again = await ArchiveStore.open(s.root);
     await invariants(again, want, 'بعد إعادة الفتح');
+  });
+
+  test('القفل: الشغل الي يبدي بالخلفية من داخل عملية مقفولة ينتظر دوره (ما يعبر القفل)', () async {
+    final s = await ArchiveStore.open(Directory('${tmp.path}${sep}lock'));
+    final order = <String>[];
+    var bgStarted = false;
+    s.onSaved = () {
+      bgStarted = true;
+      unawaited(s.exclusive(() async => order.add('خلفية')));
+    };
+    await s.exclusive(() async {
+      await s.save(); // ينادي onSaved من داخل القفل
+      expect(bgStarted, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      order.add('العملية');
+    });
+    await s.exclusive(() async {});
+    expect(order, ['العملية', 'خلفية'], reason: 'الخلفية بعد ما تخلص العملية المقفولة');
   });
 
   test('تخريب عشوائي لملفات الأرشيف (٢٥ جولة): يفتح بدون انهيار، والصور ترجع سليمة من نسخة نيكسا', () async {
