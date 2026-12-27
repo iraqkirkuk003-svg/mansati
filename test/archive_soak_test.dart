@@ -40,6 +40,7 @@ void main() {
     }
     await c.commit();
     var imgN = 0;
+    final hist = <String>[];
     File img() {
       imgN++;
       return File('${tmp.path}${sep}s_$imgN.jpg')..writeAsBytesSync(Uint8List.fromList([imgN % 256, imgN ~/ 256, ...List.filled(200, imgN % 7)]));
@@ -56,7 +57,25 @@ void main() {
       for (final d in s.docs) {
         for (final p in d.pages) {
           expect(seen.add(p), isTrue, reason: '$at: مكان مكرر $p');
-          expect(await s.pageBytes(p), isNotNull, reason: '$at: صورة ناقصة $p');
+          if (await s.pageBytes(p) == null) {
+            // تشخيص: شنو صار بآخر الخطوات، وشنو بالـ zip وبنسخة نيكسا
+            var inZip = '-', inMirror = '-';
+            if (ArchiveStore.isZipRef(p)) {
+              final (z, _) = ArchiveStore.splitZipRef(p);
+              try {
+                inZip = [for (final x in await ZipBox.list(File('${s.root.path}$sep$z'))) x.name].join(',');
+              } catch (e) {
+                inZip = 'تعذّر: $e';
+              }
+              try {
+                inMirror = [for (final x in await ZipBox.list(c.mirror.fileAt(z))) x.name].join(',');
+              } catch (e) {
+                inMirror = 'تعذّر: $e';
+              }
+            }
+            fail('$at: صورة ناقصة $p\nالكتاب ${d.id} ${d.status} محذوف=${d.isDeleted} صنف=${d.grade} صور=${d.pages}\n'
+                'بالـ zip: $inZip\nبالنسخة: $inMirror\nآخر الخطوات: ${hist.skip(hist.length > 30 ? hist.length - 30 : 0).join(' ، ')}');
+          }
           if (ArchiveStore.isZipRef(p)) {
             final (z, e) = ArchiveStore.splitZipRef(p);
             expect(z, s.photosZipOf(d), reason: '$at: zip غلط');
@@ -206,6 +225,7 @@ void main() {
           }
       }
       stats[name] = (stats[name] ?? 0) + 1;
+      hist.add('$step:$name');
       if (op != 12) await s.save();
       durable = await snap(s);
       if (step % 40 == 39) await check('خطوة ${step + 1}');

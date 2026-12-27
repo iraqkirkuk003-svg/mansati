@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -69,8 +70,39 @@ void main() {
     }
   }
 
-  Future<void> tap(WidgetTester t, Finder f, String what) async {
+  /// القائمة الرئيسية بالشاشة (أطول قائمة عمودية ظاهرة)
+  Finder? mainList() {
+    Element? best;
+    var h = 0.0;
+    for (final e in find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).evaluate()) {
+      final r = e.renderObject;
+      if (r is RenderBox && r.hasSize && r.size.height > h) {
+        h = r.size.height;
+        best = e;
+      }
+    }
+    final b = best;
+    return b == null ? null : find.byElementPredicate((e) => e == b);
+  }
+
+  /// يلگى الزر: إذا مو مبني بعد (القائمة تنبني بالتدريج) ينزل بالشاشة، وبعدين يصعد، مثل المستخدم.
+  Future<void> reveal(WidgetTester t, Finder f, String what) async {
+    for (var i = 0; i < 12 && !has(f); i++) {
+      await frames(t, 1);
+    }
+    for (final dy in [-250.0, 250.0]) {
+      for (var i = 0; i < 30 && !has(f); i++) {
+        final l = mainList();
+        if (l == null) break;
+        await t.drag(l, Offset(0, dy));
+        await frames(t, 1);
+      }
+    }
     await until(t, () => has(f), what);
+  }
+
+  Future<void> tap(WidgetTester t, Finder f, String what) async {
+    await reveal(t, f, what);
     await until(t, idle, 'ينتظر يخلص الحفظ قبل: $what');
     noSnacks(t);
     await frames(t, 2);
@@ -83,7 +115,7 @@ void main() {
   Future<void> tapKey(WidgetTester t, String key) => tap(t, k(key), key);
 
   Future<void> type(WidgetTester t, String key, String v) async {
-    await until(t, () => has(k(key)), key);
+    await reveal(t, k(key), key);
     await t.ensureVisible(k(key));
     await frames(t, 1);
     await t.enterText(k(key), v);

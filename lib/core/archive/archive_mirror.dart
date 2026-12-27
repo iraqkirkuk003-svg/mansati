@@ -435,13 +435,18 @@ class ArchiveMirror {
     _timer = Timer(delay, () => unawaited(now()));
   }
 
-  /// تزامن هسه (لو شغال واحد: يكمل وبعده واحد ثاني)
+  /// يكمل لما يخلص التزامن الي بعد الشغال هسه.
+  Completer<void>? _againDone;
+
+  /// تزامن هسه. لو واحد شغال: هذا بدا قبل الطلب (يمكن ما شاف آخر تغيير)، فينتظر لحد ما يخلص
+  /// التزامن الي بعده. هيچ «بعد now() النسخة فيها آخر شي انحفظ» صحيح دايماً.
   Future<void> now() async {
     _timer?.cancel();
     if (_stopped) return;
     if (_running != null) {
       _again = true;
-      return _running;
+      final c = _againDone ??= Completer<void>();
+      return c.future;
     }
     final run = () async {
       try {
@@ -455,7 +460,13 @@ class ArchiveMirror {
     _running = null;
     if (_again) {
       _again = false;
-      await now();
+      final c = _againDone;
+      _againDone = null;
+      try {
+        await now();
+      } finally {
+        c?.complete();
+      }
     }
   }
 }
