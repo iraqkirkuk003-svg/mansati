@@ -80,7 +80,8 @@ void main() {
     expect(find.byKey(const Key('manual_target_new')), findsOneWidget);
     await t.tap(find.byKey(const Key('manual_save')));
     await t.pump();
-    expect(find.textContaining('اكتب اسمها'), findsOneWidget);
+    expect(find.textContaining('مو موجودة: اكتب اسمها'), findsOneWidget, reason: 'التنبيه');
+    expect(s.docs.length, 1, reason: 'ما انحفظت بلا اسم');
     await t.enterText(find.byKey(const Key('manual_folder_name')), 'المخازن');
     await t.tap(find.byKey(const Key('manual_sec_new')));
     await t.pump();
