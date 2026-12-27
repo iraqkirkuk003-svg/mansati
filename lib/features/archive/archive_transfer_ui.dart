@@ -453,8 +453,9 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
   );
   if (last != true || !context.mounted) return false;
   final done = await runWithProgress(context, 'مسح الأرشيف من هذا الجهاز…', () async {
+    await ArchiveCtx.current?.mirror.stop();
     await deleteArchiveTree(s.root);
-    await ArchiveCtx.forget();
+    await ArchiveCtx.forget(dropMirror: true);
     return true;
   });
   return done == true;

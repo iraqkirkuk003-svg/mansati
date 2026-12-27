@@ -10,6 +10,7 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/reader.dart';
+import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/core/ooxml/package.dart' show descendantsNamed;
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';
@@ -79,45 +80,48 @@ void main() {
     final out = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '٨١٢', date: '2026/12/22', subject: 'تعميم اداري');
     expect(out.unit, 'وحدة الاختبار الأولى');
     expect(out.pages.length, 2);
-    expect(File('${root.path}/${out.pages.first}').existsSync(), isTrue);
-    // ويه مرفق: مجلد باسم رقم الوثيقة بيه الأصل باسم الرقم + المرفق
     final sep = Platform.pathSeparator;
-    expect(out.pages.first, '${s.docPath(out)}$sep٨١٢.jpg');
-    expect(out.pages[1], '${s.docPath(out)}$sep١.jpg');
-    expect(s.docPath(out), endsWith('${Platform.pathSeparator}٨١٢'), reason: 'اسم الملف رقم الكتاب بس');
+    // الجديدة (لحد الاعتماد) بمجلد نيكسا المخفي، مو داخل الاضبارة
+    for (final p in out.pages) {
+      expect(p, startsWith('${s.pendingDir}$sep'));
+      expect(await s.pageExists(p), isTrue);
+    }
     expect(page1.existsSync(), isTrue, reason: 'الأصل ما يتغير');
     final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '٥٣٠', subject: 'طلب', unit: 'دائرة الخدمات', doubts: {'date'});
-    // بدون مرفق: ملف وحده بالاضبارة باسم رقمه، بدون مجلد
-    expect(inc.pages.single, '${s.docPath(inc)}.jpg');
-    expect(Directory('${root.path}$sep${s.docPath(inc)}').existsSync(), isFalse);
-    expect(File('${root.path}$sep${inc.pages.single}').existsSync(), isTrue);
-    expect(inc.pages.single.split(sep).last, '٥٣٠.jpg', reason: 'رقم الكتاب بس بدون (واردة)');
-    // واردة بنفس رقم الصادرة بنفس الاضبارة: ما تتكتب فوقها (الصادرة مجلد «٨١٢»، الواردة ملف «٨١٢.jpg»)
-    final same = await s.addDoc(f, DocKind.incoming, [page2], number: '٨١٢', subject: 'رد', unit: 'دائرة الخدمات', doubts: {'date'});
-    expect(same.pages.single, isNot(out.pages.first));
-    expect(File('${root.path}$sep${same.pages.single}').existsSync(), isTrue);
-    expect(File('${root.path}$sep${out.pages.first}').existsSync(), isTrue);
-    // وثنتين بدون مرفق بنفس الرقم: الثانية «(2)»
-    final a1 = await s.addDoc(f, DocKind.outgoing, [page1], number: '٩٩٠', subject: 'أ', doubts: {'date'});
-    final a2 = await s.addDoc(f, DocKind.incoming, [page2], number: '٩٩٠', subject: 'ب', unit: 'دائرة الخدمات', doubts: {'date'});
-    expect(a1.pages.single.split(sep).last, '٩٩٠.jpg');
-    expect(a2.pages.single.split(sep).last, '٩٩٠ (2).jpg');
-    s.trash(a1);
-    s.trash(a2);
-    s.trash(same);
+    final same = await s.addDoc(f, DocKind.incoming, [page2], number: '٨١٢', subject: 'رد', unit: 'دائرة الخدمات', date: '2026/12/21');
+    final a1 = await s.addDoc(f, DocKind.outgoing, [page1], number: '٩٩٠', subject: 'أ', date: '2026/12/20', unit: 'و');
+    final a2 = await s.addDoc(f, DocKind.outgoing, [page2], number: '٩٩٠', subject: 'ب', date: '2026/12/20', unit: 'و');
+    expect(s.seqOf(out), 0, reason: 'ما معتمدة بعد');
+    expect(() => s.approve(inc), throwsStateError, reason: 'التاريخ ناقص');
+    await s.updateDoc(inc, date: '2026/12/20');
+    for (final d in [out, inc, same, a1, a2]) {
+      s.approve(d);
+    }
+    await s.save();
+    expect(s.seqOf(out), 1);
+    expect(s.seqOf(inc), 2);
+    // المعتمدة داخل zip نوعها وصنفها بالاضبارة
+    final outZip = '${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip';
+    final inZip = '${s.folderPath(f)}${sep}كتب مصورة واردة صنف ج.zip';
+    expect(out.pages, ['$outZip::٨١٢/٨١٢.jpg', '$outZip::٨١٢/١.jpg'], reason: 'ويه مرفق: مجلد باسم رقم الأصل');
+    expect(inc.pages, ['$inZip::٥٣٠.jpg'], reason: 'بدون مرفق: ملف باسم رقمه');
+    expect(same.pages, ['$inZip::٨١٢.jpg'], reason: 'الوارد بنفس رقم الصادر: كل واحد بـ zip نوعه');
+    expect(a1.pages.single, '$outZip::٩٩٠.jpg');
+    expect(a2.pages.single, '$outZip::٩٩٠ (2).jpg', reason: 'نفس الرقم ونفس النوع: الثاني «(2)»');
+    expect(await s.pageBytes(out.pages[0]), [1, 2, 3]);
+    expect(await s.pageBytes(out.pages[1]), [4, 5]);
+    expect(await s.pageBytes(same.pages.single), [4, 5]);
+    // الجديدة القديمة انشالت بعد ما انحفظت داخل الـ zip
+    final pend = Directory('${root.path}$sep${s.pendingDir}');
+    expect(!pend.existsSync() || pend.listSync(recursive: true).whereType<File>().isEmpty, isTrue);
+    // داخل مجلد الاضبارة: ملفات الـ zip بس (ماكو صور مفتوحة)
+    final inside = [for (final e in Directory('${root.path}$sep${s.folderPath(f)}').listSync()) e.uri.pathSegments.where((x) => x.isNotEmpty).last];
+    expect(inside.toSet(), {'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip'});
     // مجلد فارغ بقايا كتاب داخل الاضبارة ينشال، ومجلد الاضبارة يبقى
     final junk = Directory('${root.path}$sep${s.folderPath(f)}$sep٢٩٠٠ (واردة)')..createSync(recursive: true);
     expect(await s.removeEmptyDocDirs(), 1);
     expect(junk.existsSync(), isFalse);
     expect(Directory('${root.path}$sep${s.folderPath(f)}').existsSync(), isTrue);
-    expect(Directory('${root.path}$sep${s.docPath(out)}').existsSync(), isTrue, reason: 'مجلد كتاب بيه مرفق ما ينمس');
-    expect(s.seqOf(out), 0, reason: 'ما معتمدة بعد');
-    expect(() => s.approve(inc), throwsStateError, reason: 'التاريخ ناقص');
-    await s.updateDoc(inc, date: '2026/12/20');
-    s.approve(out);
-    s.approve(inc);
-    expect(s.seqOf(out), 1);
-    expect(s.seqOf(inc), 2);
   });
 
   test('التسلسل يتعاد بعد الحذف، وسلة المحذوفات 30 يوم مع الاسترجاع', () async {
@@ -137,10 +141,13 @@ void main() {
     s.restore(list[1]);
     expect(s.seqOf(list[1]), 4, reason: 'ترجع بآخر التسلسل');
     s.trash(list[0]);
-    final file = File('${root.path}/${list[0].pages.single}');
-    expect(file.existsSync(), isTrue);
+    await s.save();
+    // المحذوفة تطلع من zip الاضبارة لسلة نيكسا المخفية (30 يوم)
+    final ref = list[0].pages.single;
+    expect(ref, startsWith('${s.trashDir}${Platform.pathSeparator}'));
+    expect(await s.pageExists(ref), isTrue);
     expect(await s.purge(now: DateTime.now().add(const Duration(days: 31))), 1);
-    expect(file.existsSync(), isFalse);
+    expect(await s.pageExists(ref), isFalse);
     expect(s.docs.length, 3);
   });
 
@@ -149,9 +156,11 @@ void main() {
     final sec = s.addSection(s.addYear(2026).id, 'الادارة');
     final a = s.addFolder(sec.id, 'تعاميم', '٤٥/٢'), b = s.addFolder(sec.id, 'تنقلات', '٤٥/٧');
     final d = await s.addDoc(a, DocKind.incoming, [page1], number: '١');
-    await s.updateDoc(d, number: '١٥', folder: b);
-    expect(s.docPath(d), contains('تنقلات'));
-    expect(File('${root.path}/${d.pages.first}').existsSync(), isTrue);
+    await s.updateDoc(d, number: '١٥', folder: b, date: '2026/12/01', subject: 'م', unit: 'و');
+    s.approve(d);
+    await s.save();
+    expect(d.pages.single, '${s.folderPath(b)}${Platform.pathSeparator}كتب مصورة واردة صنف ج.zip::١٥.jpg');
+    expect(await s.pageBytes(d.pages.first), [1, 2, 3]);
     expect(s.log.last.details, contains('الاضبارة'));
   });
 
@@ -410,8 +419,9 @@ void main() {
     expect(fixed.map((f) => f.id), [b.id]);
     expect(b.number, '٤/٢/١');
     expect(b.name, 'تعيين الاختبار');
+    await s.save();
     expect(d.pages.first, startsWith(s.folderPath(b)));
-    expect(File('${root.path}/${d.pages.first}').existsSync(), isTrue);
+    expect(await s.pageBytes(d.pages.first), [1, 2, 3]);
     expect(await s.fixFolderNumbers(), isEmpty, reason: 'مرة وحدة');
   });
 
@@ -535,7 +545,7 @@ void main() {
     expect(got.inRef, '7544');
     expect(got.pages.length, 2);
     for (final p in got.pages) {
-      expect(File('${rootB.path}${Platform.pathSeparator}$p').existsSync(), isTrue, reason: 'الصفحات انكتبت بمكانها: $p');
+      expect(await b.pageExists(p), isTrue, reason: 'الصفحات انكتبت بمكانها: $p');
       expect(p, startsWith(b.folderPath(fb)));
     }
     expect(b.approvedOf(fb).length, 2);
@@ -556,66 +566,94 @@ void main() {
     expect(localPath(r'2026\الادارة/ملف.jpg'), '2026${Platform.pathSeparator}الادارة${Platform.pathSeparator}ملف.jpg');
   });
 
-  test('مرفق لكتاب موجود: ينحفظ ويه الأصل بمجلد رقم الوثيقة بالتسلسل، وينتقل وياه', () async {
+  test('مرفق لكتاب موجود: ينحفظ ويه الأصل بمجلد رقم الوثيقة داخل الـ zip بالتسلسل، وينتقل وياه', () async {
     final s = await ArchiveStore.open(root);
+    final sep = Platform.pathSeparator;
     final y = s.addYear(2026).id;
     final sec = s.addSection(y, 'الادارة').id;
     final f = s.addFolder(sec, 'تعاميم', '1/2/1');
     final g = s.addFolder(sec, 'اوامر', '1/2/2');
-    final d = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
+    final d = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812', date: '2026/12/01', subject: 'م', unit: 'و');
+    s.approve(d);
+    await s.save();
     expect(await s.addAttachments(d, [page1, page2]), 2);
-    final names = [for (final p in d.pages) p.split(RegExp(r'[\\/]')).last];
-    expect(names, ['٨١٢.jpg', '١.jpg', '٢.jpg', '٣.jpg'], reason: 'أرقام عربية، والمرفقات بالتسلسل');
-    // كتاب بدون مرفق، وبعدين ينضافله مرفق: يتحول من ملف وحده لمجلد
-    final single = await s.addDoc(f, DocKind.incoming, [page1], number: '45');
-    final was = File('${root.path}${Platform.pathSeparator}${single.pages.single}');
-    expect(single.pages.single, '${s.docPath(single)}.jpg');
+    await s.save();
+    final outZip = '${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip';
+    expect(d.pages, ['$outZip::٨١٢/٨١٢.jpg', '$outZip::٨١٢/١.jpg', '$outZip::٨١٢/٢.jpg', '$outZip::٨١٢/٣.jpg'],
+        reason: 'أرقام عربية، والمرفقات بالتسلسل');
+    // كتاب بدون مرفق، وبعدين ينضافله مرفق: يتحول من ملف وحده لمجلد داخل الـ zip
+    final single = await s.addDoc(f, DocKind.incoming, [page1], number: '45', date: '2026/12/02', subject: 'م', unit: 'و');
+    s.approve(single);
+    await s.save();
+    final inZip = '${s.folderPath(f)}${sep}كتب مصورة واردة صنف ج.zip';
+    expect(single.pages.single, '$inZip::٤٥.jpg');
     await s.addAttachments(single, [page2]);
-    expect(was.existsSync(), isFalse);
-    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}٤٥.jpg');
-    expect(single.pages[1], '${s.docPath(single)}${Platform.pathSeparator}١.jpg');
-    for (final p in single.pages) {
-      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
-    }
-    // تغيير الرقم: المجلد والأصل يتسمون، والمجلد القديم الفارغ ينشال
+    await s.save();
+    expect(single.pages, ['$inZip::٤٥/٤٥.jpg', '$inZip::٤٥/١.jpg']);
+    final names = [for (final e in await ZipBox.list(File('${root.path}$sep$inZip'))) e.name];
+    expect(names.toSet(), {'٤٥/٤٥.jpg', '٤٥/١.jpg'}, reason: 'القديم «٤٥.jpg» انشال');
+    // تغيير الرقم: المجلد والأصل يتسمون داخل الـ zip
     await s.updateDoc(single, number: '46');
-    expect(single.pages.first, '${s.docPath(single)}${Platform.pathSeparator}٤٦.jpg');
-    expect(Directory('${root.path}${Platform.pathSeparator}${s.folderPath(f)}${Platform.pathSeparator}45 (واردة)').existsSync(), isFalse);
-    for (final p in d.pages) {
-      expect(p, startsWith(s.docPath(d)));
-      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
-    }
+    await s.save();
+    expect(single.pages, ['$inZip::٤٦/٤٦.jpg', '$inZip::٤٦/١.jpg']);
+    expect([for (final e in await ZipBox.list(File('${root.path}$sep$inZip'))) e.name].toSet(), {'٤٦/٤٦.jpg', '٤٦/١.jpg'});
+    expect(await s.pageBytes(single.pages[0]), [1, 2, 3]);
+    expect(await s.pageBytes(single.pages[1]), [4, 5]);
+    // نقل لاضبارة ثانية: كل الصور تنتقل لـ zip الاضبارة الثانية
     await s.updateDoc(d, folder: g);
+    await s.save();
     for (final p in d.pages) {
       expect(p, startsWith(s.folderPath(g)), reason: 'المرفقات انتقلت ويه الكتاب');
-      expect(File('${root.path}${Platform.pathSeparator}$p').existsSync(), isTrue);
+      expect(await s.pageExists(p), isTrue);
     }
+    expect((await ZipBox.list(File('${root.path}$sep$outZip'))).isEmpty, isTrue, reason: 'طلعت من zip الاضبارة الأولى');
   });
 
-  test('التحديث: الملفات القديمة («مرفق 1»، أرقام إنكليزية) تتسمّى مرة وحدة «١»، والكتاب برقمه العربي', () async {
+  test('التحديث: الصور المفتوحة القديمة بالاضبارة تنتقل لـ zip نوعها وصنفها مرة وحدة، والقديم ينشال بعد التأكد', () async {
     final s = await ArchiveStore.open(root);
     final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
-    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '456');
+    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '456', date: '2026/12/01', subject: 'م', unit: 'و');
+    final e = await s.addDoc(f, DocKind.outgoing, [page2], number: '77', date: '2026/12/01', subject: 'م', unit: 'و');
+    final p = await s.addDoc(f, DocKind.outgoing, [page1], number: '78');
+    s.approve(d);
+    s.approve(e);
     final sep = Platform.pathSeparator;
-    // نرجعها للشكل القديم
-    final oldDir = '${s.folderPath(f)}${sep}456 (واردة)';
-    Directory('${root.path}$sep$oldDir').createSync(recursive: true);
-    final olds = ['$oldDir${sep}456.jpg', '$oldDir${sep}مرفق 1.jpg'];
-    for (var i = 0; i < 2; i++) {
-      File('${root.path}$sep${d.pages[i]}').renameSync('${root.path}$sep${olds[i]}');
+    // نرجعها للشكل القديم (ملفات مفتوحة داخل مجلد الاضبارة)
+    final fd = s.folderPath(f);
+    Directory('${root.path}$sep$fd$sep٤٥٦').createSync(recursive: true);
+    final olds = {
+      d: ['$fd$sep٤٥٦$sep٤٥٦.jpg', '$fd$sep٤٥٦$sep١.jpg'],
+      e: ['$fd$sep٧٧.jpg'],
+      p: ['$fd$sep٧٨.jpg'],
+    };
+    for (final x in olds.entries) {
+      for (var i = 0; i < x.value.length; i++) {
+        File('${root.path}$sep${x.key.pages[i]}').copySync('${root.path}$sep${x.value[i]}');
+        File('${root.path}$sep${x.key.pages[i]}').deleteSync();
+      }
+      x.key.pages
+        ..clear()
+        ..addAll(x.value);
     }
-    d.pages
-      ..clear()
-      ..addAll(olds);
-    s.extra['layoutV'] = 3;
+    s.extra['layoutV'] = 4;
     await s.relayoutAll();
-    expect([for (final p in d.pages) p.split(sep).last], ['٤٥٦.jpg', '١.jpg']);
-    expect(d.pages.first, startsWith('${s.folderPath(f)}$sep٤٥٦$sep'));
-    for (final p in d.pages) {
-      expect(File('${root.path}$sep$p').existsSync(), isTrue);
+    expect(s.extra['layoutV'], 5);
+    final inZip = '$fd${sep}كتب مصورة واردة صنف ج.zip', outZip = '$fd${sep}كتب مصورة صادرة صنف ج.zip';
+    expect(d.pages, ['$inZip::٤٥٦/٤٥٦.jpg', '$inZip::٤٥٦/١.jpg']);
+    expect(e.pages, ['$outZip::٧٧.jpg']);
+    expect(p.pages.single, startsWith('${s.pendingDir}$sep'), reason: 'الجديدة لمجلد نيكسا المخفي');
+    expect(await s.pageBytes(d.pages[0]), [1, 2, 3]);
+    expect(await s.pageBytes(d.pages[1]), [4, 5]);
+    expect(await s.pageBytes(e.pages[0]), [4, 5]);
+    expect(await s.pageBytes(p.pages[0]), [1, 2, 3]);
+    for (final o in olds.values.expand((x) => x)) {
+      expect(File('${root.path}$sep$o').existsSync(), isFalse, reason: 'القديم انشال: $o');
     }
-    expect(Directory('${root.path}$sep$oldDir').existsSync(), isFalse, reason: 'المجلد القديم الفارغ ينشال');
-    expect(s.extra['layoutV'], 4);
+    expect(Directory('${root.path}$sep$fd$sep٤٥٦').existsSync(), isFalse, reason: 'المجلد القديم الفارغ ينشال');
+    expect(await ZipBox.verifyAll(File('${root.path}$sep$inZip')), 2);
+    // يرجع ينفتح: نفس الشي
+    final again = await ArchiveStore.open(root);
+    expect(again.docs.firstWhere((x) => x.id == d.id).pages, d.pages);
   });
 
   test('«المرفقات» من نص الكتاب: العدد والأسماء، وأسماء ملفات المرفقات منها', () async {
@@ -628,11 +666,12 @@ void main() {
 
     final s = await ArchiveStore.open(root);
     final f = s.addFolder(s.addSection(s.addYear(2026).id, 'الادارة').id, 'تعاميم', '1/2/1');
-    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '9402');
+    final d = await s.addDoc(f, DocKind.incoming, [page1, page2], number: '9402', date: '2026/12/01', subject: 'م', unit: 'و');
     d.attachNames = ['براءة ذمة'];
-    await s.place(d);
-    expect(d.pages[1].split(RegExp(r'[\\/]')).last, '١.jpg', reason: 'المرفق برقمه بس');
-    expect(File('${root.path}${Platform.pathSeparator}${d.pages[1]}').existsSync(), isTrue);
+    s.approve(d);
+    await s.save();
+    expect(d.pages[1], endsWith('::٩٤٠٢/١.jpg'), reason: 'المرفق برقمه بس');
+    expect(await s.pageBytes(d.pages[1]), [4, 5]);
   });
 
   test('الكتاب الأصلي يعرفه من «إلى/» و«نسخة إلى» حتى لو انضاف بعد مرفقه، والمرفقات تنربط بكتابها', () {
@@ -830,16 +869,21 @@ void main() {
     s.ownUnit = 'لواء غلط';
     final sec = s.addSection(s.addYear(2026).id, 'الادارة');
     final f = s.addFolder(sec.id, 'عام', '47/1');
-    final out = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812');
-    final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '5', unit: 'السرية الأولى');
+    final out = await s.addDoc(f, DocKind.outgoing, [page1, page2], number: '812', date: '2026/12/01', subject: 'م');
+    final inc = await s.addDoc(f, DocKind.incoming, [page1], number: '5', unit: 'السرية الأولى', date: '2026/12/01', subject: 'م');
     expect(out.unit, 'لواء غلط');
+    s.approve(out);
+    s.approve(inc);
+    await s.save();
+    expect(Directory('${root.path}${sep}2026${sep}الادارة').existsSync(), isTrue);
     final moved = await s.renameSection(sec, 'الإدارة والقلم');
+    await s.save();
     expect(moved, [f]);
     expect(s.folderPath(f), startsWith('2026${sep}الإدارة والقلم$sep'));
     for (final d in [out, inc]) {
       expect(d.pages.first, startsWith(s.folderPath(f)));
       for (final p in d.pages) {
-        expect(File('${root.path}$sep$p').existsSync(), isTrue);
+        expect(await s.pageExists(p), isTrue);
       }
     }
     expect(Directory('${root.path}${sep}2026${sep}الادارة').existsSync(), isFalse);

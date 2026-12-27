@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -10,23 +12,114 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/archive/ai_reader.dart';
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
+import '../../core/archive/archive_mirror.dart';
+import '../../core/archive/archive_move.dart' show findExistingArchives;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
-  ArchiveCtx._(this.store);
+  ArchiveCtx._(this.store, this.mirror);
   final ArchiveStore store;
+
+  /// النسخة المتزامنة داخل نيكسا (تتحدث بعد كل حفظ).
+  final ArchiveMirror mirror;
+
+  /// وقت الفتح: ملفات انمسحت من مجلد الجهاز ورجعت من نسخة نيكسا (يبين للمستخدم).
+  final restored = <String>[];
+
+  /// مجلد الأرشيف كله رجع من نسخة نيكسا (كم ملف). 0 = ما احتاج.
+  int restoredAll = 0;
   static ArchiveCtx? _current;
   static const _key = 'archive_root';
 
   static ArchiveCtx? get current => _current;
 
   /// بعد نقل الأرشيف لجهاز ثاني ومسحه من هذا: البرنامج ينسى مكانه (يرجع لشاشة البداية).
-  static Future<void> forget() async {
+  static Future<void> forget({bool dropMirror = false}) async {
+    final c = _current;
     _current = null;
     await (await SharedPreferences.getInstance()).remove(_key);
+    // الأرشيف انمسح بطلبك بعد ما انتقل: نسخته داخل نيكسا تنمسح هم (حتى ما يرجع وحده)
+    if (dropMirror && c != null) {
+      try {
+        if (await c.mirror.base.exists()) await c.mirror.base.delete(recursive: true);
+        final base = await mirrorBase();
+        final roots = await _readRoots(base)
+          ..removeWhere((_, v) => v == c.archiveId);
+        await _writeRoots(base, roots);
+      } catch (_) {}
+    }
+  }
+
+  String get archiveId => '${store.extra['archiveId']}';
+
+  // ───── النسخة المتزامنة داخل نيكسا ─────
+
+  /// مكان النسخ (الاختبارات تبدّله).
+  static Directory? mirrorBaseOverride;
+
+  /// باختبارات البرنامج النسخة تشتغل بس إذا الاختبار حدّد مكانها (حتى ما تبقى مؤقتات شغالة).
+  static bool get mirrorOn => mirrorBaseOverride != null || !Platform.environment.containsKey('FLUTTER_TEST');
+
+  static Future<Directory> mirrorBase() async {
+    if (mirrorBaseOverride != null) return mirrorBaseOverride!;
+    try {
+      return Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}archive_mirror');
+    } catch (_) {
+      return Directory('${Directory.systemTemp.path}${Platform.pathSeparator}nexa_archive_mirror');
+    }
+  }
+
+  static String _abs(String p) => Directory(p).absolute.path.replaceAll(RegExp(r'[\\/]+$'), '');
+
+  /// أي مجلد أرشيف ← معرّفه (آخر مكان انفتح بيه).
+  static Future<Map<String, String>> _readRoots(Directory base) async {
+    try {
+      final j = jsonDecode(await File('${base.path}${Platform.pathSeparator}roots.json').readAsString()) as Map;
+      return {for (final e in j.entries) '${e.key}': '${e.value}'};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static Future<void> _writeRoots(Directory base, Map<String, String> roots) async {
+    await base.create(recursive: true);
+    await writeFileAtomic(File('${base.path}${Platform.pathSeparator}roots.json'), utf8.encode(jsonEncode(roots)));
+  }
+
+  /// معرّف الأرشيف المكتوب ببياناته (أو نسختها السابقة). ماكو = null.
+  static Future<String?> archiveIdAt(String root) async {
+    final sep = Platform.pathSeparator;
+    for (final n in ['archive.json', 'archive.json.bak']) {
+      try {
+        final j = jsonDecode(await File('$root$sep.nexa_archive$sep$n').readAsString()) as Map;
+        final id = (j['extra'] as Map?)?['archiveId'];
+        if (id is String && id.isNotEmpty) return id;
+        return null;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static Future<bool> hasArchive(String root) =>
+      File('$root${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json').exists();
+
+  /// المجلد المحفوظ ما بيه أرشيف (تغيّر اسمه أو مكانه من مدير الملفات، أو انمسح):
+  /// يدوّر على نفس الأرشيف بمعرّفه بالأماكن [bases] (وجنب المكان القديم). ما لقاه ونسخة نيكسا موجودة =
+  /// نفس المكان (الفتح يرجّعه من النسخة). ماكو شي = null (ما ينسوي أرشيف فارغ أبداً).
+  static Future<String?> locate(String saved, {Iterable<Directory> bases = const []}) async {
+    if (await hasArchive(saved)) return saved;
+    final base = await mirrorBase();
+    final id = (await _readRoots(base))[_abs(saved)];
+    if (id == null) return null;
+    final found = await findExistingArchives([...bases, Directory(saved).parent]);
+    for (final c in found) {
+      if (await archiveIdAt(c) == id) return c;
+    }
+    final m = ArchiveMirror(Directory(saved), Directory('${base.path}${Platform.pathSeparator}$id'));
+    return m.hasData ? saved : null;
   }
 
   /// مجلد الأرشيف المحفوظ (null = ما انختار بعد).
@@ -39,7 +132,49 @@ class ArchiveCtx {
   }
 
   static Future<ArchiveCtx> open(String root) async {
+    final sep = Platform.pathSeparator;
+    final on = mirrorOn;
+    final base = await mirrorBase();
+    final roots = on ? await _readRoots(base) : <String, String>{};
+    final abs = _abs(root);
+    final had = await hasArchive(root);
+    var id = await archiveIdAt(root) ?? roots[abs];
+    // نفس المعرّف بمجلد ثاني لساته موجود = هذا نسخة منه (مو نفس الأرشيف انتقل): إله معرّف ونسخة خاصة
+    if (id != null && had) {
+      for (final e in roots.entries) {
+        if (e.value == id && e.key != abs && await hasArchive(e.key) && await archiveIdAt(e.key) == id) {
+          id = null;
+          break;
+        }
+      }
+    }
+    final restored = <String>[];
+    var restoredAll = 0;
+    if (id != null && on) {
+      final m = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'));
+      try {
+        if (!had && m.hasData) {
+          restoredAll = await m.restoreAll(Directory(root));
+        } else if (had) {
+          restored.addAll(await m.repair());
+        }
+      } catch (_) {}
+    }
     final s = await ArchiveStore.open(Directory(root));
+    if (id == null || s.extra['archiveId'] != id) {
+      s.extra['archiveId'] = id ??= newId();
+      await s.save();
+    }
+    roots
+      ..removeWhere((k, v) => v == id && k != abs)
+      ..[abs] = id;
+    if (on) {
+      try {
+        await _writeRoots(base, roots);
+      } catch (_) {}
+    }
+    final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive);
+    if (!on) await mirror.stop();
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
     await s.relayoutAll(); // الترتيب الجديد: ملف وحده إذا بدون مرفقات، ومجلد إذا وياه مرفقات
     // الأرقام المطبوعة من أول كتاب (بذرة مرة وحدة)
@@ -60,22 +195,36 @@ class ArchiveCtx {
     // اضبارة رقمها انكتب ويا اسمها: يتصلّح لرقم بس، وسجلها ينكتب من جديد
     final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
-    final ctx = _current = ArchiveCtx._(s);
+    final ctx = _current = ArchiveCtx._(s, mirror);
+    ctx.restored.addAll(restored);
+    ctx.restoredAll = restoredAll;
     // كل اضبارة إلها سجل ترحيل بمجلدها (حتى الفارغة)، وكل سنة إلها فهرس: مرة وحدة للموجود
-    if (s.extra['registersAll'] != 2) {
+    // صور انمسحت ورجعت من النسخة: سجلات اضابيرها تنكتب من جديد (أي سجل قديم رجع وياها ينشال)
+    final touched = <ArchiveFolder>{
+      for (final f in s.folders)
+        if (restored.any((r) => r.startsWith('${s.folderPath(f)}$sep'))) f,
+    };
+    if (s.extra['registersAll'] != 3) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 2; // 2 = وياها سجل أرقام الكتب لكل قسم
+        s.extra['registersAll'] = 3; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف
         await s.save();
       } catch (_) {}
-    } else if (fixed.isNotEmpty) {
+    } else if (fixed.isNotEmpty || touched.isNotEmpty) {
       try {
-        await ctx.commit(registers: fixed);
+        await ctx.commit(registers: {...fixed, ...touched});
       } catch (_) {}
     }
+    // بقايا انطفاء بالنص (صورة ما إلها كتاب) تنحفظ جانباً 30 يوم
+    try {
+      await s.cleanOrphans();
+    } catch (_) {}
+    // بعد كل حفظ النسخة داخل نيكسا تتحدث، وهسه أول تزامن (يبني النسخة إذا ناقصة)
+    s.onSaved = mirror.schedule;
+    unawaited(mirror.now());
     return ctx;
   }
 
@@ -115,11 +264,20 @@ class ArchiveCtx {
   DateTime? _aiDownUntil;
 
   /// يحفظ البيانات ويعيد كتابة سجل كل اضبارة تغيّرت (إكسل/وورد بنموذجها).
-  Future<void> commit({Iterable<ArchiveFolder> registers = const []}) async {
+  Future<void> commit({Iterable<ArchiveFolder> registers = const []}) => store.exclusive(() => _commit(registers));
+
+  Future<void> _commit(Iterable<ArchiveFolder> registers) async {
     await store.save();
     final years = <String>{};
     final secs = <ArchiveSection>{};
-    for (final f in registers.toSet()) {
+    // أي اضبارة ناقصها شي مطلوب (اضبارة جديدة من أي مكان، أو صنف انضاف نموذجه): نموذجها وملفات كتبها تنسوي
+    final all = registers.toSet();
+    final sep = Platform.pathSeparator;
+    for (final f in store.folders) {
+      if (all.contains(f)) continue;
+      if (store.photoZipsOf(f).any((z) => !File('${store.root.path}$sep$z').existsSync())) all.add(f);
+    }
+    for (final f in all) {
       await writeRegisters(store, f);
       years.add(store.yearOf(store.sectionOf(f)).id);
       secs.add(store.sectionOf(f));
@@ -263,9 +421,9 @@ Future<File> _uprightJpeg(File f, Directory tmp) async {
 /// صورة الصفحة الأولى للقراءة.
 Future<img.Image?> loadPage(ArchiveStore s, ArchiveDoc d) async {
   if (d.pages.isEmpty) return null;
-  final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
-  if (!await f.exists()) return null;
-  final im = img.decodeImage(await f.readAsBytes());
+  final bytes = await s.pageBytes(d.pages.first);
+  if (bytes == null) return null;
+  final im = img.decodeImage(bytes);
   return im == null ? null : img.bakeOrientation(im);
 }
 

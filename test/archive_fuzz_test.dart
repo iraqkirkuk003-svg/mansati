@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/zip_box.dart';
 
 /// محاكاة شغل طويل عشوائي بالأرشفة (أرقام عشوائية ثابتة، بيانات وهمية): ٤٠٠ عملية من إضافة واعتماد
 /// ونقل وتغيير رقم وحذف واسترجاع وتراجع وتعديل اسم اضبارة وحذف نهائي. بعد كل خطوات نتأكد:
@@ -29,15 +30,36 @@ void main() {
     final counts = <String, int>{};
 
     Future<void> check(String at) async {
+      await s.save(); // الصور تنتقل لمكانها وقت الحفظ
       final seen = <String>{};
+      final sep = Platform.pathSeparator;
+      final inZips = <String, Set<String>>{};
       for (final d in s.docs) {
         final f = s.folderOf(d);
-        final folderDir = s.dir(s.folderPath(f)).path;
         for (final p in d.pages) {
-          final file = File('${root.path}${Platform.pathSeparator}$p');
-          expect(file.existsSync(), isTrue, reason: '$at: صورة ناقصة $p');
+          expect(await s.pageExists(p), isTrue, reason: '$at: صورة ناقصة $p');
           expect(seen.add(p), isTrue, reason: '$at: صورتين بنفس المسار $p');
-          expect(file.path.startsWith(folderDir), isTrue, reason: '$at: الصورة $p مو بمجلد اضبارتها ${f.name}');
+          if (d.isDeleted) {
+            expect(p, startsWith('${s.trashDir}$sep'), reason: '$at: المحذوفة بالسلة');
+          } else if (d.status == DocStatus.pending) {
+            expect(p, startsWith('${s.pendingDir}$sep'), reason: '$at: الجديدة بمجلد نيكسا');
+          } else {
+            expect(p, startsWith('${s.photosZipOf(d)}${ArchiveStore.zipMark}'), reason: '$at: الصورة $p مو بـ zip اضبارتها ${f.name}');
+            final (z, e) = ArchiveStore.splitZipRef(p);
+            inZips.putIfAbsent(z, () => {}).add(e);
+          }
+        }
+      }
+      // كل zip بالاضابير: بيه بالضبط صور كتبه (ماكو زايد ولا ناقص)
+      for (final f in s.folders) {
+        final fd = Directory('${root.path}$sep${s.folderPath(f)}');
+        if (!fd.existsSync()) continue;
+        for (final e in fd.listSync().whereType<File>()) {
+          final name = e.uri.pathSegments.last;
+          if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
+          final rel = '${s.folderPath(f)}$sep$name';
+          final names = {for (final x in await ZipBox.list(e)) x.name};
+          expect(names, inZips[rel] ?? <String>{}, reason: '$at: محتوى $rel');
         }
       }
       for (final f in s.folders) {
@@ -90,6 +112,9 @@ void main() {
           if (d != null) {
             n++;
             await s.updateDoc(d, number: '$n');
+            // ومرات الصنف والنوع يتغيرون: الصورة تنتقل لـ zip نوعها وصنفها
+            if (rnd.nextInt(3) == 0) s.setGrade(d, ArchiveStore.grades[rnd.nextInt(3)]);
+            if (rnd.nextInt(4) == 0) await s.updateDoc(d, kind: d.kind == DocKind.outgoing ? DocKind.incoming : DocKind.outgoing);
           }
         case 7:
           name = 'حذف/استرجاع/تراجع';

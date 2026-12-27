@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
+import 'features/archive/archive_ctx.dart';
 import 'features/common/device_identity.dart';
 import 'features/common/incoming.dart';
 import 'features/common/task_hub.dart';
@@ -143,6 +144,8 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
     final state = AppScope.read(context);
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) {
       _pausedAt ??= DateTime.now();
+      // البرنامج طلع للخلفية (ممكن يتسكر بعدها): نسخة الأرشيف داخل نيكسا تتحدث هسه
+      unawaited(ArchiveCtx.current?.mirror.now());
     } else if (s == AppLifecycleState.resumed) {
       final p = _pausedAt;
       _pausedAt = null;

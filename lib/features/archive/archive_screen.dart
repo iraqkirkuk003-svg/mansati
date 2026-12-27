@@ -15,6 +15,7 @@ import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
 import 'archive_transfer_ui.dart';
+import 'archive_versions_screen.dart';
 import 'device_folder.dart';
 import 'folder_refs_ui.dart';
 import 'folder_rename_ui.dart';
@@ -44,9 +45,21 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _init() async {
-    var saved = ArchiveCtx.current ?? (await ArchiveCtx.savedRoot() == null ? null : await _tryOpen((await ArchiveCtx.savedRoot())!));
-    // البرنامج انحذف وانصب من جديد (أو الإعدادات انمسحت): يلكى الأرشيف القديم بمكانه ويكمل عليه
-    if (saved == null && await ArchiveCtx.savedRoot() == null) {
+    final savedPath = await ArchiveCtx.savedRoot();
+    var saved = ArchiveCtx.current;
+    if (saved == null && savedPath != null) {
+      // المجلد تغيّر اسمه أو مكانه من مدير الملفات (أو انمسح): يدوّر عليه بدل ما يفتح أرشيف فارغ
+      String? at;
+      try {
+        at = await ArchiveCtx.locate(savedPath, bases: await _bases(ask: false));
+      } catch (_) {}
+      if (at != null) {
+        saved = await _tryOpen(at);
+        if (saved != null && at != savedPath) _snack('مجلد الأرشيف تغيّر اسمه أو مكانه، لقيته وفتحته: $at');
+      }
+    }
+    // البرنامج انحذف وانصب من جديد (أو الإعدادات انمسحت، أو المجلد تغيّر اسمه): يلكى الأرشيف بمكانه ويكمل عليه
+    if (saved == null) {
       String? found;
       try {
         found = await _findOld(ask: false);
@@ -54,6 +67,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       if (found != null) {
         saved = await _tryOpen(found);
         if (saved != null) _snack('لقيت أرشيفك السابق وفتحته: $found');
+      } else if (savedPath != null) {
+        _snack('مجلد الأرشيف ما موجود بمكانه ($savedPath). إذا غيّرت اسمه اختار «فتح أرشيف سابق».');
       }
     }
     if (!mounted) return;
@@ -63,7 +78,97 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _yearId = saved?.store.years.isNotEmpty == true ? saved!.store.years.first.id : null;
     });
     _checkReceived();
-    if (saved != null) autoArchiveDrive(saved);
+    if (saved != null) {
+      autoArchiveDrive(saved);
+      _reportRestored(saved);
+    }
+  }
+
+  /// رجعت ملفات من نسخة نيكسا وقت الفتح: يگلّك شنو رجع.
+  Future<void> _reportRestored(ArchiveCtx c) async {
+    if (c.restored.isEmpty && c.restoredAll == 0) return;
+    final names = [for (final r in c.restored.take(12)) '• ${r.replaceAll(RegExp(r'[\\/]+'), ' / ')}'];
+    final more = c.restored.length - names.length;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('رجعت ملفات من نسخة نيكسا'),
+        content: SingleChildScrollView(
+          child: Text(c.restoredAll > 0
+              ? 'مجلد الأرشيف ما جان موجود بالجهاز، ورجع كامل من النسخة داخل نيكسا (${c.restoredAll} ملف).'
+              : 'هذي الملفات انمسحت من مجلد الأرشيف بالجهاز، ورجعت وحدها من النسخة داخل نيكسا:\n${names.join('\n')}${more > 0 ? '\n… و$more ملف ثاني' : ''}'),
+        ),
+        actions: [FilledButton(key: const Key('archive_restored_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+      ),
+    );
+  }
+
+  /// أماكن البحث عن مجلد الأرشيف: المستندات (ومجلداتها) ومجلد البرنامج.
+  Future<List<Directory>> _bases({required bool ask}) async {
+    final bases = <Directory>[Directory(await ArchiveCtx.defaultRoot()).parent];
+    var dev = await DeviceFolder.info();
+    if (dev != null && !dev.granted && ask && mounted) {
+      await _deviceFolderPermission();
+      dev = await DeviceFolder.info();
+    }
+    if (dev != null && dev.granted) bases.insert(0, Directory(dev.docs));
+    return bases;
+  }
+
+  /// «توحيد اسم المجلد»: الأرشيف ينتقل للاسم الثابت «الأرشفة والترحيل» بالمستندات.
+  /// بنفس القرص = إعادة تسمية (بلحظة، ما ينسخ)، وبقرص ثاني = نسخ كل ملف والتأكد منه وبعدها بس يمسح القديم.
+  Future<void> _unifyName() async {
+    final c = _ctx;
+    if (c == null) return;
+    final target = await _fixedRoot();
+    final from = c.store.root.absolute.path;
+    if (!mounted) return;
+    if (Directory(target).absolute.path == from) {
+      _snack('مجلد أرشيفك اسمه «$archiveFolderName» من قبل');
+      return;
+    }
+    if (await dirHasFiles(Directory(target))) {
+      _snack('موجود مجلد «$archiveFolderName» بيه ملفات بالمكان الجديد. افتحه أو غيّر اسمه أولاً حتى ما يختلط شي.');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('توحيد اسم المجلد'),
+        content: Text('مجلد الأرشيف ينتقل:\nمن: $from\nإلى: $target\n\nكل شغلك ينتقل وياه، والبرنامج يعرف المكان الجديد وحده.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('archive_unify_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('توحيد')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await c.store.save();
+      await c.mirror.stop();
+      final t = Directory(target);
+      var renamed = false;
+      try {
+        if (await t.exists()) await t.delete(recursive: true); // فارغ (تأكدنا فوق)
+        await t.parent.create(recursive: true);
+        await c.store.root.rename(t.path);
+        renamed = true;
+      } catch (_) {}
+      if (!renamed) await moveArchiveTree(c.store.root, t);
+      final n = await _tryOpen(t.path);
+      if (n == null || !mounted) return;
+      setState(() {
+        _ctx = n;
+        _yearId = n.store.years.isNotEmpty ? n.store.years.first.id : null;
+      });
+      _snack('صار اسم المجلد «$archiveFolderName»: ${t.path}');
+    } catch (e) {
+      // ما انتقل: يرجع يشتغل بالمكان القديم
+      final back = await _tryOpen(from);
+      if (mounted && back != null) setState(() => _ctx = back);
+      _snack('ما تغيّر شي وشغلك بمكانه: ${friendlyError(e)}');
+    }
   }
 
   /// أرشيف وصل من الجهاز الثاني بالواي فاي: يطلع تنبيه للدمج.
@@ -98,13 +203,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   /// يدوّر على أرشيف نيكسا سابق: المستندات (ومجلداتها)، ومجلد البرنامج. بالهاتف يحتاج إذن الملفات
   /// ([ask] = يطلبه إذا ما مفعّل). أكثر من واحد ← تختار. يرجع المسار أو null.
   Future<String?> _findOld({required bool ask}) async {
-    final bases = <Directory>[Directory(await ArchiveCtx.defaultRoot()).parent];
-    var dev = await DeviceFolder.info();
-    if (dev != null && !dev.granted && ask && mounted) {
-      await _deviceFolderPermission();
-      dev = await DeviceFolder.info();
-    }
-    if (dev != null && dev.granted) bases.insert(0, Directory(dev.docs));
+    final bases = await _bases(ask: ask);
     final found = await findExistingArchives(bases);
     if (found.isEmpty) {
       if (ask) _snack('ما لقيت أرشيف سابق بالمستندات');
@@ -325,6 +424,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         );
         try {
           await cur.store.save();
+          await cur.mirror.stop();
           final n = await moveArchiveTree(cur.store.root, Directory(target), progress: (a, b) => done.value = 'نقل $a من $b ملف');
           if (mounted) Navigator.of(context).pop();
           _snack('انتقل شغلك ($n ملف) إلى: $target');
@@ -453,6 +553,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
               if (v == 'root') await _chooseRoot();
+              if (v == 'unify') await _unifyName();
+              if (v == 'versions') await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ArchiveVersionsScreen(ctx: c)));
               if (v == 'move_out') await _moveOut();
               if (v == 'move_in') await _moveIn();
               if (v == 'forms_delete' && year != null) {
@@ -485,6 +587,15 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   key: Key('archive_menu_move_in'),
                   value: 'move_in',
                   child: ListTile(leading: Icon(Icons.move_down_rounded), title: Text('نقل من جهاز ثاني'), subtitle: Text('بمقارنة قبل أي تغيير'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_versions'),
+                  value: 'versions',
+                  child: ListTile(leading: Icon(Icons.restore_rounded), title: Text('النسخ اليومية'), subtitle: Text('آخر 30 يوم: ترجيع المحذوف'))),
+              if (s.root.uri.pathSegments.where((x) => x.isNotEmpty).last != archiveFolderName)
+                const PopupMenuItem(
+                    key: Key('archive_menu_unify'),
+                    value: 'unify',
+                    child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('توحيد اسم المجلد'), subtitle: Text('يصير «$archiveFolderName»'))),
               const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
             ],
           ),

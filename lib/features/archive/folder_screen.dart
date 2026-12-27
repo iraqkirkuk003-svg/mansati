@@ -302,9 +302,9 @@ class _FolderScreenState extends State<FolderScreen> {
         }
         final d = await s.addDoc(widget.folder, kind, pages);
         added.add(d);
-        if (conf < 0 && engine != null) conf = (await _pageOcr(engine, File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'))).confidence;
+        if (conf < 0 && engine != null) conf = (await _pageOcr(engine, await s.pageFile(d.pages.first))).confidence;
         // التعبئة التلقائية بـ Gemini (أدق بالأرقام العربية وخط اليد)، وبدون نت يرجع للقارئ الداخلي تحت
-        final byAi = await c.aiRead(File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'), kind, widget.folder);
+        final byAi = await c.aiRead(await s.pageFile(d.pages.first), kind, widget.folder);
         if (byAi != null) {
           aiCount++;
           await applyRead(s, d, byAi);

@@ -7,6 +7,7 @@ import 'package:archive/archive.dart';
 import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
 import 'archive_store.dart';
 import 'archive_text.dart';
+import 'zip_box.dart';
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -63,10 +64,29 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   final dbEntry = zip.findFile('.nexa_archive/archive.json');
   if (dbEntry == null) throw const FormatException('هذا الملف مو حزمة أرشيف من نيكسا');
   final j = jsonDecode(utf8.decode(dbEntry.readBytes()!)) as Map<String, dynamic>;
+  // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
+  final inners = <String, Uint8List?>{};
+  Uint8List? entry(String rel) {
+    if (ArchiveStore.isZipRef(rel)) {
+      final (z, e) = ArchiveStore.splitZipRef(rel);
+      final inner = inners.putIfAbsent(zipPath(z), () {
+        final b = zip.findFile(zipPath(z))?.readBytes();
+        return b == null ? null : Uint8List.fromList(b);
+      });
+      return inner == null ? null : ZipBox.readBytesSync(inner, e);
+    }
+    return zip.findFile(zipPath(rel))?.readBytes();
+  }
+
+  return mergeArchiveData(s, j, entry);
+}
+
+/// الدمج نفسه: بيانات أرشيف ([j] مثل archive.json) وملفاته من [entry] (مسار نسبي ← البايتات).
+/// يستخدمه النقل بين الأجهزة، واسترجاع نسخة يومية (آخر 30 يوم).
+Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry) async {
   final rep = MergeReport();
   final sep = Platform.pathSeparator;
 
-  Uint8List? entry(String rel) => zip.findFile(zipPath(rel))?.readBytes();
   Future<bool> writeIfMissing(String relLocal, Uint8List? data) async {
     if (data == null) return false;
     final f = File('${s.root.path}$sep$relLocal');

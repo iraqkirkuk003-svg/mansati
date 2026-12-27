@@ -22,13 +22,13 @@ void main() {
     final s2 = await ArchiveStore.open(to);
     expect(s2.folders.single.name, 'اضبارة الاختبار');
     final d2 = s2.docs.single;
-    expect(File('${to.path}/${d2.pages.first}').lengthSync(), 5000);
+    expect((await s2.pageBytes(d2.pages.first))!.length, 5000);
     // المجلد الجديد لازم فارغ
     final other = Directory('${base.path}/x')..createSync();
     File('${other.path}/a.txt').writeAsStringSync('a');
     expect(() => moveArchiveTree(to, other), throwsStateError);
     expect(() => moveArchiveTree(to, Directory('${to.path}/داخل')), throwsStateError);
-    expect(File('${to.path}/${d2.pages.first}').existsSync(), isTrue, reason: 'ما تضرّر شي');
+    expect(await s2.pageExists(d2.pages.first), isTrue, reason: 'ما تضرّر شي');
   });
 
   test('بعد إعادة التنصيب: يلكى الأرشيف القديم بالمستندات (الأحدث أول) بدون ما يمسح شي', () async {

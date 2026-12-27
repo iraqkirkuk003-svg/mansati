@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -285,7 +286,7 @@ class _DocScreenState extends State<DocScreen> {
   Future<void> _teach([String? field]) async {
     final page = await loadPage(s, d);
     if (page == null || !mounted) return;
-    final f = File('${s.root.path}${Platform.pathSeparator}${d.pages.first}');
+    final f = await s.pageFile(d.pages.first);
     // المربعات تطلع بمكانها بهالكتاب (تمشي ويا «العدد/التاريخ/الموضوع») مو بمكان الكتاب القديم
     setState(() => _busy = true);
     PageScan? scan;
@@ -335,7 +336,7 @@ class _DocScreenState extends State<DocScreen> {
     try {
       // Gemini أول (إلا إذا المستخدم توّه علّم المواضع ويريد يجربها)، وبدون نت القارئ الداخلي
       ReadResult? r = canAi
-          ? await widget.ctx.aiRead(File('${s.root.path}${Platform.pathSeparator}${d.pages.first}'), d.kind, s.folderOf(d), force: true)
+          ? await widget.ctx.aiRead(await s.pageFile(d.pages.first), d.kind, s.folderOf(d), force: true)
           : null;
       if (r == null) {
         if (l == null) {
@@ -418,7 +419,15 @@ class _DocScreenState extends State<DocScreen> {
   }
 
   Future<void> _toPdf() async {
-    final imgs = [for (final p in d.pages) await File('${s.root.path}${Platform.pathSeparator}$p').readAsBytes()];
+    final imgs = <Uint8List>[];
+    for (final p in d.pages) {
+      final b = await s.pageBytes(p);
+      if (b == null) {
+        _snack('صورة من صور الكتاب مو موجودة');
+        return;
+      }
+      imgs.add(b);
+    }
     final pdf = await imagesToPdf(imgs, fit: ImageFit.original);
     if (!mounted) return;
     // ينحفظ أو يتشارك وين ما تريد (ما ينضاف ملف داخل الأرشيف حتى يبقى ترتيبه: ملف أو مجلد باسم الرقم)
@@ -661,9 +670,9 @@ class _DocScreenState extends State<DocScreen> {
   @override
   Widget build(BuildContext context) {
     final f = s.folderOf(d);
-    final pageFile = d.pages.isEmpty ? null : File('${s.root.path}${Platform.pathSeparator}${d.pages[_page.clamp(0, d.pages.length - 1)]}');
+    final pageRef = d.pages.isEmpty ? null : d.pages[_page.clamp(0, d.pages.length - 1)];
     final wide = MediaQuery.sizeOf(context).width > 900;
-    final viewer = pageFile == null
+    final viewer = pageRef == null
         ? const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
@@ -674,7 +683,7 @@ class _DocScreenState extends State<DocScreen> {
             Expanded(
               child: InteractiveViewer(
                 maxScale: 6,
-                child: Image.file(pageFile, fit: BoxFit.contain, cacheWidth: 1600, errorBuilder: (_, __, ___) => const Center(child: Text('تعذّر عرض الصورة'))),
+                child: ArchivePageImage(store: s, ref: pageRef),
               ),
             ),
             if (d.pages.length > 1)
@@ -778,6 +787,51 @@ class _DocScreenState extends State<DocScreen> {
               // بدون صورة: شريط صغير بدل نص الشاشة فارغ
               ? Column(children: [_noImageBanner(), Expanded(child: form)])
               : Column(children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
+    );
+  }
+}
+
+/// صورة صفحة من الأرشيف: المفتوحة مباشرة، والي داخل zip الكتب المصورة تنفتح بنسخة مؤقتة.
+class ArchivePageImage extends StatefulWidget {
+  const ArchivePageImage({super.key, required this.store, required this.ref});
+  final ArchiveStore store;
+  final String ref;
+
+  @override
+  State<ArchivePageImage> createState() => _ArchivePageImageState();
+}
+
+class _ArchivePageImageState extends State<ArchivePageImage> {
+  Future<File>? _file;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ArchivePageImage old) {
+    super.didUpdateWidget(old);
+    if (old.ref != widget.ref || old.store != widget.store) _load();
+  }
+
+  void _load() => _file = ArchiveStore.isZipRef(widget.ref) ? widget.store.pageFile(widget.ref) : null;
+
+  Widget _img(File f) => Image.file(f, fit: BoxFit.contain, cacheWidth: 1600, errorBuilder: (_, __, ___) => const Center(child: Text('تعذّر عرض الصورة')));
+
+  @override
+  Widget build(BuildContext context) {
+    final fut = _file;
+    if (fut == null) return _img(File('${widget.store.root.path}${Platform.pathSeparator}${widget.ref}'));
+    return FutureBuilder<File>(
+      future: fut,
+      builder: (_, snap) {
+        if (snap.hasError) return const Center(child: Text('تعذّر عرض الصورة'));
+        // بدون مؤشر متحرك (ينفتح بلحظة)
+        if (!snap.hasData) return const Center(child: Icon(Icons.image_outlined, size: 48));
+        return _img(snap.data!);
+      },
     );
   }
 }

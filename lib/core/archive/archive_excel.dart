@@ -546,8 +546,8 @@ String registerPath(ArchiveStore s, ArchiveFolder f, {TemplateMap? template, Str
 Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
   final docs = s.approvedOf(f);
   final groups = <String, (TemplateMap, List<ArchiveDoc>, Set<String>)>{};
-  final present = {for (final d in docs) d.grade.isEmpty ? 'ج' : d.grade};
-  if (present.isEmpty) present.add(s.defaultGrade(f));
+  // صنف ج دائماً + كل صنف انضاف إله نموذج (ينسوي بكل الاضابير حتى لو فارغ) + أصناف الكتب
+  final present = s.gradesOf(f);
   for (final g in present) {
     final m = templateFor(s, f, g);
     final key = m.file;
@@ -559,6 +559,8 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
   }
   final out = <File>[];
   final sep = Platform.pathSeparator;
+  // ملفات الكتب المصورة (zip لكل نوع وصنف) تبين من أول يوم
+  await s.ensurePhotoZips(f);
   for (final (m0, list, grades) in groups.values) {
     var m = m0;
     Uint8List tpl;
@@ -624,7 +626,7 @@ void detachFolderTemplate(ArchiveFolder f) => f.template = TemplateMap();
 /// يربط نموذج جديد بالاضبارة: النسخة تنحفظ داخل مجلدها (الأصل ما يتغير)،
 /// والنموذج السابق يبقى محفوظ باسم مؤرخ (السجلات القديمة مرتبطة بيه).
 Future<void> attachTemplate(ArchiveStore s, ArchiveFolder f, String name, Uint8List bytes, TemplateMap map) async {
-  map.file = await _storeTemplate(s, '${s.folderPath(f)}${Platform.pathSeparator}نماذج', name, bytes);
+  map.file = await _storeTemplate(s, s.folderTemplatesDir(f), name, bytes);
   f.template = map;
 }
 

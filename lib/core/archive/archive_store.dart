@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'archive_text.dart';
+import 'zip_box.dart';
 
 /// قسم الأرشفة والترحيل: سنة ← قسم ← اضبارة (اسم + رقم + معرّف ثابت) ← وثائق صادرة وواردة.
 /// كل البيانات بملف واحد داخل مجلد الأرشيف الرئيسي (الي يختاره المستخدم: اللابتوب، هارد خارجي...)،
@@ -263,6 +266,7 @@ class ArchiveStore {
         final bak = File('${f.path}.bak');
         if (!await bak.exists()) rethrow;
         j = jsonDecode(await bak.readAsString()) as Map<String, dynamic>;
+        s.recovered = true;
         await f.copy('${f.path}.broken_${DateTime.now().millisecondsSinceEpoch}');
       }
       s.years.addAll([for (final x in j['years'] ?? []) ArchiveYear.fromJson(x)]);
@@ -284,9 +288,16 @@ class ArchiveStore {
   void _localizePaths() {
     final sep = Platform.pathSeparator;
     String fix(String p) => p.replaceAll(RegExp(r'[\\/]+'), sep);
+    // صورة داخل zip: مسار الـ zip بفاصل الجهاز، واسمها داخله دائماً «/»
+    String fixPage(String p) {
+      if (!isZipRef(p)) return fix(p);
+      final (z, e) = splitZipRef(p);
+      return '${fix(z)}$zipMark${e.replaceAll(RegExp(r'[\\/]+'), '/')}';
+    }
+
     for (final d in docs) {
       for (var i = 0; i < d.pages.length; i++) {
-        d.pages[i] = fix(d.pages[i]);
+        d.pages[i] = fixPage(d.pages[i]);
       }
     }
     for (final f in folders) {
@@ -308,7 +319,43 @@ class ArchiveStore {
   }
 
   /// يحفظ بأمان: ملف مؤقت ثم استبدال، ونسخة من السابق (حتى انقطاع الكهرباء ما يتلف الأرشيف).
-  Future<void> save() async {
+  /// بيانات الأرشيف انفتحت من النسخة السابقة (الأساسي تالف): ما ننظّف أي ملف «زايد» هالمرة.
+  bool recovered = false;
+
+  /// ينادى بعد كل حفظ ناجح (النسخة المتزامنة داخل نيكسا تتحدث).
+  void Function()? onSaved;
+
+  /// يحفظ: أول شي الصور تنتقل لمكانها (الكتب المعتمدة لـ zip صنفها ونوعها)، بعدين البيانات،
+  /// وآخر شي ينشال الأصل القديم. إذا انطفى الجهاز بأي خطوة: يا القديم يا الجديد سليم، وما يضيع شي.
+  Future<void> save() => exclusive(() async {
+        Object? err;
+        StackTrace? st;
+        try {
+          await _relocate(docs);
+        } catch (e, s) {
+          err = e;
+          st = s;
+        }
+        await _writeDb();
+        await _flushDrops();
+        onSaved?.call();
+        if (err != null) Error.throwWithStackTrace(err, st!);
+      });
+
+  /// كتابة وحدة بالأرشيف بنفس الوقت (الحفظ، كتابة النماذج، والنسخة المتزامنة ما يتداخلون).
+  /// داخلها تكدر تنادي نفسها (ما تعلك).
+  Future<T> exclusive<T>(Future<T> Function() f) {
+    if (Zone.current[_lockKey] == this) return f();
+    final prev = _lockTail;
+    final done = Completer<void>();
+    _lockTail = done.future;
+    return prev.then((_) => runZoned(f, zoneValues: {_lockKey: this})).whenComplete(done.complete);
+  }
+
+  Future<void> _lockTail = Future<void>.value();
+  static final _lockKey = Object();
+
+  Future<void> _writeDb() async {
     final f = _dbFile;
     await f.parent.create(recursive: true);
     final data = const JsonEncoder.withIndent(' ').convert({
@@ -326,7 +373,7 @@ class ArchiveStore {
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(data, flush: true);
     if (await f.exists()) await f.copy('${f.path}.bak');
-    await tmp.rename(f.path);
+    await ZipBox.replace(tmp, f.path);
   }
 
   /// سجل العمليات: آخر ٢٠٠٠٠ عملية (سنين من الشغل) حتى الحفظ يبقى سريع.
@@ -477,53 +524,343 @@ class ArchiveStore {
     return i > 0 ? base.substring(i) : '.jpg';
   }
 
-  /// المسارات المطلوبة لصفحات الوثيقة حسب القاعدة: بدون مرفقات ← «812.jpg» بالاضبارة؛
-  /// ويه مرفقات ← مجلد «٨١٢» بيه «٨١٢.jpg» (الأصل) والمرفقات «١.jpg»، «٢.jpg»… (طلب عباس 24 ديسمبر 2026)
-  List<String> layoutFor(ArchiveDoc d) {
-    final base = docPath(d);
-    if (d.pages.length <= 1) return [for (final p in d.pages) '$base${_ext(p)}'];
-    final name = d.number.trim().isEmpty ? 'الكتاب' : safeName(indicDigits(d.number));
-    return [for (var i = 0; i < d.pages.length; i++) _sep(base, '${i == 0 ? name : indicDigits('$i')}${_ext(d.pages[i])}')];
+  // ───────── الكتب المصورة ─────────
+  // الكتاب المعتمد: صورته داخل zip باضبارته حسب نوعه وصنفه («كتب مصورة صادرة صنف ج.zip»)،
+  // بدون مرفقات = «٨١٢.jpg»، ويه مرفقات = مجلد «٨١٢/» بيه «٨١٢.jpg» (الأصل) و«١.jpg»، «٢.jpg»…
+  // الجديدة (لحد الاعتماد) والمحذوفة (السلة) بمجلد نيكسا المخفي بالأرشيف. (طلب عباس 27 ديسمبر 2026)
+
+  static const zipMark = '::';
+  static bool isZipRef(String p) => p.contains(zipMark);
+  static (String, String) splitZipRef(String p) {
+    final i = p.indexOf(zipMark);
+    return (p.substring(0, i), p.substring(i + zipMark.length));
   }
 
-  /// يرتب ملفات الوثيقة بمكانها حسب القاعدة (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الاضبارة).
-  /// ما يكتب فوق ملف ثاني: إذا الاسم مأخوذ يصير «(2)».
-  Future<void> place(ArchiveDoc d) async {
-    final want = layoutFor(d);
-    final oldDirs = <String>{for (final p in d.pages) File(p).parent.path};
-    final moving = <int, File>{};
-    for (var i = 0; i < d.pages.length; i++) {
-      if (d.pages[i] == want[i]) continue;
-      final src = File(_sep(root.path, d.pages[i]));
-      if (!await src.exists()) continue;
-      // مرحلتين حتى ما يتصادم اسم جديد ويه اسم قديم بنفس الوثيقة
-      final tmp = dir(_sep('.nexa_archive', 'staging'));
-      await tmp.create(recursive: true);
-      moving[i] = await src.rename(_sep(tmp.path, 'mv_${newId()}${_ext(src.path)}'));
+  static String photosZipName(DocKind k, String grade) =>
+      'كتب مصورة ${k == DocKind.outgoing ? 'صادرة' : 'واردة'} صنف ${grade.trim().isEmpty ? 'ج' : grade.trim()}.zip';
+  static final photosZipPattern = RegExp(r'^كتب مصورة (صادرة|واردة) صنف .+\.zip$');
+
+  String get pendingDir => _sep('.nexa_archive', 'pending');
+  String get trashDir => _sep('.nexa_archive', 'trash');
+  String get orphansDir => _sep('.nexa_archive', 'orphans');
+
+  /// zip الكتاب المعتمد (نسبةً للأرشيف).
+  String photosZipOf(ArchiveDoc d) => _sep(folderPath(folderOf(d)), photosZipName(d.kind, d.grade));
+
+  /// أصناف الاضبارة الي إلها zip ونموذج: صنف ج دائماً + كل صنف إله نموذج ترحيل + أصناف كتبها.
+  Set<String> gradesOf(ArchiveFolder f) => {
+        'ج',
+        for (final k in ((extra['gradeTemplates'] as Map?) ?? const {}).keys) '$k',
+        for (final d in approvedOf(f)) d.grade.isEmpty ? 'ج' : d.grade,
+      };
+
+  /// ملفات zip المطلوبة بالاضبارة (تنسوي فارغة إذا ماكو، حتى تبين للمستخدم من أول يوم).
+  Set<String> photoZipsOf(ArchiveFolder f) => {
+        for (final g in gradesOf(f))
+          for (final k in DocKind.values) _sep(folderPath(f), photosZipName(k, g)),
+      };
+
+  Future<void> ensurePhotoZips(ArchiveFolder f) async {
+    for (final z in photoZipsOf(f)) {
+      final file = File(_sep(root.path, z));
+      if (!await file.exists()) await ZipBox.createEmpty(file);
     }
-    for (final e in moving.entries) {
-      var rel = want[e.key];
-      var dst = File(_sep(root.path, rel));
-      var n = 2;
-      while (await dst.exists()) {
-        final ext = _ext(want[e.key]);
-        rel = '${want[e.key].substring(0, want[e.key].length - ext.length)} ($n)$ext';
-        dst = File(_sep(root.path, rel));
-        n++;
+  }
+
+  /// ملف الصورة للعرض والقراءة: الصورة المفتوحة مباشرة، والي داخل zip تنفتح بنسخة مؤقتة.
+  /// غير موجودة = ملف مو موجود (الي يناديها يتأكد بـ exists).
+  Future<File> pageFile(String ref) async {
+    if (!isZipRef(ref)) return File(_sep(root.path, ref));
+    final (z, e) = splitZipRef(ref);
+    final zip = File(_sep(root.path, z));
+    final ext = _ext(e);
+    final cache = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}nexa_pages');
+    if (!await zip.exists()) return File('${cache.path}${Platform.pathSeparator}missing$ext');
+    final st = await zip.stat();
+    final key = ZipBox.crc32(utf8.encode('${zip.absolute.path}|$e|${st.size}|${st.modified.microsecondsSinceEpoch}')).toRadixString(16);
+    final out = File('${cache.path}${Platform.pathSeparator}$key-${e.length}$ext');
+    if (await out.exists()) return out;
+    final data = await ZipBox.read(zip, e);
+    if (data == null) return File('${cache.path}${Platform.pathSeparator}missing$ext');
+    await cache.create(recursive: true);
+    final tmp = File('${out.path}.nexa_tmp');
+    await tmp.writeAsBytes(data, flush: true);
+    await tmp.rename(out.path);
+    return out;
+  }
+
+  Future<Uint8List?> pageBytes(String ref) async {
+    if (!isZipRef(ref)) {
+      final f = File(_sep(root.path, ref));
+      return await f.exists() ? await f.readAsBytes() : null;
+    }
+    final (z, e) = splitZipRef(ref);
+    final zip = File(_sep(root.path, z));
+    if (!await zip.exists()) return null;
+    return ZipBox.read(zip, e);
+  }
+
+  Future<bool> pageExists(String ref) async {
+    if (!isZipRef(ref)) return File(_sep(root.path, ref)).exists();
+    final (z, e) = splitZipRef(ref);
+    final zip = File(_sep(root.path, z));
+    if (!await zip.exists()) return false;
+    try {
+      return (await ZipBox.list(zip)).any((x) => x.name == e);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// الأسماء المستخدمة داخل كل zip: الـ zip ← الاسم ← معرّف الكتاب.
+  Map<String, Map<String, String>> _zipUse() {
+    final use = <String, Map<String, String>>{};
+    for (final d in docs) {
+      for (final p in d.pages) {
+        if (!isZipRef(p)) continue;
+        final (z, e) = splitZipRef(p);
+        use.putIfAbsent(z, () => {})[e] = d.id;
       }
-      await dst.parent.create(recursive: true);
-      await e.value.rename(dst.path);
-      d.pages[e.key] = rel;
     }
-    // مجلد قديم صار فارغ (مثلاً الوثيقة انتقلت، أو ما بقى بيها مرفقات) ينشال
-    final keep = {for (final f in folders) folderPath(f)};
-    for (final o in oldDirs) {
-      if (keep.contains(o) || o.startsWith('.nexa_archive')) continue;
-      final dd = dir(o);
+    return use;
+  }
+
+  /// المكان المطلوب لصفحات الوثيقة. [use] الأسماء المأخوذة بكل zip (من غير هذي الوثيقة).
+  List<String> layoutFor(ArchiveDoc d, [Map<String, Map<String, String>>? use]) {
+    use ??= _zipUse();
+    if (d.isDeleted || d.status != DocStatus.approved) {
+      final dirRel = d.isDeleted ? trashDir : pendingDir;
+      return [
+        for (var i = 0; i < d.pages.length; i++)
+          !isZipRef(d.pages[i]) && d.pages[i].startsWith('$dirRel${Platform.pathSeparator}')
+              ? d.pages[i]
+              : _sep(dirRel, '${d.id}-$i-${newId().substring(0, 6)}${_ext(d.pages[i])}'),
+      ];
+    }
+    final z = photosZipOf(d);
+    final taken = {...?use[z]}..removeWhere((_, id) => id == d.id);
+    final num = d.number.trim().isEmpty ? 'الكتاب' : safeName(indicDigits(d.number));
+    bool free(String base) => !taken.keys.any((k) => k.startsWith('$base.') || k.startsWith('$base/') || k == base);
+    var base = num;
+    var n = 2;
+    while (!free(base)) {
+      base = '$num ($n)';
+      n++;
+    }
+    if (d.pages.length <= 1) return [for (final p in d.pages) '$z$zipMark$base${_ext(_entryOf(p))}'];
+    return [
+      for (var i = 0; i < d.pages.length; i++) '$z$zipMark$base/${i == 0 ? num : indicDigits('$i')}${_ext(_entryOf(d.pages[i]))}',
+    ];
+  }
+
+  static String _entryOf(String p) => isZipRef(p) ? splitZipRef(p).$2 : p;
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// يرتب ملفات الوثيقة بمكانها (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الصنف/الاضبارة، الاعتماد).
+  Future<void> place(ArchiveDoc d) => _relocate([d]);
+
+  /// الأصل القديم بعد ما انسخ لمكانه الجديد: ينشال بعد حفظ البيانات (مو قبل).
+  final _drops = <String>{};
+
+  /// ينقل صفحات الوثائق الي بغير مكانها: النسخ للمكان الجديد أول (كل zip مرة وحدة)، والمسارات تتحدث،
+  /// والأصل يبقى لحد ما تنحفظ البيانات ([_flushDrops]).
+  Future<void> _relocate(Iterable<ArchiveDoc> list) async {
+    final use = _zipUse();
+    final plan = <(ArchiveDoc, int, String, String)>[]; // الوثيقة، الصفحة، من، إلى
+    for (final d in list) {
+      if (d.pages.isEmpty) continue;
+      // الأسماء القديمة لهذي الوثيقة تبقى محجوزة لحد ما تنشال (حتى ما ياخذها كتاب ثاني وتنمسح بعدين)
+      final want = layoutFor(d, use);
+      for (final w in want) {
+        if (isZipRef(w)) use.putIfAbsent(splitZipRef(w).$1, () => {})[splitZipRef(w).$2] = d.id;
+      }
+      if (_sameList(want, d.pages)) continue;
+      for (var i = 0; i < d.pages.length; i++) {
+        if (d.pages[i] != want[i]) plan.add((d, i, d.pages[i], want[i]));
+      }
+    }
+    if (plan.isEmpty) return;
+    Object? err;
+    StackTrace? st;
+    final done = <(ArchiveDoc, int, String, String)>[];
+    // zip: كل الإضافات لنفس الـ zip بمرة وحدة
+    final byZip = <String, List<(ArchiveDoc, int, String, String)>>{};
+    for (final m in plan) {
+      if (isZipRef(m.$4)) {
+        byZip.putIfAbsent(splitZipRef(m.$4).$1, () => []).add(m);
+      } else {
+        try {
+          final data = await pageBytes(m.$3);
+          if (data == null) continue; // الأصل مو موجود: يبقى مثل ما هو
+          final dst = File(_sep(root.path, m.$4));
+          await dst.parent.create(recursive: true);
+          await writeFileAtomic(dst, data);
+          done.add(m);
+        } catch (e, s) {
+          err ??= e;
+          st ??= s;
+        }
+      }
+    }
+    for (final e in byZip.entries) {
       try {
-        if (await dd.exists() && await dd.list().isEmpty) await dd.delete();
-      } catch (_) {}
+        final add = <String, Object>{};
+        final ok = <(ArchiveDoc, int, String, String)>[];
+        for (final m in e.value) {
+          final data = await pageBytes(m.$3);
+          if (data == null) continue;
+          add[splitZipRef(m.$4).$2] = data;
+          ok.add(m);
+        }
+        if (add.isEmpty) continue;
+        await ZipBox.update(File(_sep(root.path, e.key)), add: add);
+        done.addAll(ok);
+      } catch (x, s) {
+        err ??= x;
+        st ??= s;
+      }
     }
+    for (final (d, i, from, to) in done) {
+      d.pages[i] = to;
+      _drops.add(from);
+    }
+    if (err != null) Error.throwWithStackTrace(err, st!);
+  }
+
+  /// يشيل الأصول القديمة (بعد ما انحفظت البيانات بمكانها الجديد): أي شي لساته مستخدم ما ينمس.
+  Future<void> _flushDrops() async {
+    if (_drops.isEmpty) return;
+    final used = {for (final d in docs) ...d.pages};
+    final drops = _drops.where((p) => !used.contains(p)).toList();
+    _drops.clear();
+    final byZip = <String, Set<String>>{};
+    final dirs = <String>{};
+    for (final p in drops) {
+      if (isZipRef(p)) {
+        final (z, e) = splitZipRef(p);
+        byZip.putIfAbsent(z, () => {}).add(e);
+      } else {
+        final f = File(_sep(root.path, p));
+        try {
+          if (await f.exists()) await f.delete();
+          dirs.add(f.parent.path);
+        } catch (_) {}
+      }
+    }
+    final wanted = {for (final f in folders) ...photoZipsOf(f)};
+    for (final e in byZip.entries) {
+      final file = File(_sep(root.path, e.key));
+      try {
+        if (!await file.exists()) continue;
+        await ZipBox.update(file, remove: e.value);
+        // zip صنف ما بقى إله كتب ولا نموذج: ينشال
+        if (!wanted.contains(e.key) && (await ZipBox.list(file)).isEmpty) {
+          await file.delete();
+          dirs.add(file.parent.path);
+        }
+      } catch (_) {
+        // ما انشال هسه: التنظيف وقت الفتح يكمله
+      }
+    }
+    // مجلدات فرغت (كتاب انتقل)؛ مجلدات الاضابير ومجلدات نيكسا تبقى
+    final keep = {for (final f in folders) dir(folderPath(f)).path, root.path};
+    for (var p in dirs) {
+      while (p.startsWith(root.path) && p.length > root.path.length && !keep.contains(p)) {
+        final dd = Directory(p);
+        try {
+          if (!await dd.exists() || !(await dd.list().isEmpty)) break;
+          final base = p.substring(root.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
+          if (base == pendingDir || base == trashDir || base == '.nexa_archive') break;
+          await dd.delete();
+        } catch (_) {
+          break;
+        }
+        p = dd.parent.path;
+      }
+    }
+  }
+
+  /// وقت الفتح: أي صورة بمكان نيكسا (zip الكتب، الجديدة، السلة) ما إلها كتاب بالبيانات
+  /// (بقايا انطفاء بالنص) تنتقل لـ «.nexa_archive/orphans/التاريخ» وتبقى 30 يوم (ما تنمسح مباشرة).
+  /// يرجع عددها.
+  Future<int> cleanOrphans({DateTime? now}) async {
+    if (recovered) return 0;
+    final t = now ?? DateTime.now();
+    final day = t.toIso8601String().substring(0, 10);
+    final used = {for (final d in docs) ...d.pages};
+    var n = 0;
+    Future<void> keepOrphan(String name, List<int> data) async {
+      final dst = File(_sep(root.path, _sep(_sep(orphansDir, day), name)));
+      var f = dst;
+      var i = 2;
+      while (await f.exists()) {
+        f = File('${dst.path} ($i)');
+        i++;
+      }
+      await f.parent.create(recursive: true);
+      await writeFileAtomic(f, data);
+      n++;
+    }
+
+    for (final fo in folders) {
+      final fd = dir(folderPath(fo));
+      if (!await fd.exists()) continue;
+      await for (final e in fd.list(followLinks: false)) {
+        if (e is! File) continue;
+        final name = e.uri.pathSegments.last;
+        if (name.endsWith('.nexa_tmp')) {
+          try {
+            await e.delete();
+          } catch (_) {}
+          continue;
+        }
+        if (!photosZipPattern.hasMatch(name)) continue;
+        final rel = _sep(folderPath(fo), name);
+        try {
+          final extraEntries = [for (final x in await ZipBox.list(e)) if (!used.contains('$rel$zipMark${x.name}')) x.name];
+          if (extraEntries.isEmpty) continue;
+          for (final x in extraEntries) {
+            final data = await ZipBox.read(e, x);
+            if (data != null) await keepOrphan(_sep(safeName(name), x.replaceAll('/', Platform.pathSeparator)), data);
+          }
+          await ZipBox.update(e, remove: extraEntries.toSet());
+        } catch (_) {}
+      }
+    }
+    for (final sub in [pendingDir, trashDir, _sep('.nexa_archive', 'staging')]) {
+      final d = dir(sub);
+      if (!await d.exists()) continue;
+      await for (final e in d.list(recursive: true, followLinks: false)) {
+        if (e is! File) continue;
+        final rel = e.path.substring(root.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
+        if (used.contains(rel)) continue;
+        try {
+          if (!rel.endsWith('.nexa_tmp')) await keepOrphan(e.uri.pathSegments.last, await e.readAsBytes());
+          await e.delete();
+        } catch (_) {}
+      }
+    }
+    // الأقدم من 30 يوم ينمسح
+    final od = dir(orphansDir);
+    if (await od.exists()) {
+      final cut = t.subtract(const Duration(days: trashDays));
+      await for (final e in od.list(followLinks: false)) {
+        final dd = DateTime.tryParse(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
+        if (e is Directory && dd != null && dd.isBefore(DateTime(cut.year, cut.month, cut.day))) {
+          try {
+            await e.delete(recursive: true);
+          } catch (_) {}
+        }
+      }
+    }
+    return n;
   }
 
   /// تعديل اسم الاضبارة ورقمها: مجلدها ينتقل ويا الوثائق والنموذج الخاص بيها.
@@ -551,9 +888,7 @@ class ArchiveStore {
     final target = dir(newPath);
     if (await target.exists()) {
       // مجلد بنفس الاسم موجود: الوثائق تنتقل وحدة وحدة
-      for (final d in docs.where((d) => d.folderId == f.id)) {
-        await place(d);
-      }
+      await _relocate(docs.where((d) => d.folderId == f.id).toList());
       try {
         await for (final e in oldDir.list()) {
           if (e is File && RegExp(r'^اضبارة .*\.(xlsx|docx)$').hasMatch(e.uri.pathSegments.last)) await e.delete();
@@ -591,9 +926,7 @@ class ArchiveStore {
         final target = dir(newPath);
         if (await target.exists()) {
           // مجلد بنفس الاسم موجود: كل وثيقة تنتقل لحالها
-          for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
-            await place(d);
-          }
+          await _relocate(docs.where((d) => mine.any((f) => f.id == d.folderId)).toList());
         } else {
           await oldDir.rename(target.path);
           for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
@@ -645,18 +978,48 @@ class ArchiveStore {
     return fixed;
   }
 
-  /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث).
+  /// ترتيب كل الوثائق على القاعدة الحالية (مرة وحدة بعد التحديث):
+  /// 5 = الكتب المعتمدة داخل zip صنفها ونوعها، والجديدة والمحذوفة بمجلد نيكسا المخفي،
+  /// ونموذج الاضبارة الخاص ينتقل من مجلد «نماذج» داخلها لمجلد نيكسا (داخل الاضبارة: النماذج والـ zip بس).
+  /// الصور المفتوحة القديمة ما تنمسح إلا بعد ما تنحفظ داخل الـ zip ويتأكد منها.
   Future<void> relayoutAll() async {
-    if (extra['layoutV'] != 4) {
-      for (final d in docs) {
+    if (extra['layoutV'] != 5) {
+      for (final f in folders) {
         try {
-          await place(d);
+          await _moveFolderTemplates(f);
         } catch (_) {}
       }
-      extra['layoutV'] = 4; // 3 = اسم الملف رقم الكتاب بس، 4 = أرقام عربية والمرفقات «١، ٢»
+      await save(); // كل كتاب ينتقل لمكانه (zip واحد لكل نوع وصنف بمرة وحدة)
+      extra['layoutV'] = 5;
       await save();
     }
     await removeEmptyDocDirs();
+  }
+
+  /// مكان نماذج الاضبارة الخاصة (مخفي، مو داخل مجلد الاضبارة).
+  String folderTemplatesDir(ArchiveFolder f) => _sep(_sep('.nexa_archive', 'folder_templates'), f.id);
+
+  Future<void> _moveFolderTemplates(ArchiveFolder f) async {
+    final old = dir(_sep(folderPath(f), 'نماذج'));
+    if (!await old.exists()) return;
+    final to = dir(folderTemplatesDir(f));
+    await to.create(recursive: true);
+    await for (final e in old.list(followLinks: false)) {
+      if (e is! File) continue;
+      final name = e.uri.pathSegments.last;
+      var dst = File(_sep(to.path, name));
+      var n = 2;
+      while (await dst.exists()) {
+        dst = File(_sep(to.path, '($n) $name'));
+        n++;
+      }
+      await e.copy(dst.path);
+      if ((await dst.length()) != (await e.length())) throw StateError('فشل نقل النموذج $name');
+      final rel = _sep(_sep(folderPath(f), 'نماذج'), name);
+      if (f.template.file == rel) f.template.file = _sep(folderTemplatesDir(f), dst.uri.pathSegments.last);
+    }
+    await _writeDb(); // المسار الجديد انحفظ قبل ما ينشال القديم
+    await old.delete(recursive: true);
   }
 
   /// مجلدات فارغة داخل الاضابير (بقايا كتاب انتقل أو انحذف) تنشال. مجلدات الاضابير نفسها تبقى.
@@ -1007,15 +1370,12 @@ class ArchiveStore {
         ? [only]
         : [for (final d in trashed) if (t.difference(d.deletedAt!).inDays >= trashDays) d];
     for (final d in gone) {
-      for (final p in d.pages) {
-        final f = File(_sep(root.path, p));
-        if (await f.exists()) await f.delete();
-      }
-      final folder = dir(docPath(d));
-      if (await folder.exists() && await folder.list().isEmpty) await folder.delete();
+      // الصور تنشال بعد ما تنحفظ البيانات بدونها
+      _drops.addAll(d.pages);
       docs.remove(d);
       _log('حذف نهائي', d.number.isEmpty ? d.id : rtlNumber(d.number));
     }
+    if (gone.isNotEmpty) await save();
     return gone.length;
   }
 
@@ -1129,7 +1489,7 @@ Future<void> writeFileAtomic(File f, List<int> bytes) async {
   final tmp = File('${f.path}.nexa_tmp');
   await tmp.writeAsBytes(bytes, flush: true);
   try {
-    await tmp.rename(f.path);
+    await ZipBox.replace(tmp, f.path);
   } catch (_) {
     try {
       await tmp.delete();

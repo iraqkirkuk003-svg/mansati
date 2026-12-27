@@ -43,7 +43,8 @@ void main() {
     expect(r.routed, 1);
     expect(s.folderOf(docs[7]).id, f46.id);
     expect(docs[7].status, DocStatus.approved, reason: 'انتقل لاضبارته وترحّل');
-    expect(File('${root.path}/${docs[7].pages.first}').existsSync(), isTrue, reason: 'الصورة انتقلت ويّاه');
+    await s.save();
+    expect(await s.pageExists(docs[7].pages.first), isTrue, reason: 'الصورة انتقلت ويّاه');
     expect(docs[7].pages.first, contains('الإجازات'));
 
     expect(s.folderOf(docs[8]).id, f45.id, reason: 'اضبارة السنة الثانية ما تنحسب');

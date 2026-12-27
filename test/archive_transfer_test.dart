@@ -201,7 +201,8 @@ void main() {
     final again = await ArchiveStore.open(b.root);
     expect(again.docs.where((d) => !d.isDeleted).length, 2);
     final bImg = again.docs.firstWhere((d) => d.number == '9');
-    expect(File('${again.root.path}${Platform.pathSeparator}${bImg.pages.single}').readAsBytesSync(), [1, 2, 3, 4, 5], reason: 'الصورة انتقلت');
+    expect(await again.pageBytes(bImg.pages.single), [1, 2, 3, 4, 5], reason: 'الصورة انتقلت');
+    expect(bImg.pages.single, contains('كتب مصورة'), reason: 'داخل zip الكتب المصورة بالجهاز الجديد');
     expect(bImg.status, DocStatus.approved);
     expect(folderRefsFor(again, 'الإدارة').length, 2, reason: 'مرجع الأضابير انتقل');
     expect(again.ownCodes.toSet(), {'ف ت١', 'الفوج'});
@@ -249,9 +250,11 @@ void main() {
     final a = await store('A');
     final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
     final page = File('${tmp.path}/p.jpg')..writeAsBytesSync([7, 7, 7]);
-    final d = await a.addDoc(f, DocKind.incoming, [page], number: '5', date: '2026/12/01', subject: 'س', unit: 'و');
+    final d = await a.addDoc(f, DocKind.incoming, [page, page], number: '5', date: '2026/12/01', subject: 'س', unit: 'و');
+    a.approve(d);
     await a.save();
-    final rel = d.pages.single;
+    final rel = d.pages.first;
+    expect(rel, endsWith('::٥/٥.jpg'));
     expect(rel.contains(Platform.pathSeparator), isTrue);
     // كأنه انسخ من نظام ثاني: الفواصل الثانية («\\» بدل «/» أو العكس)
     final foreign = rel.replaceAll(Platform.pathSeparator, Platform.pathSeparator == '/' ? '\\' : '/');
@@ -260,9 +263,9 @@ void main() {
     expect(text.contains(jsonEncode(rel)), isTrue);
     db.writeAsStringSync(text.replaceAll(jsonEncode(rel), jsonEncode(foreign)));
     final back = await ArchiveStore.open(a.root);
-    final p = back.docs.single.pages.single;
-    expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز');
-    expect(File('${back.root.path}${Platform.pathSeparator}$p').readAsBytesSync(), [7, 7, 7]);
+    final p = back.docs.single.pages.first;
+    expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز (والاسم داخل الـ zip دائماً «/»)');
+    expect(await back.pageBytes(p), [7, 7, 7]);
   });
 
   test('نسخ مجلد الأرشيف (كيبل/هارد) + النسخة القديمة + المسح', () async {

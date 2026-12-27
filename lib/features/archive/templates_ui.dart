@@ -53,7 +53,8 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
     changed.add(folder);
   } else {
     await attachGradeTemplate(s, scope, p.name, bytes, ok);
-    changed.addAll(s.folders.where((f) => f.template.file.isEmpty));
+    // كل الاضابير: نموذج الصنف الجديد وملفات كتبه المصورة تنسوي بكل وحدة وحدها
+    changed.addAll(s.folders);
   }
   await c.commit(registers: changed);
   return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لكل وثائق صنف $scope. السابق محفوظ.';
