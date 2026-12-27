@@ -717,21 +717,29 @@ class ArchiveStore {
       ];
     }
     final z = photosZipOf(d);
-    final taken = {...?use[z]}..removeWhere((_, id) => id == d.id);
+    // أسماء كتب ثانية (بالبادئة: «٨١٢» محجوز إذا أكو «٨١٢.jpg» أو «٨١٢/…»)، وأسماء قديمة بانتظار الشيل (بالضبط)
+    final taken = <String>{
+      for (final e in (use[z] ?? const <String, String>{}).entries)
+        if (e.value != d.id && e.value != '') e.key,
+    };
+    final dropped = <String>{
+      for (final e in (use[z] ?? const <String, String>{}).entries)
+        if (e.value == '') e.key,
+    };
     final num = d.number.trim().isEmpty ? 'الكتاب' : safeName(indicDigits(d.number));
-    bool free(String base) => !taken.keys.any((k) => k.startsWith('$base.') || k.startsWith('$base/') || k == base);
+    bool free(String base) => !taken.any((k) => k.startsWith('$base.') || k.startsWith('$base/') || k == base);
+    // المرفق الي رقمه نفس رقم الكتاب (كتاب ٢ ومرفقه الثاني) ما ياخذ نفس الاسم: يصير «مرفق ٢»
+    String att(int i) => indicDigits('$i') == num ? 'مرفق ${indicDigits('$i')}' : indicDigits('$i');
+    List<String> namesFor(String base) => d.pages.length <= 1
+        ? [for (final p in d.pages) '$base${_ext(_entryOf(p))}']
+        : [for (var i = 0; i < d.pages.length; i++) '$base/${i == 0 ? num : att(i)}${_ext(_entryOf(d.pages[i]))}'];
     var base = num;
     var n = 2;
-    while (!free(base)) {
+    while (!free(base) || namesFor(base).any(dropped.contains)) {
       base = '$num ($n)';
       n++;
     }
-    if (d.pages.length <= 1) return [for (final p in d.pages) '$z$zipMark$base${_ext(_entryOf(p))}'];
-    // المرفق الي رقمه نفس رقم الكتاب (كتاب ٢ ومرفقه الثاني) ما ياخذ نفس الاسم: يصير «مرفق ٢»
-    String att(int i) => indicDigits('$i') == num ? 'مرفق ${indicDigits('$i')}' : indicDigits('$i');
-    return [
-      for (var i = 0; i < d.pages.length; i++) '$z$zipMark$base/${i == 0 ? num : att(i)}${_ext(_entryOf(d.pages[i]))}',
-    ];
+    return [for (final e in namesFor(base)) '$z$zipMark$e'];
   }
 
   static String _entryOf(String p) => isZipRef(p) ? splitZipRef(p).$2 : p;
