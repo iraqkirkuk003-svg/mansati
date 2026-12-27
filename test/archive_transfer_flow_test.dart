@@ -69,6 +69,7 @@ void main() {
     expect(find.text('نقل الأرشيف من جهاز ثاني لهذا الجهاز'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
+    await t.pumpAndSettle(); // القائمة تكمل طلعتها
     expect(find.textContaining('لگيت'), findsOneWidget);
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('move_in_go')));
@@ -116,6 +117,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
+    await t.pumpAndSettle(); // القائمة تكمل طلعتها
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('diff_merge')));
     // المقارنة
@@ -161,6 +163,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
+    await t.pumpAndSettle(); // القائمة تكمل طلعتها
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('diff_cancel')));
     await t.tap(find.byKey(const Key('diff_cancel')));

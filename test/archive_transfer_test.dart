@@ -53,7 +53,6 @@ void main() {
     final willUpdate = await add(a, f45, '101', '2026/12/02', 'موضوع قديم');
     final willKeep = await add(a, f46, '102', '2026/12/03', 'موضوع هنا أحدث');
     final willDelete = await add(a, f46, '103', '2026/12/04', 'ينحذف بالجهاز الثاني');
-    a.addYear(2024); // سنة هنا بس
     await a.save();
 
     // الجهاز الجديد B = نسخة من A (نفس المعرّفات)، وبعدين كل جهاز يشتغل لحاله
@@ -86,6 +85,7 @@ void main() {
     await b.save();
 
     // الاشتغال على A بنفس الوقت (أحدث من الجاي)
+    a.addYear(2024); // سنة هنا بس (بعد ما انسخ)
     await Future<void>.delayed(const Duration(milliseconds: 5));
     final keepLocal = a.docs.firstWhere((d) => d.id == willKeep.id);
     await a.updateDoc(keepLocal, subject: 'تعديل هنا أحدث');
