@@ -353,6 +353,31 @@ if [ -d windows ]; then
   sed -i 's/ShowWindow(window_handle_, SW_SHOWNORMAL)/ShowWindow(window_handle_, SW_SHOWMAXIMIZED)/' windows/runner/win32_window.cpp
   grep -q SW_SHOWMAXIMIZED windows/runner/win32_window.cpp || { echo "تعذّر تعديل فتح النافذة مكبّرة"; exit 1; }
   sed -i 's/set(BINARY_NAME "[^"]*")/set(BINARY_NAME "NEXA")/' windows/CMakeLists.txt
+  # نسخة وحدة من البرنامج: فتحه مرة ثانية (ضغطتين) يجيب النافذة المفتوحة بدل نسخة ثانية تشتغل على نفس الأرشيف
+  # (نسختين = الي تحفظ أخير تمسح شغل الثانية)
+  python3 - <<'PY'
+import pathlib, re
+p = pathlib.Path('windows/runner/main.cpp')
+s = p.read_text(encoding='utf-8')
+if 'NEXA_single_instance' not in s:
+    m = re.search(r'wWinMain\([^)]*\)\s*\{', s)
+    assert m, 'ما لكيت wWinMain'
+    guard = '''
+  HANDLE nexa_single = ::CreateMutexW(nullptr, TRUE, L"Local\\\\NEXA_single_instance_com.nexa");
+  if (nexa_single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND open_window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", nullptr);
+    if (open_window != nullptr) {
+      ::ShowWindow(open_window, SW_RESTORE);
+      ::SetForegroundWindow(open_window);
+    }
+    return EXIT_SUCCESS;
+  }
+'''
+    s = s[:m.end()] + guard + s[m.end():]
+    p.write_text(s, encoding='utf-8')
+print('single instance added')
+PY
+  grep -q NEXA_single_instance windows/runner/main.cpp || { echo "تعذّر إضافة النسخة الوحدة"; exit 1; }
   # خصائص الملف: حقوق المطور فقط.
   # تنبيه مهم: لا تغيّر CompanyName ولا ProductName — الويندوز يحفظ إعدادات نيكسا وملفاتها بمجلد
   # باسمهم (AppData\\Roaming\\com.nexa\\nexa)، وتغييرهم يخلي البرنامج يبدي كأنه جديد ويختفي كل شي محفوظ.
