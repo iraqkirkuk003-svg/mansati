@@ -342,7 +342,9 @@ class ArchiveStore {
         await _writeDb();
         debugCrash?.call('saved');
         await _flushDrops();
-        onSaved?.call();
+        // التزامن بالخلفية يبدي برّه القفل (لو بدى من داخله، يعبر القفل ويتداخل ويه الحفظ الجاي)
+        final cb = onSaved;
+        if (cb != null) Zone.root.run(cb);
       });
 
   /// للاختبار بس: انقطاع (إطفاء) بنقطة من الحفظ. null بالبرنامج.
@@ -642,7 +644,8 @@ class ArchiveStore {
     if (got == null) return null;
     final bytes = Uint8List.fromList(got);
     // ترجع لمكانها بالجهاز (بالقفل، حتى ما تتداخل ويه حفظ)
-    if (heal) unawaited(_healPage(ref, bytes));
+    // برّه القفل حتى ينتظر دوره (لو انطلب من داخل عملية مقفولة)
+    if (heal) Zone.root.run(() => unawaited(_healPage(ref, bytes)));
     return bytes;
   }
 
