@@ -39,10 +39,15 @@ void main() {
             number: '${n + 1}', fileRef: f.number, date: '2026/${1 + n % 12}/${1 + n % 28}', subject: 'موضوع $n', unit: kind == DocKind.incoming ? 'السرية ${n % 7}' : '');
         s.approve(d);
       }
+      // الصور تنتقل لـ zip كل اضبارة (نوع وصنف) وقت الحفظ: مرة وحدة لكل zip
+      await s.save();
     });
+    // حفظ عادي بعد تعديل بأرشيف كبير
+    s.approve(await s.addDoc(folders[3], DocKind.outgoing, [page], number: '8888', fileRef: folders[3].number, date: '2026/12/01', subject: 'م', unit: 'و'));
     await timed('حفظ', s.save);
     final again = await timed('فتح', () => ArchiveStore.open(root));
-    expect(again.docs.length, 3000);
+    expect(again.docs.length, 3001);
+    expect(again.docs.where((d) => ArchiveStore.isZipRef(d.pages.single)).length, 3001, reason: 'كلها داخل الـ zip');
     expect(again.folders.length, 60);
 
     // الترحيل التلقائي لدفعة عشرة كتب بأرشيف كبير

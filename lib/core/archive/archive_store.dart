@@ -734,6 +734,16 @@ class ArchiveStore {
     if (err != null) Error.throwWithStackTrace(err, st!);
   }
 
+  /// المجلد انتقل بإعادة تسمية: الأصول الي تنتظر تنشال صارت بالمكان الجديد.
+  void _retargetDrops(String oldPath, String newPath) {
+    final moved = [for (final p in _drops) if (p.startsWith('$oldPath${Platform.pathSeparator}')) p];
+    for (final p in moved) {
+      _drops
+        ..remove(p)
+        ..add(newPath + p.substring(oldPath.length));
+    }
+  }
+
   /// يشيل الأصول القديمة (بعد ما انحفظت البيانات بمكانها الجديد): أي شي لساته مستخدم ما ينمس.
   Future<void> _flushDrops() async {
     if (_drops.isEmpty) return;
@@ -903,6 +913,7 @@ class ArchiveStore {
           if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
         }
       }
+      _retargetDrops(oldPath, newPath);
     }
     if (f.template.file.startsWith(oldPath)) f.template.file = newPath + f.template.file.substring(oldPath.length);
     _log('تعديل اضبارة', '$name - $number');
@@ -934,6 +945,7 @@ class ArchiveStore {
               if (d.pages[i].startsWith(oldPath)) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
             }
           }
+          _retargetDrops(oldPath, newPath);
         }
       }
       for (final f in mine) {

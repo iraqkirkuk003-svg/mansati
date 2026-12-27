@@ -567,10 +567,20 @@ void main() {
     expect(store2.docs.where((x) => !x.isDeleted).length, docsBefore + 1);
     final scanned = store2.docs.where((x) => !x.isDeleted).last;
     expect(scanned.pages.length, 2, reason: 'كتاب ويه مرفق');
-    expect(scanned.pages.every((p) => File('${store2.root.path}/$p').existsSync()), isTrue);
-    expect(scanned.pages[1].split(RegExp(r'[\\/]')).last, startsWith('١'), reason: 'المرفق باسم رقمه');
-    expect(File('${store2.root.path}/${scanned.pages.first}').readAsBytesSync(), File('${scanDir.path}/تم نقلها لنيكسا/scan_0002.png').readAsBytesSync(),
-        reason: 'الأصل هو الي علّمت عليه');
+    for (final p in scanned.pages) {
+      expect(await store2.pageExists(p), isTrue, reason: p);
+    }
+    final origBytes = File('${scanDir.path}/تم نقلها لنيكسا/scan_0002.png').readAsBytesSync();
+    expect(await store2.pageBytes(scanned.pages.first), origBytes, reason: 'الأصل هو الي علّمت عليه');
+    // بعد الاعتماد: داخل zip نوعه وصنفه بالاضبارة، بمجلد برقم الأصل، والمرفق باسم رقمه
+    await store2.updateDoc(scanned, number: '٧٧٧', date: '2026/12/01', subject: 'كتاب السكنر', unit: 'جهة تجريبية');
+    scanned.doubts.clear();
+    store2.approve(scanned);
+    await ArchiveCtx.current!.commit(registers: [store2.folderOf(scanned)]);
+    expect(scanned.pages.first, endsWith('.zip::٧٧٧/٧٧٧.png'));
+    expect(scanned.pages[1], endsWith('.zip::٧٧٧/١.png'), reason: 'المرفق باسم رقمه');
+    expect(await store2.pageBytes(scanned.pages.first), origBytes);
+    step('archive: photos zip ok');
     expect(File('${scanDir.path}/scan_0001.png').existsSync(), isFalse, reason: 'انتقلت من مجلد السكنر');
     expect(File('${scanDir.path}/تم نقلها لنيكسا/scan_0001.png').existsSync(), isTrue, reason: 'ما انمسحت');
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget, reason: 'يكمل يستقبل الكتاب الجاي');
@@ -660,7 +670,11 @@ void main() {
       expect(n, greaterThan(0));
       final moved = await ArchiveCtx.open(work.path);
       expect(moved.store.docs.length, before);
-      expect(moved.store.docs.every((d) => d.pages.every((p) => File('${work.path}/$p').existsSync())), isTrue);
+      for (final d in moved.store.docs) {
+        for (final p in d.pages) {
+          expect(await moved.store.pageExists(p), isTrue, reason: p);
+        }
+      }
       step('archive: device folder ok ($n files)');
       await work.delete(recursive: true);
     }

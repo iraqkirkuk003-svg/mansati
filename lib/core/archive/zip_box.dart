@@ -239,6 +239,13 @@ class ZipBox {
     await f.parent.create(recursive: true);
     final tmp = File('${f.path}.nexa_tmp');
     final out = await tmp.open(mode: FileMode.write);
+    // الكتابة بدفعات كبيرة (مو ملف ملف) حتى الآلاف من الصور تنكتب بسرعة
+    final buf = BytesBuilder(copy: false);
+    Future<void> put(List<int> b) async {
+      buf.add(b);
+      if (buf.length >= 4 << 20) await out.writeFrom(buf.takeBytes());
+    }
+
     final cd = BytesBuilder(copy: false);
     final expect = <String, (int, int)>{}; // الاسم ← (البصمة، الحجم)
     var pos = 0;
@@ -251,13 +258,13 @@ class ZipBox {
           final start = await _dataStart(src!, e);
           final nameBytes = utf8.encode(e.name);
           final flags = (e.flags & ~0x8) | 0x800;
-          await out.writeFrom(_local(nameBytes, flags, e.method, e.time, e.date, e.crc, e.csize, e.usize));
+          await put(_local(nameBytes, flags, e.method, e.time, e.date, e.crc, e.csize, e.usize));
           await src.setPosition(start);
           var left = e.csize;
           while (left > 0) {
             final chunk = await src.read(left > 1 << 20 ? 1 << 20 : left);
             if (chunk.isEmpty) throw FormatException('ملف zip ناقص عند «${e.name}»');
-            await out.writeFrom(chunk);
+            await put(chunk);
             left -= chunk.length;
           }
           cd.add(_central(nameBytes, flags, e.method, e.time, e.date, e.crc, e.csize, e.usize, pos));
@@ -273,8 +280,8 @@ class ZipBox {
         final data = a.value is File ? await (a.value as File).readAsBytes() : a.value as List<int>;
         final crc = crc32(data);
         final nameBytes = utf8.encode(a.key);
-        await out.writeFrom(_local(nameBytes, 0x800, 0, t, d, crc, data.length, data.length));
-        await out.writeFrom(data);
+        await put(_local(nameBytes, 0x800, 0, t, d, crc, data.length, data.length));
+        await put(data);
         cd.add(_central(nameBytes, 0x800, 0, t, d, crc, data.length, data.length, pos));
         expect[a.key] = (crc, data.length);
         pos += 30 + nameBytes.length + data.length;
@@ -284,6 +291,7 @@ class ZipBox {
       if (pos > _maxU32 || pos + cdBytes.length > _maxU32 || count > 0xFFFF) {
         throw StateError('ملف الكتب المصورة صار كبير أكثر من 4 GB');
       }
+      await out.writeFrom(buf.takeBytes());
       await out.writeFrom(cdBytes);
       final end = ByteData(22)
         ..setUint32(0, _eocdSig, Endian.little)
@@ -302,17 +310,30 @@ class ZipBox {
         if (x == null || x.$1 != e.crc || x.$2 != e.usize) throw StateError('فشل التأكد من «${e.name}»');
       }
       if (add.isNotEmpty) {
-        final raf = await tmp.open();
-        try {
-          for (final e in check.where((e) => add.containsKey(e.name))) {
-            await _readEntry(raf, e);
+        final size = await tmp.length();
+        if (size <= 64 << 20) {
+          // صغير: يقراه مرة وحدة ويتأكد من كل صورة جديدة ببصمتها، وبداية كل صورة قديمة
+          final all = await tmp.readAsBytes();
+          for (final e in check) {
+            if (_u32(all, e.offset) != _localSig) throw StateError('فشل التأكد من «${e.name}»');
+            if (!add.containsKey(e.name)) continue;
+            final start = e.offset + 30 + _u16(all, e.offset + 26) + _u16(all, e.offset + 28);
+            if (start + e.csize > all.length || crc32(Uint8List.sublistView(all, start, start + e.csize)) != e.crc) {
+              throw StateError('فشل التأكد من «${e.name}»');
+            }
           }
-          // الي انحفظ من القديم: بدايته سليمة
-          for (final e in check.where((e) => !add.containsKey(e.name))) {
-            await _dataStart(raf, e);
+        } else {
+          final raf = await tmp.open();
+          try {
+            for (final e in check.where((e) => add.containsKey(e.name))) {
+              await _readEntry(raf, e);
+            }
+            for (final e in check.where((e) => !add.containsKey(e.name))) {
+              await _dataStart(raf, e);
+            }
+          } finally {
+            await raf.close();
           }
-        } finally {
-          await raf.close();
         }
       }
       await replace(tmp, f.path);

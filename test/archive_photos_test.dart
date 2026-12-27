@@ -115,6 +115,34 @@ void main() {
       }
     });
 
+    test('عدة كتب ويه مرفقات وبدون: كل كتاب ويه مرفقاته بمجلد برقم الأصل داخل zip نوعه، والبدون مرفق ملف برقمه', () async {
+      final (s, f) = await fresh();
+      final a = await approved(s, f, DocKind.outgoing, '812', [img('1.jpg', [1]), img('2.jpg', [2]), img('3.jpg', [3])]);
+      final b = await approved(s, f, DocKind.outgoing, '813', [img('4.jpg', [4]), img('5.jpg', [5])]);
+      final c = await approved(s, f, DocKind.outgoing, '814', [img('6.jpg', [6])]);
+      final d = await approved(s, f, DocKind.incoming, '812', [img('7.jpg', [7]), img('8.jpg', [8])]);
+      final e = await approved(s, f, DocKind.incoming, '900', [img('9.jpg', [9])]);
+      await s.save();
+      // مرفق انضاف بعدين لكتاب بدون مرفق: يصير مجلد برقمه
+      await s.addAttachments(c, [img('10.jpg', [10])]);
+      await s.save();
+      final fd = '${s.root.path}$sep${s.folderPath(f)}';
+      final out = {for (final x in await ZipBox.list(File('$fd${sep}كتب مصورة صادرة صنف ج.zip'))) x.name};
+      final inc = {for (final x in await ZipBox.list(File('$fd${sep}كتب مصورة واردة صنف ج.zip'))) x.name};
+      expect(out, {'٨١٢/٨١٢.jpg', '٨١٢/١.jpg', '٨١٢/٢.jpg', '٨١٣/٨١٣.jpg', '٨١٣/١.jpg', '٨١٤/٨١٤.jpg', '٨١٤/١.jpg'});
+      expect(inc, {'٨١٢/٨١٢.jpg', '٨١٢/١.jpg', '٩٠٠.jpg'});
+      final want = {a: [1, 2, 3], b: [4, 5], c: [6, 10], d: [7, 8], e: [9]};
+      for (final x in want.entries) {
+        expect([for (final p in x.key.pages) (await s.pageBytes(p))!.single], x.value, reason: 'كتاب ${x.key.number}: كل صورة بمكانها الصحيح');
+      }
+      // الصور داخل الـ zip تنفتح بأي برنامج zip (مدير الملفات) بنفس الأسماء والمجلدات
+      final other = ZipDecoder().decodeBytes(File('$fd${sep}كتب مصورة صادرة صنف ج.zip').readAsBytesSync());
+      expect(other.findFile('٨١٣/١.jpg')!.readBytes(), [5]);
+      // التطبيق يفتح الصورة للعرض (نسخة مؤقتة)
+      final shown = await s.pageFile(b.pages[1]);
+      expect(shown.readAsBytesSync(), [5]);
+    });
+
     test('تغيير الصنف أو النوع ينقل الكتاب لـ zip الصحيح، والحذف للسلة، والاسترجاع يرجعه', () async {
       final (s, f) = await fresh();
       final d = await approved(s, f, DocKind.outgoing, '77', [img('a.jpg', [1, 1]), img('b.jpg', [2, 2])]);
@@ -128,11 +156,13 @@ void main() {
       await s.updateDoc(d, kind: DocKind.incoming);
       await s.save();
       expect(d.pages.first, '$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/٧٧.jpg');
-      expect(File('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ب.zip').existsSync(), isFalse,
-          reason: 'zip صنف ب الصادر فرغ وماكو نموذج لصنف ب: ينشال');
+      expect(await ZipBox.list(File('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ب.zip')), isEmpty,
+          reason: 'صنف ب بيه كتب: زيبينه يبقون (الصادر فرغ)');
       s.trash(d);
       await s.save();
       expect(d.pages.every((p) => p.startsWith('${s.trashDir}$sep')), isTrue);
+      expect(File('${s.root.path}$sep$fd${sep}كتب مصورة واردة صنف ب.zip').existsSync(), isFalse,
+          reason: 'صنف ب ما بقى إله كتب ولا نموذج: zip الفارغ ينشال');
       s.restore(d);
       await s.save();
       expect(d.pages, ['$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/٧٧.jpg', '$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/١.jpg']);
