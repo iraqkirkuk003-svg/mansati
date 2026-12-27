@@ -113,7 +113,8 @@ class ArchiveMirror {
           // zip الكتب انضافت له صور بنهايته (نفس الجيل): تنسخ الزيادة بس، مو الملف كله
           if (e.key.endsWith('.zip') && await dst.exists() && await _appendTail(src, dst)) return;
           // الي بالجهاز تلف (كارت خربان): ما ينكتب فوق النسخة السليمة أبداً
-          if (e.key.endsWith('.zip')) await ZipBox.verifyAll(src);
+          // (النماذج والسجلات xlsx/docx هي zip هم: نفس التأكد)
+          if (e.key.endsWith('.zip') || e.key.endsWith('.xlsx') || e.key.endsWith('.docx')) await ZipBox.verifyAll(src);
           if (e.key.endsWith('archive.json')) readArchiveJson(await src.readAsString());
           // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
           if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
@@ -352,7 +353,9 @@ class ArchiveMirror {
   static Future<bool> _broken(File f) async {
     try {
       if (f.path.endsWith('.zip')) {
-        await ZipBox.list(f);
+        await ZipBox.list(f); // الفهرس بس (سريع حتى للكبيرة)؛ صورة تالفة بداخله ترجع وقت ما تنقرا
+      } else if (f.path.endsWith('.xlsx') || f.path.endsWith('.docx')) {
+        await ZipBox.verifyAll(f);
       } else if (f.path.endsWith('archive.json')) {
         readArchiveJson(await f.readAsString()); // ويه البصمة
       } else if (f.path.endsWith('.json')) {
