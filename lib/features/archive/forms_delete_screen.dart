@@ -75,6 +75,8 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
   String? _sectionId;
   late String? _folderId = widget.folder?.id;
   bool _manualOnly = false;
+  DocKind? _kind; // null = الصادرة والواردة
+  String? _grade; // null = كل الأصناف
 
   void _refresh() {
     if (mounted) setState(() {});
@@ -100,7 +102,9 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
       yearId: _yearId,
       sectionId: _scope == 'section' ? _sectionId : null,
       folderId: _scope == 'folder' ? _folderId : null,
-      manualOnly: _manualOnly);
+      manualOnly: _manualOnly,
+      kind: _kind,
+      grade: _grade);
 
   bool get _scopeReady => _scope == 'year' || (_scope == 'section' && _sectionId != null) || (_scope == 'folder' && _folderId != null);
 
@@ -112,6 +116,12 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
       _ => 'سنة $y كلها',
     };
   }
+
+  List<String> get _filters => [
+        if (_kind != null) '${_kind!.label} بس',
+        if (_grade != null) 'صنف $_grade',
+        if (_manualOnly) 'بالكتابة بس',
+      ];
 
   Widget _docTile(ArchiveDoc d) {
     final f = s.folderOf(d);
@@ -213,6 +223,20 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
               ),
             ),
         ],
+        const SizedBox(height: 10),
+        Text('النموذج', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          ChoiceChip(key: const Key('forms_kind_all'), label: const Text('الصادرة والواردة'), selected: _kind == null, onSelected: (_) => setState(() => _kind = null)),
+          ChoiceChip(key: const Key('forms_kind_out'), label: const Text('الصادرة بس'), selected: _kind == DocKind.outgoing, onSelected: (_) => setState(() => _kind = DocKind.outgoing)),
+          ChoiceChip(key: const Key('forms_kind_in'), label: const Text('الواردة بس'), selected: _kind == DocKind.incoming, onSelected: (_) => setState(() => _kind = DocKind.incoming)),
+        ]),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          ChoiceChip(key: const Key('forms_grade_all'), label: const Text('كل الأصناف'), selected: _grade == null, onSelected: (_) => setState(() => _grade = null)),
+          for (final g in ArchiveStore.grades)
+            ChoiceChip(key: Key('forms_grade_$g'), label: Text('صنف $g'), selected: _grade == g, onSelected: (_) => setState(() => _grade = g)),
+        ]),
         SwitchListTile(
           key: const Key('forms_manual_only'),
           contentPadding: EdgeInsets.zero,
@@ -237,7 +261,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
                   // نحسبها وقت الضغط (مو من آخر رسم): وثيقة رجعت بـ«تراجع» تنحسب
                   final now = _scopeDocs;
                   await deleteDocsFromForms(context, widget.ctx, now,
-                      what: 'تفريغ النماذج: $_scopeName${_manualOnly ? ' (بالكتابة بس)' : ''} — ${now.length} وثيقة؟', onUndo: _refresh);
+                      what: 'تفريغ النماذج: $_scopeName${_filters.isEmpty ? '' : ' (${_filters.join('، ')})'} — ${now.length} وثيقة؟', onUndo: _refresh);
                   _refresh();
                 },
         ),

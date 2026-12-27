@@ -60,14 +60,21 @@ Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind 
 }
 
 /// وثائق التفريغ (الي بالأرشيف مو بالسلة): سنة كاملة، أو قسم، أو اضبارة؛ و[manualOnly] = الي بالكتابة بس (بدون صورة).
-List<ArchiveDoc> docsToClear(ArchiveStore s, {required String yearId, String? sectionId, String? folderId, bool manualOnly = false}) {
+/// [kind]: صادرة أو واردة بس (سجل أرقام الكتب الصادرة/الواردة)، و[grade]: صنف وحده (سجل ترحيل الصنف).
+List<ArchiveDoc> docsToClear(ArchiveStore s,
+    {required String yearId, String? sectionId, String? folderId, bool manualOnly = false, DocKind? kind, String? grade}) {
   final ids = {
     for (final f in s.foldersOfYear(yearId))
       if ((folderId == null || f.id == folderId) && (sectionId == null || f.sectionId == sectionId)) f.id,
   };
   return [
     for (final d in s.docs)
-      if (!d.isDeleted && ids.contains(d.folderId) && (!manualOnly || d.pages.isEmpty)) d,
+      if (!d.isDeleted &&
+          ids.contains(d.folderId) &&
+          (!manualOnly || d.pages.isEmpty) &&
+          (kind == null || d.kind == kind) &&
+          (grade == null || (d.grade.isEmpty ? 'ج' : d.grade) == grade))
+        d,
   ];
 }
 

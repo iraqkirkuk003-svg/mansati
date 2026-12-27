@@ -72,6 +72,59 @@ class _DocScreenState extends State<DocScreen> {
     return true;
   }
 
+  /// تعديل وثيقة مرحّلة: الحقول اللازمة ما تنفرغ، ورقم اضبارة لاضبارة ثانية = نقلها لها (بتأكيد)،
+  /// وبعدها كل النماذج تنكتب من جديد (سجل الترحيل، سجل أرقام الكتب، الفهرس).
+  Future<void> _saveApprovedEdit() async {
+    final empty = [
+      if (_number.text.trim().isEmpty) 'رقم الوثيقة',
+      if (_date.text.trim().isEmpty) 'التاريخ',
+      if (_subject.text.trim().isEmpty) 'الموضوع',
+      if (_unit.text.trim().isEmpty) 'الوحدة',
+    ];
+    if (empty.isNotEmpty) {
+      _snack('الوثيقة مرحّلة: ما ينفع ${empty.join('، ')} فارغ. اكتبه، أو «إرجاع للمراجعة» إذا تريد تطلّعها من النماذج');
+      return;
+    }
+    final from = s.folderOf(d);
+    final oldRef = d.fileRef;
+    if (!await _saveFields()) return;
+    final touched = <ArchiveFolder>{from};
+    var moved = '';
+    final ref = d.fileRef;
+    if (numberKey(ref) != numberKey(oldRef) && numberKey(ref).isNotEmpty && matchFolderNumber(ref, [from.number]) == null) {
+      final yearId = s.sectionOf(from).yearId;
+      final target = s.foldersOfYear(yearId).where((f) => matchFolderNumber(ref, [f.number]) != null).firstOrNull;
+      if (target == null) {
+        _snack('ماكو اضبارة بالرقم ${rtlNumber(ref)} بهالسنة: الوثيقة بقت باضبارتها «${from.name}»');
+      } else if (mounted) {
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('رقم اضبارة ثانية'),
+            content: Text('الرقم ${rtlNumber(ref)} لاضبارة «${target.name}» بقسم «${s.sectionOf(target).name}».\n'
+                'أنقل الوثيقة لها؟ (تطلع من سجل «${from.name}» وتنضاف لسجلها)'),
+            actions: [
+              TextButton(key: const Key('archive_move_no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('تبقى هنا')),
+              FilledButton(key: const Key('archive_move_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('انقلها')),
+            ],
+          ),
+        );
+        if (go == true) {
+          await s.updateDoc(d, folder: target);
+          touched.add(target);
+          moved = ' • انتقلت لاضبارة «${target.name}»';
+        } else {
+          // تبقى هنا: رقم اضبارتها يرجع رقم هذي الاضبارة (حتى النموذج ما يطبع رقم غلط)
+          await s.updateDoc(d, fileRef: from.number);
+          _fileRef.text = d.fileRef;
+        }
+      }
+    }
+    await widget.ctx.commit(registers: touched);
+    _snack('انحفظ التعديل وانحدّثت كل النماذج$moved');
+    if (mounted) setState(() {});
+  }
+
   Future<void> _approve() async {
     if (!await _saveFields()) return;
     final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
@@ -203,6 +256,25 @@ class _DocScreenState extends State<DocScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _noImageBanner() {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('archive_doc_no_image'),
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(14)),
+      child: Row(children: [
+        Icon(Icons.edit_note_rounded, color: cs.onSecondaryContainer),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text('وثيقة بالكتابة (بدون صورة): حقولها تترحّل للنماذج',
+              style: TextStyle(color: cs.onSecondaryContainer, fontWeight: FontWeight.w600)),
+        ),
+      ]),
+    );
   }
 
   DocLayout? _layoutFor() {
@@ -593,7 +665,6 @@ class _DocScreenState extends State<DocScreen> {
     final wide = MediaQuery.sizeOf(context).width > 900;
     final viewer = pageFile == null
         ? const Center(
-            key: Key('archive_doc_no_image'),
             child: Padding(
               padding: EdgeInsets.all(24),
               child: Text('وثيقة بالكتابة (بدون صورة)\nحقولها تترحّل للنماذج. إذا تريد، تگدر تضيف صورتها بزر «إضافة صورة».', textAlign: TextAlign.center),
@@ -665,11 +736,14 @@ class _DocScreenState extends State<DocScreen> {
       _unitField(),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, children: [
-        OutlinedButton.icon(key: const Key('archive_teach'), icon: const Icon(Icons.highlight_alt_rounded), label: const Text('علّم المواضع'), onPressed: _busy ? null : _teach),
-        OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
+        // تعليم المواضع والقراءة يشتغلون على الصورة: الوثيقة بالكتابة ما إلها
+        if (d.pages.isNotEmpty) ...[
+          OutlinedButton.icon(key: const Key('archive_teach'), icon: const Icon(Icons.highlight_alt_rounded), label: const Text('علّم المواضع'), onPressed: _busy ? null : _teach),
+          OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
+        ],
         OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: Text(d.pages.isEmpty ? 'إضافة صورة' : 'إضافة مرفق'), onPressed: _busy ? null : _attach),
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
-        OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: d.pages.isEmpty ? null : _toPdf),
+        if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
         OutlinedButton.icon(key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _delete),
       ]),
       if (_busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
@@ -682,11 +756,7 @@ class _DocScreenState extends State<DocScreen> {
             ? null
             : () async {
                 if (d.status == DocStatus.approved) {
-                  if (await _saveFields()) {
-                    await widget.ctx.commit(registers: [s.folderOf(d)]);
-                    _snack('انحفظ وانحدّث السجل');
-                    if (mounted) setState(() {});
-                  }
+                  await _saveApprovedEdit();
                 } else {
                   await _approve();
                 }
@@ -704,7 +774,10 @@ class _DocScreenState extends State<DocScreen> {
       appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : rtlNumber(d.number)}')),
       body: wide
           ? Row(children: [Expanded(flex: 5, child: viewer), const VerticalDivider(width: 1), Expanded(flex: 4, child: form)])
-          : Column(children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
+          : d.pages.isEmpty
+              // بدون صورة: شريط صغير بدل نص الشاشة فارغ
+              ? Column(children: [_noImageBanner(), Expanded(child: form)])
+              : Column(children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
     );
   }
 }
