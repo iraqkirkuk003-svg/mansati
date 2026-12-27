@@ -36,7 +36,7 @@ Future<Uint8List> exportArchiveZip(ArchiveStore s, {bool save = true}) async {
   await for (final e in s.root.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
-    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
+    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
     out.add(ArchiveFile.bytes(zipPath(rel), await e.readAsBytes()));
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));

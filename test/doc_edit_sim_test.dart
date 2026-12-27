@@ -50,6 +50,8 @@ void main() {
       ];
 
   Future<void> tapKey(WidgetTester t, String k) async {
+    // العملية السابقة تكمل حفظها (مؤشر الانتظار يختفي) مثل ما المستخدم ينتظر
+    await until(t, () => find.byType(LinearProgressIndicator).evaluate().isEmpty);
     await t.ensureVisible(find.byKey(Key(k)));
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key(k)));

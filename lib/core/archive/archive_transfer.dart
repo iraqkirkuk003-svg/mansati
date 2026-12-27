@@ -57,7 +57,7 @@ Future<int> archiveFileCount(Directory root) async {
   await for (final e in root.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.path.length).replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
-    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.startsWith('.nexa_archive/staging/')) continue;
+    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || rel.startsWith('.nexa_archive/staging/')) continue;
     n++;
   }
   return n;

@@ -37,7 +37,7 @@ class ArchiveMirror {
   /// ملفات ما تنحفظ (مؤقتة)
   static bool skip(String rel) {
     final r = rel.replaceAll('\\', '/');
-    return r.endsWith('.tmp') || r.endsWith('.nexa_tmp') || r.startsWith('.nexa_archive/staging/');
+    return r.endsWith('.tmp') || r.endsWith('.nexa_tmp') || r.endsWith('.nexa_len') || r.startsWith('.nexa_archive/staging/');
   }
 
   String _rel(File f, Directory from) => f.path.substring(from.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
@@ -71,6 +71,8 @@ class ArchiveMirror {
   }
 
   static Future<void> _atomicCopy(File src, File dst) async {
+    // zip إضافته انقطعت بالنص: يرجع سليم قبل النسخ
+    if (src.path.endsWith('.zip')) await ZipBox.heal(src);
     await dst.parent.create(recursive: true);
     final tmp = File('${dst.path}.nexa_tmp');
     final n = await src.length();
@@ -106,9 +108,14 @@ class ArchiveMirror {
       final dst = File('${files.path}$_sep${e.key}');
       if (m != null && m == e.value && await dst.exists()) continue;
       try {
-        // zip الكتب تغيّر: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
-        if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, File('${root.path}$_sep${e.key}'), e.key, day);
-        await _guarded(() => _atomicCopy(File('${root.path}$_sep${e.key}'), dst));
+        final src = File('${root.path}$_sep${e.key}');
+        await _guarded(() async {
+          // zip الكتب انضافت له صور بنهايته (نفس الجيل): تنسخ الزيادة بس، مو الملف كله
+          if (e.key.endsWith('.zip') && await dst.exists() && await _appendTail(src, dst)) return;
+          // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
+          if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
+          await _atomicCopy(src, dst);
+        });
         copied++;
       } catch (_) {
         // الملف انشغل/انمسح بنفس اللحظة: التزامن الجاي يكمله
@@ -161,6 +168,40 @@ class ArchiveMirror {
           await e.delete();
         } catch (_) {}
       }
+    }
+  }
+
+  /// [dst] نسخة سابقة من [src] (نفس الجيل وأقصر): الزيادة تنضاف بنهايتها (بأمان ضد الانقطاع). false = ما ينفع.
+  static Future<bool> _appendTail(File src, File dst) async {
+    final g = ZipBox.generationSync(src);
+    if (g == null || g != ZipBox.generationSync(dst)) return false;
+    final from = await dst.length(), to = await src.length();
+    if (to <= from) return false;
+    final side = File('${dst.path}.nexa_len');
+    await side.writeAsString('$from', flush: true);
+    try {
+      final r = await src.open();
+      final w = await dst.open(mode: FileMode.append);
+      try {
+        await r.setPosition(from);
+        var left = to - from;
+        while (left > 0) {
+          final chunk = await r.read(left > 4 << 20 ? 4 << 20 : left);
+          if (chunk.isEmpty) throw const FileSystemException('ما انسخ كامل');
+          await w.writeFrom(chunk);
+          left -= chunk.length;
+        }
+        await w.flush();
+      } finally {
+        await r.close();
+        await w.close();
+      }
+      if (await dst.length() != to) throw const FileSystemException('ما انسخ كامل');
+      await side.delete();
+      return true;
+    } catch (_) {
+      await ZipBox.heal(dst);
+      return false;
     }
   }
 

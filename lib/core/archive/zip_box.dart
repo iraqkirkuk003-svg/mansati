@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 /// ملف zip للكتب المصورة (كل اضبارة: «كتب مصورة صادرة صنف ج.zip»…).
@@ -21,6 +22,11 @@ class ZipBox {
 
   /// محتويات الملف. ملف مو zip أو تالف = FormatException.
   static Future<List<ZipEntryInfo>> list(File f) async {
+    await heal(f);
+    return _listFile(f);
+  }
+
+  static Future<List<ZipEntryInfo>> _listFile(File f) async {
     final raf = await f.open();
     try {
       return await _list(raf);
@@ -82,6 +88,7 @@ class ZipBox {
 
   /// يقرا صورة من الـ zip ويتأكد من بصمتها. غير موجودة = null.
   static Future<Uint8List?> read(File f, String name) async {
+    await heal(f);
     final raf = await f.open();
     try {
       final e = (await _list(raf)).where((x) => x.name == name).lastOrNull;
@@ -149,6 +156,7 @@ class ZipBox {
   static Uint8List? readSync(File f, String name) {
     RandomAccessFile? raf;
     try {
+      healSync(f);
       raf = f.openSync();
       final len = raf.lengthSync();
       final tailLen = len < 65557 ? len : 65557;
@@ -210,6 +218,7 @@ class ZipBox {
 
   /// يقرا كل الصور ويتأكد منها (للتأكد قبل حذف الأصل). يرجع عددها.
   static Future<int> verifyAll(File f) async {
+    await heal(f);
     final raf = await f.open();
     try {
       final all = await _list(raf);
@@ -222,6 +231,176 @@ class ZipBox {
     }
   }
 
+  // ── الإضافة بالنهاية (بدون إعادة كتابة الملف كله) ──
+  // كل zip إله «جيل» مكتوب بتعليق نهايته: يتغير بس من ينكتب الملف كله. الإضافة تكتب الصور الجديدة
+  // وفهرس جديد بعد نهاية الملف القديم. قبلها ينكتب «الطول السليم» بملف جانبي (.nexa_len):
+  // إذا انطفى الجهاز بالنص، أول قراءة ترجع الملف لطوله السليم (القديم كامل). النسخة داخل نيكسا تنسخ
+  // بس الزيادة إذا نفس الجيل.
+
+  static const _genTag = 'NEXA:';
+  static File _side(File f) => File('${f.path}.nexa_len');
+
+  /// إضافة انقطعت بالنص (ملف .nexa_len موجود): الملف يرجع لطوله السليم.
+  static Future<void> heal(File f) async {
+    final side = _side(f);
+    if (!await side.exists()) return;
+    try {
+      final good = int.tryParse((await side.readAsString()).trim());
+      if (good != null && await f.exists() && await f.length() > good) {
+        final raf = await f.open(mode: FileMode.append);
+        try {
+          await raf.truncate(good);
+        } finally {
+          await raf.close();
+        }
+      }
+      await side.delete();
+    } catch (_) {}
+  }
+
+  static void healSync(File f) {
+    final side = _side(f);
+    if (!side.existsSync()) return;
+    try {
+      final good = int.tryParse(side.readAsStringSync().trim());
+      if (good != null && f.existsSync() && f.lengthSync() > good) {
+        final raf = f.openSync(mode: FileMode.append);
+        try {
+          raf.truncateSync(good);
+        } finally {
+          raf.closeSync();
+        }
+      }
+      side.deleteSync();
+    } catch (_) {}
+  }
+
+  /// جيل الملف (من تعليق النهاية). zip من برنامج ثاني أو قديم = null.
+  static String? generationSync(File f) {
+    try {
+      healSync(f);
+      final raf = f.openSync();
+      try {
+        final len = raf.lengthSync();
+        final tailLen = len < 65557 ? len : 65557;
+        raf.setPositionSync(len - tailLen);
+        return _genOf(raf.readSync(tailLen));
+      } finally {
+        raf.closeSync();
+      }
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? _genOf(Uint8List tail) {
+    for (var i = tail.length - 22; i >= 0; i--) {
+      if (_u32(tail, i) == _eocdSig) {
+        final cl = _u16(tail, i + 20);
+        if (i + 22 + cl > tail.length) return null;
+        final c = utf8.decode(tail.sublist(i + 22, i + 22 + cl), allowMalformed: true);
+        return c.startsWith(_genTag) ? c.substring(_genTag.length) : null;
+      }
+    }
+    return null;
+  }
+
+  static Uint8List _eocd(int count, int cdLen, int cdOff, String gen) {
+    final comment = utf8.encode('$_genTag$gen');
+    final b = ByteData(22)
+      ..setUint32(0, _eocdSig, Endian.little)
+      ..setUint16(8, count, Endian.little)
+      ..setUint16(10, count, Endian.little)
+      ..setUint32(12, cdLen, Endian.little)
+      ..setUint32(16, cdOff, Endian.little)
+      ..setUint16(20, comment.length, Endian.little);
+    return (BytesBuilder(copy: false)
+          ..add(b.buffer.asUint8List())
+          ..add(comment))
+        .takeBytes();
+  }
+
+  static String _newGen() {
+    final r = Random.secure();
+    return List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
+
+  /// إضافة صور جديدة بنهاية الملف (الأسماء مو موجودة، وماكو شيل). يرجع false إذا ما ينفع (يكتب كله).
+  static Future<bool> _append(File f, List<ZipEntryInfo> old, Map<String, Object> add) async {
+    final gen = generationSync(f);
+    if (gen == null || old.isEmpty) return false;
+    final len = await f.length();
+    // البايتات الميتة (فهارس قديمة) كثرت: يكتب الملف كله مرة (يرجع صغير)
+    var live = 22 + _genTag.length + gen.length;
+    for (final e in old) {
+      final n = utf8.encode(e.name).length;
+      live += 30 + n + e.csize + 46 + n;
+    }
+    final dead = len - live;
+    if (dead > (4 << 20) && dead > len ~/ 5) return false;
+    final side = _side(f);
+    final st = File('${side.path}.nexa_tmp');
+    await st.writeAsString('$len', flush: true);
+    await replace(st, side.path);
+    try {
+      final raf = await f.open(mode: FileMode.append);
+      final cd = BytesBuilder(copy: false);
+      final expect = <String, (int, int)>{};
+      try {
+        for (final e in old) {
+          final nb = utf8.encode(e.name);
+          cd.add(_central(nb, e.flags | 0x800, e.method, e.time, e.date, e.crc, e.csize, e.usize, e.offset));
+        }
+        var pos = len;
+        final buf = BytesBuilder(copy: false);
+        final (t, d) = _dos(DateTime.now());
+        for (final a in add.entries) {
+          final data = a.value is File ? await (a.value as File).readAsBytes() : a.value as List<int>;
+          final crc = crc32(data);
+          final nb = utf8.encode(a.key);
+          buf
+            ..add(_local(nb, 0x800, 0, t, d, crc, data.length, data.length))
+            ..add(data);
+          cd.add(_central(nb, 0x800, 0, t, d, crc, data.length, data.length, pos));
+          expect[a.key] = (crc, data.length);
+          pos += 30 + nb.length + data.length;
+          if (buf.length >= 4 << 20) await raf.writeFrom(buf.takeBytes());
+        }
+        final cdBytes = cd.takeBytes();
+        final count = old.length + add.length;
+        if (pos + cdBytes.length > _maxU32 || count > 0xFFFF) throw StateError('ملف الكتب المصورة صار كبير أكثر من 4 GB');
+        buf
+          ..add(cdBytes)
+          ..add(_eocd(count, cdBytes.length, pos, gen));
+        await raf.writeFrom(buf.takeBytes());
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+      // التأكد قبل ما ينشال «الطول السليم»: كل الأسماء، والصور الجديدة ببصمتها
+      final check = await _listFile(f);
+      final names = {for (final e in check) e.name};
+      if (check.length != old.length + add.length || !old.every((e) => names.contains(e.name))) {
+        throw StateError('فشل التأكد من ملف الكتب المصورة (الإضافة)');
+      }
+      final r = await f.open();
+      try {
+        for (final e in check.where((e) => expect.containsKey(e.name))) {
+          if (e.crc != expect[e.name]!.$1) throw StateError('فشل التأكد من «${e.name}»');
+          await _readEntry(r, e);
+        }
+      } finally {
+        await r.close();
+      }
+      await side.delete();
+      return true;
+    } catch (_) {
+      // يرجع مثل ما جان
+      await heal(f);
+      rethrow;
+    }
+  }
+
   /// zip فارغ (بس النهاية).
   static Future<void> createEmpty(File f) => update(f);
 
@@ -229,6 +408,10 @@ class ZipBox {
   /// ينكتب zip جديد بملف مؤقت، يتأكد منه (الأسماء، والصور الجديدة ببصمتها)، وبعدين يبدّل القديم.
   static Future<void> update(File f, {Map<String, Object> add = const {}, Set<String> remove = const {}}) async {
     final old = await f.exists() ? await list(f) : <ZipEntryInfo>[];
+    if (add.isNotEmpty && remove.isEmpty) {
+      final names = {for (final e in old) e.name};
+      if (add.keys.every((k) => !names.contains(k)) && await _append(f, old, add)) return;
+    }
     final drop = {...remove, ...add.keys};
     // آخر نسخة من كل اسم (zip فيه اسم مكرر: الأخير هو المعتمد)
     final keepMap = <String, ZipEntryInfo>{};
@@ -293,13 +476,7 @@ class ZipBox {
       }
       await out.writeFrom(buf.takeBytes());
       await out.writeFrom(cdBytes);
-      final end = ByteData(22)
-        ..setUint32(0, _eocdSig, Endian.little)
-        ..setUint16(8, count, Endian.little)
-        ..setUint16(10, count, Endian.little)
-        ..setUint32(12, cdBytes.length, Endian.little)
-        ..setUint32(16, pos, Endian.little);
-      await out.writeFrom(end.buffer.asUint8List());
+      await out.writeFrom(_eocd(count, cdBytes.length, pos, _newGen()));
       await out.flush();
       await out.close();
       // التأكد: كل اسم موجود بحجمه وبصمته، والصور الجديدة تنقرا كاملة

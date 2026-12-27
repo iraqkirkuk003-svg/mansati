@@ -62,6 +62,53 @@ void main() {
       expect(ZipDecoder().decodeBytes(e.readAsBytesSync()).files, isEmpty);
     });
 
+    test('الإضافة بالنهاية: القديم ما ينكتب من جديد، والانقطاع بالنص يرجعه سليم، والنسخة تنسخ الزيادة بس', () async {
+      final z = File('${tmp.path}${sep}app.zip');
+      final big = Uint8List.fromList(List.generate(200000, (i) => i % 251));
+      await ZipBox.update(z, add: {'١.jpg': big});
+      final gen = ZipBox.generationSync(z);
+      expect(gen, isNotNull);
+      final before = z.readAsBytesSync();
+      await ZipBox.update(z, add: {'٢.jpg': [2, 2], '٣/٣.jpg': [3]});
+      final after = z.readAsBytesSync();
+      expect(ZipBox.generationSync(z), gen, reason: 'إضافة = نفس الجيل');
+      expect(after.sublist(0, before.length - 22 - 17), before.sublist(0, before.length - 22 - 17), reason: 'الصور القديمة بمكانها ما انكتبت');
+      expect({for (final e in await ZipBox.list(z)) e.name}, {'١.jpg', '٢.jpg', '٣/٣.jpg'});
+      expect(await ZipBox.read(z, '١.jpg'), big);
+      expect(await ZipBox.verifyAll(z), 3);
+      final other = ZipDecoder().decodeBytes(after);
+      expect(other.findFile('٣/٣.jpg')!.readBytes(), [3], reason: 'برامج zip الثانية تقراه');
+      // انقطاع بنص إضافة: «الطول السليم» موجود والملف بيه نص كتابة
+      final good = z.lengthSync();
+      File('${z.path}.nexa_len').writeAsStringSync('$good');
+      z.writeAsBytesSync([...after, ...List.filled(70000, 9)]);
+      expect({for (final e in await ZipBox.list(z)) e.name}, {'١.jpg', '٢.jpg', '٣/٣.jpg'}, reason: 'رجع لطوله السليم');
+      expect(z.lengthSync(), good);
+      expect(File('${z.path}.nexa_len').existsSync(), isFalse);
+      // النسخة داخل نيكسا: نفس الجيل = تنسخ الزيادة بس، وجيل جديد (شيل صورة) = تنسخ كله
+      final root = Directory('${tmp.path}${sep}mroot')..createSync();
+      File('${root.path}$sep.nexa_archive${sep}archive.json')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{}');
+      final mz = File('${root.path}${sep}k.zip');
+      await ZipBox.update(mz, add: {'a.jpg': big});
+      final m = ArchiveMirror(root, Directory('${tmp.path}${sep}mm'));
+      await m.sync();
+      await ZipBox.update(mz, add: {'b.jpg': [7]});
+      await m.sync();
+      expect(m.fileAt('k.zip').readAsBytesSync(), mz.readAsBytesSync());
+      await ZipBox.update(mz, remove: {'a.jpg'});
+      expect(ZipBox.generationSync(mz), isNot(ZipBox.generationSync(m.fileAt('k.zip'))));
+      await m.sync();
+      expect(m.fileAt('k.zip').readAsBytesSync(), mz.readAsBytesSync());
+      expect(m.findZipEntry('k.zip', 'a.jpg')!.readAsBytesSync(), big, reason: 'الي طلعت تنحفظ 30 يوم');
+      // كثرت الإضافات: البايتات الميتة تنضغط بمرة (الملف ما يكبر بلا حد)
+      for (var i = 0; i < 40; i++) {
+        await ZipBox.update(mz, add: {'x$i.jpg': [i]});
+      }
+      expect(await ZipBox.verifyAll(mz), 41);
+    });
+
     test('التلف ينكشف، والكتابة الفاشلة ما تخرّب القديم', () async {
       final z = File('${tmp.path}${sep}t.zip');
       await ZipBox.update(z, add: {'a.jpg': List.filled(1000, 3)});
@@ -73,7 +120,7 @@ void main() {
       await expectLater(ZipBox.read(zb, 'a.jpg'), throwsA(isA<FormatException>()));
       expect(ZipBox.readSync(zb, 'a.jpg'), isNull);
       // ملف مقطوع (انطفى الجهاز بنص نسخه)
-      final cut = File('${tmp.path}${sep}cut.zip')..writeAsBytesSync(good.sublist(0, good.length - 10));
+      final cut = File('${tmp.path}${sep}cut.zip')..writeAsBytesSync(good.sublist(0, good.length - 50));
       await expectLater(ZipBox.list(cut), throwsA(isA<FormatException>()));
       // الإضافة تفشل (الملف المضاف مو موجود): القديم يبقى مثل ما هو وماكو ملف مؤقت
       await expectLater(ZipBox.update(z, add: {'b.jpg': File('${tmp.path}${sep}ماكو.jpg')}), throwsA(anything));
