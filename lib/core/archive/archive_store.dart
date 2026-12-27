@@ -1093,3 +1093,18 @@ double _charSimilar(String a, String b) {
   }
   return 1 - prev[b.length] / max(a.length, b.length);
 }
+
+/// يكتب ملف (نموذج/سجل/فهرس) بأمان: بملف مؤقت جنبه وبعدين يبدّله مرة وحدة، حتى الملف
+/// ما يبقى نص مكتوب إذا البرنامج انسكر أو الجهاز طفى بنص الكتابة، ولا أحد يقراه نص.
+Future<void> writeFileAtomic(File f, List<int> bytes) async {
+  final tmp = File('${f.path}.nexa_tmp');
+  await tmp.writeAsBytes(bytes, flush: true);
+  try {
+    await tmp.rename(f.path);
+  } catch (_) {
+    try {
+      await tmp.delete();
+    } catch (_) {}
+    rethrow;
+  }
+}

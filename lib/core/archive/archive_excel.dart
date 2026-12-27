@@ -571,7 +571,7 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
     final suffix = groups.length > 1 ? 'صنف ${(grades.toList()..sort()).join('،')}' : '';
     final file = File('${s.root.path}$sep${registerPath(s, f, template: m, suffix: suffix)}');
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(renderRegister(s, list, m, tpl, folder: f, grade: grades.length == 1 ? grades.first : ''), flush: true);
+    await writeFileAtomic(file, renderRegister(s, list, m, tpl, folder: f, grade: grades.length == 1 ? grades.first : ''));
     out.add(file);
   }
   // سجلات قديمة لنفس الاضبارة (قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما تتلخبط
@@ -714,7 +714,7 @@ Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
     }
     final f = File(path);
     await f.parent.create(recursive: true);
-    await f.writeAsBytes(bytes, flush: true);
+    await writeFileAtomic(f, bytes);
     out.add(f);
   }
   // سجلات بالاسم القديم (القسم تغيّر اسمه) تنشال

@@ -336,7 +336,7 @@ Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
     bytes ??= defaultIndexDocx(s, y, rows, grade: grade);
     final f = File('${s.root.path}$sep${indexPath(y, grade: grade)}');
     await f.parent.create(recursive: true);
-    await f.writeAsBytes(bytes, flush: true);
+    await writeFileAtomic(f, bytes);
     out.add(f);
   }
   return out;
