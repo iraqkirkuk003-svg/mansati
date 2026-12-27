@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
+import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_store.dart';
@@ -254,8 +254,7 @@ class _DocScreenState extends State<DocScreen> {
         files.add(f);
       }
     } else {
-      final picked = await FilePicker.pickFiles(
-          type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], dialogTitle: 'المرفقات');
+      final picked = await pickFilesOf(ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], title: 'المرفقات');
       final paths = <String>[];
       for (final pf in picked) {
         final t = File('${Directory.systemTemp.path}${Platform.pathSeparator}att_${DateTime.now().microsecondsSinceEpoch}_${safeName(pf.name)}');

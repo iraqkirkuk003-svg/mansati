@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_store.dart';
@@ -73,10 +73,9 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
 
 /// يختار ملف ويقراه، ويفتح شاشة المراجعة. [section] = القسم إذا فتحتها من القسم نفسه.
 Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? section, String? yearId}) async {
-  final picked = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: ['xlsx', 'xls', 'docx', 'csv', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic'],
-    dialogTitle: 'ملف بي قائمة الأضابير (اسم ورقم)',
+  final picked = await pickFilesOf(
+    ext: ['xlsx', 'xls', 'docx', 'csv', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic'],
+    title: 'ملف بي قائمة الأضابير (اسم ورقم)',
   );
   final p = picked.firstOrNull;
   if (p == null || !context.mounted) return;

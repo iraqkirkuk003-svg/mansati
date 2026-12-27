@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+
+import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,10 +149,9 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       groups.add(files);
     } else {
-      final picked = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
-        dialogTitle: switch (src) {
+      final picked = await pickFilesOf(
+        ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
+        title: switch (src) {
           'single' => 'اختار الكتاب',
           'withAtt' => 'اختار الكتاب ومرفقاته',
           'manyAtt' => 'اختار الكتب ومرفقاتها',
