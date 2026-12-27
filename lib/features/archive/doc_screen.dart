@@ -129,7 +129,7 @@ class _DocScreenState extends State<DocScreen> {
   /// الكتاب يذكر «المرفقات» وعددها يختلف عن المرفقات المضافة: تنبيه + زر إضافة مرفق.
   Widget _attachWarning() {
     final names = d.attachNames;
-    final have = d.pages.length - 1;
+    final have = d.pages.isEmpty ? 0 : d.pages.length - 1;
     if (names == null || names.length == have) {
       if (names != null && names.isNotEmpty) {
         return Padding(
@@ -592,7 +592,13 @@ class _DocScreenState extends State<DocScreen> {
     final pageFile = d.pages.isEmpty ? null : File('${s.root.path}${Platform.pathSeparator}${d.pages[_page.clamp(0, d.pages.length - 1)]}');
     final wide = MediaQuery.sizeOf(context).width > 900;
     final viewer = pageFile == null
-        ? const Center(child: Text('ماكو صفحات'))
+        ? const Center(
+            key: Key('archive_doc_no_image'),
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('وثيقة بالكتابة (بدون صورة)\nحقولها تترحّل للنماذج. إذا تريد، تگدر تضيف صورتها بزر «إضافة صورة».', textAlign: TextAlign.center),
+            ),
+          )
         : Column(children: [
             Expanded(
               child: InteractiveViewer(
@@ -661,9 +667,9 @@ class _DocScreenState extends State<DocScreen> {
       Wrap(spacing: 8, runSpacing: 8, children: [
         OutlinedButton.icon(key: const Key('archive_teach'), icon: const Icon(Icons.highlight_alt_rounded), label: const Text('علّم المواضع'), onPressed: _busy ? null : _teach),
         OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
-        OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: const Text('إضافة مرفق'), onPressed: _busy ? null : _attach),
+        OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: Text(d.pages.isEmpty ? 'إضافة صورة' : 'إضافة مرفق'), onPressed: _busy ? null : _attach),
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
-        OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
+        OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: d.pages.isEmpty ? null : _toPdf),
         OutlinedButton.icon(key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _delete),
       ]),
       if (_busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),

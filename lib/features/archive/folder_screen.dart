@@ -16,6 +16,7 @@ import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
+import 'manual_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
 
@@ -105,10 +106,28 @@ class _FolderScreenState extends State<FolderScreen> {
             subtitle: const Text('اختار مجموعة كتب مرة وحدة (مثلاً عشرة): كل واحد ينقرا ويملي النموذج، والكامل يترحّل وحده'),
             onTap: () => Navigator.pop(ctx, 'files'),
           ),
+          ListTile(
+            key: const Key('archive_src_manual'),
+            leading: const Icon(Icons.edit_note_rounded),
+            title: const Text('بالكتابة (بدون صورة)'),
+            subtitle: const Text('تكتب الرقم والتاريخ والوحدة والموضوع، وتترحّل للنموذج'),
+            onTap: () => Navigator.pop(ctx, 'manual'),
+          ),
         ])),
       ),
     );
     if (src == null || !mounted) return;
+    if (src == 'manual') {
+      final c = widget.ctx;
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ManualDocScreen(ctx: c, yearId: c.store.yearOf(c.store.sectionOf(widget.folder)).id, folder: widget.folder, kind: kind),
+        ),
+      );
+      if (mounted) setState(() {});
+      return;
+    }
     if (src == 'scanner') {
       await _fromScanner(kind);
       return;

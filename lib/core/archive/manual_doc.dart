@@ -1,0 +1,60 @@
+import 'archive_store.dart';
+import 'archive_text.dart';
+import 'folder_refs.dart';
+
+/// وين تروح وثيقة حسب رقم اضبارتها بسنة:
+/// - [folder]: الاضبارة موجودة.
+/// - [refSection]/[refName]: مو موجودة بس رقمها بمرجع قسم (تنعمل بقسمها وباسمها من المرجع).
+/// - كلها null: لا بالأرشيف ولا بالمرجع (لازم اسم وقسم من المستخدم).
+typedef FolderTarget = ({ArchiveFolder? folder, String? refSection, String? refName});
+
+FolderTarget folderTargetFor(ArchiveStore s, String yearId, String number) {
+  final n = folderNumberOnly(plainNumber(number));
+  if (numberKey(n).isEmpty) return (folder: null, refSection: null, refName: null);
+  final have = s.folderByNumber(yearId, n);
+  if (have != null) return (folder: have, refSection: null, refName: null);
+  for (final e in folderRefsOf(s).entries) {
+    for (final r in e.value) {
+      if (matchFolderNumber(n, [r.number]) != null) return (folder: null, refSection: e.key, refName: r.name);
+    }
+  }
+  return (folder: null, refSection: null, refName: null);
+}
+
+/// الاضبارة برقمها بالسنة: موجودة ترجع، وإلا تنعمل بالقسم (القسم ينعمل إذا ما موجود، يطابق حتى لو اختلف الهمز).
+ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {required String section, required String name}) {
+  final have = s.folderByNumber(yearId, number);
+  if (have != null) return have;
+  if (section.trim().isEmpty) throw StateError('اختار قسم الاضبارة');
+  if (name.trim().isEmpty) throw StateError('اكتب اسم الاضبارة');
+  final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(yearId, section.trim());
+  return s.addFolder(sec.id, name.trim(), number);
+}
+
+/// نتيجة الوثيقة اليدوية: انعتمدت (وترحّلت للنماذج) لو بقت جديدة وليش.
+typedef ManualResult = ({ArchiveDoc doc, bool approved, String why});
+
+/// وثيقة بالكتابة (بدون صورة): الحقول تنحفظ مثل ما انكتبت، ورقم الاضبارة = رقم اضبارتها.
+/// إذا كاملة وما مكررة تنعتمد فوراً (وتترحّل للنماذج بعد [ArchiveCtx.commit])؛ المكررة توكف وتنذكر.
+Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind kind,
+    {required String number, required String date, required String subject, String unit = '', String inRef = ''}) async {
+  final day = normalizeDate(date);
+  if (day.isEmpty) throw StateError('التاريخ «$date» ما ينفهم: اكتبه سنة/شهر/يوم');
+  var u = unit.trim();
+  if (u.isNotEmpty) u = s.matchUnit(u).exact?.name ?? u;
+  final d = await s.addDoc(folder, kind, const [], number: number.trim(), fileRef: folder.number, date: day, subject: subject.trim(), unit: u);
+  if (inRef.trim().isNotEmpty) d.inRef = plainNumber(inRef.trim());
+  final miss = s.missingFields(d);
+  if (miss.isNotEmpty) return (doc: d, approved: false, why: 'ناقص: ${miss.join('، ')}');
+  final dup = s.blockingDuplicatesOf(d);
+  if (dup.isNotEmpty) {
+    final o = dup.first.doc;
+    return (
+      doc: d,
+      approved: false,
+      why: 'مكررة: نفس الوثيقة ${rtlNumber(o.number)} بتاريخ ${o.date} موجودة باضبارة «${s.folderOf(o).name}». بقت جديدة: راجعها',
+    );
+  }
+  s.approve(d);
+  return (doc: d, approved: true, why: '');
+}

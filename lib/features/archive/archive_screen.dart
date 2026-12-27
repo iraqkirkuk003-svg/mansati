@@ -16,6 +16,7 @@ import 'archive_sync_ui.dart';
 import 'device_folder.dart';
 import 'folder_refs_ui.dart';
 import 'folder_screen.dart';
+import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
@@ -470,6 +471,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         if (year == null)
           const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.')))
         else ...[
+          FilledButton.tonalIcon(
+            key: const Key('archive_manual_doc'),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('وثيقة بالكتابة (بدون صورة)'),
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
+              if (mounted) setState(() {});
+            },
+          ),
+          const SizedBox(height: 8),
           TextField(
             key: const Key('archive_search'),
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم الاضبارة أو القسم، أو رقم الكتاب', isDense: true),
