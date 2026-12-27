@@ -75,6 +75,17 @@ class GeminiClient {
 
   Set<String>? _available;
 
+  /// أطول وقت ننتظر رد نموذج واحد (صفحة مصوّرة كثيفة تاخذ دقيقة أو أكثر).
+  static Duration requestTimeout = const Duration(seconds: 180);
+
+  /// النموذج الي ما ردّ بالوقت يتجنّب هالمدة (الطلبات الجاية تروح للي بعده مباشرة).
+  static Duration avoidSlowFor = const Duration(minutes: 10);
+  static final _avoidUntil = <String, DateTime>{};
+  static bool _avoided(String m) => _avoidUntil[m]?.isAfter(DateTime.now()) ?? false;
+
+  /// للاختبارات
+  static void resetSlow() => _avoidUntil.clear();
+
   Future<String> ask(
     String prompt, {
     List<Uint8List> images = const [],
@@ -83,7 +94,10 @@ class GeminiClient {
     double temperature = 0.1,
   }) async {
     if (!hasKey) throw GroqException('لا يوجد مفتاح Gemini في التطبيق');
-    final model = await _pickModel();
+    var model = await _pickModel();
+    if (_avoided(model)) {
+      model = order.where((m) => !_avoided(m) && (_available == null || _available!.contains(m))).firstOrNull ?? model;
+    }
     Map<String, dynamic> body({required bool thinking}) => {
           if (system != null)
             'systemInstruction': {
@@ -116,10 +130,10 @@ class GeminiClient {
       r = await _post(model, body(thinking: false));
     }
     // النموذج انشال، أو مو متاح للمفتاح، أو مزحوم (503/429 حتى بعد الإعادة): الي بعده بالقائمة
-    final busy = r.statusCode == 429 || r.statusCode == 503 || r.statusCode == 500;
+    final busy = r.statusCode == 429 || r.statusCode == 503 || r.statusCode == 500 || r.statusCode == 504;
     if (r.statusCode == 404 || (r.statusCode == 400 && r.body.contains('model')) || busy) {
       final tried = model;
-      for (final alt in order.where((m) => m != tried && (_available == null || _available!.contains(m)))) {
+      for (final alt in order.where((m) => m != tried && !_avoided(m) && (_available == null || _available!.contains(m)))) {
         final r2 = await _post(alt, body(thinking: false));
         if (r2.statusCode == 200) {
           r = r2;
@@ -136,6 +150,7 @@ class GeminiClient {
         401 || 403 => 'مفتاح Gemini غير صالح أو غير مسموح به في هذا البلد',
         413 => 'الصورة كبيرة على الخدمة، صغّرها وحاول مجدداً',
         429 => 'تجاوزت حد Gemini المجاني مؤقتاً، انتظر دقيقة وحاول مجدداً',
+        504 => 'لم يردّ Gemini (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً',
         _ => 'خطأ من Gemini (${r.statusCode})',
       };
       throw GroqException(msg, status: r.statusCode);
@@ -169,14 +184,17 @@ class GeminiClient {
       try {
         final r = await _http
             .post(uri, headers: _headers, body: jsonEncode(body))
-            .timeout(const Duration(seconds: 240));
+            .timeout(requestTimeout);
         final retry = r.statusCode == 429 || (r.statusCode >= 500 && r.statusCode <= 504);
         if (!retry || i >= tries) return r;
         final after = double.tryParse(r.headers['retry-after'] ?? '');
         final wait = after != null ? (after * 1000).round().clamp(500, 20000) : 1500 * i * i;
         await Future<void>.delayed(Duration(milliseconds: wait));
       } on TimeoutException {
-        if (i >= tries) throw GroqException('لم يردّ Gemini (انتهى الوقت)، تأكد من الإنترنت وحاول مجدداً');
+        // نموذج ما ردّ بالوقت (مزحوم/عالق): ما نعيد عليه نفسه (كان ينتظر ٣ مرات)، نرجع «504» حتى
+        // [ask] يجرب النموذج الي بعده فوراً، والبطيء يتجنّبه شوية
+        _avoidUntil[model] = DateTime.now().add(avoidSlowFor);
+        return http.Response('timeout', 504);
       } on SocketException {
         // النت انقطع لحظة (تبديل واي فاي/بيانات، أو طلعت من البرنامج): ننتظر أطول ونعيد قبل ما نستسلم
         if (i >= netTries) throw GroqException('لا يوجد اتصال بالإنترنت ');
