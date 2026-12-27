@@ -697,4 +697,46 @@ void main() {
     step('archive: done');
     ArchiveCtx.close();
   });
+
+  testWidgets('الأرشفة على الجهاز: أسماء غريبة ومسارات طويلة، الـ zip والإضافة بنهايته والفتح من جديد', (tester) async {
+    final base = await getTemporaryDirectory();
+    final root = Directory('${base.path}${Platform.pathSeparator}أرشيف الأسماء ${DateTime.now().microsecondsSinceEpoch}');
+    final sep = Platform.pathSeparator;
+    final s = await ArchiveStore.open(root);
+    final y = s.addYear(2026);
+    var n = 0;
+    final want = <String, List<int>>{};
+    for (final secName in ['الإدارة.', 'con', 'أ/ب\\ج', 'قسم ${'طويل ' * 30}', 'رموز :*?"<>|']) {
+      final sec = s.addSection(y.id, secName);
+      for (final fn in ['اضبارة.', 'NUL', 'تعاميم ${'ـ' * 90}']) {
+        n++;
+        final f = s.addFolder(sec.id, fn, '$n/1');
+        final p = File('${base.path}${sep}wn_$n.jpg')..writeAsBytesSync([n, 1, 2, 3]);
+        final d = await s.addDoc(f, DocKind.outgoing, [p, p], number: '$n.', date: '2026/12/01', subject: 'م', unit: 'و');
+        s.approve(d);
+        want[d.id] = [n, 1, 2, 3];
+      }
+    }
+    await s.save();
+    // إضافة ثانية لنفس الـ zip (بنهايته)
+    final f0 = s.folders.first;
+    final p2 = File('${base.path}${sep}wn_x.jpg')..writeAsBytesSync([9, 9]);
+    final d2 = await s.addDoc(f0, DocKind.outgoing, [p2], number: '99', date: '2026/12/01', subject: 'م', unit: 'و');
+    s.approve(d2);
+    await s.save();
+    want[d2.id] = [9, 9];
+    final again = await ArchiveStore.open(root);
+    for (final d in again.docs) {
+      for (final p in d.pages) {
+        expect(await again.pageBytes(p), want[d.id], reason: p);
+      }
+      expect((await again.pageFile(d.pages.first)).existsSync(), isTrue);
+    }
+    for (final f in again.folders) {
+      expect(Directory('${root.path}$sep${again.folderPath(f)}').existsSync(), isTrue, reason: again.folderPath(f));
+    }
+    expect({for (final f in again.folders) again.folderPath(f).toLowerCase()}.length, again.folders.length);
+    step('archive: weird names ok on ${Platform.operatingSystem}');
+    await root.delete(recursive: true);
+  });
 }

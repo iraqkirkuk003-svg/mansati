@@ -261,11 +261,11 @@ class ArchiveStore {
       // الملف تلف (مثلاً القرص امتلى وقت الحفظ): نفتح النسخة السابقة بدل ما ينقفل الأرشيف
       Map<String, dynamic> j;
       try {
-        j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+        j = readArchiveJson(await f.readAsString());
       } catch (e) {
         final bak = File('${f.path}.bak');
         if (!await bak.exists()) rethrow;
-        j = jsonDecode(await bak.readAsString()) as Map<String, dynamic>;
+        j = readArchiveJson(await bak.readAsString());
         s.recovered = true;
         await f.copy('${f.path}.broken_${DateTime.now().millisecondsSinceEpoch}');
       }
@@ -367,7 +367,7 @@ class ArchiveStore {
   Future<void> _writeDb() async {
     final f = _dbFile;
     await f.parent.create(recursive: true);
-    final data = const JsonEncoder.withIndent(' ').convert({
+    final data = archiveJsonWithCheck({
       'version': 1,
       'years': [for (final x in years) x.toJson()],
       'sections': [for (final x in sections) x.toJson()],
@@ -407,6 +407,9 @@ class ArchiveStore {
     name = name.trim();
     if (name.isEmpty) throw StateError('اكتب اسم القسم');
     if (sections.any((s) => s.yearId == yearId && arabicKey(s.name) == arabicKey(name))) throw StateError('القسم «$name» موجود بهذي السنة');
+    // اسمين مختلفين بس مجلدهم نفس الاسم بالقرص (مثل نقطة بالآخر): ما يختلطون
+    final same = sections.where((s) => s.yearId == yearId && safeName(s.name).toLowerCase() == safeName(name).toLowerCase()).firstOrNull;
+    if (same != null) throw StateError('القسم «$name» يتطابق ويه «${same.name}» بنفس السنة: غيّر الاسم شوية');
     final s = ArchiveSection(id: newId(), yearId: yearId, name: name);
     sections.add(s);
     _log('إضافة قسم', '$name (${yearOf(s).year})');
@@ -422,6 +425,9 @@ class ArchiveStore {
     // رقم الاضبارة ما يتكرر بنفس السنة (حتى المطابقة بالرقم ما تلتبس)
     final clash = foldersOfYear(sec.yearId).where((f) => numberKey(f.number) == numberKey(number));
     if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${rtlNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
+    final dirName = safeName('$name - $number').toLowerCase();
+    final twin = foldersOf(sectionId).where((o) => safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
+    if (twin != null) throw StateError('الاضبارة «$name» ${rtlNumber(number)} تتطابق بمجلدها ويه «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
     final f = ArchiveFolder(id: newId(), sectionId: sectionId, name: name, number: number);
     folders.add(f);
     _log('إضافة اضبارة', '$name - $number (${sec.name}، ${yearOf(sec).year})');
@@ -476,7 +482,7 @@ class ArchiveStore {
   Directory dir(String rel) => Directory(_sep(root.path, rel));
 
   Future<void> ensureFolders() async {
-    for (final f in folders) {
+    for (final f in folders.toList()) {
       await dir(folderPath(f)).create(recursive: true);
     }
   }
@@ -505,16 +511,16 @@ class ArchiveStore {
     return d;
   }
 
-  Future<void> _storePages(ArchiveDoc d, List<File> pages) async {
-    await _stage(d, pages);
-    await place(d);
-  }
+  Future<void> _storePages(ArchiveDoc d, List<File> pages) => exclusive(() async {
+        await _stage(d, pages);
+        await _relocate([d]);
+      });
 
   /// يضيف صفحات لوثيقة (للدمج من جهاز ثاني) ويرتبها بمكانها.
-  Future<void> putPages(ArchiveDoc d, List<File> files) async {
-    await _stage(d, files);
-    await place(d);
-  }
+  Future<void> putPages(ArchiveDoc d, List<File> files) => exclusive(() async {
+        await _stage(d, files);
+        await _relocate([d]);
+      });
 
   /// نسخ الملفات لمكان مؤقت داخل الأرشيف (الأصل ما يتغير)، والترتيب النهائي يسويه [place].
   Future<void> _stage(ArchiveDoc d, List<File> files) async {
@@ -579,35 +585,89 @@ class ArchiveStore {
   /// ملف الصورة للعرض والقراءة: الصورة المفتوحة مباشرة، والي داخل zip تنفتح بنسخة مؤقتة.
   /// غير موجودة = ملف مو موجود (الي يناديها يتأكد بـ exists).
   Future<File> pageFile(String ref) async {
-    if (!isZipRef(ref)) return File(_sep(root.path, ref));
+    if (!isZipRef(ref)) {
+      final f = File(_sep(root.path, ref));
+      if (await f.exists() || recover == null) return f;
+      await pageBytes(ref); // ترجع من نسخة نيكسا لمكانها
+      return f;
+    }
     final (z, e) = splitZipRef(ref);
     final zip = File(_sep(root.path, z));
     final ext = _ext(e);
     final cache = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}nexa_pages');
-    if (!await zip.exists()) return File('${cache.path}${Platform.pathSeparator}missing$ext');
-    final st = await zip.stat();
-    final key = ZipBox.crc32(utf8.encode('${zip.absolute.path}|$e|${st.size}|${st.modified.microsecondsSinceEpoch}')).toRadixString(16);
-    final out = File('${cache.path}${Platform.pathSeparator}$key-${e.length}$ext');
-    if (await out.exists()) return out;
-    final data = await ZipBox.read(zip, e);
-    if (data == null) return File('${cache.path}${Platform.pathSeparator}missing$ext');
+    final missing = File('${cache.path}${Platform.pathSeparator}missing$ext');
+    if (await zip.exists()) {
+      final st = await zip.stat();
+      final key = ZipBox.crc32(utf8.encode('${zip.absolute.path}|$e|${st.size}|${st.modified.microsecondsSinceEpoch}')).toRadixString(16);
+      final out = File('${cache.path}${Platform.pathSeparator}$key-${e.length}$ext');
+      if (await out.exists()) return out;
+      final data = await pageBytes(ref);
+      if (data == null) return missing;
+      await cache.create(recursive: true);
+      final tmp = File('${out.path}.nexa_tmp');
+      await tmp.writeAsBytes(data, flush: true);
+      await tmp.rename(out.path);
+      return out;
+    }
+    final data = await pageBytes(ref);
+    if (data == null) return missing;
     await cache.create(recursive: true);
-    final tmp = File('${out.path}.nexa_tmp');
-    await tmp.writeAsBytes(data, flush: true);
-    await tmp.rename(out.path);
+    final out = File('${cache.path}${Platform.pathSeparator}r${ZipBox.crc32(utf8.encode(ref)).toRadixString(16)}$ext');
+    await out.writeAsBytes(data, flush: true);
     return out;
   }
 
-  Future<Uint8List?> pageBytes(String ref) async {
-    if (!isZipRef(ref)) {
-      final f = File(_sep(root.path, ref));
-      return await f.exists() ? await f.readAsBytes() : null;
+  /// صورة ما تنقرا من الجهاز (انمسحت أو تلفت): تنجاب من نسخة نيكسا (يحددها البرنامج).
+  Future<List<int>?> Function(String ref)? recover;
+
+  /// [heal]: الصورة الي انجابت من نسخة نيكسا ترجع لمكانها بالجهاز (النقل نفسه ما يحتاجها).
+  Future<Uint8List?> pageBytes(String ref, {bool heal = true}) async {
+    Uint8List? data;
+    try {
+      if (!isZipRef(ref)) {
+        final f = File(_sep(root.path, ref));
+        if (await f.exists()) data = await f.readAsBytes();
+      } else {
+        final (z, e) = splitZipRef(ref);
+        final zip = File(_sep(root.path, z));
+        if (await zip.exists()) data = await ZipBox.read(zip, e);
+      }
+    } on FormatException {
+      data = null; // تالفة: تنجاب من النسخة
+    } on FileSystemException {
+      data = null;
     }
-    final (z, e) = splitZipRef(ref);
-    final zip = File(_sep(root.path, z));
-    if (!await zip.exists()) return null;
-    return ZipBox.read(zip, e);
+    if (data != null || recover == null) return data;
+    final got = await recover!(ref);
+    if (got == null) return null;
+    final bytes = Uint8List.fromList(got);
+    // ترجع لمكانها بالجهاز (بالقفل، حتى ما تتداخل ويه حفظ)
+    if (heal) unawaited(_healPage(ref, bytes));
+    return bytes;
   }
+
+  Future<void> _healPage(String ref, Uint8List bytes) => exclusive(() async {
+        try {
+          if (!isZipRef(ref)) {
+            final f = File(_sep(root.path, ref));
+            if (await f.exists()) return;
+            await f.parent.create(recursive: true);
+            await writeFileAtomic(f, bytes);
+            return;
+          }
+          final (z, e) = splitZipRef(ref);
+          final zip = File(_sep(root.path, z));
+          if (await zip.exists()) {
+            try {
+              final ok = await ZipBox.read(zip, e);
+              if (ok != null) return; // انصلحت بغير طريق
+            } catch (_) {}
+            await ZipBox.update(zip, add: {e: bytes});
+          }
+        } catch (_) {
+          // الـ zip كله تالف: إصلاحه الكامل وقت الفتح من نسخة نيكسا
+        }
+      });
 
   Future<bool> pageExists(String ref) async {
     if (!isZipRef(ref)) return File(_sep(root.path, ref)).exists();
@@ -677,9 +737,11 @@ class ArchiveStore {
   /// إصلاح خطأ v0.3.90: كتاب رقمه صغير (١، ٢…) ويه مرفقات بقدر رقمه، صورة الأصل والمرفق اخذن نفس الاسم
   /// داخل الـ zip ووحدة مسحت الثانية. [lost] يدوّر على الصورة الضايعة (الوثيقة، رقم الصفحة) ← بايتاتها.
   /// الي يلگاها ترجع بمكانها؛ الي ما يلگاها: الصفحة المكررة تنشال (الصورة الباقية تبقى) والكتاب يرجع بالقائمة.
-  Future<List<ArchiveDoc>> repairDuplicatePages(Future<List<int>?> Function(ArchiveDoc d, int page) lost) async {
+  Future<List<ArchiveDoc>> repairDuplicatePages(Future<List<int>?> Function(ArchiveDoc d, int page) lost) => exclusive(() => _repairDuplicatePages(lost));
+
+  Future<List<ArchiveDoc>> _repairDuplicatePages(Future<List<int>?> Function(ArchiveDoc d, int page) lost) async {
     final hurt = <ArchiveDoc>[];
-    for (final d in docs) {
+    for (final d in docs.toList()) {
       if (d.pages.toSet().length == d.pages.length) continue;
       // الصورة الباقية بالـ zip هي آخر صفحة انكتبت بالاسم؛ الي قبلها ضاعت
       final lastAt = <String, int>{};
@@ -715,7 +777,7 @@ class ArchiveStore {
   }
 
   /// يرتب ملفات الوثيقة بمكانها (بعد الإضافة، إضافة مرفق، تغيير الرقم/النوع/الصنف/الاضبارة، الاعتماد).
-  Future<void> place(ArchiveDoc d) => _relocate([d]);
+  Future<void> place(ArchiveDoc d) => exclusive(() => _relocate([d]));
 
   /// الأصل القديم بعد ما انسخ لمكانه الجديد: ينشال بعد حفظ البيانات (مو قبل).
   final _drops = <String>{};
@@ -757,7 +819,7 @@ class ArchiveStore {
         byZip.putIfAbsent(splitZipRef(m.$4).$1, () => []).add(m);
       } else {
         try {
-          final data = await pageBytes(m.$3);
+          final data = await pageBytes(m.$3, heal: false);
           if (data == null) continue; // الأصل مو موجود: يبقى مثل ما هو
           final dst = File(_sep(root.path, m.$4));
           await dst.parent.create(recursive: true);
@@ -774,7 +836,7 @@ class ArchiveStore {
         final add = <String, Object>{};
         final ok = <(ArchiveDoc, int, String, String)>[];
         for (final m in e.value) {
-          final data = await pageBytes(m.$3);
+          final data = await pageBytes(m.$3, heal: false);
           if (data == null) continue;
           add[splitZipRef(m.$4).$2] = data;
           ok.add(m);
@@ -912,7 +974,9 @@ class ArchiveStore {
   /// وقت الفتح: أي صورة بمكان نيكسا (zip الكتب، الجديدة، السلة) ما إلها كتاب بالبيانات
   /// (بقايا انطفاء بالنص) تنتقل لـ «.nexa_archive/orphans/التاريخ» وتبقى 30 يوم (ما تنمسح مباشرة).
   /// يرجع عددها.
-  Future<int> cleanOrphans({DateTime? now}) async {
+  Future<int> cleanOrphans({DateTime? now}) => exclusive(() => _cleanOrphans(now: now));
+
+  Future<int> _cleanOrphans({DateTime? now}) async {
     if (recovered) return 0;
     final t = now ?? DateTime.now();
     final day = t.toIso8601String().substring(0, 10);
@@ -931,7 +995,7 @@ class ArchiveStore {
       n++;
     }
 
-    for (final fo in folders) {
+    for (final fo in folders.toList()) {
       final Directory fd;
       try {
         fd = dir(folderPath(fo));
@@ -992,12 +1056,17 @@ class ArchiveStore {
 
   /// تعديل اسم الاضبارة ورقمها: مجلدها ينتقل ويا الوثائق والنموذج الخاص بيها.
   /// الرقم ينكتب أرقام بس (إذا انكتب ويا الاسم)، والاسم بدون الرقم.
-  Future<void> renameFolder(ArchiveFolder f, String name, String number) async {
+  Future<void> renameFolder(ArchiveFolder f, String name, String number) => exclusive(() => _renameFolder(f, name, number));
+
+  Future<void> _renameFolder(ArchiveFolder f, String name, String number) async {
     number = folderNumberOnly(plainNumber(number));
     name = stripNumberFromName(name.trim(), number);
     if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
     final clash = foldersOfYear(sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(number));
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
+    final dirName = safeName('$name - $number').toLowerCase();
+    final twin = foldersOf(f.sectionId).where((o) => o.id != f.id && safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
+    if (twin != null) throw StateError('تتطابق بمجلدها ويه «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
     final oldNumber = f.number;
@@ -1038,10 +1107,12 @@ class ArchiveStore {
   }
 
   /// تغيير اسم القسم: مجلده ينتقل ويا كل الاضابير والوثائق والنماذج الخاصة. يرجع اضابيره (لإعادة كتابة سجلاتها).
-  Future<List<ArchiveFolder>> renameSection(ArchiveSection sec, String name) async {
+  Future<List<ArchiveFolder>> renameSection(ArchiveSection sec, String name) => exclusive(() => _renameSection(sec, name));
+
+  Future<List<ArchiveFolder>> _renameSection(ArchiveSection sec, String name) async {
     name = name.trim();
     if (name.isEmpty) throw StateError('اكتب اسم القسم');
-    if (sections.any((s) => s.id != sec.id && s.yearId == sec.yearId && arabicKey(s.name) == arabicKey(name))) {
+    if (sections.any((s) => s.id != sec.id && s.yearId == sec.yearId && (arabicKey(s.name) == arabicKey(name) || safeName(s.name).toLowerCase() == safeName(name).toLowerCase()))) {
       throw StateError('القسم «$name» موجود بهذي السنة');
     }
     final y = '${yearOf(sec).year}';
@@ -1115,7 +1186,7 @@ class ArchiveStore {
   /// الصور المفتوحة القديمة ما تنمسح إلا بعد ما تنحفظ داخل الـ zip ويتأكد منها.
   Future<void> relayoutAll() async {
     if (extra['layoutV'] != 5) {
-      for (final f in folders) {
+      for (final f in folders.toList()) {
         try {
           await _moveFolderTemplates(f);
         } catch (_) {}
@@ -1156,7 +1227,7 @@ class ArchiveStore {
   /// مجلدات فارغة داخل الاضابير (بقايا كتاب انتقل أو انحذف) تنشال. مجلدات الاضابير نفسها تبقى.
   Future<int> removeEmptyDocDirs() async {
     var n = 0;
-    for (final f in folders) {
+    for (final f in folders.toList()) {
       final fd = dir(folderPath(f));
       if (!await fd.exists()) continue;
       try {
@@ -1175,8 +1246,7 @@ class ArchiveStore {
   /// «١، ٢…» بالتسلسل بعد آخر مرفق.
   Future<int> addAttachments(ArchiveDoc d, List<File> files) async {
     if (files.isEmpty) return 0;
-    await _stage(d, files);
-    await place(d);
+    await putPages(d, files);
     _log('إضافة مرفق', '${d.number.isEmpty ? d.id : rtlNumber(d.number)}: ${files.length}');
     return files.length;
   }
@@ -1238,6 +1308,21 @@ class ArchiveStore {
   /// اعتماد صريح من المستخدم: ما ينفع والحقول ناقصة أو بيها شك.
   DateTime? _lastApprovedAt;
 
+  /// وقت اعتماد جديد: بعد كل وقت اعتماد سابق دائماً، حتى لو ساعة الجهاز رجعت لورا (غلط بالساعة،
+  /// تغيير المنطقة الزمنية، أرشيف جاي من جهاز ساعته متقدمة): الكتاب الجديد يبقى آخر التسلسل.
+  DateTime _nextApprovedAt() {
+    var last = _lastApprovedAt;
+    if (last == null) {
+      for (final x in docs) {
+        final a = x.approvedAt;
+        if (a != null && (last == null || a.isAfter(last))) last = a;
+      }
+    }
+    var at = DateTime.now();
+    if (last != null && !at.isAfter(last)) at = last.add(const Duration(microseconds: 1));
+    return _lastApprovedAt = at;
+  }
+
   void approve(ArchiveDoc d) {
     // معتمدة من قبل (ضغطة ثانية): ما يتغير تسلسلها ولا تتكرر
     if (d.status == DocStatus.approved && d.approvedAt != null) return;
@@ -1250,10 +1335,7 @@ class ArchiveStore {
     learnAiFixes(d);
     d.status = DocStatus.approved;
     // وقت الاعتماد يتصاعد دائماً (دفعة كتب تنعتمد بنفس اللحظة على ويندوز): تسلسل السجل يبقى بنفس ترتيب الإضافة
-    var at = DateTime.now();
-    final last = _lastApprovedAt;
-    if (last != null && !at.isAfter(last)) at = last.add(const Duration(microseconds: 1));
-    d.approvedAt = _lastApprovedAt = at;
+    d.approvedAt = _nextApprovedAt();
     _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
   }
 
@@ -1491,7 +1573,7 @@ class ArchiveStore {
   void restore(ArchiveDoc d) {
     d.deletedAt = null;
     // ترجع بآخر التسلسل (وقت الاسترجاع)
-    if (d.status == DocStatus.approved) d.approvedAt = DateTime.now();
+    if (d.status == DocStatus.approved) d.approvedAt = _nextApprovedAt();
     _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
   }
 

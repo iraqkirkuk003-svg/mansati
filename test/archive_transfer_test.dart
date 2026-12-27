@@ -261,7 +261,9 @@ void main() {
     final db = File('${a.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
     final text = db.readAsStringSync();
     expect(text.contains(jsonEncode(rel)), isTrue);
-    db.writeAsStringSync(text.replaceAll(jsonEncode(rel), jsonEncode(foreign)));
+    // (البصمة تنشال: هنا نعدّل الملف بإيدنا كأنه انكتب بجهاز ثاني)
+    final j = jsonDecode(text.replaceAll(jsonEncode(rel), jsonEncode(foreign))) as Map<String, dynamic>..remove('check');
+    db.writeAsStringSync(jsonEncode(j));
     final back = await ArchiveStore.open(a.root);
     final p = back.docs.single.pages.first;
     expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز (والاسم داخل الـ zip دائماً «/»)');

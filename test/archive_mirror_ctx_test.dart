@@ -121,7 +121,7 @@ void main() {
     await c.mirror.stop();
     // الضرر مثل النسخة السابقة: صفحتين بنفس الاسم، والـ zip بيه المرفق بس
     final db = File('$root$sep.nexa_archive${sep}archive.json');
-    final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>;
+    final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>..remove('check');
     final z = ArchiveStore.splitZipRef(a.pages.first).$1;
     for (final d in (j['docs'] as List)) {
       final id = (d as Map)['id'];

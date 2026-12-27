@@ -114,8 +114,16 @@ String arabicKey(String s) => westernDigits(s)
 
 /// اسم آمن لمجلد/ملف (الخط المائل يصير شرطة).
 String safeName(String s) {
-  final t = s.replaceAll(_rlm, '').replaceAll(RegExp(r'[/\\]'), '-').replaceAll(RegExp(r'[:*?"<>|\x00-\x1F]'), '').trim();
-  return t.isEmpty ? 'بدون اسم' : t;
+  var t = s.replaceAll(_rlm, '').replaceAll(RegExp(r'[/\\]'), '-').replaceAll(RegExp(r'[:*?"<>|\x00-\x1F]'), '').trim();
+  // اسم طويل جداً: مسار الويندوز إله حد (يتقص بدون ما ينقطع حرف عربي من النص)
+  if (t.runes.length > 100) t = String.fromCharCodes(t.runes.take(100)).trim();
+  // الويندوز يشيل النقطة والمسافة من آخر الاسم (المجلد يصير بغير اسم): تنشال من هنا حتى الاسم نفسه بكل جهاز
+  t = t.replaceAll(RegExp(r'[. ]+$'), '');
+  if (t.isEmpty) return 'بدون اسم';
+  // أسماء محجوزة بالويندوز (CON، NUL، COM1…) ما ينسوى بيها ملف
+  final reserved = RegExp(r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', caseSensitive: false).firstMatch(t);
+  if (reserved != null) t = '${reserved[1]}_${reserved[2] ?? ''}';
+  return t;
 }
 
 

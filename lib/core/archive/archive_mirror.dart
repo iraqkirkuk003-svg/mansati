@@ -294,7 +294,8 @@ class ArchiveMirror {
       if (await here.exists()) {
         // موجود بس تالف (zip الكتب أو بيانات ما تنقرا، وحجمه غير آخر تزامن): يرجع السليم والتالف ينحفظ جنبه
         try {
-          if ((await here.length()) == e.value.$1 || !await _broken(here) || await _broken(src)) continue;
+          // تالف (حتى لو بنفس الحجم: تلف بمكانه) والنسخة سليمة
+          if (!await _broken(here) || await _broken(src)) continue;
           // التالف ينحفظ بمجلد نيكسا المخفي (مو داخل الاضبارة)
           final bad = File('${root.path}$_sep.nexa_archive${_sep}damaged$_sep${DateTime.now().millisecondsSinceEpoch}$_sep$rel');
           await bad.parent.create(recursive: true);
@@ -311,11 +312,36 @@ class ArchiveMirror {
     return back;
   }
 
+  /// صورة من النسخة (للعرض إذا الي بالجهاز تلف/انمسح): الصفحة المفتوحة أو الي داخل zip، والمحذوف بآخر 30 يوم.
+  Future<List<int>?> pageFromCopy(String ref, {String mark = '::'}) async {
+    try {
+      final i = ref.indexOf(mark);
+      if (i < 0) {
+        final f = findAny(ref);
+        return f == null ? null : await f.readAsBytes();
+      }
+      final z = ref.substring(0, i), e = ref.substring(i + mark.length);
+      final mz = fileAt(z);
+      if (await mz.exists()) {
+        try {
+          final b = await ZipBox.read(mz, e);
+          if (b != null) return b;
+        } catch (_) {}
+      }
+      final k = findZipEntry(z, e);
+      return k == null ? null : await k.readAsBytes();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// ملف zip أو json ما ينقرا.
   static Future<bool> _broken(File f) async {
     try {
       if (f.path.endsWith('.zip')) {
         await ZipBox.list(f);
+      } else if (f.path.endsWith('archive.json')) {
+        readArchiveJson(await f.readAsString()); // ويه البصمة
       } else if (f.path.endsWith('.json')) {
         jsonDecode(await f.readAsString());
       } else {

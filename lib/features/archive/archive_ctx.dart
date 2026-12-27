@@ -204,6 +204,8 @@ class ArchiveCtx {
     }
     final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive);
     if (!on) await mirror.stop();
+    // صورة تلفت/انمسحت بالجهاز وقت العرض أو القراءة: تنجاب من نسخة نيكسا وترجع لمكانها
+    if (on) s.recover = (ref) => mirror.pageFromCopy(ref, mark: ArchiveStore.zipMark);
     // إصلاح خطأ v0.3.90 (صورة الأصل والمرفق بنفس الاسم): الضايعة ترجع من نسخة نيكسا إذا موجودة
     final hurt = <ArchiveDoc>[];
     if (s.docs.any((d) => d.pages.toSet().length != d.pages.length)) {

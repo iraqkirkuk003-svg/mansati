@@ -589,3 +589,23 @@ class ZipBox {
     return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
   }
 }
+
+/// بصمة ملف بيانات الأرشيف (archive.json): تنكتب ويّاه، وأي بايت يتغير (كارت خربان) ينكشف
+/// بدل ما ينقرا غلط بدون ما أحد يدري.
+const archiveJsonEncoder = JsonEncoder.withIndent(' ');
+
+String archiveJsonWithCheck(Map<String, dynamic> map) {
+  final body = archiveJsonEncoder.convert(map);
+  return archiveJsonEncoder.convert({...map, 'check': ZipBox.crc32(utf8.encode(body)).toRadixString(16)});
+}
+
+/// يقرا بيانات الأرشيف ويتأكد من بصمتها. تالفة = FormatException. (ملف قديم بدون بصمة: يتقبل.)
+Map<String, dynamic> readArchiveJson(String text) {
+  final j = jsonDecode(text) as Map<String, dynamic>;
+  final c = j.remove('check');
+  if (c != null && '$c' != ZipBox.crc32(utf8.encode(archiveJsonEncoder.convert(j))).toRadixString(16)) {
+    throw const FormatException('بيانات الأرشيف تغيّرت (بصمتها ما تطابق)');
+  }
+  return j;
+}
+
