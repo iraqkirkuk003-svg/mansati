@@ -55,15 +55,17 @@ void main() {
     var n = 0;
     for (var day = 0; day < 365; day++) {
       final today = day0.add(Duration(days: day));
-      ArchiveFolder f() => s.folders.firstWhere((x) => x.id == folders[rnd.nextInt(folders.length)]);
+      ArchiveFolder f() {
+        final id = folders[rnd.nextInt(folders.length)];
+        return s.folders.firstWhere((x) => x.id == id);
+      }
       // الشغل اليومي: ٤-١٠ كتب
       final sw = Stopwatch()..start();
       final added = <ArchiveDoc>[];
       for (var i = 4 + rnd.nextInt(7); i > 0; i--) {
         n++;
-        final pages = [img(), for (var a = rnd.nextInt(10) < 3 ? 1 + rnd.nextInt(3) : 0; a > 0; a--) img()];
-        final bytes = [for (final p in pages) p.readAsBytesSync()];
-        // كل صفحة ملف خاص (img() يكتب فوق نفس الملف)
+        // كل صفحة محتواها خاص (img() يكتب فوق نفس الملف، فنقرا كل وحدة بوقتها)
+        final bytes = [img().readAsBytesSync(), for (var a = rnd.nextInt(10) < 3 ? 1 + rnd.nextInt(3) : 0; a > 0; a--) img().readAsBytesSync()];
         final files = <File>[];
         for (var j = 0; j < bytes.length; j++) {
           files.add(File('${tmp.path}${sep}d${n}_$j.jpg')..writeAsBytesSync(bytes[j]));
