@@ -77,7 +77,8 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
       padding: EdgeInsetsDirectional.only(start: 12.0 * depth),
       child: ExpansionTile(
         key: ValueKey('diff_${n.level}_${n.title}'),
-        initiallyExpanded: n.level != 'folder' || n.status != DiffStatus.same,
+        // الاضبارة المطابقة تنفتح وحدها إذا جوّاها شي ينضاف أو يتغير (حتى ما يختفي)
+        initiallyExpanded: n.level != 'folder' || n.status != DiffStatus.same || docs.any((x) => x.status != DiffStatus.same),
         tilePadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
         title: title,
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
