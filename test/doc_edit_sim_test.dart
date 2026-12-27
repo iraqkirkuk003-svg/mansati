@@ -172,7 +172,8 @@ void main() {
     expect(d.isDeleted, isFalse);
     expect(rowsOf(s, b).any((r) => r.contains('9101')), isFalse);
     expect(booksOf(s).any((r) => r.contains('9101')), isFalse);
-    expect(find.text('اعتماد وترحيل'), findsOneWidget);
+    await until(t, () => find.text('اعتماد وترحيل').evaluate().isNotEmpty);
+    expect(find.text('اعتماد وترحيل'), findsOneWidget, reason: 'الوثيقة رجعت جديدة');
 
     // ٨) الحذف
     await tapKey(t, 'archive_delete');

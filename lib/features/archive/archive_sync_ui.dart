@@ -71,10 +71,15 @@ Future<List<File>> receivedArchives() async {
 
 Future<String> mergeReceived(ArchiveCtx c, File f) async {
   final msg = await mergeBytes(c, await f.readAsBytes());
+  await markReceivedMerged(f);
+  return msg;
+}
+
+/// حزمة وصلت بالواي فاي واندمجت/انتقلت: ما يرجع يطلع تنبيهها.
+Future<void> markReceivedMerged(File f) async {
   final prefs = await SharedPreferences.getInstance();
   final n = f.uri.pathSegments.last;
   await prefs.setStringList(_mergedKey, [...(prefs.getStringList(_mergedKey) ?? const []), '$n|${await f.length()}']);
-  return msg;
 }
 
 Future<String> uploadArchiveDrive(ArchiveCtx c) async {

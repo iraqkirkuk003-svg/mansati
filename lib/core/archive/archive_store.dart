@@ -274,8 +274,37 @@ class ArchiveStore {
       s.ownUnit = j['ownUnit'] ?? '';
       s.fileRefParts = j['fileRefParts'] ?? 2;
       s.extra.addAll((j['extra'] as Map<String, dynamic>?) ?? {});
+      s._localizePaths();
     }
     return s;
+  }
+
+  /// الأرشيف انسخ من جهاز ثاني (كيبل/هارد) بنظام ثاني: مسارات الصفحات والنماذج تتحول لفاصل هذا الجهاز
+  /// (الهاتف «/» والويندوز «\»)، حتى الصور والنماذج تنفتح وترتيب الملفات ما يتلخبط.
+  void _localizePaths() {
+    final sep = Platform.pathSeparator;
+    String fix(String p) => p.replaceAll(RegExp(r'[\\/]+'), sep);
+    for (final d in docs) {
+      for (var i = 0; i < d.pages.length; i++) {
+        d.pages[i] = fix(d.pages[i]);
+      }
+    }
+    for (final f in folders) {
+      if (f.template.file.isNotEmpty) f.template.file = fix(f.template.file);
+    }
+    for (final k in ['gradeTemplates', 'bookTemplates']) {
+      final m = extra[k];
+      if (m is! Map) continue;
+      for (final v in m.values) {
+        if (v is Map && v['file'] is String) v['file'] = fix(v['file'] as String);
+      }
+    }
+    final it = extra['indexTemplates'];
+    if (it is Map) {
+      for (final k in it.keys.toList()) {
+        if (it[k] is String) it[k] = fix(it[k] as String);
+      }
+    }
   }
 
   /// يحفظ بأمان: ملف مؤقت ثم استبدال، ونسخة من السابق (حتى انقطاع الكهرباء ما يتلف الأرشيف).

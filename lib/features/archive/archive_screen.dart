@@ -7,12 +7,14 @@ import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
+import '../../core/archive/archive_transfer.dart' show archiveFolderName;
 import '../../core/archive/folder_refs.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
+import 'archive_transfer_ui.dart';
 import 'device_folder.dart';
 import 'folder_refs_ui.dart';
 import 'folder_rename_ui.dart';
@@ -122,6 +124,60 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     );
   }
 
+  /// مكان الأرشيف الثابت بهذا الجهاز: المستندات ← «الأرشفة والترحيل» (بالهاتف بإذن الملفات، وبدونه داخل البرنامج).
+  Future<String> _fixedRoot() async {
+    var info = await DeviceFolder.info();
+    if (info != null && !info.granted && mounted) {
+      await _deviceFolderPermission();
+      info = await DeviceFolder.info();
+    }
+    if (info != null && info.granted) return '${info.docs}${Platform.pathSeparator}$archiveFolderName';
+    return ArchiveCtx.defaultRoot();
+  }
+
+  Future<bool> _filesAccess() async {
+    var info = await DeviceFolder.info();
+    if (info == null || info.granted) return true;
+    if (!mounted) return false;
+    await _deviceFolderPermission();
+    info = await DeviceFolder.info();
+    if (info == null || !info.granted) {
+      _snack('بدون إذن الملفات ما يكدر يدوّر على المجلد المنسوخ');
+      return false;
+    }
+    return true;
+  }
+
+  /// نقل الأرشيف من جهاز ثاني لهذا الجهاز (بمقارنة قبل أي تغيير).
+  Future<void> _moveIn() async {
+    final root = _ctx == null ? await _fixedRoot() : _ctx!.store.root.path;
+    if (!mounted) return;
+    final c = await receiveArchive(context, current: _ctx, fixedRoot: root, ensureFilesAccess: _filesAccess);
+    if (c == null || !mounted) return;
+    setState(() {
+      _ctx = c;
+      _yearId = c.store.years.isNotEmpty ? c.store.years.first.id : null;
+    });
+    _checkReceived();
+  }
+
+  /// نقل الأرشيف من هذا الجهاز لجهاز ثاني (وبعد التأكد: مسحه من هنا إذا تريد).
+  Future<void> _moveOut() async {
+    final c = _ctx;
+    if (c == null) return;
+    final gone = await sendArchive(context, c);
+    if (!mounted) return;
+    if (gone) {
+      setState(() {
+        _ctx = null;
+        _yearId = null;
+      });
+      _snack('انمسح الأرشيف من هذا الجهاز. بالجهاز الجديد كمّل شغلك.');
+    } else {
+      setState(() {});
+    }
+  }
+
   Future<void> _openOld() async {
     final f = await _findOld(ask: true);
     if (f == null || !mounted) return;
@@ -152,8 +208,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             ListTile(
               key: const Key('archive_root_device'),
               leading: const Icon(Icons.create_new_folder_rounded),
-              title: const Text('مجلد عمل بالجهاز (تسمّيه أنت)'),
-              subtitle: Text(Platform.isAndroid ? 'يبين بمدير الملفات: المستندات ← اسم المجلد' : 'بالمستندات: ${dev.docs}', maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: const Text('مجلد «$archiveFolderName» بالجهاز'),
+              subtitle: Text(Platform.isAndroid ? 'يبين بمدير الملفات: المستندات ← $archiveFolderName' : 'بالمستندات: ${dev.docs}', maxLines: 2, overflow: TextOverflow.ellipsis),
               onTap: () => Navigator.pop(ctx, '__device__'),
             ),
           ListTile(
@@ -198,15 +254,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         return null;
       }
     }
-    if (!mounted) return null;
-    final raw = await _ask('اسم مجلد العمل', label: 'مثل: أرشيف الادارة', initial: 'الأرشفة والترحيل');
-    if (raw == null) return null;
-    final name = safeFolderName(raw);
-    if (name.isEmpty) {
-      _snack('اكتب اسم للمجلد');
-      return null;
-    }
-    return '${info.docs}${Platform.pathSeparator}$name';
+    // اسم المجلد الرئيسي ثابت بكل جهاز، حتى البرنامج يلگاه وحده بعد النقل لجهاز ثاني
+    return '${info.docs}${Platform.pathSeparator}$archiveFolderName';
   }
 
   /// إذن «إدارة كل الملفات» بالهاتف (مرة وحدة): يرجع true إذا المستخدم راح للإعدادات ورجع.
@@ -404,6 +453,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
               if (v == 'root') await _chooseRoot();
+              if (v == 'move_out') await _moveOut();
+              if (v == 'move_in') await _moveIn();
               if (v == 'forms_delete' && year != null) {
                 await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => FormsDeleteScreen(ctx: c, yearId: year.id)));
               }
@@ -426,6 +477,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                     child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو تفريغ النماذج'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_move_out'),
+                  value: 'move_out',
+                  child: ListTile(leading: Icon(Icons.move_up_rounded), title: Text('نقل لجهاز ثاني'), subtitle: Text('هاتف أو لابتوب جديد'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_move_in'),
+                  value: 'move_in',
+                  child: ListTile(leading: Icon(Icons.move_down_rounded), title: Text('نقل من جهاز ثاني'), subtitle: Text('بمقارنة قبل أي تغيير'))),
               const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
             ],
           ),
@@ -612,6 +671,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   icon: const Icon(Icons.folder_rounded),
                   label: const Text('اختار مكان الأرشيف'),
                   onPressed: _chooseRoot,
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  key: const Key('archive_move_in'),
+                  icon: const Icon(Icons.move_down_rounded),
+                  label: const Text('نقل أرشيفي من جهاز ثاني'),
+                  onPressed: _moveIn,
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(

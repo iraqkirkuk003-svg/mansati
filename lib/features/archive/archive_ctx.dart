@@ -23,6 +23,12 @@ class ArchiveCtx {
 
   static ArchiveCtx? get current => _current;
 
+  /// بعد نقل الأرشيف لجهاز ثاني ومسحه من هذا: البرنامج ينسى مكانه (يرجع لشاشة البداية).
+  static Future<void> forget() async {
+    _current = null;
+    await (await SharedPreferences.getInstance()).remove(_key);
+  }
+
   /// مجلد الأرشيف المحفوظ (null = ما انختار بعد).
   static Future<String?> savedRoot() async => (await SharedPreferences.getInstance()).getString(_key);
 

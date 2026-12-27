@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
+import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -33,7 +34,7 @@ Future<Uint8List> exportArchiveZip(ArchiveStore s) async {
   await for (final e in s.root.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
-    if (rel.endsWith('.tmp') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
+    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
     out.add(ArchiveFile.bytes(zipPath(rel), await e.readAsBytes()));
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
@@ -132,12 +133,18 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
       await s.dir(s.folderPath(s.folders.last)).create(recursive: true);
     }
   }
-  // الوثائق: بالمعرّف
+  // الوثائق: بالمعرّف، أو نفس الكتاب (النوع + الرقم + التاريخ بنفس السنة) إذا انكتب بالجهازين، حتى ما يتكرر.
+  // المطابقة بنفس دالة المقارنة ([matchLocalDoc]) حتى الي تشوفه بالمقارنة هو الي يصير بالضبط.
+  final before = {for (final l in s.docs) l.id};
+  final matched = <String>{};
   for (final x in (j['docs'] as List? ?? [])) {
     final d = ArchiveDoc.fromJson(Map<String, dynamic>.from(x));
     final fid = folderMap[d.folderId] ?? d.folderId;
-    if (!s.folders.any((f) => f.id == fid)) continue;
-    final local = s.docs.where((l) => l.id == d.id).firstOrNull;
+    final folder = s.folders.where((f) => f.id == fid).firstOrNull;
+    if (folder == null) continue;
+    final yid = s.sections.where((sc) => sc.id == folder.sectionId).firstOrNull?.yearId;
+    final local = matchLocalDoc(s, d, yid, usedIds: matched, among: before);
+    if (local != null) matched.add(local.id);
     final incomingPages = [...d.pages];
     if (local == null) {
       d.folderId = fid;
@@ -150,12 +157,11 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
       rep.changedFolders.add(s.folderOf(d));
       continue;
     }
-    // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد)
-    final localAt = local.deletedAt ?? local.approvedAt ?? local.createdAt;
-    final inAt = d.deletedAt ?? d.approvedAt ?? d.createdAt;
-    final newer = (d.status == DocStatus.approved && local.status == DocStatus.pending) || inAt.isAfter(localAt);
-    if (!newer) continue;
-    final before = s.folderOf(local);
+    // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد).
+    // ماكو فرق بالحقول = مطابقة (نفس حكم المقارنة [planMerge])، ما تتغير.
+    if (!incomingNewer(local, d)) continue;
+    if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number).isEmpty) continue;
+    final was = s.folderOf(local);
     local
       ..kind = d.kind
       ..number = d.number
@@ -181,7 +187,7 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
     }
     rep.updated++;
     rep.changedFolders
-      ..add(before)
+      ..add(was)
       ..add(s.folderOf(local));
   }
   // المرجع
@@ -264,6 +270,47 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
     it[x.key] = rel;
   }
   e['indexTemplates'] = it;
+  // نماذج سجل أرقام الكتب (الصادرة/الواردة): الناقص ينجاب وياه ملفه
+  final bt = Map<String, dynamic>.from(e['bookTemplates'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['bookTemplates'] as Map? ?? {}).entries) {
+    if (bt.containsKey(x.key)) continue;
+    final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
+    final rel = localPath(m.file);
+    await write(rel, entry(m.file));
+    m.file = rel;
+    bt[x.key] = m.toJson();
+  }
+  e['bookTemplates'] = bt;
+  // مرجع الأضابير: لكل قسم، الاضابير الناقصة (برقمها) تنضاف، والموجودة تبقى باسمها هنا
+  final refs = Map<String, dynamic>.from(e['folderRefs'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['folderRefs'] as Map? ?? {}).entries) {
+    if (x.value is! List) continue;
+    final key = refs.keys.where((k) => arabicKey(k) == arabicKey(x.key)).firstOrNull ?? x.key;
+    final list = [...(refs[key] as List? ?? const [])];
+    final have = {for (final r in list) if (r is Map) numberKey('${r['number'] ?? ''}')};
+    for (final r in x.value as List) {
+      if (r is! Map) continue;
+      if (have.add(numberKey('${r['number'] ?? ''}'))) list.add({'name': '${r['name'] ?? ''}', 'number': '${r['number'] ?? ''}'});
+    }
+    refs[key] = list;
+  }
+  e['folderRefs'] = refs;
+  // رموز وحدتي: اتحاد
+  final codes = [for (final c in (e['ownCodes'] as List? ?? const [])) '$c'];
+  for (final c in (inc['ownCodes'] as List? ?? const [])) {
+    if (!codes.any((o) => arabicKey(o) == arabicKey('$c'))) codes.add('$c');
+  }
+  e['ownCodes'] = codes;
+  // تعلّم القارئ: تصحيحات الذكاء، الكلمات، وتصليح الكلمات (الموجود هنا يغلب)
+  final fixes = [...(e['aiFixes'] as List? ?? const [])];
+  final fk = {for (final f in fixes) if (f is Map) '${f['k']}|${f['f']}|${arabicKey('${f['r']}')}'};
+  for (final f in (inc['aiFixes'] as List? ?? const [])) {
+    if (f is Map && fk.add('${f['k']}|${f['f']}|${arabicKey('${f['r']}')}')) fixes.add(f);
+  }
+  e['aiFixes'] = fixes.length > aiFixesKept ? fixes.sublist(fixes.length - aiFixesKept) : fixes;
+  final vocab = {for (final w in (e['vocab'] as List? ?? const [])) '$w', for (final w in (inc['vocab'] as List? ?? const [])) '$w'};
+  e['vocab'] = (vocab.toList()..sort()).take(5000).toList();
+  e['wordFix'] = {...Map<String, dynamic>.from(inc['wordFix'] as Map? ?? {}), ...Map<String, dynamic>.from(e['wordFix'] as Map? ?? {})};
   if ((e['formation'] as String? ?? '').isEmpty && inc['formation'] != null) e['formation'] = inc['formation'];
   e['lastGrade'] ??= inc['lastGrade'];
 }
