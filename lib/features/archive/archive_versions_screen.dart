@@ -29,7 +29,10 @@ Uint8List? versionEntry(ArchiveStore s, ArchiveMirror m, String rel) {
     final got = here.existsSync() ? ZipBox.readSync(here, e) : null;
     if (got != null) return got;
     final mz = m.findAny(z);
-    return mz == null ? null : ZipBox.readSync(mz, e);
+    final fromCopy = mz == null ? null : ZipBox.readSync(mz, e);
+    if (fromCopy != null) return fromCopy;
+    // الصورة طلعت من الـ zip (حذف نهائي، أو الكتاب تغيّر): الي انحفظ منها بآخر 30 يوم
+    return m.findZipEntry(z, e)?.readAsBytesSync();
   }
   final f = find(rel);
   return f?.readAsBytesSync();

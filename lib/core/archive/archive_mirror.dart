@@ -100,11 +100,14 @@ class ArchiveMirror {
     }
     final man = await _readManifest();
     var copied = 0, removed = 0;
+    final day = (now ?? DateTime.now()).toIso8601String().substring(0, 10);
     for (final e in cur.entries) {
       final m = man[e.key];
       final dst = File('${files.path}$_sep${e.key}');
       if (m != null && m == e.value && await dst.exists()) continue;
       try {
+        // zip الكتب تغيّر: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
+        if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, File('${root.path}$_sep${e.key}'), e.key, day);
         await _guarded(() => _atomicCopy(File('${root.path}$_sep${e.key}'), dst));
         copied++;
       } catch (_) {
@@ -113,7 +116,6 @@ class ArchiveMirror {
       }
     }
     // الي انمسح بالبرنامج من مجلد الجهاز يطلع من النسخة (حتى ما يرجع بالغلط)، ويبقى 30 يوم بـ deleted
-    final day = (now ?? DateTime.now()).toIso8601String().substring(0, 10);
     for (final rel in man.keys) {
       if (cur.containsKey(rel)) continue;
       final f = File('${files.path}$_sep$rel');
@@ -160,6 +162,34 @@ class ArchiveMirror {
         } catch (_) {}
       }
     }
+  }
+
+  Future<void> _keepRemovedEntries(File oldCopy, File now, String rel, String day) async {
+    try {
+      final have = {for (final x in await ZipBox.list(now)) x.name};
+      for (final x in await ZipBox.list(oldCopy)) {
+        if (have.contains(x.name)) continue;
+        final data = await ZipBox.read(oldCopy, x.name);
+        if (data == null) continue;
+        final keep = File('${deleted.path}$_sep$day$_sep$rel.entries$_sep${x.name.replaceAll('/', _sep)}');
+        await keep.parent.create(recursive: true);
+        await keep.writeAsBytes(data, flush: true);
+      }
+    } catch (_) {
+      // zip ما ينقرا: ما يوقف التزامن
+    }
+  }
+
+  /// صورة كانت داخل zip الكتب [zipRel] باسم [entry]: من النسخة، أو الي طلعت منه بآخر 30 يوم.
+  File? findZipEntry(String zipRel, String entry) {
+    final z = zipRel.replaceAll(RegExp(r'[\\/]+'), _sep);
+    if (!deleted.existsSync()) return null;
+    final days = [for (final e in deleted.listSync()) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
+    for (final d in days) {
+      final g = File('$d$_sep$z.entries$_sep${entry.replaceAll('/', _sep)}');
+      if (g.existsSync()) return g;
+    }
+    return null;
   }
 
   Future<void> _purgeDeleted(DateTime now) async {
