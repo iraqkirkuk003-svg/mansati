@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/archive_transfer.dart' show archiveFolderName;
 import 'package:nexa/core/archive/folder_refs.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
