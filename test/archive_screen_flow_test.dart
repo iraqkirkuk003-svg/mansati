@@ -31,6 +31,9 @@ void main() {
 
   bool has(Finder f) => f.evaluate().isNotEmpty;
 
+  /// كل النصوص الظاهرة (للتشخيص إذا الخطوة فشلت).
+  String screen() => [for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText() ?? ''].join(' ‖ ');
+
   /// أرشيف وهمي بمجلد [root]: سنة، قسم، اضبارة، وكتاب معتمد بصورة.
   Future<String> make(String root) async {
     final s = await ArchiveStore.open(Directory(root));
@@ -45,7 +48,7 @@ void main() {
   Future<void> openScreen(WidgetTester t) async {
     await t.pumpWidget(const MaterialApp(home: ArchiveScreen()));
     await until(t, () => has(find.byKey(const Key('archive_year_2026'))));
-    expect(find.byKey(const Key('archive_year_2026')), findsOneWidget, reason: 'الأرشيف انفتح');
+    expect(find.byKey(const Key('archive_year_2026')), findsOneWidget, reason: 'الأرشيف انفتح: ${screen()}');
   }
 
   testWidgets('«توحيد اسم المجلد»: «أرشيف نيكسا» يصير «الأرشفة والترحيل» ويه كل شغله، والبرنامج يتذكر المكان', (t) async {
@@ -61,7 +64,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('archive_menu_unify')), findsOneWidget, reason: 'الاسم مو الثابت: الزر يبين');
     await t.tap(find.byKey(const Key('archive_menu_unify')));
-    await t.pumpAndSettle();
+    await until(t, () => has(find.byKey(const Key('archive_unify_go'))));
+    expect(find.byKey(const Key('archive_unify_go')), findsOneWidget, reason: 'نافذة التوحيد: ${screen()}');
     await t.tap(find.byKey(const Key('archive_unify_go')));
     final target = '${docs.path}$sep$archiveFolderName';
     await until(t, () => ArchiveCtx.current?.store.root.path == target && has(find.byKey(const Key('archive_year_2026'))));

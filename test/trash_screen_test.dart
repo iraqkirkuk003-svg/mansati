@@ -63,7 +63,10 @@ void main() {
     final s = c.store;
     expect(a.isDeleted, isFalse);
     expect(s.approvedOf(f).map((d) => d.number), ['2', '1'], reason: 'رجع بآخر التسلسل مرة وحدة');
-    // الحذف النهائي بتأكيد
+    // الحذف النهائي بتأكيد (بعد ما يخلص الاسترجاع: الأزرار ترجع تشتغل)
+    IconButton purgeBtn() => t.widget<IconButton>(find.byKey(Key('trash_purge_${b.id}')));
+    await until(t, () => purgeBtn().onPressed != null);
+    expect(purgeBtn().onPressed, isNotNull, reason: 'الأزرار مقفولة وقت العملية بس');
     final ref = b.pages.single;
     await t.tap(find.byKey(Key('trash_purge_${b.id}')));
     await t.pumpAndSettle();
