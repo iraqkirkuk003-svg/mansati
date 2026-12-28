@@ -584,15 +584,17 @@ void main() {
     }
     final origBytes = File('${scanDir.path}/تم نقلها لنيكسا/scan_0002.png').readAsBytesSync();
     expect(await store2.pageBytes(scanned.pages.first), origBytes, reason: 'الأصل هو الي علّمت عليه');
-    // بعد الاعتماد: داخل zip نوعه وصنفه بالاضبارة، بمجلد برقم الأصل، والمرفق باسم رقمه
+    // بعد الاعتماد: داخل مجلد الكتب المصورة لنوعه وصنفه بالاضبارة، بمجلد برقم الأصل، والمرفق باسم رقمه
     await store2.updateDoc(scanned, number: '٧٧٧', date: '2026/12/01', subject: 'كتاب السكنر', unit: 'جهة تجريبية');
     scanned.doubts.clear();
     store2.approve(scanned);
     await ArchiveCtx.current!.commit(registers: [store2.folderOf(scanned)]);
-    expect(scanned.pages.first, endsWith('.zip::٧٧٧/٧٧٧.png'));
-    expect(scanned.pages[1], endsWith('.zip::٧٧٧/١.png'), reason: 'المرفق باسم رقمه');
+    final psep = Platform.pathSeparator;
+    expect(scanned.pages.first, endsWith('صنف ج$psep٧٧٧$psep٧٧٧.png'), reason: 'بمجلد الكتب المصورة (مو zip)');
+    expect(scanned.pages[1], endsWith('صنف ج$psep٧٧٧$psep١.png'), reason: 'المرفق باسم رقمه');
+    expect(File("${store2.root.path}$psep${scanned.pages.first}").existsSync(), isTrue);
     expect(await store2.pageBytes(scanned.pages.first), origBytes);
-    step('archive: photos zip ok');
+    step('archive: photos folder ok');
     expect(File('${scanDir.path}/scan_0001.png').existsSync(), isFalse, reason: 'انتقلت من مجلد السكنر');
     expect(File('${scanDir.path}/تم نقلها لنيكسا/scan_0001.png').existsSync(), isTrue, reason: 'ما انمسحت');
     expect(find.byKey(const Key('scanner_waiting')), findsOneWidget, reason: 'يكمل يستقبل الكتاب الجاي');

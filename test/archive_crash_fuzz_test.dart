@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/zip_box.dart';
+import 'helpers/photo_dirs.dart';
 
 /// محاكاة إطفاء الجهاز بنص الحفظ: ٣٠٠ عملية عشوائية (إضافة، اعتماد، رقم، صنف، نوع، نقل، حذف/استرجاع،
 /// حذف نهائي، مرفق، تغيير اسم اضبارة)، وبكل حفظ احتمال انقطاع بأي مرحلة (بعد نقل الصور لـ zip، بعد حفظ
@@ -51,11 +52,11 @@ void main() {
           expect(refs.add(p), isTrue, reason: '$at: صورتين بنفس المكان $p');
           final b = await s.pageBytes(p);
           expect(b, isNotNull, reason: '$at: صورة ناقصة $p');
-          if (ArchiveStore.isZipRef(p)) {
-            final (z, e) = ArchiveStore.splitZipRef(p);
-            inZips.putIfAbsent(z, () => {}).add(e);
-            expect(d.status == DocStatus.approved && !d.isDeleted, isTrue, reason: '$at: بالـ zip بس المعتمدة');
-            expect(z, s.photosZipOf(d), reason: '$at: zip نوعه وصنفه واضبارته');
+          final slot = ArchiveStore.photoSlot(p);
+          if (slot != null) {
+            inZips.putIfAbsent(slot.$1, () => {}).add(slot.$2);
+            expect(d.status == DocStatus.approved && !d.isDeleted, isTrue, reason: '$at: بمجلد الكتب بس المعتمدة');
+            expect(slot.$1, s.photosDirOf(d), reason: '$at: مجلد نوعه وصنفه واضبارته');
           }
         }
       }
@@ -65,11 +66,11 @@ void main() {
         for (final e in fd.listSync().whereType<File>()) {
           final name = e.uri.pathSegments.last;
           expect(name.endsWith('.nexa_tmp'), isFalse, reason: '$at: بقايا ملف مؤقت $name');
-          if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
-          expect(await ZipBox.verifyAll(e), greaterThanOrEqualTo(0), reason: '$at: zip سليم');
-          final names = {for (final x in await ZipBox.list(e)) x.name};
-          expect(names, inZips['${s.folderPath(f)}$sep$name'] ?? <String>{}, reason: '$at: محتوى $name');
         }
+      }
+      for (final e in photoDirContents(s).entries) {
+        expect(e.value.where((x) => x.endsWith('.nexa_tmp')), isEmpty, reason: '$at: بقايا ملف مؤقت');
+        expect(e.value, inZips[e.key] ?? <String>{}, reason: '$at: محتوى ${e.key}');
       }
     }
 

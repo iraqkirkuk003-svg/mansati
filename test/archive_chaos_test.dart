@@ -14,6 +14,7 @@ import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/photo_dirs.dart';
 
 /// فحص غير تقليدي: عمليات بنفس اللحظة، تخريب ملفات عشوائي، أسماء غريبة، ساعة ترجع لورا،
 /// ومقارنة الـ zip ويه مكتبة ثانية. كل البيانات وهمية.
@@ -46,21 +47,13 @@ void main() {
         final b = await s.pageBytes(p);
         expect(b, isNotNull, reason: '$at: صورة ناقصة $p');
         if (w != null) expect(b, w[i], reason: '$at: صورة غلط $p');
-        if (ArchiveStore.isZipRef(p)) {
-          final (z, e) = ArchiveStore.splitZipRef(p);
-          inZips.putIfAbsent(z, () => {}).add(e);
-        }
+        final slot = ArchiveStore.photoSlot(p);
+        if (slot != null) inZips.putIfAbsent(slot.$1, () => {}).add(slot.$2);
       }
     }
     if (!zips) return;
-    for (final f in s.folders) {
-      final fd = Directory('${s.root.path}$sep${s.folderPath(f)}');
-      if (!fd.existsSync()) continue;
-      for (final e in fd.listSync().whereType<File>()) {
-        final name = e.uri.pathSegments.last;
-        if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
-        expect({for (final x in await ZipBox.list(e)) x.name}, inZips['${s.folderPath(f)}$sep$name'] ?? <String>{}, reason: '$at: محتوى $name');
-      }
+    for (final e in photoDirContents(s).entries) {
+      expect(e.value, inZips[e.key] ?? <String>{}, reason: '$at: محتوى ${e.key}');
     }
   }
 

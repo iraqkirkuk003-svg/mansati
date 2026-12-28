@@ -40,12 +40,12 @@ void main() {
   test('ملف انمسح من مدير الملفات: يرجع وحده وقت الفتح، والبرنامج يگول شنو رجع', () async {
     final root = '${tmp.path}${sep}Documents$sep$archiveFolderName';
     final (c, d) = await make(root);
-    final zip = File('$root$sep${ArchiveStore.splitZipRef(d.pages.single).$1}');
-    expect(zip.existsSync(), isTrue);
+    final zip = File('$root$sep${d.pages.single}');
+    expect(zip.existsSync(), isTrue, reason: 'صورة الكتاب ملف عادي بمجلد الكتب');
     await c.mirror.stop();
     zip.deleteSync();
     final c2 = await ArchiveCtx.open(root);
-    expect(c2.restored.single, ArchiveStore.splitZipRef(d.pages.single).$1);
+    expect(c2.restored.single, d.pages.single);
     expect(await c2.store.pageBytes(c2.store.docs.single.pages.single), [4, 4, 4, 4]);
     await c2.mirror.stop();
   });
@@ -119,16 +119,18 @@ void main() {
     s.approve(b);
     await c.commit(registers: [f]);
     await c.mirror.stop();
-    // الضرر مثل النسخة السابقة: صفحتين بنفس الاسم، والـ zip بيه المرفق بس
+    // الضرر مثل النسخة السابقة (v0.3.90، الصور داخل zip): صفحتين بنفس الاسم، والـ zip بيه المرفق بس
     final db = File('$root$sep.nexa_archive${sep}archive.json');
     final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>..remove('check');
-    final z = ArchiveStore.splitZipRef(a.pages.first).$1;
+    final z = '${ArchiveStore.photoSlot(a.pages.first)!.$1}.zip';
     for (final d in (j['docs'] as List)) {
       final id = (d as Map)['id'];
       final base = id == a.id ? '١' : '١ (2)';
       d['pages'] = ['$z::$base/$base.jpg', '$z::$base/$base.jpg'];
     }
+    (j['extra'] as Map)['layoutV'] = 5; // نسخة قديمة: الصور داخل zip
     db.writeAsStringSync(jsonEncode(j));
+    Directory('$root$sep${ArchiveStore.photoSlot(a.pages.first)!.$1}').deleteSync(recursive: true);
     await ZipBox.update(File('$root$sep$z'), add: {'١/١.jpg': [2, 2], '١ (2)/١ (2).jpg': [4, 4]}, remove: {'١/مرفق ١.jpg', '١ (2)/مرفق ١.jpg'});
     // صورة أصل «a» موجودة بمحذوفات نسخة نيكسا (كانت جديدة قبل الاعتماد)
     final keep = File('${c.mirror.deleted.path}${sep}2026-12-27$sep.nexa_archive${sep}pending$sep${a.id}-0-abc123.jpg');
@@ -141,6 +143,10 @@ void main() {
     expect(a2.pages.toSet().length, 2);
     expect(c2.missingImages.map((d) => d.id), [b.id], reason: 'الثاني ما انلگت صورة أصله: يبين');
     expect([for (final p in b2.pages) await s2.pageBytes(p)], [[4, 4]]);
+    expect(s2.extra['layoutV'], 6);
+    for (final p in [...a2.pages, ...b2.pages]) {
+      expect(ArchiveStore.isZipRef(p), isFalse, reason: 'بعد الإصلاح تحولت لمجلد: $p');
+    }
     await c2.mirror.stop();
   });
 }

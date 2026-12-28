@@ -40,8 +40,6 @@ void main() {
     final big = folders.first;
     final mirror = ArchiveMirror(s.root, Directory('${base.path}${sep}mirror'), guard: s.exclusive);
     await timed('النسخة داخل نيكسا (أول مرة كاملة)', () => mirror.sync());
-    final zipRel = '${s.folderPath(big)}${sep}كتب مصورة صادرة صنف ج.zip';
-    final mirrorBefore = mirror.fileAt(zipRel).lengthSync();
     await timed('دفعة ١٠ كتب باضبارة كبيرة (اعتماد + حفظ)', () async {
       for (var i = 0; i < 10; i++) {
         final d = await s.addDoc(big, DocKind.outgoing, [imgs[i % 8]], number: '${9000 + i}', date: '2026/12/02', subject: 'دفعة', unit: 'جهة');
@@ -50,10 +48,10 @@ void main() {
       await s.save();
     });
     final r = await timed('النسخة داخل نيكسا بعد الدفعة', () => mirror.sync());
-    expect(r.copied, lessThan(10), reason: 'تنسخ الي تغيّر بس');
-    final grew = mirror.fileAt(zipRel).lengthSync() - mirrorBefore;
-    expect(grew, lessThan(10 * 40000 + 200000), reason: 'zip الاضبارة: الزيادة بس انضافت للنسخة');
-    expect(mirror.fileAt(zipRel).readAsBytesSync(), File('${s.root.path}$sep$zipRel').readAsBytesSync());
+    expect(r.copied, lessThan(20), reason: 'تنسخ الي تغيّر بس (صور الدفعة والبيانات والسجل)');
+    for (final d in s.approvedOf(big).where((d) => d.subject == 'دفعة')) {
+      expect(mirror.fileAt(d.pages.single).readAsBytesSync(), File('${s.root.path}$sep${d.pages.single}').readAsBytesSync());
+    }
     final one = s.approvedOf(big)[5];
     await timed('تغيير رقم كتاب بأرشيف كبير (حفظ)', () async {
       await s.updateDoc(one, number: '77777');

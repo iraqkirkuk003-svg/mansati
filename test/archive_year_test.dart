@@ -11,6 +11,7 @@ import 'package:nexa/core/archive/archive_mirror.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/photo_dirs.dart';
 
 /// سنة شغل كاملة (٣٦٥ يوم) بيوم بيوم، مثل الدائرة: كل يوم كتب صادرة وواردة بصور ومرفقات، اعتماد،
 /// تصحيح أرقام، نقل، حذف واسترجاع، والبرنامج ينسكر وينفتح، ونسخة نيكسا تتزامن بتاريخ اليوم.
@@ -159,21 +160,16 @@ void main() {
             expect(await s.pageBytes(d.pages[i], heal: false), w[i], reason: 'يوم $day: صورة ${i + 1} لـ ${d.subject} (${d.pages[i]})');
           }
           for (final p in d.pages) {
-            if (ArchiveStore.isZipRef(p)) {
-              final (z, e) = ArchiveStore.splitZipRef(p);
-              expect(z, s.photosZipOf(d));
-              inZips.putIfAbsent(z, () => {}).add(e);
+            final slot = ArchiveStore.photoSlot(p);
+            if (slot != null) {
+              expect(slot.$1, s.photosDirOf(d));
+              inZips.putIfAbsent(slot.$1, () => {}).add(slot.$2);
             }
           }
         }
         expect(want.keys.toSet(), s.docs.map((d) => d.id).toSet(), reason: 'يوم $day: نفس الكتب');
-        for (final f in s.folders) {
-          final fd = Directory('${s.root.path}$sep${s.folderPath(f)}');
-          for (final e in fd.listSync().whereType<File>()) {
-            final name = e.uri.pathSegments.last;
-            if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
-            expect({for (final x in await ZipBox.list(e)) x.name}, inZips['${s.folderPath(f)}$sep$name'] ?? <String>{}, reason: 'يوم $day: محتوى $name');
-          }
+        for (final e in photoDirContents(s).entries) {
+          expect(e.value, inZips[e.key] ?? <String>{}, reason: 'يوم $day: محتوى ${e.key}');
         }
         // النسخ اليومية آخر ٣٠ يوم بس، والمحذوف من النسخة ما يبقى أكثر من ٣٠ يوم
         final vs = c.mirror.listVersions();

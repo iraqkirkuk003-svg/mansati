@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:nexa/core/archive/archive_cover.dart' show coverZipName;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/archive_transfer.dart' show archiveFolderName;
@@ -175,26 +176,27 @@ void main() {
           expect(await s.pageBytes(d.pages[i]), exp[i], reason: '$step: صورة ${i + 1} للكتاب ${d.number} (${d.pages[i]})');
         }
         if (!d.isDeleted && d.status == DocStatus.approved) {
-          final zip = s.photosZipOf(d);
+          final zip = s.photosDirOf(d);
           for (final p in d.pages) {
-            expect(p, startsWith('$zip${ArchiveStore.zipMark}'), reason: '$step: صورة ${d.number} داخل zip نوعها وصنفها باضبارتها');
+            expect(ArchiveStore.photoSlot(p)?.$1, zip, reason: '$step: صورة ${d.number} داخل مجلد نوعها وصنفها باضبارتها');
+            expect(File('${s.root.path}$sep$p').existsSync(), isTrue, reason: '$step: صورة ${d.number} ملف عادي');
           }
           if (d.pages.length > 1) {
-            final inner = [for (final p in d.pages) p.split(ArchiveStore.zipMark).last];
-            expect(inner.every((e) => e.contains('/')), isTrue, reason: '$step: كتاب ويه مرفقات = مجلد برقمه داخل الـ zip ($inner)');
+            final inner = [for (final p in d.pages) ArchiveStore.photoSlot(p)!.$2];
+            expect(inner.every((e) => e.contains('/')), isTrue, reason: '$step: كتاب ويه مرفقات = مجلد برقمه داخل مجلد الكتب ($inner)');
             expect(inner.map((e) => e.split('/').first).toSet().length, 1, reason: '$step: الأصل والمرفقات بنفس المجلد');
             expect(inner.toSet().length, inner.length, reason: '$step: كل صورة باسم خاص');
           }
         } else {
           for (final p in d.pages) {
-            expect(p.contains(ArchiveStore.zipMark), isFalse, reason: '$step: ${d.number} مو مرحّل: مو بزيب الاضبارة');
+            expect(ArchiveStore.photoSlot(p), isNull, reason: '$step: ${d.number} مو مرحّل: مو بمجلد كتب الاضبارة');
           }
         }
       }
       final books = bookRows(s);
       expect(s.folders.map((f) => s.folderPath(f)).toSet().length, s.folders.length, reason: '$step: كل اضبارة إلها مجلد خاص');
       for (final f in s.folders) {
-        // داخل مجلد الاضبارة: النموذج والـ zip بس
+        // داخل مجلد الاضبارة: النموذج ومجلدات الكتب المصورة (وواجهتها) بس
         final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
         expect(dir.existsSync(), isTrue, reason: '$step: مجلد ${f.name}');
         // كل سنة بمجلدها، وكل قسم بمجلده داخلها: ماكو تداخل
@@ -203,11 +205,11 @@ void main() {
         expect(s.folderPath(f).split(RegExp(r'[\\/]'))[1], safeName(s.sectionOf(f).name), reason: '$step: ${f.name} داخل مجلد قسمه');
         for (final e in dir.listSync()) {
           final name = e.path.split(sep).last;
-          expect(e is File && (name.endsWith('.xlsx') || name.endsWith('.docx') || ArchiveStore.photosZipPattern.hasMatch(name)), isTrue,
+          expect((e is File && (name.endsWith('.xlsx') || name.endsWith('.docx') || name == coverZipName)) || (e is Directory && ArchiveStore.photosDirPattern.hasMatch(name)), isTrue,
               reason: '$step: «$name» ما لازم يكون بمجلد الاضبارة ${f.name}');
         }
         for (final kind in DocKind.values) {
-          expect(File('${dir.path}$sep${ArchiveStore.photosZipName(kind, 'ج')}').existsSync(), isTrue, reason: '$step: zip ${kind.label} صنف ج بـ ${f.name}');
+          expect(Directory('${dir.path}$sep${ArchiveStore.photosDirName(kind, 'ج')}').existsSync(), isTrue, reason: '$step: مجلد ${kind.label} صنف ج بـ ${f.name}');
         }
         // سجل الترحيل = الكتب المرحّلة بنفس الترتيب
         final rows = regRows(s, f).where((r) => r.contains(marker)).toList();
@@ -365,8 +367,8 @@ void main() {
     await until(t, () => st().folders.any((f) => f.name == 'السجلات') && idle(), 'الاضبارة اليدوية');
     expect(numberKey(fol('50/2').number), numberKey('50/2'));
     await until(t, () => st().folders.every((f) => Directory('${st().root.path}$sep${st().folderPath(f)}').existsSync()), 'مجلد كل اضبارة بالقرص');
-    await until(t, () => File('${st().root.path}$sep${st().folderPath(fol('50/2'))}$sep${ArchiveStore.photosZipName(DocKind.incoming, 'ج')}').existsSync(),
-        'zip الاضبارة اليدوية');
+    await until(t, () => Directory('${st().root.path}$sep${st().folderPath(fol('50/2'))}$sep${ArchiveStore.photosDirName(DocKind.incoming, 'ج')}').existsSync(),
+        'مجلد كتب الاضبارة اليدوية');
     s = st();
     await checkAll(t, s, 'بعد الأضابير');
 

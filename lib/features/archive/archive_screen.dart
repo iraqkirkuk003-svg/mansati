@@ -107,7 +107,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           key: const Key('archive_missing_images'),
           title: const Text('كتب ناقصة صورة'),
           content: SingleChildScrollView(
-            child: Text('بالتحديث السابق، كتاب رقمه صغير ويه مرفقات، صورة الأصل ومرفقه أخذن نفس الاسم داخل الـ zip ووحدة راحت. '
+            child: Text('بالتحديث السابق، كتاب رقمه صغير ويه مرفقات، صورة الأصل ومرفقه أخذن نفس الاسم ووحدة راحت. '
                 'هذي الكتب ما لگيت صورتها الضايعة بنسخة نيكسا، فافتح كل كتاب واضغط «إضافة مرفق» وأضف صورته من جديد (من مجلد السكنر أو الصور):\n'
                 '${lines.join('\n')}${c.missingImages.length > 20 ? '\n… و${c.missingImages.length - 20} ثانية' : ''}'),
           ),

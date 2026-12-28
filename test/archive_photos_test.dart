@@ -10,6 +10,16 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 
 /// الكتب المصورة داخل zip لكل نوع وصنف بالاضبارة، والنسخة المتزامنة داخل نيكسا (بيانات اختبار فقط).
+/// ملفات مجلد (مع المجلدات الفرعية) بأسماء «٨١٢/١.jpg».
+Set<String> filesIn(String abs) {
+  final d = Directory(abs);
+  if (!d.existsSync()) return {};
+  return {
+    for (final e in d.listSync(recursive: true).whereType<File>())
+      e.path.substring(d.path.length).replaceFirst(RegExp(r'^[\\/]+'), '').replaceAll(RegExp(r'[\\/]+'), '/'),
+  };
+}
+
 void main() {
   late Directory tmp;
   final sep = Platform.pathSeparator;
@@ -153,7 +163,7 @@ void main() {
   });
 
   group('الكتب المصورة بالاضبارة', () {
-    test('داخل الاضبارة: نموذج الترحيل وزيبين صنف ج بس؛ صنف جديد إله نموذج ينسوي زيبينه ونموذجه بكل الاضابير', () async {
+    test('داخل الاضبارة: نموذج الترحيل ومجلدين صنف ج بس؛ صنف جديد إله نموذج ينسوي مجلديه ونموذجه بكل الاضابير', () async {
       final (s, f) = await fresh();
       final g = s.addFolder(s.sectionOf(f).id, 'الإجازات', '45/3');
       await approved(s, f, DocKind.outgoing, '812', [img('a.jpg', [1])]);
@@ -164,8 +174,9 @@ void main() {
       }
       List<String> inside(ArchiveFolder x) =>
           [for (final e in Directory('${s.root.path}$sep${s.folderPath(x)}').listSync()) e.uri.pathSegments.where((p) => p.isNotEmpty).last]..sort();
-      expect(inside(f), ['اضبارة التعاميم ٤٥-٢.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip']);
-      expect(inside(g), ['اضبارة الإجازات ٤٥-٣.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip'], reason: 'حتى الفارغة');
+      expect(inside(f), ['اضبارة التعاميم ٤٥-٢.xlsx', 'كتب مصورة صادرة صنف ج', 'كتب مصورة واردة صنف ج']);
+      expect(inside(g), ['اضبارة الإجازات ٤٥-٣.xlsx', 'كتب مصورة صادرة صنف ج', 'كتب مصورة واردة صنف ج'], reason: 'حتى الفارغة');
+      expect(Directory('${s.root.path}$sep${s.folderPath(g)}${sep}كتب مصورة صادرة صنف ج').existsSync(), isTrue, reason: 'مجلد مو zip');
       // نموذج صنف أ انضاف: بكل الاضابير نموذجه وزيبينه، يمّ ج
       final tpl = defaultTemplate();
       await attachGradeTemplate(s, 'أ', 'نموذج صنف أ.xlsx', tpl, defaultTemplateMap('نموذج صنف أ.xlsx'));
@@ -175,13 +186,13 @@ void main() {
       for (final x in [f, g]) {
         final n = inside(x);
         expect(n.where((e) => e.startsWith('كتب مصورة')).toSet(),
-            {'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip', 'كتب مصورة صادرة صنف أ.zip', 'كتب مصورة واردة صنف أ.zip'});
+            {'كتب مصورة صادرة صنف ج', 'كتب مصورة واردة صنف ج', 'كتب مصورة صادرة صنف أ', 'كتب مصورة واردة صنف أ'});
         expect(n.where((e) => e.endsWith('.xlsx')).length, 2, reason: 'نموذج لكل صنف');
         expect(n.where((e) => e.endsWith('.xlsx')).any((e) => e.contains('صنف أ')), isTrue);
       }
     });
 
-    test('عدة كتب ويه مرفقات وبدون: كل كتاب ويه مرفقاته بمجلد برقم الأصل داخل zip نوعه، والبدون مرفق ملف برقمه', () async {
+    test('عدة كتب ويه مرفقات وبدون: كل كتاب ويه مرفقاته بمجلد برقم الأصل داخل مجلد نوعه، والبدون مرفق ملف برقمه', () async {
       final (s, f) = await fresh();
       final a = await approved(s, f, DocKind.outgoing, '812', [img('1.jpg', [1]), img('2.jpg', [2]), img('3.jpg', [3])]);
       final b = await approved(s, f, DocKind.outgoing, '813', [img('4.jpg', [4]), img('5.jpg', [5])]);
@@ -193,20 +204,19 @@ void main() {
       await s.addAttachments(c, [img('10.jpg', [10])]);
       await s.save();
       final fd = '${s.root.path}$sep${s.folderPath(f)}';
-      final out = {for (final x in await ZipBox.list(File('$fd${sep}كتب مصورة صادرة صنف ج.zip'))) x.name};
-      final inc = {for (final x in await ZipBox.list(File('$fd${sep}كتب مصورة واردة صنف ج.zip'))) x.name};
+      final out = filesIn('$fd${sep}كتب مصورة صادرة صنف ج');
+      final inc = filesIn('$fd${sep}كتب مصورة واردة صنف ج');
       expect(out, {'٨١٢/٨١٢.jpg', '٨١٢/١.jpg', '٨١٢/٢.jpg', '٨١٣/٨١٣.jpg', '٨١٣/١.jpg', '٨١٤/٨١٤.jpg', '٨١٤/١.jpg'});
       expect(inc, {'٨١٢/٨١٢.jpg', '٨١٢/١.jpg', '٩٠٠.jpg'});
       final want = {a: [1, 2, 3], b: [4, 5], c: [6, 10], d: [7, 8], e: [9]};
       for (final x in want.entries) {
         expect([for (final p in x.key.pages) (await s.pageBytes(p))!.single], x.value, reason: 'كتاب ${x.key.number}: كل صورة بمكانها الصحيح');
       }
-      // الصور داخل الـ zip تنفتح بأي برنامج zip (مدير الملفات) بنفس الأسماء والمجلدات
-      final other = ZipDecoder().decodeBytes(File('$fd${sep}كتب مصورة صادرة صنف ج.zip').readAsBytesSync());
-      expect(other.findFile('٨١٣/١.jpg')!.readBytes(), [5]);
-      // التطبيق يفتح الصورة للعرض (نسخة مؤقتة)
+      // الصور ملفات عادية تنفتح من مدير الملفات بنفس الأسماء والمجلدات
+      expect(File('$fd${sep}كتب مصورة صادرة صنف ج$sep٨١٣$sep١.jpg').readAsBytesSync(), [5]);
       final shown = await s.pageFile(b.pages[1]);
       expect(shown.readAsBytesSync(), [5]);
+      expect(Directory(fd).listSync().whereType<File>().where((x) => x.path.endsWith('.zip')), isEmpty, reason: 'ماكو zip');
     });
 
     test('كتاب رقمه صغير ويه مرفقات بقدر رقمه: الأصل والمرفق ما ياخذون نفس الاسم («مرفق ٢»)', () async {
@@ -214,9 +224,9 @@ void main() {
       final one = await approved(s, f, DocKind.outgoing, '1', [img('o1.jpg', [11]), img('a1.jpg', [12])]);
       final two = await approved(s, f, DocKind.outgoing, '2', [img('o2.jpg', [21]), img('a21.jpg', [22]), img('a22.jpg', [23])]);
       await s.save();
-      final z = '${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip';
-      expect(one.pages, ['$z::١/١.jpg', '$z::١/مرفق ١.jpg']);
-      expect(two.pages, ['$z::٢/٢.jpg', '$z::٢/١.jpg', '$z::٢/مرفق ٢.jpg']);
+      final z = '${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج';
+      expect(one.pages, ['$z$sep١$sep١.jpg', '$z$sep١${sep}مرفق ١.jpg']);
+      expect(two.pages, ['$z$sep٢$sep٢.jpg', '$z$sep٢$sep١.jpg', '$z$sep٢${sep}مرفق ٢.jpg']);
       expect([for (final p in one.pages) (await s.pageBytes(p))!.single], [11, 12]);
       expect([for (final p in two.pages) (await s.pageBytes(p))!.single], [21, 22, 23]);
     });
@@ -226,19 +236,22 @@ void main() {
       final a = await approved(s, f, DocKind.outgoing, '1', [img('x.jpg', [1]), img('y.jpg', [2])]);
       final b = await approved(s, f, DocKind.incoming, '2', [img('p.jpg', [3]), img('q.jpg', [4]), img('r.jpg', [5])]);
       await s.save();
-      // نسوي الضرر مثل النسخة السابقة: الصفحتين بنفس الاسم، والـ zip بيه آخر وحدة بس
-      final za = ArchiveStore.splitZipRef(a.pages[0]).$1, zb = ArchiveStore.splitZipRef(b.pages[0]).$1;
-      await ZipBox.update(File('${s.root.path}$sep$za'), add: {'١/١.jpg': [2]}, remove: {'١/مرفق ١.jpg'});
-      await ZipBox.update(File('${s.root.path}$sep$zb'), add: {'٢/٢.jpg': [5]}, remove: {'٢/مرفق ٢.jpg'});
+      // نسوي الضرر مثل النسخة السابقة: الصفحتين بنفس الاسم، والمجلد بيه آخر وحدة بس
+      final za = ArchiveStore.photoSlot(a.pages[0])!.$1, zb = ArchiveStore.photoSlot(b.pages[0])!.$1;
+      final ra = '${s.root.path}$sep$za', rb = '${s.root.path}$sep$zb';
+      File('$ra$sep١$sep١.jpg').writeAsBytesSync([2]);
+      File('$ra$sep١${sep}مرفق ١.jpg').deleteSync();
+      File('$rb$sep٢$sep٢.jpg').writeAsBytesSync([5]);
+      File('$rb$sep٢${sep}مرفق ٢.jpg').deleteSync();
       a.pages
         ..clear()
-        ..addAll(['$za::١/١.jpg', '$za::١/١.jpg']);
+        ..addAll(['$za$sep١$sep١.jpg', '$za$sep١$sep١.jpg']);
       b.pages
         ..clear()
-        ..addAll(['$zb::٢/٢.jpg', '$zb::٢/١.jpg', '$zb::٢/٢.jpg']);
+        ..addAll(['$zb$sep٢$sep٢.jpg', '$zb$sep٢$sep١.jpg', '$zb$sep٢$sep٢.jpg']);
       // الحفظ ما يلمس الصفحات المكررة (ما ينسخ الصورة الباقية مرتين)
       await s.save();
-      expect(a.pages, ['$za::١/١.jpg', '$za::١/١.jpg']);
+      expect(a.pages, ['$za$sep١$sep١.jpg', '$za$sep١$sep١.jpg']);
       // الإصلاح: صورة أصل «١» انلگت (بنسخة نيكسا)، وصورة أصل «٢» ما انلگت
       final hurt = await s.repairDuplicatePages((d, i) async => d.id == a.id && i == 0 ? [1] : null);
       await s.save();
@@ -249,34 +262,33 @@ void main() {
       expect(b.pages.toSet().length, b.pages.length);
     });
 
-    test('تغيير الصنف أو النوع ينقل الكتاب لـ zip الصحيح، والحذف للسلة، والاسترجاع يرجعه', () async {
+    test('تغيير الصنف أو النوع ينقل الكتاب لمجلده الصحيح، والحذف للسلة، والاسترجاع يرجعه', () async {
       final (s, f) = await fresh();
       final d = await approved(s, f, DocKind.outgoing, '77', [img('a.jpg', [1, 1]), img('b.jpg', [2, 2])]);
       await s.save();
       final fd = s.folderPath(f);
-      expect(d.pages.first, '$fd${sep}كتب مصورة صادرة صنف ج.zip::٧٧/٧٧.jpg');
+      expect(d.pages.first, '$fd${sep}كتب مصورة صادرة صنف ج$sep٧٧$sep٧٧.jpg');
       s.setGrade(d, 'ب');
       await s.save();
-      expect(d.pages.first, '$fd${sep}كتب مصورة صادرة صنف ب.zip::٧٧/٧٧.jpg');
-      expect(await ZipBox.list(File('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ج.zip')), isEmpty);
+      expect(d.pages.first, '$fd${sep}كتب مصورة صادرة صنف ب$sep٧٧$sep٧٧.jpg');
+      expect(filesIn('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ج'), isEmpty);
+      expect(Directory('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ج').existsSync(), isTrue, reason: 'صنف ج يبقى (فارغ)');
       await s.updateDoc(d, kind: DocKind.incoming);
       await s.save();
-      expect(d.pages.first, '$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/٧٧.jpg');
-      expect(await ZipBox.list(File('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ب.zip')), isEmpty,
-          reason: 'صنف ب بيه كتب: زيبينه يبقون (الصادر فرغ)');
+      expect(d.pages.first, '$fd${sep}كتب مصورة واردة صنف ب$sep٧٧$sep٧٧.jpg');
+      expect(filesIn('${s.root.path}$sep$fd${sep}كتب مصورة صادرة صنف ب'), isEmpty, reason: 'الصادر فرغ');
       s.trash(d);
       await s.save();
       expect(d.pages.every((p) => p.startsWith('${s.trashDir}$sep')), isTrue);
-      expect(File('${s.root.path}$sep$fd${sep}كتب مصورة واردة صنف ب.zip').existsSync(), isFalse,
-          reason: 'صنف ب ما بقى إله كتب ولا نموذج: zip الفارغ ينشال');
+      expect(filesIn('${s.root.path}$sep$fd${sep}كتب مصورة واردة صنف ب'), isEmpty, reason: 'طلع للسلة');
       s.restore(d);
       await s.save();
-      expect(d.pages, ['$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/٧٧.jpg', '$fd${sep}كتب مصورة واردة صنف ب.zip::٧٧/١.jpg']);
+      expect(d.pages, ['$fd${sep}كتب مصورة واردة صنف ب$sep٧٧$sep٧٧.jpg', '$fd${sep}كتب مصورة واردة صنف ب$sep٧٧$sep١.jpg']);
       expect(await s.pageBytes(d.pages[0]), [1, 1]);
       expect(await s.pageBytes(d.pages[1]), [2, 2]);
       s.unapprove(d);
       await s.save();
-      expect(d.pages.every((p) => p.startsWith('${s.pendingDir}$sep')), isTrue, reason: 'رجعت للمراجعة: تطلع من الـ zip');
+      expect(d.pages.every((p) => p.startsWith('${s.pendingDir}$sep')), isTrue, reason: 'رجعت للمراجعة: تطلع من مجلد الكتب');
       expect(await s.pageBytes(d.pages[1]), [2, 2]);
     });
 
@@ -285,20 +297,19 @@ void main() {
       final d = await approved(s, f, DocKind.outgoing, '5', [img('a.jpg', [5, 5, 5])]);
       await s.save();
       final before = d.pages.single;
-      // تغيير الرقم والصورة انسخت لاسمها الجديد داخل الـ zip، بس البرنامج انسكر قبل حفظ البيانات
+      // تغيير الرقم والصورة انسخت لاسمها الجديد بالمجلد، بس البرنامج انسكر قبل حفظ البيانات
       d.number = '6';
       await s.place(d);
-      expect(d.pages.single, endsWith('::٦.jpg'));
+      expect(d.pages.single, endsWith('$sep٦.jpg'));
       // الفتح من جديد = آخر بيانات محفوظة (الرقم القديم وصورته موجودة)
       final again = await ArchiveStore.open(s.root);
       final d2 = again.docs.single;
       expect(d2.number, '5');
       expect(d2.pages.single, before);
       expect(await again.pageBytes(before), [5, 5, 5]);
-      // الصورة الزايدة («٦.jpg» بالـ zip بدون كتاب) تنحفظ بمجلد orphans وتطلع من الـ zip
+      // الصورة الزايدة («٦.jpg» بالمجلد بدون كتاب) تنحفظ بمجلد orphans وتطلع من مجلد الكتب
       expect(await again.cleanOrphans(), 1);
-      final z = File('${s.root.path}$sep${ArchiveStore.splitZipRef(before).$1}');
-      expect({for (final e in await ZipBox.list(z)) e.name}, {'٥.jpg'});
+      expect(filesIn('${s.root.path}$sep${ArchiveStore.photoSlot(before)!.$1}'), {'٥.jpg'});
       final kept = Directory('${s.root.path}$sep${again.orphansDir}').listSync(recursive: true).whereType<File>().toList();
       expect(kept.single.readAsBytesSync(), [5, 5, 5]);
       // بيانات انفتحت من النسخة السابقة (الأساسي تالف): ما ينظّف شي
@@ -342,7 +353,7 @@ void main() {
       };
       await expectLater(s.save(), throwsA(isA<ArchiveCrash>()));
       ArchiveStore.debugCrash = null;
-      expect(b.pages.single, isNot(endsWith('::٥.jpg')), reason: 'ب ما اخذ «٥»');
+      expect(b.pages.single, isNot(endsWith('$sep٥.jpg')), reason: 'ب ما اخذ «٥»');
       final again = await ArchiveStore.open(s.root);
       final a2 = again.docs.firstWhere((d) => d.id == a.id);
       expect(await again.pageBytes(a2.pages.single), [1, 1], reason: 'أ بصورته هو');
@@ -350,12 +361,12 @@ void main() {
       expect(await again.pageBytes(a2.pages.single), [1, 1]);
     });
 
-    test('فشل الكتابة بالـ zip: الكتاب يبقى بمكانه القديم سليم', () async {
+    test('فشل الكتابة بمجلد الكتب: الكتاب يبقى بمكانه القديم سليم', () async {
       final (s, f) = await fresh();
       final d = await s.addDoc(f, DocKind.outgoing, [img('a.jpg', [8])], number: '9', date: '2026/12/01', subject: 'م', unit: 'و');
       final pend = d.pages.single;
-      // مكان الـ zip محجوز بمجلد (مثل قرص ممتلي/مقفول): الكتابة تفشل
-      Directory('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip').createSync(recursive: true);
+      // مكان صورة الكتاب محجوز بمجلد (مثل قرص ممتلي/مقفول): الكتابة تفشل
+      final blocker = Directory('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج$sep٩.jpg')..createSync(recursive: true);
       s.approve(d);
       await s.save(); // الحفظ ما يفشل: البيانات تنحفظ والصورة تبقى بمكانها، والسبب يبين
       expect(s.placeIssue, isNotNull);
@@ -365,11 +376,67 @@ void main() {
       expect(again.docs.single.status, DocStatus.approved, reason: 'البيانات انحفظت');
       expect(await again.pageBytes(again.docs.single.pages.single), [8]);
       // المانع انشال: الحفظ الجاي ينقلها وحده، والتنبيه يروح
-      Directory('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip').deleteSync();
+      if (blocker.existsSync()) blocker.deleteSync();
       await again.save();
       expect(again.placeIssue, isNull);
-      expect(again.docs.single.pages.single, endsWith('.zip::٩.jpg'));
+      expect(again.docs.single.pages.single, endsWith('كتب مصورة صادرة صنف ج$sep٩.jpg'));
       expect(await again.pageBytes(again.docs.single.pages.single), [8]);
+    });
+  });
+
+  group('تحويل zip الإصدارات القديمة لمجلدات', () {
+    test('أرشيف من v0.3.96 (كتب داخل zip): أول فتح ينقلها لمجلدات بنفس الأسماء، والـ zip ينشال، وبدون ضياع ولا تكرار', () async {
+      final (s, f) = await fresh();
+      final a = await approved(s, f, DocKind.outgoing, '812', [img('a.jpg', [1]), img('b.jpg', [2])]);
+      final b = await approved(s, f, DocKind.outgoing, '813', [img('c.jpg', [3])]);
+      final c = await approved(s, f, DocKind.incoming, '530', [img('d.jpg', [4])]);
+      await s.save();
+      // نرجّع الأرشيف لشكل الإصدار القديم: الصور داخل zip والمراجع «zip::الاسم»، ومجلد فارغ ما يبقى
+      final fd = s.folderPath(f);
+      final abs = '${s.root.path}$sep$fd';
+      for (final d in [a, b, c]) {
+        final old = <String>[];
+        for (final p in d.pages) {
+          final (dir, e) = ArchiveStore.photoSlot(p)!;
+          final zip = '$dir.zip';
+          await ZipBox.update(File('${s.root.path}$sep$zip'), add: {e: File('${s.root.path}$sep$p').readAsBytesSync()});
+          old.add('$zip${ArchiveStore.zipMark}$e');
+        }
+        d.pages
+          ..clear()
+          ..addAll(old);
+      }
+      for (final n in ['كتب مصورة صادرة صنف ج', 'كتب مصورة واردة صنف ج']) {
+        Directory('$abs$sep$n').deleteSync(recursive: true);
+      }
+      // zip فارغ (الإصدار القديم يسويه من أول يوم) لصنف ما بيه كتب
+      await ZipBox.createEmpty(File('$abs${sep}كتب مصورة صادرة صنف أ.zip'));
+      s.extra['layoutV'] = 5;
+      final db = File('${s.root.path}$sep.nexa_archive${sep}archive.json');
+      final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>;
+      for (final x in (j['docs'] as List).cast<Map<String, dynamic>>()) {
+        x['pages'] = [for (final d in [a, b, c]) if (d.id == x['id']) ...d.pages];
+      }
+      (j['extra'] as Map)['layoutV'] = 5;
+      db.writeAsStringSync(jsonEncode(j));
+      // الفتح بالإصدار الجديد
+      final again = await ArchiveStore.open(s.root);
+      expect(again.docs.every((d) => d.pages.every(ArchiveStore.isZipRef)), isTrue, reason: 'البيانات القديمة انقرت');
+      await again.relayoutAll();
+      for (final d in again.docs) {
+        expect(d.pages.any(ArchiveStore.isZipRef), isFalse, reason: 'كل الصفحات صارت بمجلدات');
+      }
+      final a2 = again.docs.firstWhere((d) => d.id == a.id), c2 = again.docs.firstWhere((d) => d.id == c.id);
+      expect([for (final p in a2.pages) (await again.pageBytes(p))!.single], [1, 2]);
+      expect((await again.pageBytes(c2.pages.single))!.single, 4);
+      expect(filesIn('$abs${sep}كتب مصورة صادرة صنف ج'), {'٨١٢/٨١٢.jpg', '٨١٢/١.jpg', '٨١٣.jpg'});
+      expect(filesIn('$abs${sep}كتب مصورة واردة صنف ج'), {'٥٣٠.jpg'});
+      expect(Directory(abs).listSync().whereType<File>().where((x) => x.path.endsWith('.zip')), isEmpty, reason: 'zip القديم كله انشال');
+      // فتح ثاني: ما يتغير شي ولا يتكرر
+      final third = await ArchiveStore.open(s.root);
+      await third.relayoutAll();
+      expect(third.docs.firstWhere((d) => d.id == a.id).pages, a2.pages);
+      expect(await third.cleanOrphans(), 0, reason: 'ماكو صورة بدون كتاب');
     });
   });
 
@@ -384,8 +451,8 @@ void main() {
       expect(r1.copied, greaterThan(2));
       expect(m.hasData, isTrue);
       expect((await m.sync()).copied, 0, reason: 'ماكو تغيير');
-      // ملف انمسح من مدير الملفات (zip الكتب + النموذج + بيانات الأرشيف)
-      final zip = File('${s.root.path}$sep${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip');
+      // ملف انمسح من مدير الملفات (صورة الكتاب + النموذج)
+      final zip = File('${s.root.path}$sep${s.docs.single.pages.single}');
       final reg = File('${s.root.path}$sep${registerPath(s, f)}');
       final zipBytes = zip.readAsBytesSync();
       zip.deleteSync();
@@ -394,11 +461,6 @@ void main() {
       expect(back.length, 2);
       expect(zip.readAsBytesSync(), zipBytes);
       expect(reg.existsSync(), isTrue);
-      // zip الكتب تلف بالجهاز (كارت خربان): يرجع السليم من النسخة، والتالف ينحفظ بمجلد نيكسا المخفي
-      zip.writeAsBytesSync(zipBytes.sublist(0, zipBytes.length - 30));
-      expect(await m.repair(), [ArchiveStore.splitZipRef(s.docs.single.pages.single).$1]);
-      expect(zip.readAsBytesSync(), zipBytes);
-      expect(Directory('${s.root.path}$sep.nexa_archive${sep}damaged').listSync(recursive: true).whereType<File>().length, 1);
       // ملف سليم تغيّر (مو تالف) ما ينكتب فوقه
       reg.writeAsBytesSync([...reg.readAsBytesSync(), 0]);
       expect(await m.repair(), isEmpty);
@@ -407,7 +469,7 @@ void main() {
       // النسخة نفسها انمسحت: التزامن الجاي يبنيها كاملة
       m.files.deleteSync(recursive: true);
       expect((await m.sync()).copied, greaterThan(2));
-      expect(m.fileAt('${s.folderPath(f)}${sep}كتب مصورة صادرة صنف ج.zip').readAsBytesSync(), zipBytes);
+      expect(m.fileAt(s.docs.single.pages.single).readAsBytesSync(), zipBytes);
       // الي انمسح بالبرنامج نفسه يطلع من النسخة (ما يرجع بالغلط)، ويبقى بالمحذوف 30 يوم
       reg.deleteSync();
       await m.sync(now: DateTime(2026, 12, 27));

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/zip_box.dart';
+import 'helpers/photo_dirs.dart';
 
 /// محاكاة شغل طويل عشوائي بالأرشفة (أرقام عشوائية ثابتة، بيانات وهمية): ٤٠٠ عملية من إضافة واعتماد
 /// ونقل وتغيير رقم وحذف واسترجاع وتراجع وتعديل اسم اضبارة وحذف نهائي. بعد كل خطوات نتأكد:
@@ -44,24 +45,17 @@ void main() {
           } else if (d.status == DocStatus.pending) {
             expect(p, startsWith('${s.pendingDir}$sep'), reason: '$at: الجديدة بمجلد نيكسا');
           } else {
-            expect(p, startsWith('${s.photosZipOf(d)}${ArchiveStore.zipMark}'), reason: '$at: الصورة $p مو بـ zip اضبارتها ${f.name}');
-            final (z, e) = ArchiveStore.splitZipRef(p);
-            inZips.putIfAbsent(z, () => {}).add(e);
+            final slot = ArchiveStore.photoSlot(p);
+            expect(slot?.$1, s.photosDirOf(d), reason: '$at: الصورة $p مو بمجلد كتب اضبارتها ${f.name}');
+            inZips.putIfAbsent(slot!.$1, () => {}).add(slot.$2);
           }
         }
       }
-      // كل zip بالاضابير: بيه بالضبط صور كتبه (ماكو زايد ولا ناقص)
-      for (final f in s.folders) {
-        final fd = Directory('${root.path}$sep${s.folderPath(f)}');
-        if (!fd.existsSync()) continue;
-        for (final e in fd.listSync().whereType<File>()) {
-          final name = e.uri.pathSegments.last;
-          if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
-          final rel = '${s.folderPath(f)}$sep$name';
-          final names = {for (final x in await ZipBox.list(e)) x.name};
-          expect(names, inZips[rel] ?? <String>{}, reason: '$at: محتوى $rel');
-        }
+      // كل مجلد كتب بالاضابير: بيه بالضبط صور كتبه (ماكو زايد ولا ناقص)، وماكو zip
+      for (final e in photoDirContents(s).entries) {
+        expect(e.value, inZips[e.key] ?? <String>{}, reason: '$at: محتوى ${e.key}');
       }
+      expect(noPhotoZips(s), isTrue, reason: '$at: ماكو zip كتب'); 
       for (final f in s.folders) {
         final ap = s.approvedOf(f);
         for (var i = 1; i < ap.length; i++) {

@@ -47,7 +47,7 @@ void main() {
     await timed('حفظ', s.save);
     final again = await timed('فتح', () => ArchiveStore.open(root));
     expect(again.docs.length, 3001);
-    expect(again.docs.where((d) => ArchiveStore.isZipRef(d.pages.single)).length, 3001, reason: 'كلها داخل الـ zip');
+    expect(again.docs.where((d) => ArchiveStore.photoSlot(d.pages.single) != null).length, 3001, reason: 'كلها بمجلدات الكتب');
     expect(again.folders.length, 60);
 
     // الترحيل التلقائي لدفعة عشرة كتب بأرشيف كبير

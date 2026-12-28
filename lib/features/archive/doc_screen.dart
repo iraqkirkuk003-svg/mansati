@@ -917,7 +917,10 @@ class _ArchivePageImageState extends State<ArchivePageImage> {
     if (old.ref != widget.ref || old.store != widget.store) _load();
   }
 
-  void _load() => _file = ArchiveStore.isZipRef(widget.ref) ? widget.store.pageFile(widget.ref) : null;
+  // الصورة المحفوظة بالمجلد تنفتح مباشرة؛ إذا انمسحت أو بالـ zip القديم: من مكانها أو من نسخة نيكسا
+  void _load() => _file = !ArchiveStore.isZipRef(widget.ref) && File('${widget.store.root.path}${Platform.pathSeparator}${widget.ref}').existsSync()
+      ? null
+      : widget.store.pageFile(widget.ref);
 
   Widget _img(File f) => Image.file(f, fit: BoxFit.contain, cacheWidth: 1600, errorBuilder: (_, __, ___) => const Center(child: Text('تعذّر عرض الصورة')));
 

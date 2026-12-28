@@ -216,10 +216,10 @@ class ArchiveCtx {
       await s.save();
     }
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
-    if (s.extra['layoutV'] != 5 && s.docs.any((d) => d.pages.isNotEmpty)) {
-      openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لملفات zip باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
+    if (s.extra['layoutV'] != 6 && s.docs.any((d) => d.pages.isNotEmpty)) {
+      openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لمجلدات باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
     }
-    await s.relayoutAll(); // الكتب المصورة: zip لكل نوع وصنف بالاضبارة
+    await s.relayoutAll(); // الكتب المصورة: مجلد لكل نوع وصنف بالاضبارة (zip القديم يتحول)
     // الأرقام المطبوعة من أول كتاب (بذرة مرة وحدة)
     if (s.extra['digitsSeeded'] != 1) {
       try {
@@ -362,7 +362,7 @@ class ArchiveCtx {
         continue;
       }
       try {
-        if (store.photoZipsOf(f).any((z) => !File('${store.root.path}$sep$z').existsSync())) all.add(f);
+        if (store.photoDirsOf(f).any((z) => !Directory('${store.root.path}$sep$z').existsSync())) all.add(f);
       } catch (_) {}
     }
     // نموذج مفتوح ببرنامج ثاني ما يوقف الباقي: كل الاضابير تنكتب، والي ما انكتب ينعاد بعدين
@@ -401,7 +401,7 @@ class ArchiveCtx {
       }
     }
     if (store.placeIssue != null) {
-      unwritten['photos'] = 'بعض الكتب المصورة ما انتقلت لملف zip اضبارتها (صورها سليمة بمكانها): ${store.placeIssue}';
+      unwritten['photos'] = 'بعض الكتب المصورة ما انتقلت لمجلد الكتب المصورة باضبارتها (صورها سليمة بمكانها): ${store.placeIssue}';
     } else {
       unwritten.remove('photos');
     }

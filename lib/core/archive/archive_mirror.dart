@@ -117,6 +117,8 @@ class ArchiveMirror {
           if (e.key.endsWith('.zip')) await ZipBox.verifyAll(src);
           if (e.key.endsWith('.xlsx') || e.key.endsWith('.docx')) await ZipBox.list(src);
           if (e.key.endsWith('archive.json')) readArchiveJson(await src.readAsString());
+          // صورة صارت صفر بايت: ما تنكتب فوق النسخة السليمة
+          if (await src.length() == 0 && await dst.exists() && await dst.length() > 0) throw const FormatException('ملف فارغ');
           // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
           if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
           await _atomicCopy(src, dst);
@@ -353,6 +355,8 @@ class ArchiveMirror {
   /// ملف zip أو json ما ينقرا.
   static Future<bool> _broken(File f) async {
     try {
+      // صفر بايت (نقل/كتابة انقطعت، كارت خربان): تالف، والنسخة السليمة ترجع
+      if (await f.length() == 0) return true;
       if (f.path.endsWith('.zip')) {
         await ZipBox.list(f); // الفهرس بس (سريع حتى للكبيرة)؛ صورة تالفة بداخله ترجع وقت ما تنقرا
       } else if (f.path.endsWith('.xlsx') || f.path.endsWith('.docx')) {

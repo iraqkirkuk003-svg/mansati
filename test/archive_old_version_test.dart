@@ -59,8 +59,8 @@ void main() {
     final sep = Platform.pathSeparator;
     final fd = s.folderPath(s.folders.single);
     final d1 = s.docs.firstWhere((d) => d.id == 'd1'), d2 = s.docs.firstWhere((d) => d.id == 'd2'), d3 = s.docs.firstWhere((d) => d.id == 'd3');
-    expect(d1.pages, ['$fd${sep}كتب مصورة صادرة صنف ج.zip::٨١٢/٨١٢.jpg', '$fd${sep}كتب مصورة صادرة صنف ج.zip::٨١٢/١.jpg']);
-    expect(d2.pages, ['$fd${sep}كتب مصورة واردة صنف ج.zip::٥.jpg']);
+    expect(d1.pages, ['$fd${sep}كتب مصورة صادرة صنف ج$sep٨١٢$sep٨١٢.jpg', '$fd${sep}كتب مصورة صادرة صنف ج$sep٨١٢$sep١.jpg']);
+    expect(d2.pages, ['$fd${sep}كتب مصورة واردة صنف ج$sep٥.jpg']);
     expect(d3.pages.single, startsWith('${s.pendingDir}$sep'), reason: 'الجديدة لمجلد نيكسا المخفي');
     expect([for (final d in [d1, d2, d3]) for (final p in d.pages) await s.pageBytes(p)], [[1, 1], [2, 2], [3, 3], [4, 4]]);
     // الحزمة الجديدة منه (بالبصمة) ترجع تندمج بأرشيف فارغ بنفس النتيجة

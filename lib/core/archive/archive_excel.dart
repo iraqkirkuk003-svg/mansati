@@ -658,7 +658,7 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
   final out = <File>[];
   final sep = Platform.pathSeparator;
   // ملفات الكتب المصورة (zip لكل نوع وصنف) تبين من أول يوم
-  await s.ensurePhotoZips(f);
+  await s.ensurePhotoDirs(f);
   for (final (m0, list, grades) in groups.values) {
     var m = m0;
     Uint8List tpl;

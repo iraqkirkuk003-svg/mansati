@@ -10,6 +10,7 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'helpers/photo_dirs.dart';
 
 /// ضغط طويل يخلط كلشي: ٦٠٠ عملية عشوائية، وبيناتها: النسخة داخل نيكسا تتزامن، البرنامج ينسكر وينفتح،
 /// الجهاز «يطفى» بنص الحفظ، وملف يتخرب. بعد كل مرة: ولا كتاب ضاع، ولا صورة ناقصة أو تالفة أو بغير مكانها،
@@ -60,26 +61,18 @@ void main() {
           if (await s.pageBytes(p) == null) {
             // تشخيص: شنو صار بآخر الخطوات، وشنو بالـ zip وبنسخة نيكسا
             var inZip = '-', inMirror = '-';
-            if (ArchiveStore.isZipRef(p)) {
-              final (z, _) = ArchiveStore.splitZipRef(p);
-              try {
-                inZip = [for (final x in await ZipBox.list(File('${s.root.path}$sep$z'))) x.name].join(',');
-              } catch (e) {
-                inZip = 'تعذّر: $e';
-              }
-              try {
-                inMirror = [for (final x in await ZipBox.list(c.mirror.fileAt(z))) x.name].join(',');
-              } catch (e) {
-                inMirror = 'تعذّر: $e';
-              }
+            final slot = ArchiveStore.photoSlot(p);
+            if (slot != null) {
+              inZip = filesUnder('${s.root.path}$sep${slot.$1}').join(',');
+              inMirror = c.mirror.fileAt(p).existsSync() ? 'موجودة' : 'ماكو';
             }
             fail('$at: صورة ناقصة $p\nالكتاب ${d.id} ${d.status} محذوف=${d.isDeleted} صنف=${d.grade} صور=${d.pages}\n'
                 'بالـ zip: $inZip\nبالنسخة: $inMirror\nآخر الخطوات: ${hist.skip(hist.length > 30 ? hist.length - 30 : 0).join(' ، ')}');
           }
-          if (ArchiveStore.isZipRef(p)) {
-            final (z, e) = ArchiveStore.splitZipRef(p);
-            expect(z, s.photosZipOf(d), reason: '$at: zip غلط');
-            inZips.putIfAbsent(z, () => {}).add(e);
+          final slot = ArchiveStore.photoSlot(p);
+          if (slot != null) {
+            expect(slot.$1, s.photosDirOf(d), reason: '$at: مجلد غلط');
+            inZips.putIfAbsent(slot.$1, () => {}).add(slot.$2);
           } else {
             expect(p, startsWith(d.isDeleted ? s.trashDir : s.pendingDir), reason: '$at: مكان الصورة');
           }
@@ -87,14 +80,8 @@ void main() {
       }
       await s.exclusive(() async {}); // الإصلاحات بالخلفية تخلص
       await s.cleanOrphans(); // مثل الفتح الجاي: صورة اسمها تخرّب بالفهرس تطلع جانباً
-      for (final f in s.folders) {
-        final fd = Directory('${s.root.path}$sep${s.folderPath(f)}');
-        if (!fd.existsSync()) continue;
-        for (final e in fd.listSync().whereType<File>()) {
-          final name = e.uri.pathSegments.last;
-          if (!ArchiveStore.photosZipPattern.hasMatch(name)) continue;
-          expect({for (final x in await ZipBox.list(e)) x.name}, inZips['${s.folderPath(f)}$sep$name'] ?? <String>{}, reason: '$at: محتوى $name');
-        }
+      for (final e in photoDirContents(s).entries) {
+        expect(e.value, inZips[e.key] ?? <String>{}, reason: '$at: محتوى ${e.key}');
       }
     }
 
@@ -207,16 +194,15 @@ void main() {
           await c.mirror.now();
           final zips = [
             for (final e in Directory(root).listSync(recursive: true).whereType<File>())
-              if (ArchiveStore.photosZipPattern.hasMatch(e.uri.pathSegments.last) && e.lengthSync() > 100) e,
+              if (e.path.contains('كتب مصورة') && !e.path.contains('.nexa_archive') && e.lengthSync() > 100) e,
           ];
           if (zips.isNotEmpty) {
             final v = zips[rnd.nextInt(zips.length)];
-            final b = Uint8List.fromList(v.readAsBytesSync());
+            // صورة الكتاب ملف عادي (مو zip): انمسحت من مدير الملفات أو انقطع نقلها (صفر بايت) ← ترجع من نسخة نيكسا
             if (rnd.nextBool()) {
               v.deleteSync();
             } else {
-              b[rnd.nextInt(b.length)] ^= 0x33;
-              v.writeAsBytesSync(b);
+              v.writeAsBytesSync(const []);
             }
             await c.mirror.stop();
             ArchiveCtx.close();
