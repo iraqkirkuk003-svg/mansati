@@ -998,7 +998,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _receivedCards(c),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 330, child: ColoredBox(color: cs.surfaceContainerLow, child: side)),
+          SizedBox(width: 330, child: Material(color: cs.surfaceContainerLow, child: side)),
           VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
           Expanded(child: main),
         ]),

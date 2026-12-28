@@ -168,7 +168,8 @@ class WideSplit extends StatelessWidget {
         return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           SizedBox(
             width: sideWidth,
-            child: ColoredBox(
+            // Material (مو ColoredBox): خلفية الأسطر وتموّج الضغط يبين
+            child: Material(
               color: cs.surfaceContainerLow,
               child: ListView(padding: const EdgeInsets.all(16), children: side),
             ),

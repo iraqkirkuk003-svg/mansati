@@ -253,7 +253,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SizedBox(
                 width: 380,
-                child: ColoredBox(
+                child: Material(
                   color: cs.surfaceContainerLow,
                   child: SingleChildScrollView(padding: const EdgeInsets.only(top: 12), child: controls),
                 ),
