@@ -126,4 +126,53 @@ void main() {
     final again = await ArchiveStore.open(s.root);
     expect(again.docs.length, 6);
   });
+
+  test('السنين القديمة كلها صادرة: اسم الوحدة يبقى مثل ما مكتوب، والصادر الجديد بسنتها يمشي على اسمها، ونوع الصادر بالملاحظات', () async {
+    final tmp = Directory.systemTemp.createTempSync('old_out');
+    final y15 = Directory('${tmp.path}${sep}ترحيل ٢٠١٥')..createSync();
+    File('${y15.path}${sep}اضبارة النقل ١-٢-٢.xlsx').writeAsBytesSync(buildXlsx([
+      ('سجل', [
+        head,
+        ['١', 'الفوج القديم التجريبي', '١٠', '٢٠١٥/٢/١', 'كتابنا أ', ''],
+        ['٢', 'الفوج القديم التجريبي', '١١', '٢٠١٥/٢/٢', 'كتابنا ب', 'سري'],
+        ['٣', 'الفوج القديم التجريبي  ل', '١١', '٢٠١٥/٢/٣', 'كتابنا ج', ''],
+      ])
+    ]));
+    final s = await ArchiveStore.open(Directory('${tmp.path}${sep}الأرشفة والترحيل'));
+    s.ownUnit = 'الفوج الحالي';
+    final (rep, touched) = await importOldYears(s, await scanOldYears(y15, s), kind: DocKind.outgoing);
+    expect(rep.docs, 3);
+    expect(s.docs.every((d) => d.kind == DocKind.outgoing), isTrue, reason: 'كلها صادرة');
+    expect([for (final d in s.docs) d.unit], ['الفوج القديم التجريبي', 'الفوج القديم التجريبي', 'الفوج القديم التجريبي ل'], reason: 'الاسم مثل ما مكتوب');
+    expect(s.ownUnit, 'الفوج الحالي', reason: 'اسم الوحدة الحالي ما يتغير');
+    expect(s.units, isEmpty, reason: 'ما ينضاف للمرجع كجهة');
+    expect(s.yearUnits['2015'], 'الفوج القديم التجريبي');
+    expect(s.docs[1].series, 'سري', reason: 'من الملاحظات');
+    expect(s.duplicatesOf(s.docs[2]), isEmpty, reason: 'القديم المعتمد بنفس الرقم ما ينبّه بينه');
+    final f = touched.single;
+    // صادر جديد بسنة ٢٠١٥ ← اسم وحدة ٢٠١٥، وبسنة ثانية ← الاسم الحالي
+    final n = await s.addDoc(f, DocKind.outgoing, const [], number: '10', date: '2015/12/01', subject: 'كتابنا جديد');
+    expect(n.unit, 'الفوج القديم التجريبي');
+    final g = s.addFolder(s.addSection(s.addYear(2026).id, 'الإدارة').id, 'العام', '1/47');
+    expect((await s.addDoc(g, DocKind.outgoing, const [], number: '1')).unit, 'الفوج الحالي');
+    expect(unitLineOf(s, [f]), startsWith('الفوج القديم التجريبي'));
+    // نفس رقم صادر قديم ← تنبيه، يختار «رسالة» ← ينكتب بالملاحظات، والعادي فارغ
+    expect(s.duplicatesOf(n).map((h) => h.doc), [s.docs[0]]);
+    expect(ArchiveStore.outgoingSeries, contains('رسالة'));
+    s.setSeries(n, 'رسالة');
+    expect(s.duplicatesOf(n), isEmpty);
+    expect(fieldValue(s, n, 'kind', 1), 'رسالة');
+    expect(fieldValue(s, s.docs[0], 'kind', 1), '', reason: 'العادي ما ينكتب شي');
+    // الوارد: نفس الرقم من جهة ثانية (حتى بنفس التاريخ) ما ينبّه، ومن نفس الجهة ينبّه
+    final i1 = await s.addDoc(f, DocKind.incoming, const [], number: '7', date: '2015/05/05', subject: 'و', unit: 'جهة أ');
+    final i2 = await s.addDoc(f, DocKind.incoming, const [], number: '7', date: '2015/05/05', subject: 'و', unit: 'جهة ب');
+    final i3 = await s.addDoc(f, DocKind.incoming, const [], number: '7', date: '2015/06/01', subject: 'ي', unit: 'جهة أ');
+    expect(s.duplicatesOf(i2), isEmpty);
+    expect(s.duplicatesOf(i3).map((h) => h.doc), [i1]);
+    // تعديل اسم وحدة السنة: صادرها بالاسم القديم يتحدّث
+    expect(s.setYearUnit(2015, 'الفوج القديم المصحح'), 3);
+    await s.save();
+    final again = await ArchiveStore.open(s.root);
+    expect(again.yearUnits['2015'], 'الفوج القديم المصحح');
+  });
 }

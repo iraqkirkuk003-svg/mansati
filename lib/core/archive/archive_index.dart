@@ -90,7 +90,7 @@ Uint8List defaultIndexDocx(ArchiveStore s, ArchiveYear year, List<IndexRow> rows
       '<w:tc><w:tcPr><w:tcW w:w="$w" w:type="dxa"/>$extra${shade ? '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>' : ''}'
       '<w:vAlign w:val="center"/></w:tcPr>${para(t, bold: bold, center: true, size: 22)}</w:tc>';
   final b = StringBuffer();
-  final unit = s.ownUnit.trim();
+  final unit = s.ownUnitOfYear(year.year).trim();
   if (unit.isNotEmpty) b.write(para('الوحدة : $unit', bold: true));
   final form = formationOf(s).trim();
   if (form.isNotEmpty) b.write(para('التشكيل: $form', bold: true));

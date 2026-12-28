@@ -168,8 +168,10 @@ Set<String> suggestOwn(ArchiveStore s, List<MapEntry<String, int>> units) {
 }
 
 class OldRow {
-  OldRow(this.number, this.date, this.subject, this.unit, this.kind);
+  OldRow(this.number, this.date, this.subject, this.unit, this.kind, [this.series = '']);
   final String number, date, subject, unit;
+  /// نوع الصادر من الملاحظات (سري، سري للغاية، سري وشخصي، رسالة)؛ فارغ = عادي.
+  final String series;
   final DocKind kind;
 }
 
@@ -187,6 +189,17 @@ String cellDate(String v) {
 /// صفوف الكتب بسجل معبّى (بالترتيب). الصادرة/الواردة من عمود الملاحظات/النوع،
 /// وإذا ما مكتوبة: الجهة وحدتي = صادرة، غيرها = واردة.
 /// [fallback]: نوع الكتاب إذا ما مكتوب بالملاحظات (مثلاً كل السجلات القديمة صادرة)؛ null = من اسم الجهة.
+/// نوع الصادر المكتوب بالملاحظات.
+String seriesOfNote(String note) {
+  final t = arabicKey(note);
+  if (t.isEmpty) return '';
+  if (t.contains(arabicKey('سري وشخصي')) || t.contains(arabicKey('سري و شخصي'))) return 'سري وشخصي';
+  if (t.contains(arabicKey('سري للغايه'))) return 'سري للغاية';
+  if (t.contains(arabicKey('سري'))) return 'سري';
+  if (t.contains(arabicKey('رساله'))) return 'رسالة';
+  return '';
+}
+
 List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<String>? own, DocKind? fallback}) {
   final m = detectTemplate(name, bytes, learned: learnedHeaders(s));
   if (m == null) throw StateError('ما لكينا جدول بعناوين');
@@ -214,7 +227,7 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
                 (mine.contains(arabicKey(unit))
                     ? DocKind.outgoing
                     : DocKind.incoming);
-    out.add(OldRow(number, date, subject, unit, kind));
+    out.add(OldRow(number, date, subject, unit, kind, kind == DocKind.outgoing ? seriesOfNote(cell(row, 'kind')) : ''));
   }
   return out;
 }
@@ -258,6 +271,12 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
     if (oy.registers.isEmpty && oy.index == null) continue;
     rep.years++;
     final y = s.years.where((x) => x.year == oy.year).firstOrNull ?? s.addYear(oy.year);
+    // كل الكتب صادرة: اسم وحدتي لهالسنة = الاسم المكتوب بسجلاتها (الأكثر)، ثابت والصادر الجديد بهالسنة يمشي عليه
+    if (kind == DocKind.outgoing && oy.units.isNotEmpty && !s.yearUnits.containsKey('${oy.year}')) {
+      final top = (oy.units.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+      s.extra['yearUnits'] = {...((s.extra['yearUnits'] as Map?) ?? const {}), '${oy.year}': top};
+      rep.notes.add('اسم الوحدة لسنة ${oy.year}: $top');
+    }
     for (final r in oy.registers) {
       if (r.problem != null) {
         rep.notes.add('${r.file.uri.pathSegments.last}: ${r.problem!.startsWith('وورد قديم') ? r.problem : 'ما انقرا'}');
@@ -287,6 +306,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
           continue;
         }
         final d = await s.addDoc(f, row.kind, const [], number: row.number, date: row.date, subject: row.subject, unit: row.unit);
+        if (row.series.isNotEmpty) d.series = row.series;
         s.approve(d);
         imported.add(d);
         rep.docs++;

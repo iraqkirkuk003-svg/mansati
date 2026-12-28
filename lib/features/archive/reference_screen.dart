@@ -216,6 +216,30 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 },
               ),
             ]),
+            if (s.yearUnits.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('اسم الوحدة لكل سنة', style: Theme.of(context).textTheme.titleSmall),
+              Text('السنين القديمة إلها اسم وحدتها الثابت (من سجلاتها): الصادر الجديد بيها يمشي عليه. اضغط حتى تعدّله.',
+                  style: Theme.of(context).textTheme.bodySmall),
+              for (final e in (s.yearUnits.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
+                ListTile(
+                  key: Key('archive_year_unit_${e.key}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Text(e.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  title: Text(e.value),
+                  trailing: const Icon(Icons.edit_rounded, size: 18),
+                  onTap: () async {
+                    final v = await _ask('اسم الوحدة لسنة ${e.key}', 'الاسم', e.value);
+                    if (v == null || v.isEmpty || !mounted) return;
+                    final n = s.setYearUnit(int.parse(e.key), v);
+                    await s.save();
+                    if (!mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('سنة ${e.key}: $v${n > 0 ? ' (تحدّث $n صادر)' : ''}')));
+                  },
+                ),
+            ],
             const SizedBox(height: 4),
             FilledButton.icon(
               key: const Key('archive_own_save'),

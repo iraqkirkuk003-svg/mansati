@@ -256,6 +256,38 @@ class ArchiveStore {
   /// اسم وحدة المستخدم (الجهة الصادرة) — يتغير من الإعدادات.
   String ownUnit = '';
 
+  /// اسم وحدتي لسنة معيّنة (مثل السنين القديمة ٢٠١٥-٢٠١٩: الاسم المكتوب بسجلاتها، ثابت ما يتغير).
+  /// السنة الي ما إلها اسم خاص: [ownUnit].
+  Map<String, String> get yearUnits =>
+      {for (final e in ((extra['yearUnits'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'}..removeWhere((_, v) => v.trim().isEmpty);
+
+  String ownUnitOfYear(int year) => yearUnits['$year'] ?? ownUnit;
+  String ownUnitFor(ArchiveFolder f) => ownUnitOfYear(yearOf(sectionOf(f)).year);
+
+  /// يثبّت اسم وحدتي لسنة (فارغ = يرجع للاسم العام). الصادرة بهالسنة الي بيها الاسم القديم تتحدّث. يرجع عددها.
+  int setYearUnit(int year, String name) {
+    name = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final old = ownUnitOfYear(year).trim();
+    final m = Map<String, dynamic>.from((extra['yearUnits'] as Map?) ?? const {});
+    if (name.isEmpty) {
+      m.remove('$year');
+    } else {
+      m['$year'] = name;
+    }
+    extra['yearUnits'] = m;
+    final now = ownUnitOfYear(year).trim();
+    if (old.isEmpty || arabicKey(old) == arabicKey(now)) return 0;
+    var n = 0;
+    for (final d in docs) {
+      if (d.kind == DocKind.outgoing && arabicKey(d.unit) == arabicKey(old) && yearOf(sectionOf(folderOf(d))).year == year) {
+        d.unit = now;
+        n++;
+      }
+    }
+    _log('اسم الوحدة لسنة $year', now);
+    return n;
+  }
+
   /// كم جزء برقم الاضبارة بالعدد (مثل «٤٥/٢» = 2).
   int fileRefParts = 2;
 
@@ -515,7 +547,7 @@ class ArchiveStore {
       fileRef: plainNumber(fileRef),
       date: date,
       subject: subject,
-      unit: unit.isEmpty && kind == DocKind.outgoing ? ownUnit : unit,
+      unit: unit.isEmpty && kind == DocKind.outgoing ? ownUnitFor(folder) : unit,
       grade: defaultGrade(folder, kind),
       doubts: doubts,
       createdAt: DateTime.now(),
@@ -1203,6 +1235,12 @@ class ArchiveStore {
         ..[newPath] = yt[oldPath]
         ..remove(oldPath);
     }
+    final yu = extra['yearUnits'];
+    if (yu is Map && yu.containsKey(oldPath)) {
+      extra['yearUnits'] = {...yu}
+        ..[newPath] = yu[oldPath]
+        ..remove(oldPath);
+    }
     _log('تعديل سنة', '$oldPath ← $newPath');
   }
 
@@ -1703,7 +1741,7 @@ class ArchiveStore {
   /// وثائق سابقة بنفس السنة تشبه هذي (نفس الرقم، أو نفس التاريخ والموضوع).
   /// اختلاف السنة وحده ما يخليها مكررة.
   /// سلاسل ترقيم الصادرة ('' = عادي).
-  static const outgoingSeries = ['', 'سري', 'سري للغاية', 'سري وشخصي'];
+  static const outgoingSeries = ['', 'سري', 'سري للغاية', 'سري وشخصي', 'رسالة'];
   static String seriesLabel(String s) => s.isEmpty ? 'عادي' : s;
 
   /// نفس الجهة بالمرجع (أو نفس الكتابة).
@@ -1730,9 +1768,13 @@ class ArchiveStore {
       final where = o.folderId == d.folderId ? 'بنفس الاضبارة' : 'باضبارة ثانية (${sectionOf(folderOf(o)).name} ← ${folderOf(o).name})';
       if (sameNum && o.kind == d.kind && d.kind == DocKind.outgoing && o.series == d.series) {
         out.add(DuplicateHit(o, 'نفس رقم الصادر (${seriesLabel(d.series)}) بنفس السنة $where'));
-      } else if (sameNum && o.kind == d.kind && d.kind == DocKind.incoming && (sameUnit(o.unit, d.unit) || sameDate)) {
-        out.add(DuplicateHit(o, 'نفس رقم الوارد ${sameUnit(o.unit, d.unit) ? 'من نفس الجهة' : 'وبنفس التاريخ'} $where'));
-      } else if (sameSubj && sameDate && o.kind == d.kind) {
+      } else if (sameNum && o.kind == d.kind && d.kind == DocKind.incoming && sameUnit(o.unit, d.unit)) {
+        // الوارد: بس نفس الرقم من نفس الجهة (جهة ثانية ترقيمها إلها، ما يحتاج تنبيه)
+        out.add(DuplicateHit(o, 'نفس رقم الوارد من نفس الجهة $where'));
+      } else if (sameSubj &&
+          sameDate &&
+          o.kind == d.kind &&
+          !(d.kind == DocKind.incoming && o.unit.trim().isNotEmpty && d.unit.trim().isNotEmpty && !sameUnit(o.unit, d.unit))) {
         out.add(DuplicateHit(o, 'نفس الموضوع والتاريخ $where'));
       }
     }
@@ -1754,6 +1796,7 @@ class ArchiveStore {
     if (t.contains(arabicKey('سري وشخصي')) || t.contains(arabicKey('سري و شخصي'))) return 'سري وشخصي';
     if (t.contains(arabicKey('سري للغايه'))) return 'سري للغاية';
     if (t.contains(arabicKey('سري'))) return 'سري';
+    if (arabicKey(d.gradeText).contains(arabicKey('رساله'))) return 'رسالة';
     return '${extra['lastSeries'] ?? ''}';
   }
 
@@ -1769,7 +1812,7 @@ class ArchiveStore {
   }
 
   /// تكرار أكيد يوقف الترحيل التلقائي: نفس الرقم ونفس النوع بنفس السنة، وبالواردة لازم نفس الجهة
-  /// أو نفس التاريخ (الجهات المختلفة ترقيمها مستقل: كتاب ٥ من سرية وكتاب ٥ من سرية ثانية مو مكررين).
+  /// (الجهات المختلفة ترقيمها مستقل: كتاب ٥ من سرية وكتاب ٥ من سرية ثانية مو مكررين).
   /// نفس الرقم بنوع ثاني، أو نفس الموضوع والتاريخ برقم ثاني، ما يوقفه (يبقى تنبيه بشاشة الوثيقة).
   List<DuplicateHit> blockingDuplicatesOf(ArchiveDoc d, {Set<String> ignore = const {}}) => [
         for (final h in duplicatesOf(d))

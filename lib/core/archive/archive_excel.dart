@@ -96,8 +96,9 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
       'number' => rtlNumber(indicDigits(d.number)),
       'date' => indicDigits(d.date),
       'subject' => d.subject,
-      // الملاحظات تبقى فارغة (طلب عباس 24 ديسمبر 2026: ما ينكتب بيها صادرة/واردة)
-      'kind' => '',
+      // الملاحظات: ما ينكتب بيها صادرة/واردة (طلب عباس 24 ديسمبر 2026)؛ بس نوع الصادر إذا مو عادي
+      // (سري، سري للغاية، سري وشخصي، رسالة). العادي ما ينكتب شي لأن هو الأغلب (28 ديسمبر 2026)
+      'kind' => d.kind == DocKind.outgoing ? d.series : '',
       'fileRef' => rtlNumber(indicDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
       'folderName' => s.folderOf(d).name,
       _ => '',
@@ -225,7 +226,7 @@ String folderTitle(String name, String number) => stripNumberFromName(name, numb
 
 /// سطر الوحدة بالنموذج: «اسم وحدتي  (القسم)» (القسم إذا كل الاضابير بنفس القسم).
 String unitLineOf(ArchiveStore s, Iterable<ArchiveFolder> folders) {
-  final unit = s.ownUnit.trim();
+  final unit = (folders.isEmpty ? s.ownUnit : s.ownUnitFor(folders.first)).trim();
   if (unit.isEmpty) return '';
   final secs = {for (final f in folders) s.sectionOf(f).name.trim()}..remove('');
   return secs.length == 1 ? '$unit  (${secs.single})' : unit;
@@ -731,7 +732,7 @@ List<List<String>> sectionBookRows(ArchiveStore s, ArchiveSection sec, DocKind k
         list[i].subject,
         s.folderOf(list[i]).name,
         rtlNumber(indicDigits(s.folderOf(list[i]).number)),
-        '',
+        list[i].kind == DocKind.outgoing ? list[i].series : '',
       ],
   ];
 }

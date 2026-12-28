@@ -542,7 +542,11 @@ class _DocScreenState extends State<DocScreen> {
     final inRef = m.exact != null;
     final out = d.kind == DocKind.outgoing;
     final text = _unit.text.trim();
-    final isOwn = s.ownUnit.trim().isNotEmpty && arabicKey(text) == arabicKey(s.ownUnit);
+    // اسم وحدتي لسنة هالكتاب (السنين القديمة إلها اسمها الثابت)
+    final year = s.yearOf(s.sectionOf(s.folderOf(d))).year;
+    final yearOwn = s.yearUnits.containsKey('$year');
+    final own = s.ownUnitOfYear(year);
+    final isOwn = own.trim().isNotEmpty && arabicKey(text) == arabicKey(own);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _field('unit', out ? 'اسم الوحدة الصادر منها الكتاب' : 'اسم الوحدة الوارد منها الكتاب', _unit),
       // الصادرة: اسم وحدتي ثابت من المرجع؛ إذا مختلف أو ما مثبّت بعد: أزرار التثبيت
@@ -551,12 +555,12 @@ class _DocScreenState extends State<DocScreen> {
           if (isOwn)
             const Chip(avatar: Icon(Icons.verified_rounded, size: 16), label: Text('اسم وحدتك (ثابت من المرجع)'))
           else ...[
-            if (s.ownUnit.trim().isNotEmpty)
+            if (own.trim().isNotEmpty)
               ActionChip(
                 key: const Key('archive_unit_use_own'),
                 avatar: const Icon(Icons.home_work_rounded, size: 16),
-                label: Text('وحدتي: ${s.ownUnit}'),
-                onPressed: () => setState(() => _unit.text = s.ownUnit),
+                label: Text('وحدتي: $own'),
+                onPressed: () => setState(() => _unit.text = own),
               ),
             if (text.isNotEmpty)
               ActionChip(
@@ -564,12 +568,12 @@ class _DocScreenState extends State<DocScreen> {
                 avatar: const Icon(Icons.push_pin_rounded, size: 16),
                 label: const Text('ثبّته اسم وحدتي'),
                 onPressed: () async {
-                  final ok = s.ownUnit.trim().isEmpty ||
+                  final ok = own.trim().isEmpty ||
                       await showDialog<bool>(
                               context: context,
                               builder: (ctx) => AlertDialog(
                                     title: const Text('تغيير اسم وحدتك؟'),
-                                    content: Text('من «${s.ownUnit}» إلى «$text»: ينكتب بكل الصادرة الجاية.'),
+                                    content: Text('من «$own» إلى «$text»: ينكتب بكل الصادرة الجاية${yearOwn ? ' لسنة $year' : ''}.'),
                                     actions: [
                                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                                       FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير')),
@@ -577,7 +581,11 @@ class _DocScreenState extends State<DocScreen> {
                                   )) ==
                           true;
                   if (!ok) return;
-                  s.ownUnit = text;
+                  if (yearOwn) {
+                    s.setYearUnit(year, text);
+                  } else {
+                    s.ownUnit = text;
+                  }
                   await _saveFields();
                   s.confirmField(d, 'unit');
                   await s.save();
@@ -656,13 +664,23 @@ class _DocScreenState extends State<DocScreen> {
     } else {
       s.markNotDuplicate(d, other);
     }
-    await s.save();
+    await _saveSeries();
     if (mounted) setState(() {});
   }
 
   /// سلسلة الصادر (عادي/سري/سري للغاية/سري وشخصي): الترقيم بكل سلسلة لحاله.
+  /// نوع الصادر ينكتب بالملاحظات: المعتمد سجله ينعاد.
+  Future<void> _saveSeries() async {
+    if (d.status == DocStatus.approved) {
+      await widget.ctx.commit(registers: [s.folderOf(d)]);
+    } else {
+      await s.save();
+    }
+  }
+
+  /// نوع الصادر يطلع بس إذا مو عادي (ينختار وقت تنبيه التكرار)، حتى يتعدّل بعدين.
   Widget _seriesField() {
-    if (d.kind != DocKind.outgoing) return const SizedBox.shrink();
+    if (d.kind != DocKind.outgoing || d.series.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -674,7 +692,7 @@ class _DocScreenState extends State<DocScreen> {
             selected: d.series == x,
             onSelected: (_) async {
               s.setSeries(d, x);
-              await s.save();
+              await _saveSeries();
               if (mounted) setState(() {});
             },
           ),

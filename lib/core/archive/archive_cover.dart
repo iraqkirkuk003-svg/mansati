@@ -153,7 +153,7 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
     byGrade[g] = (byGrade[g] ?? 0) + 1;
   }
   final bytes = fillCover(await tf.readAsBytes(),
-      unit: s.ownUnit, section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
+      unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
   final entry = coverEntry(f);
   await dir.create(recursive: true);
   final names = await zip.exists() ? {for (final e in await ZipBox.list(zip)) e.name} : <String>{};

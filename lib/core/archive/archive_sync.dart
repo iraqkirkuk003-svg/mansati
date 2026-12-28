@@ -318,6 +318,12 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
     refs[key] = list;
   }
   e['folderRefs'] = refs;
+  // اسم وحدتي لكل سنة: الناقص هنا ينضاف (الموجود يبقى)
+  final yu = Map<String, dynamic>.from(e['yearUnits'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['yearUnits'] as Map? ?? {}).entries) {
+    if ('${x.value}'.trim().isNotEmpty) yu.putIfAbsent(x.key, () => '${x.value}');
+  }
+  if (yu.isNotEmpty) e['yearUnits'] = yu;
   // رموز وحدتي: اتحاد
   final codes = [for (final c in (e['ownCodes'] as List? ?? const [])) '$c'];
   for (final c in (inc['ownCodes'] as List? ?? const [])) {

@@ -722,6 +722,11 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
   d.date = r.date;
   d.subject = r.subject;
   if (r.unit.isNotEmpty) d.unit = r.unit;
+  // الصادرة بسنة إلها اسم وحدة خاص (مثل ٢٠١٥-٢٠١٩): يمشي على اسم وحدة ذيك السنة
+  if (d.kind == DocKind.outgoing) {
+    final y = s.yearOf(s.sectionOf(s.folderOf(d))).year;
+    if (s.yearUnits.containsKey('$y')) d.unit = s.ownUnitOfYear(y);
+  }
   d.gradeText = r.gradeText;
   if (r.inRef.isNotEmpty) d.inRef = r.inRef;
   d.readVals = {
