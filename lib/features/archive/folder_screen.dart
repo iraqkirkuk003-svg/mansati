@@ -509,25 +509,25 @@ class _FolderScreenState extends State<FolderScreen> {
                       : 'النموذج حسب الصنف: ${[for (final g in ArchiveStore.grades) if (gt[g] != null) 'صنف $g: ${gt[g]!.file.split(Platform.pathSeparator).last}'].join(' • ')}',
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('archive_add_out'),
-                icon: const Icon(Icons.outbox_rounded),
-                label: const Text('إضافة وثيقة صادرة'),
-                onPressed: () => _add(DocKind.outgoing),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FilledButton.tonalIcon(
-                key: const Key('archive_add_in'),
-                icon: const Icon(Icons.move_to_inbox_rounded),
-                label: const Text('إضافة وثيقة واردة'),
-                onPressed: () => _add(DocKind.incoming),
-              ),
-            ),
-          ]),
+          // الزرين جنب بعض، وباللوحة الجانبية (الحاسبة) واحد تحت الثاني
+          LayoutBuilder(builder: (context, box) {
+            final out = FilledButton.icon(
+              key: const Key('archive_add_out'),
+              icon: const Icon(Icons.outbox_rounded),
+              label: const Text('إضافة وثيقة صادرة'),
+              onPressed: () => _add(DocKind.outgoing),
+            );
+            final inc = FilledButton.tonalIcon(
+              key: const Key('archive_add_in'),
+              icon: const Icon(Icons.move_to_inbox_rounded),
+              label: const Text('إضافة وثيقة واردة'),
+              onPressed: () => _add(DocKind.incoming),
+            );
+            if (MediaQuery.sizeOf(context).width >= wideLayoutWidth) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [out, const SizedBox(height: 8), inc]);
+            }
+            return Row(children: [Expanded(child: out), const SizedBox(width: 8), Expanded(child: inc)]);
+          }),
           if (_busy) const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
