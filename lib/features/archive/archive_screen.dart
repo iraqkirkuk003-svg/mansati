@@ -603,9 +603,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       return;
     }
     final other = TextEditingController(text: 'أضابير أخرى');
+    final units = unitsOf(plan);
+    final own = suggestOwn(s, units);
     final go = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
         key: const Key('import_years_preview'),
         title: const Text('إضافة السنين القديمة'),
         content: SingleChildScrollView(
@@ -620,9 +622,25 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
                   if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: الناقص بس ينضاف',
                   if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف ما انقرا',
+                  if (y.index == null && y.legacyIndex != null) 'الفهرس ${y.legacyIndex} وورد قديم (.doc): احفظه .docx حتى يصير نموذج السنة',
                   if (y.skipped.isNotEmpty) 'ملفات مو اضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
                 ].join('\n')),
               ),
+            if (units.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              const Text('أشّر على اسم وحدتك (الكتب منها = صادرة، والباقي = واردة إذا ما مكتوب بالملاحظات):',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              for (final e in units.take(12))
+                CheckboxListTile(
+                  key: Key('import_years_own_${units.indexOf(e)}'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  value: own.contains(e.key),
+                  onChanged: (v) => setD(() => v == true ? own.add(e.key) : own.remove(e.key)),
+                  title: Text(e.key, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${e.value} كتاب'),
+                ),
+            ],
             const SizedBox(height: 8),
             const Text('كل اضبارة تروح لقسمها حسب مرجع الأضابير (برقمها). الي مو بالمرجع تروح لقسم:'),
             TextField(key: const Key('import_years_other'), controller: other),
@@ -635,11 +653,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('import_years_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
         ],
-      ),
+      )),
     );
     if (go != true || !mounted) return;
     final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () async {
-      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim());
+      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(), ownUnits: own);
       await c.commit(registers: touched);
       for (final y in s.years.where((y) => plan.any((p) => p.year == y.year))) {
         await writeIndex(s, y);

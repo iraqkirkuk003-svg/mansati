@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_index.dart';
+import '../../core/archive/archive_cover.dart';
+import '../common/pick_files.dart';
 import '../../core/archive/archive_learn.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/errors.dart';
@@ -89,6 +91,22 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   await c.commit(registers: changed);
   if (scope != 'folder') await s.save();
   return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لصنف $scope: $where. السابق محفوظ، وربط الأعمدة اتعلّمه.';
+}
+
+/// نموذج «واجهة الاضبارة» (وورد): ينحفظ، وكل الأضابير تنكتب واجهتها بيه.
+Future<String?> pickCoverTemplate(BuildContext context, ArchiveCtx c) async {
+  final s = c.store;
+  final picked = await pickFilesOf(ext: ['docx', 'doc'], title: 'نموذج واجهة الاضبارة (وورد)');
+  final p = picked.firstOrNull;
+  if (p == null) return null;
+  if (p.name.toLowerCase().endsWith('.doc')) return 'الملف وورد قديم (.doc): افتحه بالوورد واحفظه «حفظ باسم» ← Word Document (.docx) وضيفه';
+  try {
+    await attachCoverTemplate(s, p.name, await p.readAsBytes());
+    await c.commit(registers: s.folders);
+    return 'اعتمد «${p.name}» واجهة لكل الأضابير: انكتبت بكل مجلد اضبارة وتتحدّث وحدها';
+  } catch (e) {
+    return 'تعذّر: ${e is StateError ? e.message : friendlyError(e)}';
+  }
 }
 
 /// نموذج «سجل أرقام الكتب» (إكسل أو وورد) للصادرة أو الواردة: يفهم أعمدته (ويتعلم من تصحيحك)،
@@ -240,6 +258,21 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
             row(Key('tpl_idx_$sc'), sc == 'all' ? '★' : sc, sc == 'all' ? 'الفهرس العام' : 'فهرس صنف $sc',
                 sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc])),
                 () => _do(() => pickIndexTemplate(context, widget.ctx, sc))),
+        ],
+      ),
+      FormGroup(
+        title: 'واجهة الاضبارة',
+        icon: Icons.article_rounded,
+        subtitle: 'ورقة لكل اضبارة بمجلدها تنملي وحدها: اسم الدائرة (وحدتي من المرجع)، القسم، اسم الاضبارة ورقمها، عدد الوثائق وحسب كل صنف.',
+        children: [
+          row(const Key('tpl_cover'), '▣', 'نموذج الواجهة', coverTemplate(s) == null ? 'ما مضاف (ما تنعمل واجهة)' : _name(coverTemplate(s)),
+              () => _do(() => pickCoverTemplate(context, widget.ctx)),
+              reset: coverTemplate(s) == null
+                  ? null
+                  : () => _do(() async {
+                        detachCoverTemplate(s);
+                        return rewriteAll('انشالت الواجهة من الأضابير');
+                      })),
         ],
       ),
       FormGroup(

@@ -12,6 +12,7 @@ import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
 import '../tables/table_writer.dart';
 import '../tables/xlsx_builder.dart';
+import 'archive_cover.dart' show writeCover;
 import 'archive_index.dart' show attachIndexTemplate, blankSignatureBoxes, blankSignatureLines, indexTemplates;
 import 'archive_store.dart';
 import 'archive_text.dart';
@@ -656,6 +657,8 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
       }
     }
   }
+  // واجهة الاضبارة (إذا إلها نموذج): أعدادها تتحدّث ويه السجل
+  await writeCover(s, f);
   return out;
 }
 
