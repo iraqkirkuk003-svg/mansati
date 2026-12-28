@@ -1125,63 +1125,48 @@ class ArchiveStore {
   }
 
   /// تعديل السنة (مثلاً انكتبت غلط): مجلدها ينتقل ويا كل أقسامها وأضابيرها وصورها ونماذجها.
-  /// [docDates]: سنة تواريخ كتبها (الي بنفس السنة القديمة) تتبدّل هم. يرجع عدد التواريخ الي تبدّلت.
-  /// الفهرس والسجلات ينعادون كتابتهم بعدها (من الشاشة) حتى ينكتب بيهم الرقم الجديد.
-  Future<int> renameYear(ArchiveYear y, int year, {bool docDates = false}) => exclusive(() => _renameYear(y, year, docDates));
+  /// تواريخ الكتب ثابتة ما تتغير (تاريخ الوثيقة هو المكتوب بيها). الفهرس والسجلات ينعادون كتابتهم
+  /// بعدها (من الشاشة) حتى ينكتب بيهم الرقم الجديد.
+  Future<void> renameYear(ArchiveYear y, int year) => exclusive(() => _renameYear(y, year));
 
-  Future<int> _renameYear(ArchiveYear y, int year, bool docDates) async {
+  Future<void> _renameYear(ArchiveYear y, int year) async {
     if (year < 1900 || year > 2200) throw StateError('اكتب السنة صحيحة (مثل ${DateTime.now().year})');
-    if (year == y.year) return 0;
+    if (year == y.year) return;
     if (years.any((o) => o.id != y.id && o.year == year)) throw StateError('سنة $year موجودة');
     final oldPath = '${y.year}', newPath = '$year';
     final mine = folders.where((f) => sectionOf(f).yearId == y.id).toList();
     final ids = {for (final f in mine) f.id};
     final mineDocs = docs.where((d) => ids.contains(d.folderId)).toList();
-    var n = 0;
-    final oldDates = {for (final d in mineDocs) d.id: d.date};
     final oldYear = y.year;
-    if (docDates) {
-      for (final d in mineDocs) {
-        final m = RegExp(r'^(\d{4})([/\-].*)$').firstMatch(westernDigits(d.date.trim()));
-        if (m != null && m[1] == oldPath) {
-          d.date = '$newPath${m[2]}';
-          n++;
-        }
-      }
-    }
     y.year = year;
     final oldDir = dir(oldPath);
     try {
-    if (await oldDir.exists()) {
-      final target = dir(newPath);
-      if (await target.exists() && !(await target.list().isEmpty)) {
-        // مجلد بنفس الرقم موجود (مو سنة بالأرشيف): كل كتاب ينتقل لحاله
-        await _relocate(mineDocs);
-      } else {
-        if (await target.exists()) await target.delete();
-        await _journaledRename(oldPath, newPath);
-        for (final d in mineDocs) {
-          for (var i = 0; i < d.pages.length; i++) {
-            if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+      if (await oldDir.exists()) {
+        final target = dir(newPath);
+        if (await target.exists() && !(await target.list().isEmpty)) {
+          // مجلد بنفس الرقم موجود (مو سنة بالأرشيف): كل كتاب ينتقل لحاله
+          await _relocate(mineDocs);
+        } else {
+          if (await target.exists()) await target.delete();
+          await _journaledRename(oldPath, newPath);
+          for (final d in mineDocs) {
+            for (var i = 0; i < d.pages.length; i++) {
+              if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
+            }
           }
+          _retargetDrops(oldPath, newPath);
+          for (final f in mine) {
+            if (f.template.file.startsWith('$oldPath${Platform.pathSeparator}')) f.template.file = newPath + f.template.file.substring(oldPath.length);
+          }
+          await _commitRename();
         }
-        _retargetDrops(oldPath, newPath);
-        for (final f in mine) {
-          if (f.template.file.startsWith('$oldPath${Platform.pathSeparator}')) f.template.file = newPath + f.template.file.substring(oldPath.length);
-        }
-        await _commitRename();
       }
-    }
     } catch (_) {
-      // ما كمل النقل (ملف مفتوح، المكان ما يسمح…): السنة والتواريخ ترجع مثل ما جانت
+      // ما كمل النقل (ملف مفتوح، المكان ما يسمح…): السنة ترجع مثل ما جانت
       y.year = oldYear;
-      for (final d in mineDocs) {
-        d.date = oldDates[d.id] ?? d.date;
-      }
       rethrow;
     }
-    _log('تعديل سنة', '$oldPath ← $newPath${n > 0 ? ' • $n تاريخ' : ''}');
-    return n;
+    _log('تعديل سنة', '$oldPath ← $newPath');
   }
 
   /// تغيير اسم القسم: مجلده ينتقل ويا كل الاضابير والوثائق والنماذج الخاصة. يرجع اضابيره (لإعادة كتابة سجلاتها).

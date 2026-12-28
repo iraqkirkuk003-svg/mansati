@@ -11,7 +11,7 @@ import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// تعديل السنة من الشاشة: مجلدها وكل أقسامها وأضابيرها وصورها تنتقل، الفهرس القديم ينمسح والجديد ينكتب،
-/// السجلات تنعاد، وتواريخ الكتب (إذا اختار) الي بالسنة القديمة بس تتبدّل. وسنة موجودة ترفض. بيانات وهمية.
+/// السجلات تنعاد، وتواريخ الكتب ثابتة ما تتغير. وسنة موجودة ترفض. بيانات وهمية.
 void main() {
   late Directory docs;
   final sep = Platform.pathSeparator;
@@ -39,7 +39,7 @@ void main() {
 
   bool has(Finder f) => f.evaluate().isNotEmpty;
 
-  testWidgets('تعديل سنة ٢٠٢٥ ← ٢٠٢٦ ويه التواريخ', (t) async {
+  testWidgets('تعديل سنة ٢٠٢٥ ← ٢٠٢٦ (تواريخ الكتب ثابتة)', (t) async {
     t.view.physicalSize = const Size(412, 915);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -84,18 +84,16 @@ void main() {
     await t.tap(find.byKey(const Key('archive_year_edit_ok')));
     await until(t, () => has(find.textContaining('سنة 2027 موجودة')), 'سنة موجودة ترفض');
     expect(Directory('$root${sep}2025').existsSync(), isTrue);
-    // التعديل الصحيح ويه التواريخ
+    // التعديل الصحيح
     ScaffoldMessenger.of(t.element(find.byType(Scaffold).first)).clearSnackBars();
     await t.tap(find.byKey(const Key('archive_year_pick')));
     await frames(t, 6);
     await t.tap(find.byKey(const Key('archive_year_edit')));
     await until(t, () => has(find.byKey(const Key('archive_year_edit_field'))), 'نافذة التعديل ٢');
     await t.enterText(find.byKey(const Key('archive_year_edit_field')), '٢٠٢٦');
-    await t.tap(find.byKey(const Key('archive_year_edit_dates')));
-    await frames(t, 2);
+    expect(find.textContaining('تاريخ الوثيقة ثابت'), findsOneWidget);
     await t.tap(find.byKey(const Key('archive_year_edit_ok')));
     await until(t, () => has(find.textContaining('صارت سنة 2025 ← 2026')), 'التعديل خلص');
-    expect(find.textContaining('تبدّل 2 تاريخ'), findsOneWidget);
     final s = ArchiveCtx.current!.store;
     expect(s.years.map((y) => y.year).toSet(), {2026, 2027});
     expect(has(find.byKey(const Key('archive_year_2026'))), isTrue);
@@ -104,9 +102,9 @@ void main() {
       expect(File('$root${sep}2026${sep}فهرس الأضابير 2026.docx').existsSync(), isTrue, reason: 'فهرس جديد');
       expect(File('$root${sep}2026${sep}فهرس الأضابير 2025.docx').existsSync(), isFalse, reason: 'الفهرس القديم انمسح');
       final byId = {for (final d in s.docs) d.id: d};
-      expect(byId[ids['a']]!.date, '2026/03/04');
-      expect(byId[ids['b']]!.date, '2024/12/30', reason: 'تاريخ سنة ثانية ما يتغير');
-      expect(byId[ids['p']]!.date, '2026/05/06');
+      expect(byId[ids['a']]!.date, '2025/03/04', reason: 'تاريخ الوثيقة ثابت');
+      expect(byId[ids['b']]!.date, '2024/12/30', reason: 'تاريخ الوثيقة ثابت');
+      expect(byId[ids['p']]!.date, '2025/05/06', reason: 'تاريخ الوثيقة ثابت');
       final want = {'a': [1, 1, 1], 'b': [2, 2, 2], 'p': [3, 3, 3]};
       for (final e in want.entries) {
         final d = byId[ids[e.key]]!;

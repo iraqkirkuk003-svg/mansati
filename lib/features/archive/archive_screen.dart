@@ -523,17 +523,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   /// تعديل رقم السنة: مجلدها وكل الي جوّاه ينتقل، والفهرس والسجلات وسجل أرقام الكتب ينكتبون من جديد
-  /// بالرقم الجديد. وتواريخ الكتب (اختياري): الي سنتها القديمة تصير الجديدة.
+  /// بالرقم الجديد. تواريخ الكتب ثابتة ما تتغير (تاريخ الوثيقة هو المكتوب بيها).
   Future<void> _editYear(ArchiveYear y) async {
     final c = _ctx!;
     final s = c.store;
     final ctl = TextEditingController(text: '${y.year}');
     final count = s.docs.where((d) => !d.isDeleted && s.yearOf(s.sectionOf(s.folderOf(d))).id == y.id).length;
-    var dates = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
+        builder: (ctx, _) => AlertDialog(
           title: Text('تعديل سنة ${y.year}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -548,13 +547,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               Text('مجلد السنة وكل أقسامها وأضابيرها وصورها ينتقل للرقم الجديد، والفهرس والسجلات ينكتبون من جديد.',
                   style: Theme.of(ctx).textTheme.bodySmall),
               if (count > 0)
-                CheckboxListTile(
-                  key: const Key('archive_year_edit_dates'),
-                  contentPadding: EdgeInsets.zero,
-                  value: dates,
-                  onChanged: (v) => set(() => dates = v ?? false),
-                  title: const Text('غيّر سنة تواريخ الكتب هم'),
-                  subtitle: Text('$count كتاب: بس الي تاريخه بسنة ${y.year}. خليها مطفية إذا التواريخ صحيحة.'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('تواريخ الكتب ($count كتاب) تبقى مثل ما هي: تاريخ الوثيقة ثابت ما يتغير.',
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
                 ),
             ]),
           ),
@@ -577,7 +573,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
     // runWithProgress يبين الخطأ إذا صار (والبيانات ما تنحفظ نص)
     final n = await runWithProgress(context, 'يعدّل السنة وينقل مجلدها…', () async {
-      final n = await s.renameYear(y, nv, docDates: dates);
+      await s.renameYear(y, nv);
       for (final name in oldIdx) {
         final f = File('${s.root.path}$sep${y.year}$sep$name');
         if (await f.exists()) await f.delete();
@@ -585,11 +581,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       // السجلات وسجل أرقام الكتب والفهرس بالرقم الجديد
       await c.commit(registers: s.foldersOfYear(y.id));
       await writeIndex(s, y);
-      return n;
+      return true;
     });
     if (!mounted) return;
     setState(() {});
-    if (n != null) _snack('صارت سنة $old ← ${y.year}: انتقل مجلدها وانكتب الفهرس والسجلات من جديد${n > 0 ? ' • تبدّل $n تاريخ' : ''}');
+    if (n == true) _snack('صارت سنة $old ← ${y.year}: انتقل مجلدها وانكتب الفهرس والسجلات من جديد (تواريخ الكتب ثابتة)');
   }
 
   Future<void> _addSection() async {
