@@ -625,6 +625,62 @@ class _DocScreenState extends State<DocScreen> {
     ]);
   }
 
+  /// المستخدم أكّد إنها مو مكررة. الصادرة: يسأل أي سلسلة (عادي/سري/سري للغاية/سري وشخصي) ويتعلّم؛
+  /// إذا نفس السلسلة يبقى «مو مكررة» محفوظ. الواردة: «مو مكررة» ينحفظ.
+  Future<void> _notDuplicate(ArchiveDoc other) async {
+    if (d.kind == DocKind.outgoing) {
+      final pick = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          key: const Key('archive_series_ask'),
+          title: Text('رقم ${rtlNumber(d.number)} مستخدم لصادر ثاني بهاي السنة. هذا الصادر:'),
+          children: [
+            for (final (i, x) in ArchiveStore.outgoingSeries.indexed)
+              SimpleDialogOption(
+                key: Key('archive_series_pick_$i'),
+                onPressed: () => Navigator.pop(ctx, x),
+                child: Row(children: [
+                  Icon(x == s.suggestSeries(d) ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, size: 20),
+                  const SizedBox(width: 10),
+                  Text('صادر ${ArchiveStore.seriesLabel(x)}'),
+                  if (x == other.series) Text('  (مثل السابق)', style: Theme.of(ctx).textTheme.bodySmall),
+                ]),
+              ),
+          ],
+        ),
+      );
+      if (pick == null) return;
+      s.setSeries(d, pick);
+      if (pick == other.series) s.markNotDuplicate(d, other);
+    } else {
+      s.markNotDuplicate(d, other);
+    }
+    await s.save();
+    if (mounted) setState(() {});
+  }
+
+  /// سلسلة الصادر (عادي/سري/سري للغاية/سري وشخصي): الترقيم بكل سلسلة لحاله.
+  Widget _seriesField() {
+    if (d.kind != DocKind.outgoing) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const Text('الصادر:'),
+        for (final (i, x) in ArchiveStore.outgoingSeries.indexed)
+          ChoiceChip(
+            key: Key('archive_series_$i'),
+            label: Text(ArchiveStore.seriesLabel(x)),
+            selected: d.series == x,
+            onSelected: (_) async {
+              s.setSeries(d, x);
+              await s.save();
+              if (mounted) setState(() {});
+            },
+          ),
+      ]),
+    );
+  }
+
   Widget _duplicates() {
     final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
     if (dups.isEmpty) return const SizedBox.shrink();
@@ -642,7 +698,7 @@ class _DocScreenState extends State<DocScreen> {
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc))),
                 child: const Text('افتح السابقة'),
               ),
-              TextButton(key: const Key('archive_dup_keep'), onPressed: () => setState(() => _dismissedDup.add(h.doc.id)), child: const Text('مو مكررة (احتفظ بالثنتين)')),
+              TextButton(key: const Key('archive_dup_keep'), onPressed: () => _notDuplicate(h.doc), child: const Text('مو مكررة (احتفظ بالثنتين)')),
               TextButton(onPressed: _delete, child: const Text('احذف هذي')),
             ]),
           ],
@@ -758,6 +814,7 @@ class _DocScreenState extends State<DocScreen> {
       const SizedBox(height: 10),
       _folderWarning(),
       _attachWarning(),
+      _seriesField(),
       _duplicates(),
       _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),
       _field('fileRef', _kind == DocKind.incoming ? 'رقم الاضبارة (بخط اليد فوق الكتاب)' : 'رقم الاضبارة بالعدد', _fileRef,

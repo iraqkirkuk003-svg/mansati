@@ -95,6 +95,8 @@ Uint8List fillCover(Uint8List tpl,
   }
 
   for (final p in descendantsNamed(doc, 'p').toList()) {
+    // الفقرة الي جوّاها مربع نص بفقرات: نملي الفقرات الداخلية بس (حتى سطر ما يمسح الي بعده)
+    if (descendantsNamed(p, 'p').any((x) => !identical(x, p))) continue;
     final ts = descendantsNamed(p, 't').toList();
     if (ts.isEmpty) continue;
     final text = ts.map((t) => t.innerText).join();

@@ -107,7 +107,7 @@ void main() {
     expect(b.status, DocStatus.approved, reason: 'جهة ثانية');
     expect(c.status, isNot(DocStatus.approved), reason: 'نفس الجهة ونفس الرقم');
     expect(out.status, DocStatus.approved, reason: 'صادر، ترقيم منفصل');
-    expect(s.duplicatesOf(out), isNotEmpty, reason: 'التنبيه يبقى بشاشة الوثيقة');
+    expect(s.duplicatesOf(out), isEmpty, reason: 'الصادر ترقيمه مستقل عن الوارد: ما ينبّه');
   });
 
   test('ملف الأرشيف تلف: يفتح من النسخة السابقة وما يضيع شي', () async {

@@ -120,6 +120,8 @@ class ArchiveDoc {
     this.grade = '',
     this.gradeText = '',
     this.inRef = '',
+    this.series = '',
+    Set<String>? okDups,
     this.attachNames,
     Map<String, String>? readVals,
     List<String>? pages,
@@ -129,6 +131,7 @@ class ArchiveDoc {
     this.approvedAt,
     this.deletedAt,
   })  : pages = pages ?? [],
+        okDups = okDups ?? {},
         readVals = readVals ?? {},
         doubts = doubts ?? {};
   final String id;
@@ -141,6 +144,12 @@ class ArchiveDoc {
 
   /// بالواردة: رقم الوارد المكتوب باليد جنب رقم الاضبارة (فوق الكتاب).
   String inRef;
+
+  /// بالصادرة: سلسلة الترقيم ('' عادي، سري، سري للغاية، سري وشخصي). نفس الرقم بسلسلة ثانية مو تكرار.
+  String series;
+
+  /// وثائق أكّد المستخدم إنها مو مكررة ويا هذي (نفس الرقم بس كتابين مختلفين).
+  final Set<String> okDups;
 
   /// المرفقات حسب ما مكتوب بالكتاب الأصلي («المرفقات: (١) براءة ذمة»)، null = ما انقرى.
   List<String>? attachNames;
@@ -171,6 +180,8 @@ class ArchiveDoc {
         'grade': grade,
         'gradeText': gradeText,
         'inRef': inRef,
+        if (series.isNotEmpty) 'series': series,
+        if (okDups.isNotEmpty) 'okDups': okDups.toList(),
         'attachNames': attachNames,
         'readVals': readVals,
         'pages': pages,
@@ -192,6 +203,8 @@ class ArchiveDoc {
         grade: j['grade'] ?? '',
         gradeText: j['gradeText'] ?? '',
         inRef: j['inRef'] ?? '',
+        series: j['series'] ?? '',
+        okDups: {for (final x in (j['okDups'] as List? ?? const [])) '$x'},
         attachNames: j['attachNames'] == null ? null : [for (final x in j['attachNames'] as List) '$x'],
         readVals: {for (final e in ((j['readVals'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'},
         pages: [for (final p in (j['pages'] as List? ?? [])) '$p'],
@@ -1689,27 +1702,70 @@ class ArchiveStore {
 
   /// وثائق سابقة بنفس السنة تشبه هذي (نفس الرقم، أو نفس التاريخ والموضوع).
   /// اختلاف السنة وحده ما يخليها مكررة.
+  /// سلاسل ترقيم الصادرة ('' = عادي).
+  static const outgoingSeries = ['', 'سري', 'سري للغاية', 'سري وشخصي'];
+  static String seriesLabel(String s) => s.isEmpty ? 'عادي' : s;
+
+  /// نفس الجهة بالمرجع (أو نفس الكتابة).
+  bool sameUnit(String a, String b) {
+    if (a.trim().isEmpty || b.trim().isEmpty) return false;
+    if (arabicKey(a) == arabicKey(b)) return true;
+    final ua = matchUnit(a).exact, ub = matchUnit(b).exact;
+    return ua != null && ub != null && ua.id == ub.id;
+  }
+
+  /// التكرار بالسنة كلها (كل الأقسام): الصادرة ترقيمها واحد للسنة، فنفس الرقم بنفس السلسلة (عادي/سري…)
+  /// = تكرار؛ والواردة نفس الرقم من نفس الجهة. الصادرة والواردة ترقيمهم مستقل. الي أكّد المستخدم إنها
+  /// مو مكررة ([ArchiveDoc.okDups]) ما تنعاد تطلع.
   List<DuplicateHit> duplicatesOf(ArchiveDoc d) {
     final year = yearOf(sectionOf(folderOf(d))).id;
     final out = <DuplicateHit>[];
     for (final o in docs) {
       if (o.id == d.id || o.isDeleted) continue;
+      if (d.okDups.contains(o.id) || o.okDups.contains(d.id)) continue;
       if (yearOf(sectionOf(folderOf(o))).id != year) continue;
       final sameNum = d.number.isNotEmpty && numberKey(o.number) == numberKey(d.number);
       final sameSubj = d.subject.isNotEmpty && arabicKey(o.subject) == arabicKey(d.subject);
       final sameDate = d.date.isNotEmpty && o.date == d.date;
-      final where = o.folderId == d.folderId ? 'بنفس الاضبارة' : 'باضبارة ثانية (${folderOf(o).name})';
-      if (sameNum && o.kind == d.kind && sameDate) {
-        out.add(DuplicateHit(o, 'نفس الرقم والتاريخ والنوع $where'));
-      } else if (sameNum && o.kind == d.kind) {
-        out.add(DuplicateHit(o, 'نفس الرقم ونفس النوع (${o.kind.label}) $where'));
-      } else if (sameNum) {
-        out.add(DuplicateHit(o, 'نفس الرقم بس النوع مختلف (${o.kind.label}) $where'));
-      } else if (sameSubj && sameDate) {
+      final where = o.folderId == d.folderId ? 'بنفس الاضبارة' : 'باضبارة ثانية (${sectionOf(folderOf(o)).name} ← ${folderOf(o).name})';
+      if (sameNum && o.kind == d.kind && d.kind == DocKind.outgoing && o.series == d.series) {
+        out.add(DuplicateHit(o, 'نفس رقم الصادر (${seriesLabel(d.series)}) بنفس السنة $where'));
+      } else if (sameNum && o.kind == d.kind && d.kind == DocKind.incoming && (sameUnit(o.unit, d.unit) || sameDate)) {
+        out.add(DuplicateHit(o, 'نفس رقم الوارد ${sameUnit(o.unit, d.unit) ? 'من نفس الجهة' : 'وبنفس التاريخ'} $where'));
+      } else if (sameSubj && sameDate && o.kind == d.kind) {
         out.add(DuplicateHit(o, 'نفس الموضوع والتاريخ $where'));
       }
     }
     return out;
+  }
+
+  /// المستخدم أكّد: [d] و[o] كتابين مختلفين (نفس الرقم). ما يرجع ينبّه عليهم.
+  void markNotDuplicate(ArchiveDoc d, ArchiveDoc o) {
+    d.okDups.add(o.id);
+    o.okDups.add(d.id);
+  }
+
+  /// السلسلة المقترحة لصادرة: من كلمة الصنف المقروءة (تعلّم من اختيارات سابقة)، أو من الموضوع، أو آخر اختيار.
+  String suggestSeries(ArchiveDoc d) {
+    final learned = {for (final e in ((extra['seriesWords'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
+    final k = arabicKey(d.gradeText);
+    if (k.isNotEmpty && learned.containsKey(k)) return learned[k]!;
+    final t = arabicKey('${d.gradeText} ${d.subject}');
+    if (t.contains(arabicKey('سري وشخصي')) || t.contains(arabicKey('سري و شخصي'))) return 'سري وشخصي';
+    if (t.contains(arabicKey('سري للغايه'))) return 'سري للغاية';
+    if (t.contains(arabicKey('سري'))) return 'سري';
+    return '${extra['lastSeries'] ?? ''}';
+  }
+
+  /// يحفظ سلسلة الصادرة ويتعلّم منها (كلمة الصنف ← السلسلة، وآخر اختيار).
+  void setSeries(ArchiveDoc d, String series) {
+    if (!outgoingSeries.contains(series)) return;
+    d.series = series;
+    extra['lastSeries'] = series;
+    final k = arabicKey(d.gradeText);
+    if (k.length >= 2 && k.length <= 40) {
+      extra['seriesWords'] = {...((extra['seriesWords'] as Map?) ?? const {}), k: series};
+    }
   }
 
   /// تكرار أكيد يوقف الترحيل التلقائي: نفس الرقم ونفس النوع بنفس السنة، وبالواردة لازم نفس الجهة
@@ -1717,12 +1773,7 @@ class ArchiveStore {
   /// نفس الرقم بنوع ثاني، أو نفس الموضوع والتاريخ برقم ثاني، ما يوقفه (يبقى تنبيه بشاشة الوثيقة).
   List<DuplicateHit> blockingDuplicatesOf(ArchiveDoc d, {Set<String> ignore = const {}}) => [
         for (final h in duplicatesOf(d))
-          if (!ignore.contains(h.doc.id) &&
-              h.doc.kind == d.kind &&
-              numberKey(h.doc.number) == numberKey(d.number) &&
-              (d.kind == DocKind.outgoing ||
-                  arabicKey(h.doc.unit) == arabicKey(d.unit) ||
-                  (d.date.isNotEmpty && h.doc.date == d.date)))
+          if (!ignore.contains(h.doc.id) && h.doc.kind == d.kind && numberKey(h.doc.number) == numberKey(d.number))
             h,
       ];
 

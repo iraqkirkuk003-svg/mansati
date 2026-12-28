@@ -173,9 +173,35 @@ void main() {
     final c = await s.addDoc(f, DocKind.incoming, [page1], number: '٨١٢');
     final d = await s.addDoc(f27, DocKind.outgoing, [page1], number: '٨١٢', date: '2026/12/22');
     expect(s.duplicatesOf(b).map((h) => h.doc), contains(a));
-    expect(s.duplicatesOf(b).first.reason, contains('نفس الرقم والتاريخ'));
-    expect(s.duplicatesOf(c).first.reason, contains('النوع مختلف'));
+    expect(s.duplicatesOf(b).first.reason, contains('نفس رقم الصادر'));
+    expect(s.duplicatesOf(c), isEmpty, reason: 'الوارد ترقيمه مستقل عن الصادر');
     expect(s.duplicatesOf(d), isEmpty);
+    // الصادر ترقيمه واحد للسنة بكل الأقسام: نفس الرقم بقسم ثاني تكرار
+    final g = s.addFolder(s.addSection(s.years.firstWhere((y) => y.year == 2026).id, 'الشؤون').id, 'أوامر', '٤٦/١');
+    final e = await s.addDoc(g, DocKind.outgoing, [page1], number: '812', date: '2026/12/01', subject: 'أمر');
+    expect(s.duplicatesOf(e).map((h) => h.doc), containsAll([a, b]));
+    expect(s.duplicatesOf(e).first.reason, contains('باضبارة ثانية'));
+    // سلسلة ثانية (سري): مو تكرار، وتتعلّم من كلمة الصنف
+    e.gradeText = 'سري';
+    s.setSeries(e, 'سري');
+    expect(s.duplicatesOf(e), isEmpty);
+    final h = await s.addDoc(g, DocKind.outgoing, [page1], number: '900', subject: 'شي');
+    h.gradeText = 'سري';
+    expect(s.suggestSeries(h), 'سري', reason: 'تعلّم');
+    // أكّد إنهن كتابين مختلفين: ما يرجع ينبّه (وينحفظ)
+    s.markNotDuplicate(b, a);
+    expect(s.duplicatesOf(b), isEmpty);
+    await s.save();
+    final again = await ArchiveStore.open(root);
+    final b2 = again.docs.firstWhere((x) => x.id == b.id), e2 = again.docs.firstWhere((x) => x.id == e.id);
+    expect(again.duplicatesOf(b2), isEmpty);
+    expect(e2.series, 'سري');
+    // الوارد: نفس الرقم من نفس الجهة تكرار، ومن جهة ثانية لا
+    final i1 = await s.addDoc(f, DocKind.incoming, [page1], number: '33', unit: 'جهة أ');
+    final i2 = await s.addDoc(g, DocKind.incoming, [page1], number: '33', unit: 'جهة أ');
+    final i3 = await s.addDoc(g, DocKind.incoming, [page1], number: '33', unit: 'جهة ب');
+    expect(s.duplicatesOf(i2).map((x) => x.doc), [i1]);
+    expect(s.duplicatesOf(i3), isEmpty);
   });
 
   test('المرجع: رمز أو اختصار يطابق الاسم الرسمي، والاسم الناقص يطلع اقتراح مو تطابق', () async {
