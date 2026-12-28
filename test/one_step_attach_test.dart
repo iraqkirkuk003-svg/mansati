@@ -73,10 +73,13 @@ void main() {
     await frames(t, 6);
     await t.tap(find.byKey(const Key('archive_src_single')));
     await until(t, () => has(find.byKey(const Key('group_original_badge'))), 'شاشة الأصل والمرفقات');
+    await frames(t, 12); // انتقال الشاشة يخلص
     expect(find.text('⭐ الأصل'), findsOneWidget);
     expect(find.text('مرفق 2'), findsOneWidget);
     expect(find.text('حفظ الكتاب ومرفقاته'), findsOneWidget);
     // الأصل الصحيح هو الثالثة: ضغطة وحدة عليها
+    await t.ensureVisible(find.byKey(const Key('group_page_2')));
+    await frames(t, 2);
     await t.tap(find.byKey(const Key('group_page_2')));
     await frames(t, 4);
     await t.tap(find.byKey(const Key('group_ok')));
