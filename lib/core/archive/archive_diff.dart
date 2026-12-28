@@ -90,8 +90,10 @@ ArchiveDoc? matchLocalDoc(ArchiveStore s, ArchiveDoc d, String? localYearId, {Se
 
 /// الجاية أحدث من المحلية؟ (نفس قاعدة الدمج: المعتمدة تغلب الجديدة، وإلا الأحدث بالوقت)
 bool incomingNewer(ArchiveDoc local, ArchiveDoc d) {
-  final localAt = local.deletedAt ?? local.approvedAt ?? local.createdAt;
-  final inAt = d.deletedAt ?? d.approvedAt ?? d.createdAt;
+  // آخر شي صار للوثيقة: حذف، اعتماد، أو تعديل حقولها (التعديل بعد الاعتماد هم ينتقل)
+  DateTime last(ArchiveDoc x) => [x.deletedAt, x.approvedAt, x.editedAt].whereType<DateTime>().fold(x.createdAt, (a, b) => b.isAfter(a) ? b : a);
+  final localAt = last(local);
+  final inAt = last(d);
   return (d.status == DocStatus.approved && local.status == DocStatus.pending) || inAt.isAfter(localAt);
 }
 
@@ -110,6 +112,7 @@ List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, St
     if (numberKey(local.fileRef) != numberKey(d.fileRef)) 'رقم الاضبارة: ${rtlNumber(local.fileRef)} ← ${rtlNumber(d.fileRef)}',
     if ((local.grade.isEmpty ? 'ج' : local.grade) != (d.grade.isEmpty ? 'ج' : d.grade)) 'الصنف: ${local.grade} ← ${d.grade}',
     if (numberKey(local.inRef) != numberKey(d.inRef)) 'رقم الوارد: ${rtlNumber(local.inRef)} ← ${rtlNumber(d.inRef)}',
+    if (local.series != d.series) 'السلسلة: «${ArchiveStore.seriesLabel(local.series)}» ← «${ArchiveStore.seriesLabel(d.series)}»',
     if (st(local) != st(d)) 'الحالة: ${st(local)} ← ${st(d)}',
     if (d.pages.length > local.pages.length) 'صفحات زايدة بالجاي: ${d.pages.length - local.pages.length}',
     if (localFolder != null && inFolder != null && localFolder != inFolder) 'الاضبارة: $localFolder ← $inFolder',

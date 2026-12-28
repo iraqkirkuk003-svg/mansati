@@ -447,6 +447,19 @@ class _CanvasState extends State<EraseCanvas> {
   final _downs = <int, Offset>{};
   Offset? _firstDown;
   bool _scaled = false;
+  // نسخة محلية من الخطوط: أحداث الإصبع تجي أسرع من إعادة الرسم، فلازم نبني على آخر شي (مو على القديم)
+  late List<List<(double, double)>> _local = widget.strokes;
+
+  @override
+  void didUpdateWidget(covariant EraseCanvas old) {
+    super.didUpdateWidget(old);
+    if (!identical(widget.strokes, old.strokes)) _local = widget.strokes;
+  }
+
+  void _emit(List<List<(double, double)>> s) {
+    _local = s;
+    widget.onChanged(s);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +507,7 @@ class _CanvasState extends State<EraseCanvas> {
                 _downs.remove(e.pointer);
                 // ضغطة بدون سحب: نقطة تلوين بمكانها
                 if (_downs.isEmpty && !_scaled && !widget.move && _firstDown != null && (e.localPosition - _firstDown!).distance < 18) {
-                  widget.onChanged([...widget.strokes, [norm(_firstDown!)]]);
+                  _emit([..._local, [norm(_firstDown!)]]);
                 }
               },
               onPointerCancel: (e) => _downs.remove(e.pointer),
@@ -508,8 +521,8 @@ class _CanvasState extends State<EraseCanvas> {
                 _startScale = _start!.getMaxScaleOnAxis();
                 _painting = !widget.move && d.pointerCount == 1 && _downs.length <= 1;
                 if (_painting) {
-                  widget.onChanged([
-                    ...widget.strokes,
+                  _emit([
+                    ..._local,
                     [if (_firstDown != null) norm(_firstDown!), norm(d.localFocalPoint)],
                   ]);
                   setState(() => _cursor = d.localFocalPoint);
@@ -517,17 +530,17 @@ class _CanvasState extends State<EraseCanvas> {
               },
               onScaleUpdate: (d) {
                 if (_painting && d.pointerCount == 1) {
-                  final st = widget.strokes;
+                  final st = _local;
                   if (st.isEmpty) return;
-                  widget.onChanged([...st.sublist(0, st.length - 1), [...st.last, norm(d.localFocalPoint)]]);
+                  _emit([...st.sublist(0, st.length - 1), [...st.last, norm(d.localFocalPoint)]]);
                   setState(() => _cursor = d.localFocalPoint);
                   return;
                 }
                 if (_painting) {
                   // نزل إصبع ثاني بنص الخط: الخط القصير ينشال، وهسه تكبير
                   _painting = false;
-                  final st = widget.strokes;
-                  if (st.isNotEmpty && st.last.length < 6) widget.onChanged(st.sublist(0, st.length - 1));
+                  final st = _local;
+                  if (st.isNotEmpty && st.last.length < 6) _emit(st.sublist(0, st.length - 1));
                   _start = widget.zoom.value.clone();
                   _startFocal = d.localFocalPoint;
                   _startScale = _start!.getMaxScaleOnAxis();
@@ -571,7 +584,7 @@ class _CanvasState extends State<EraseCanvas> {
                                 gaplessPlayback: true,
                                 // العرض بدقة الشاشة (×2 للتكبير) بدل فك الصورة كلها بذاكرة الرسوم
                                 cacheWidth: (w * MediaQuery.devicePixelRatioOf(context) * 2).round()),
-                            CustomPaint(painter: _StrokePainter(widget.strokes, widget.brush * w)),
+                            CustomPaint(painter: _StrokePainter(_local, widget.brush * w)),
                           ]),
                         ),
                       ]),

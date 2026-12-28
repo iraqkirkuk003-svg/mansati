@@ -71,11 +71,21 @@ Future<void> checkLayout(ArchiveStore s, String step) async {
         for (final f in mineF) {
           final fd = Directory('$root$_sep${s.folderPath(f)}');
           final files = {for (final e in fd.listSync().whereType<File>()) _name(e)};
-          expect(files, {_name(File(registerPath(s, f))), coverName(f)}, reason: '$step: ملفات اضبارة ${f.name}');
+          // نموذج الترحيل (واحد، أو لكل صنف إله نموذج خاص) + الواجهة إذا إلها نموذج
+          final prefix = _name(File(registerPath(s, f))).replaceAll(RegExp(r'\.(xlsx|docx)$'), '');
+          final regs = {for (final n in files) if (n.startsWith('اضبارة ')) n};
+          expect(regs, isNotEmpty, reason: '$step: نموذج ترحيل ${f.name}');
+          expect(regs.every((n) => n.startsWith(prefix)), isTrue, reason: '$step: سجلات ${f.name}: $regs');
+          expect(files.difference(regs), {if (coverTemplate(s) != null) coverName(f)}, reason: '$step: ملفات اضبارة ${f.name}');
           expect({for (final e in fd.listSync().whereType<Directory>()) _name(e)}, s.photoDirsOf(f).map((z) => _name(Directory(z))).toSet(), reason: '$step: مجلدات صور ${f.name}');
-          final cover = docxText(File('$root$_sep${coverPath(s, f)}'));
-          expect(cover, contains(plainNumber(f.number)), reason: '$step: واجهة ${f.name} برقمها');
-          final reg = xlsxRows(File('$root$_sep${registerPath(s, f)}'));
+          if (coverTemplate(s) != null) {
+            final cover = docxText(File('$root$_sep${coverPath(s, f)}'));
+            expect(cover, contains(plainNumber(f.number)), reason: '$step: واجهة ${f.name} برقمها');
+            final nC = s.approvedOf(f).where((d) => (d.grade.isEmpty ? 'ج' : d.grade) == 'ج').length;
+            if (nC > 0) expect(cover, contains('($nC)'), reason: '$step: واجهة ${f.name}: عدد صنف ج');
+            expect(cover, contains(' ${s.approvedOf(f).length}'), reason: '$step: واجهة ${f.name}: عدد الوثائق');
+          }
+          final reg = [for (final n in regs) if (n.endsWith('.xlsx')) ...xlsxRows(File('${fd.path}$_sep$n'))];
           for (final d in s.docs.where((d) => !d.isDeleted && d.status == DocStatus.approved)) {
             expect(reg.where((r) => r.contains(d.subject)).length, s.folderOf(d).id == f.id ? 1 : 0, reason: '$step: سجل ${f.name} و«${d.subject}»');
           }

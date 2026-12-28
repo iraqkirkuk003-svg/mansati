@@ -130,6 +130,7 @@ class ArchiveDoc {
     required this.createdAt,
     this.approvedAt,
     this.deletedAt,
+    this.editedAt,
   })  : pages = pages ?? [],
         okDups = okDups ?? {},
         readVals = readVals ?? {},
@@ -167,6 +168,10 @@ class ArchiveDoc {
   DateTime? approvedAt;
   DateTime? deletedAt;
 
+  /// آخر تعديل لحقولها (رقم، موضوع، نوع، صنف، اضبارة، سلسلة، مرفق): المزامنة تعرف الأحدث بيه
+  /// (قبل: التعديل بعد الاعتماد ما ينتقل للجهاز الثاني).
+  DateTime? editedAt;
+
   bool get isDeleted => deletedAt != null;
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -190,6 +195,7 @@ class ArchiveDoc {
         'createdAt': createdAt.toIso8601String(),
         'approvedAt': approvedAt?.toIso8601String(),
         'deletedAt': deletedAt?.toIso8601String(),
+        if (editedAt != null) 'editedAt': editedAt!.toIso8601String(),
       };
   static ArchiveDoc fromJson(Map<String, dynamic> j) => ArchiveDoc(
         id: j['id'],
@@ -213,6 +219,7 @@ class ArchiveDoc {
         createdAt: DateTime.parse(j['createdAt']),
         approvedAt: j['approvedAt'] == null ? null : DateTime.parse(j['approvedAt']),
         deletedAt: j['deletedAt'] == null ? null : DateTime.parse(j['deletedAt']),
+        editedAt: j['editedAt'] == null ? null : DateTime.tryParse('${j['editedAt']}'),
       );
 }
 
@@ -1562,6 +1569,7 @@ class ArchiveStore {
   Future<int> addAttachments(ArchiveDoc d, List<File> files) async {
     if (files.isEmpty) return 0;
     await putPages(d, files);
+    _touch(d);
     _log('إضافة مرفق', '${d.number.isEmpty ? d.id : rtlNumber(d.number)}: ${files.length}');
     return files.length;
   }
@@ -1609,7 +1617,10 @@ class ArchiveStore {
       d.doubts.remove('folder');
     }
     await place(d);
-    if (changes.isNotEmpty) _log('تعديل وثيقة', changes.join('، '));
+    if (changes.isNotEmpty) {
+      _touch(d);
+      _log('تعديل وثيقة', changes.join('، '));
+    }
   }
 
   /// الحقول الي لازم تكتمل قبل الاعتماد.
@@ -1636,6 +1647,14 @@ class ArchiveStore {
     var at = DateTime.now();
     if (last != null && !at.isAfter(last)) at = last.add(const Duration(microseconds: 1));
     return _lastApprovedAt = at;
+  }
+
+  /// وقت تعديل الوثيقة (للمزامنة): يتصاعد دائماً حتى لو ساعة الجهاز رجعت.
+  void _touch(ArchiveDoc d) {
+    var t = DateTime.now();
+    final last = [d.editedAt, d.approvedAt, d.createdAt].whereType<DateTime>().fold<DateTime>(d.createdAt, (a, b) => b.isAfter(a) ? b : a);
+    if (!t.isAfter(last)) t = last.add(const Duration(milliseconds: 1));
+    d.editedAt = t;
   }
 
   void approve(ArchiveDoc d) {
@@ -1851,6 +1870,7 @@ class ArchiveStore {
     if (d.grade == grade) return;
     _log('تغيير الصنف', '${rtlNumber(d.number)}: «${d.grade}» ← «$grade»');
     d.grade = grade;
+    _touch(d);
   }
 
   /// الوثائق المعتمدة لاضبارة بالتسلسل (1 لآخر وحدة)، صادرة وواردة بنفس الجدول.
@@ -1981,6 +2001,7 @@ class ArchiveStore {
   /// يحفظ سلسلة الصادرة ويتعلّم منها (كلمة الصنف ← السلسلة، وآخر اختيار).
   void setSeries(ArchiveDoc d, String series) {
     if (!outgoingSeries.contains(series)) return;
+    if (d.series != series) _touch(d);
     d.series = series;
     extra['lastSeries'] = series;
     final k = arabicKey(d.gradeText);

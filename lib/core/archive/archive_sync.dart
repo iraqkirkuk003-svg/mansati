@@ -202,6 +202,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       ..series = d.series
       ..status = d.status
       ..approvedAt = d.approvedAt
+      ..editedAt = d.editedAt
       ..deletedAt = d.deletedAt
       ..folderId = fid;
     local.doubts
