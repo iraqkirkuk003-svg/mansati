@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/ai/ai_features.dart';
@@ -277,6 +278,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
   @override
   Widget build(BuildContext context) {
     Widget list(String title, List<TableFile> files, List<Widget> actions) => Card(
+          margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -310,8 +312,10 @@ class _CheckerScreenState extends State<CheckerScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('المدقق الذكي')),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         children: [
+          // بالحاسبة: الخطوتين جنب بعض
+          TileGrid(minWidth: 420, children: [
           list('١. المراجع (الصحيحة)', _refs, [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded),
@@ -331,6 +335,8 @@ class _CheckerScreenState extends State<CheckerScreen> {
               onPressed: () => _addFiles(_targets),
             ),
           ]),
+          ]),
+          const SizedBox(height: 8),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -364,14 +370,13 @@ class _CheckerScreenState extends State<CheckerScreen> {
             label: const Text('التالي: إعداد التدقيق', style: TextStyle(fontSize: 18)),
             onPressed: (_refs.isEmpty || _targets.isEmpty) ? null : _run,
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'الألوان: 🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك\n'
-            'يفهم الكتابات المختلفة (حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123).\n'
-            'يُنشئ التصحيح نسخاً جديدة مظللة بالأصفر، والملفات الأصلية تبقى كما هي.\n'
-            '⚠️ لا ترسل صور مستمسكات للذكاء الاصطناعي.',
-            style: TextStyle(height: 1.7),
-          ),
+          const SizedBox(height: 16),
+          const TileGrid(minWidth: 260, children: [
+            InfoTile(icon: Icons.palette_rounded, title: 'الألوان', text: '🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك'),
+            InfoTile(icon: Icons.spellcheck_rounded, title: 'يفهم الكتابات المختلفة', text: 'حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123'),
+            InfoTile(icon: Icons.content_copy_rounded, title: 'الأصل ما يتغير', text: 'التصحيح ينشئ نسخ جديدة مظللة بالأصفر'),
+            InfoTile(icon: Icons.privacy_tip_rounded, title: 'الخصوصية', text: 'لا ترسل صور مستمسكات للذكاء الاصطناعي'),
+          ]),
         ],
       ),
     );

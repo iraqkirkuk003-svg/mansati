@@ -5,6 +5,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/ui.dart';
 
 /// قسم المحوّل: يختار ملفات ويعرض التحويلات المتاحة حسب نوعها.
 class ConverterScreen extends StatefulWidget {
@@ -68,23 +69,14 @@ class _ConverterScreenState extends State<ConverterScreen> {
     final legacy = kinds.contains(FileKind.legacyOffice);
     return Scaffold(
       appBar: AppBar(title: const Text('المحوّل')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+      body: WideSplit(
+        side: [
           FilledButton.icon(
             onPressed: _pick,
             icon: const Icon(Icons.add_rounded),
             label: Text(_files.isEmpty ? 'اختر ملفات' : 'تغيير الملفات'),
           ),
           const SizedBox(height: 12),
-          for (final f in _files)
-            ListTile(
-              dense: true,
-              leading: Icon(f.kind.icon, color: f.kind.color),
-              title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(f.kind.label),
-            ),
-          if (_files.isNotEmpty) const Divider(),
           if (legacy)
             const _Note('صيغ وورد وبوربوينت القديمة (doc / ppt) لا تُحوَّل على الهاتف أو اللابتوب دون أوفيس. '
                 'افتحها في وورد أو بوربوينت واحفظها بالصيغة الحديثة (docx / pptx) ثم حوّلها هنا. (الإكسل القديم xls مدعوم)'),
@@ -92,6 +84,11 @@ class _ConverterScreenState extends State<ConverterScreen> {
             const _Note('اخترت أنواعاً مختلفة. اختر ملفات من نوع واحد لتظهر التحويلات المناسبة.'),
           if (_files.isNotEmpty && options.isEmpty && !mixed && !legacy)
             const _Note('لا يوجد تحويل متاح لهذا النوع حالياً.'),
+          if (options.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text('حوّل إلى', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            ),
           for (final o in options)
             Card(
               child: ListTile(
@@ -101,16 +98,43 @@ class _ConverterScreenState extends State<ConverterScreen> {
                 onTap: () => _run(o),
               ),
             ),
-          if (_files.isEmpty)
-            const _Note('التحويلات المتاحة:\n'
-                '• وورد ← إكسل، بوربوينت، PDF، نص\n'
-                '• إكسل (xlsx و xls) ← وورد، بوربوينت، PDF، CSV\n'
-                '• بوربوينت ← وورد، إكسل، PDF، نص\n'
-                '• PDF ← وورد، إكسل، بوربوينت، صور، نص (والـ PDF المصوّر ← إكسل أو وورد بالذكاء)\n'
-                '• صورة فيها كتابة أو جدول ← وورد، إكسل، بوربوينت (يحتاج إنترنت)\n'
-                '• صور ← PDF\n• CSV ← إكسل، وورد، بوربوينت، PDF\n• نص ← وورد، إكسل، بوربوينت، PDF\n\n'
-                'وأدوات PDF (دمج، تقسيم، تدوير، ترتيب) في قسم "أدوات PDF".'),
         ],
+        main: [
+          if (_files.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('الملفات (${_files.length})', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            ),
+          if (_files.isNotEmpty)
+            TileGrid(minWidth: 320, children: [
+              for (final f in _files)
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(f.kind.icon, color: f.kind.color),
+                    title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(f.kind.label),
+                  ),
+                ),
+            ]),
+        ],
+        empty: const EmptyPanel(
+          icon: Icons.swap_horiz_rounded,
+          title: 'التحويلات المتاحة',
+          subtitle: 'اختر ملف أو أكثر من نفس النوع، وتطلع التحويلات المناسبة إله.',
+          cards: [
+            InfoTile(icon: Icons.description_rounded, title: 'وورد', text: '← إكسل، بوربوينت، PDF، نص'),
+            InfoTile(icon: Icons.grid_on_rounded, title: 'إكسل (xlsx و xls)', text: '← وورد، بوربوينت، PDF، CSV'),
+            InfoTile(icon: Icons.slideshow_rounded, title: 'بوربوينت', text: '← وورد، إكسل، PDF، نص'),
+            InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF', text: '← وورد، إكسل، بوربوينت، صور، نص (والمصوّر ← إكسل أو وورد بالذكاء)'),
+            InfoTile(icon: Icons.document_scanner_rounded, title: 'صورة بيها كتابة أو جدول', text: '← وورد، إكسل، بوربوينت (يحتاج إنترنت)'),
+            InfoTile(icon: Icons.image_rounded, title: 'صور', text: '← PDF'),
+            InfoTile(icon: Icons.table_rows_rounded, title: 'CSV', text: '← إكسل، وورد، بوربوينت، PDF'),
+            InfoTile(icon: Icons.notes_rounded, title: 'نص', text: '← وورد، إكسل، بوربوينت، PDF'),
+            InfoTile(icon: Icons.layers_rounded, title: 'أدوات PDF', text: 'الدمج والتقسيم والتدوير والترتيب بقسم «أدوات PDF»'),
+          ],
+        ),
       ),
     );
   }

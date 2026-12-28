@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -171,13 +172,15 @@ class _BackupScreenState extends State<BackupScreen> {
   Widget build(BuildContext context) {
     final mobile = Platform.isAndroid;
     final signed = _email != null;
-    Widget tile(IconData i, String t, String s, VoidCallback? f) => Card(
-          child: ListTile(leading: Icon(i, size: 30), title: Text(t), subtitle: Text(s), onTap: _busy ? null : f),
+    Widget tile(IconData i, String t, String s, VoidCallback? f) => ToolCard(icon: i, title: t, subtitle: s, onTap: _busy ? null : f);
+    Widget head(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+          child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         );
     return Scaffold(
       appBar: AppBar(title: const Text('النسخ الاحتياطي')),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         children: [
           if (_busy) const LinearProgressIndicator(),
           const Padding(
@@ -187,11 +190,10 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           // ── Google Drive ──
           if (GoogleAccount.supported) ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(8, 8, 8, 4),
-              child: Text('Google Drive', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            ),
+            head('Google Drive'),
+            TileGrid(minWidth: 360, children: [
             Card(
+              margin: EdgeInsets.zero,
               child: ListTile(
                 leading: CircleAvatar(child: Icon(signed ? Icons.verified_user_rounded : Icons.account_circle_rounded)),
                 title: Text(signed ? _email! : 'تسجيل الدخول بحساب Google'),
@@ -209,6 +211,7 @@ class _BackupScreenState extends State<BackupScreen> {
               tile(Icons.cloud_download_rounded, 'استعادة من Google Drive', 'تختار من النسخ المرفوعة. الموجود لا يُحذف',
                   _restoreDrive),
               Card(
+                margin: EdgeInsets.zero,
                 child: SwitchListTile(
                   secondary: const Icon(Icons.autorenew_rounded, size: 30),
                   title: const Text('نسخ تلقائي يومي إلى Google Drive'),
@@ -218,9 +221,11 @@ class _BackupScreenState extends State<BackupScreen> {
                 ),
               ),
             ],
-            const Divider(height: 32),
+            ]),
           ],
           // ── الجهاز و MEGA ──
+          head('حفظ نسخة'),
+          TileGrid(minWidth: 300, children: [
           tile(mobile ? Icons.phone_android_rounded : Icons.laptop_windows_rounded,
               mobile ? 'حفظ على الهاتف' : 'حفظ على اللابتوب', 'تختار المجلد', _saveLocal),
           tile(Icons.cloud_rounded, 'MEGA',
@@ -229,9 +234,12 @@ class _BackupScreenState extends State<BackupScreen> {
                   : 'احفظها في مجلد MEGA على اللابتوب فتُرفع تلقائياً',
               mobile ? _share : _saveLocal),
           tile(Icons.share_rounded, 'مشاركة إلى أي تطبيق', 'واتساب، تيليغرام، بريد إلكتروني...', _share),
-          const Divider(height: 32),
+          ]),
+          head('استعادة'),
+          TileGrid(minWidth: 300, children: [
           tile(Icons.settings_backup_restore_rounded, 'استعادة من ملف نسخة',
               'من الهاتف أو اللابتوب أو مجلد MEGA. الملفات الموجودة لا تُحذف', _restoreFile),
+          ]),
         ],
       ),
     );

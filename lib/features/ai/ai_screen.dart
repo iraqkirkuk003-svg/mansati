@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 
 import '../../core/ai/ai_features.dart';
 import '../../core/ai/groq_client.dart';
@@ -38,21 +39,17 @@ class AiScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ai = GroqClient();
-    Widget tile(String id, IconData i, String t, String s, Future<void> Function(BuildContext) f) => Card(
-          child: ListTile(
-            key: Key('ai_tool_$id'),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            leading: Icon(i, size: 30),
-            title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(s),
-            trailing: const Icon(Icons.chevron_left_rounded),
-            onTap: ai.hasKey ? () => f(context) : null,
-          ),
+    Widget tile(String id, IconData i, String t, String s, Future<void> Function(BuildContext) f) => ToolCard(
+          key: Key('ai_tool_$id'),
+          icon: i,
+          title: t,
+          subtitle: s,
+          onTap: ai.hasKey ? () => f(context) : null,
         );
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         children: [
           if (!ai.hasKey)
             const Card(
@@ -61,6 +58,8 @@ class AiScreen extends StatelessWidget {
                 child: Text('مفتاح الذكاء (Gemini أو Groq) غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
               ),
             ),
+          const SizedBox(height: 4),
+          TileGrid(minWidth: 340, children: [
           if (tools.contains('table'))
             tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),
           if (tools.contains('copy'))
@@ -69,6 +68,8 @@ class AiScreen extends StatelessWidget {
             tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرأ كل الكتابة في الصورة (عربي وإنجليزي)', _ocr),
           if (tools.contains('translate'))
             tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنجليزي بالشكل نفسه', _translate),
+          ]),
+          const SizedBox(height: 8),
           const Padding(
             padding: EdgeInsets.all(8),
             child: Text('⚠️ هذه الأدوات ترسل الصورة/النص إلى خدمة الذكاء الاصطناعي (Gemini أو Groq) لقراءتها. لا تستخدمها للمستمسكات.\n'

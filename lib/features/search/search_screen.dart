@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 
 import '../../core/convert/pdf_tools.dart';
 import '../../core/csv_parser.dart';
@@ -139,10 +140,12 @@ class _SearchScreenState extends State<SearchScreen> {
                       title: 'لم نجد شيئاً',
                       hint: 'جرّب كلمة أقصر أو جزءاً من الاسم أو الرقم. البحث يتجاهل اختلاف الكتابة (حمزة = حمزه).',
                     )
-                  : ListView(children: [
+                  : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), children: [
+                     // بالحاسبة: النتائج بطاقات بأعمدة
+                     TileGrid(minWidth: 420, gap: 8, children: [
                       for (final h in hits)
                         Card(
-                          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          margin: EdgeInsets.zero,
                           child: ListTile(
                             leading: Icon(h.file.kind.icon, color: h.file.kind.color),
                             title: Text(prettyName(h.file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -150,6 +153,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             onTap: () => openStoredFile(context, h.file),
                           ),
                         ),
+                     ]),
                     ]),
         ),
       ]),

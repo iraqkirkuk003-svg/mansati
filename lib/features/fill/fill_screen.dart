@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 
 import '../../core/convert/fonts.dart';
 import '../../core/convert/pdf_builder.dart';
@@ -110,9 +111,8 @@ class _FillScreenState extends State<FillScreen> {
     final fr = data?.sheets[_sheet].frame;
     return Scaffold(
       appBar: AppBar(title: const Text('التعبئة')),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
+      body: WideSplit(
+        side: [
           const Text('١. أنشئ قالب وورد واكتب مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}  {{الرقم الإحصائي}}  {{الرتبة}}',
               style: TextStyle(height: 1.7)),
           const SizedBox(height: 8),
@@ -147,6 +147,26 @@ class _FillScreenState extends State<FillScreen> {
               items: [for (var i = 0; i < data.sheets.length; i++) DropdownMenuItem(value: i, child: Text(data.sheets[i].name))],
               onChanged: (v) => setState(() => _sheet = v ?? 0),
             ),
+          CheckboxListTile(value: _word, onChanged: (v) => setState(() => _word = v ?? true), title: const Text('ملف وورد لكل صف')),
+          CheckboxListTile(value: _pdf, onChanged: (v) => setState(() => _pdf = v ?? true), title: const Text('PDF واحد بكل الصفوف (للطباعة)')),
+          BlockedReason(_tpl == null
+              ? 'اختر قالب الوورد أولاً (الخطوة ١)'
+              : _fields.isEmpty
+                  ? 'القالب لا يحتوي على حقول مثل {{الاسم}}، اكتبها في الوورد بين قوسين مزدوجين'
+                  : data == null
+                      ? 'اختر ملف البيانات (الخطوة ٢)'
+                      : (fr?.headerRow ?? -1) < 0
+                          ? 'ملف البيانات لا يحتوي على صف عناوين'
+                          : (!_word && !_pdf)
+                              ? 'أشّر على وورد أو PDF أو كليهما'
+                              : null),
+          FilledButton.icon(
+            icon: const Icon(Icons.dynamic_feed_rounded),
+            label: const Text('املأ'),
+            onPressed: (_tpl == null || data == null || _fields.isEmpty || (fr?.headerRow ?? -1) < 0 || (!_word && !_pdf)) ? null : _run,
+          ),
+        ],
+        main: [
           if (fr != null && _fields.isNotEmpty)
             Card(
               child: Column(children: [
@@ -169,25 +189,17 @@ class _FillScreenState extends State<FillScreen> {
             ),
           if (fr != null && fr.headerRow < 0)
             const Text('⚠️ لم نجد صف عناوين في البيانات'),
-          CheckboxListTile(value: _word, onChanged: (v) => setState(() => _word = v ?? true), title: const Text('ملف وورد لكل صف')),
-          CheckboxListTile(value: _pdf, onChanged: (v) => setState(() => _pdf = v ?? true), title: const Text('PDF واحد بكل الصفوف (للطباعة)')),
-          BlockedReason(_tpl == null
-              ? 'اختر قالب الوورد أولاً (الخطوة ١)'
-              : _fields.isEmpty
-                  ? 'القالب لا يحتوي على حقول مثل {{الاسم}}، اكتبها في الوورد بين قوسين مزدوجين'
-                  : data == null
-                      ? 'اختر ملف البيانات (الخطوة ٢)'
-                      : (fr?.headerRow ?? -1) < 0
-                          ? 'ملف البيانات لا يحتوي على صف عناوين'
-                          : (!_word && !_pdf)
-                              ? 'أشّر على وورد أو PDF أو كليهما'
-                              : null),
-          FilledButton.icon(
-            icon: const Icon(Icons.dynamic_feed_rounded),
-            label: const Text('املأ'),
-            onPressed: (_tpl == null || data == null || _fields.isEmpty || (fr?.headerRow ?? -1) < 0 || (!_word && !_pdf)) ? null : _run,
-          ),
         ],
+        empty: const EmptyPanel(
+          icon: Icons.dynamic_feed_rounded,
+          title: 'تعبئة قالب وورد من جدول',
+          subtitle: 'ملف وورد لكل صف بالجدول، أو PDF واحد بكل الصفوف للطباعة.',
+          cards: [
+            InfoTile(icon: Icons.description_rounded, title: '١. القالب', text: 'اكتب بالوورد مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}'),
+            InfoTile(icon: Icons.grid_on_rounded, title: '٢. البيانات', text: 'إكسل أو CSV بصف عناوين، وكل الأوراق أو ورقة وحدة'),
+            InfoTile(icon: Icons.task_alt_rounded, title: '٣. املأ', text: 'تشوف ربط كل حقل بعموده وعدد الملفات قبل التعبئة'),
+          ],
+        ),
       ),
     );
   }

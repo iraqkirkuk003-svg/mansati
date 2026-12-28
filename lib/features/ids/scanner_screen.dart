@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/convert/pdf_builder.dart';
@@ -131,11 +132,21 @@ class _ScannerScreenState extends State<ScannerScreen> {
             ),
         ],
       ),
-      body: Column(children: [
-        if (_busy) const LinearProgressIndicator(),
-        Expanded(
-          child: !has
-              ? const Center(
+      body: LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth >= wideLayoutWidth;
+        final content = !has
+              ? (wide
+                  ? const EmptyPanel(
+                      icon: Icons.document_scanner_rounded,
+                      title: 'الماسح',
+                      subtitle: 'صوّر الورقة أو البطاقة، أو ضيف صور من الجهاز.',
+                      cards: [
+                        InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف والميلان', text: 'يكتشف الحواف ويصحح الميلان تلقائياً'),
+                        InfoTile(icon: Icons.contrast_rounded, title: 'وضوح الكتابة', text: 'يوضح الكتابة، وتعدّل الوضوح والإطار لكل صفحة'),
+                        InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF أو صور', text: 'عدة صفحات بـ PDF واحد، أو مشاركتها مباشرة'),
+                      ],
+                    )
+                  : const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
@@ -145,7 +156,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       style: TextStyle(height: 1.8),
                     ),
                   ),
-                )
+                ))
               : ReorderableListView.builder(
                   padding: const EdgeInsets.all(8),
                   itemCount: _pages.length,
@@ -170,9 +181,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       ]),
                     ),
                   ),
-                ),
-        ),
-        SafeArea(
+                );
+        final controls = SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -227,8 +237,33 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ],
             ]),
           ),
-        ),
-      ]),
+        );
+        if (!wide) {
+          return Column(children: [
+            if (_busy) const LinearProgressIndicator(),
+            Expanded(child: content),
+            controls,
+          ]);
+        }
+        // الحاسبة: الأزرار بلوحة جانبية، والصفحات بباقي الشاشة
+        final cs = Theme.of(context).colorScheme;
+        return Column(children: [
+          if (_busy) const LinearProgressIndicator(),
+          Expanded(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                width: 380,
+                child: ColoredBox(
+                  color: cs.surfaceContainerLow,
+                  child: SingleChildScrollView(padding: const EdgeInsets.only(top: 12), child: controls),
+                ),
+              ),
+              VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
+              Expanded(child: content),
+            ]),
+          ),
+        ]);
+      }),
     );
   }
 }

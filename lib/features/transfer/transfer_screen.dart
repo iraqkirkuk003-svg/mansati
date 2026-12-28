@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -131,9 +132,8 @@ class _ReceiveState extends State<_Receive> {
     final rx = _rx;
     if (_error != null) return Center(child: Text('تعذّر تشغيل الاستقبال: $_error'));
     if (rx == null) return const Center(child: CircularProgressIndicator());
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    return WideSplit(
+      side: [
         const Text(
           'اجعل الجهازين على الواي فاي نفسه، أو شغّل نقطة اتصال (هوتسبوت) في الهاتف واجعل اللابتوب يتصل بها.\n'
           'في الجهاز الآخر افتح "إرسال" واضغط "ابحث عن الأجهزة"، أو اكتب الرقم القصير:',
@@ -179,9 +179,19 @@ class _ReceiveState extends State<_Receive> {
                   : null,
             ),
           ),
-        const Divider(),
-        for (final l in _log) Text(l),
       ],
+      main: [
+        if (_log.isNotEmpty) ...[
+          Text('الملفات الواصلة', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          for (final l in _log) Text(l),
+        ],
+      ],
+      empty: const EmptyPanel(
+        icon: Icons.download_rounded,
+        title: 'ينتظر الملفات',
+        subtitle: 'أبقِ هذه الشاشة مفتوحة، والملفات الواصلة تطلع هنا.',
+      ),
     );
   }
 }
@@ -319,9 +329,8 @@ class _SendState extends State<_Send> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+    return WideSplit(
+      side: [
         FilledButton.tonalIcon(
           key: const Key('tx_search'),
           icon: _searching
@@ -367,6 +376,10 @@ class _SendState extends State<_Send> {
           ),
           const SizedBox(height: 16),
         ],
+        const Text('للمزامنة عن بُعد (ليس على الواي فاي نفسه): النسخ الاحتياطي ← Google Drive.',
+            style: TextStyle(height: 1.6)),
+      ],
+      main: [
         const Text('ماذا ترسل؟', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         GridView(
@@ -374,7 +387,7 @@ class _SendState extends State<_Send> {
           physics: const NeverScrollableScrollPhysics(),
           // باللابتوب الأزرار تبقى بحجم معقول (مو تملي الشاشة)
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 260,
+            maxCrossAxisExtent: 320,
             mainAxisExtent: 76,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
@@ -395,11 +408,8 @@ class _SendState extends State<_Send> {
               Text('جارٍ الإرسال: $_progress'),
             ]),
           ),
-        const Divider(),
+        if (_log.isNotEmpty) const Divider(),
         for (final l in _log) Text(l),
-        const SizedBox(height: 16),
-        const Text('للمزامنة عن بُعد (ليس على الواي فاي نفسه): النسخ الاحتياطي ← Google Drive.',
-            style: TextStyle(height: 1.6)),
       ],
     );
   }

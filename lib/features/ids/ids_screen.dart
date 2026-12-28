@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -120,13 +121,10 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        FilledButton.icon(icon: const Icon(Icons.add_a_photo_rounded), label: const Text('إضافة مستمسك'), onPressed: _add),
-        const SizedBox(height: 8),
+    final cards = [
         for (final e in _entries)
           Card(
+            margin: EdgeInsets.zero,
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: Row(children: [
@@ -156,6 +154,11 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
               ]),
             ),
           ),
+    ];
+    return WideSplit(
+      side: [
+        FilledButton.icon(icon: const Icon(Icons.add_a_photo_rounded), label: const Text('إضافة مستمسك'), onPressed: _add),
+        const SizedBox(height: 8),
         if (_entries.isNotEmpty) ...[
           const SizedBox(height: 8),
           SegmentedButton<LayoutMode>(
@@ -190,18 +193,18 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
             },
           ),
         ],
-        if (_entries.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              'أضف مستمسكاً (البطاقة الوطنية، السكن، التموينية، تأييد السكن، الهوية العسكرية...).\n'
-              'على الهاتف: يكتشف الماسح حواف البطاقة تلقائياً ويصحح الميلان.\n'
-              'بعدها تختار الوضوح، وتُطبع بقياسها الحقيقي على A4.\n'
-              'كل المعالجة على جهازك، ولا يُرسل شيء إلى أي مكان.',
-              style: TextStyle(height: 1.8),
-            ),
-          ),
       ],
+      main: [if (cards.isNotEmpty) TileGrid(minWidth: 380, children: cards)],
+      empty: const EmptyPanel(
+        icon: Icons.badge_rounded,
+        title: 'طباعة المستمسكات بقياسها الحقيقي',
+        subtitle: 'البطاقة الوطنية، السكن، التموينية، تأييد السكن، الهوية العسكرية...',
+        cards: [
+          InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف تلقائياً', text: 'على الهاتف يكتشف الماسح حواف البطاقة ويصحح الميلان'),
+          InfoTile(icon: Icons.straighten_rounded, title: 'القياس الحقيقي', text: 'تختار الوضوح، وتنطبع بقياسها على A4'),
+          InfoTile(icon: Icons.lock_rounded, title: 'على جهازك', text: 'كل المعالجة على جهازك، وما ينرسل شي لأي مكان'),
+        ],
+      ),
     );
   }
 }
@@ -295,15 +298,11 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
   Widget build(BuildContext context) {
     super.build(context);
     final t = _t, photo = _photo;
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
+    return WideSplit(
+      side: [
         FilledButton.icon(icon: const Icon(Icons.portrait_rounded), label: Text(photo == null ? 'اختر صورة' : 'تغيير الصورة'), onPressed: _pick),
         if (photo != null && t != null) ...[
           const SizedBox(height: 12),
-          Center(child: SizedBox(width: 160, child: AspectRatio(aspectRatio: t.aspect, child: Image.memory(photo, fit: BoxFit.cover)))),
-          const SizedBox(height: 8),
-          Center(child: Text('${t.name} • ${t.sizeLabel}')),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: _copies > 1 ? () => setState(() => _copies--) : null),
             Text('$_copies نسخة', style: const TextStyle(fontSize: 18)),
@@ -341,6 +340,23 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
           ),
         ],
       ],
+      main: [
+        if (photo != null && t != null) ...[
+          const SizedBox(height: 12),
+          Center(child: SizedBox(width: 220, child: AspectRatio(aspectRatio: t.aspect, child: Image.memory(photo, fit: BoxFit.cover)))),
+          const SizedBox(height: 8),
+          Center(child: Text('${t.name} • ${t.sizeLabel}')),
+        ],
+      ],
+      empty: const EmptyPanel(
+        icon: Icons.portrait_rounded,
+        title: 'الصور الشخصية',
+        subtitle: 'اختر صورة، وحدد عدد النسخ والورق، وتنطبع بالقياس.',
+        cards: [
+          InfoTile(icon: Icons.description_rounded, title: 'ورقة A4', text: 'عدة نسخ مرتبة على الورقة'),
+          InfoTile(icon: Icons.photo_size_select_actual_rounded, title: 'ورق صور 10×15', text: 'لطابعات الصور'),
+        ],
+      ),
     );
   }
 }
@@ -442,14 +458,18 @@ class _TemplatesTabState extends State<_TemplatesTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       children: [
         FilledButton.icon(icon: const Icon(Icons.add_rounded), label: const Text('قالب جديد'), onPressed: () => _edit(null)),
         const SizedBox(height: 8),
         const Text('قِس مستمسكك بالمسطرة مرة واحدة وعدّل القالب إذا اختلف. يُحفظ القياس للمرات القادمة.',
             style: TextStyle(height: 1.6)),
+        const SizedBox(height: 10),
+        TileGrid(minWidth: 340, children: [
         for (final t in _all)
-          ListTile(
+          Card(
+           margin: EdgeInsets.zero,
+           child: ListTile(
             leading: Icon(switch (t.kind) {
               TemplateKind.card => Icons.badge_rounded,
               TemplateKind.document => Icons.description_rounded,
@@ -459,7 +479,8 @@ class _TemplatesTabState extends State<_TemplatesTab> {
             subtitle: Text('${t.sizeLabel}${t.twoSided ? ' • وجهين' : ''}${t.builtIn ? '' : ' • معدّل/مضاف'}${t.note != null ? '\n${t.note}' : ''}'),
             trailing: const Icon(Icons.edit_rounded),
             onTap: () => _edit(t),
-          ),
+          )),
+        ]),
       ],
     );
   }

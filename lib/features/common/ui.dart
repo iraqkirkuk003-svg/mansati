@@ -144,3 +144,180 @@ class SectionTitle extends StatelessWidget {
         ]),
       );
 }
+
+// ───────── تخطيط الحاسبة (الشاشات العريضة) ─────────
+
+/// من هذا العرض وفوك (لابتوب، تابلت بالعرض): الشاشة تنقسم ولوحاتها تتوزع حتى ما تبقى مساحات فارغة.
+const wideLayoutWidth = 1000.0;
+
+/// شاشة أداة: بالهاتف قائمة وحدة (الأزرار وبعدها النتائج)، وبالحاسبة لوحة جانبية للأزرار والخيارات
+/// وباقي الشاشة للملفات والنتائج (أو [empty] إذا ماكو شي بعد).
+class WideSplit extends StatelessWidget {
+  const WideSplit({super.key, required this.side, required this.main, this.empty, this.sideWidth = 400});
+  final List<Widget> side;
+  final List<Widget> main;
+  final Widget? empty;
+  final double sideWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth < wideLayoutWidth) {
+          return ListView(padding: const EdgeInsets.all(16), children: [...side, ...main, if (main.isEmpty && empty != null) empty!]);
+        }
+        final cs = Theme.of(context).colorScheme;
+        return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: sideWidth,
+            child: ColoredBox(
+              color: cs.surfaceContainerLow,
+              child: ListView(padding: const EdgeInsets.all(16), children: side),
+            ),
+          ),
+          VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
+          Expanded(
+            child: main.isEmpty && empty != null
+                ? empty!
+                : ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: main),
+          ),
+        ]);
+      });
+}
+
+/// بطاقات بعرض متساوي تملي السطر (عدد الأعمدة حسب العرض)؛ بالشاشة الضيقة وحدة تحت الثانية.
+class TileGrid extends StatelessWidget {
+  const TileGrid({super.key, required this.children, this.minWidth = 300, this.gap = 12});
+  final List<Widget> children;
+  final double minWidth;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final cols = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, 6);
+        if (cols == 1) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: gap / 2), children[i]],
+          ]);
+        }
+        final w = (box.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(spacing: gap, runSpacing: gap, children: [for (final c in children) SizedBox(width: w, child: c)]);
+      });
+}
+
+/// لوحة شرح بالمساحة الرئيسية لما ماكو ملفات بعد: أيقونة كبيرة وعنوان، وتحتها بطاقات الشرح شبكة.
+class EmptyPanel extends StatelessWidget {
+  const EmptyPanel({super.key, required this.icon, required this.title, this.subtitle, this.cards = const [], this.action});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final List<Widget> cards;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final items = <Widget>[
+      Center(
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: cs.primaryContainer, shape: BoxShape.circle),
+          child: Icon(icon, size: 40, color: cs.onPrimaryContainer),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text(title, textAlign: TextAlign.center, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+      if (subtitle != null) ...[
+        const SizedBox(height: 6),
+        Text(subtitle!, textAlign: TextAlign.center, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.6)),
+      ],
+      if (action != null) ...[const SizedBox(height: 14), Center(child: action!)],
+      if (cards.isNotEmpty) ...[const SizedBox(height: 22), TileGrid(minWidth: 260, children: cards)],
+    ];
+    // داخل قائمة (الهاتف) عمود عادي؛ بمساحة محدودة (الحاسبة) قائمة تنزل لحالها
+    return LayoutBuilder(
+      builder: (context, box) => box.hasBoundedHeight
+          ? ListView(padding: const EdgeInsets.fromLTRB(24, 28, 24, 24), children: items)
+          : Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items)),
+    );
+  }
+}
+
+/// بطاقة شرح صغيرة (أيقونة، عنوان، سطر).
+class InfoTile extends StatelessWidget {
+  const InfoTile({super.key, required this.icon, required this.title, this.text});
+  final IconData icon;
+  final String title;
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: cs.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+              if (text != null) ...[
+                const SizedBox(height: 3),
+                Text(text!, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// بطاقة أداة (أيقونة، عنوان، شرح): بالهاتف سطر، وبالحاسبة بطاقة بشبكة [TileGrid].
+class ToolCard extends StatelessWidget {
+  const ToolCard({super.key, required this.icon, required this.title, this.subtitle, this.onTap, this.trailing});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 76),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
+                child: Icon(icon, size: 26, color: cs.onPrimaryContainer),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(subtitle!, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
+                  ],
+                ]),
+              ),
+              trailing ?? Icon(Icons.chevron_left_rounded, color: cs.onSurfaceVariant, textDirection: TextDirection.ltr),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

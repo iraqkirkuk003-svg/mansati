@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/file_store.dart';
@@ -161,9 +162,13 @@ class _PersonsScreenState extends State<PersonsScreen> {
                   title: q.isEmpty ? 'لا يوجد أشخاص بعد' : 'لا نتائج لهذا البحث',
                   hint: q.isEmpty ? 'أضف شخصاً لتجمع ملفاته ومستمسكاته في مكان واحد. هذا القسم اختياري.' : 'جرّب جزءاً من الاسم أو الرقم الإحصائي.',
                 )
-              : ListView(children: [
+              : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 90), children: [
+                  // بالحاسبة: بطاقات بأعمدة تملي العرض
+                  TileGrid(minWidth: 340, gap: 10, children: [
                   for (final p in shown)
-                    ListTile(
+                    Card(
+                    margin: EdgeInsets.zero,
+                    child: ListTile(
                       selected: _sel.has(p.id),
                       leading: _sel.has(p.id)
                           ? const CircleAvatar(child: Icon(Icons.check_rounded))
@@ -181,7 +186,8 @@ class _PersonsScreenState extends State<PersonsScreen> {
                       },
                       // ضغطة مطوّلة تحدد (حذف عدة أشخاص)، والتعديل من زر القلم
                       onLongPress: () => setState(() => _sel.toggle(p.id)),
-                    ),
+                    )),
+                  ]),
                 ]),
         ),
       ]),

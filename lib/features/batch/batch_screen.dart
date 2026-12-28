@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 
 import '../../core/batch/batch_edit.dart';
 import '../../core/file_kind.dart';
@@ -124,19 +125,10 @@ class _BatchScreenState extends State<BatchScreen> {
     final total = prev.values.fold<int>(0, (a, l) => a + l.length);
     return Scaffold(
       appBar: AppBar(title: const Text('التعديل الجماعي')),
-      body: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
+      body: WideSplit(
+        side: [
           FilledButton.tonalIcon(icon: const Icon(Icons.add_rounded), label: const Text('إضافة ملفات'), onPressed: _add),
-          for (final f in _files)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.table_chart_rounded),
-              title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${prev[f]?.length ?? 0} تطابق'),
-              trailing: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _files.remove(f))),
-            ),
-          const Divider(),
+          const SizedBox(height: 8),
           for (var i = 0; i < _changes.length; i++)
             Card(
               child: Padding(
@@ -204,12 +196,38 @@ class _BatchScreenState extends State<BatchScreen> {
             label: Text('تعديل ($total)'),
             onPressed: total == 0 ? null : _apply,
           ),
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text('يعمل على جداول الإكسل والوورد وملفات CSV. تُنشأ نسخ جديدة والخلايا المعدّلة مظللة بالأصفر.',
-                style: TextStyle(height: 1.6)),
-          ),
         ],
+        main: [
+          if (_files.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('الملفات (${_files.length}) • $total خلية تتغير', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            ),
+          if (_files.isNotEmpty)
+            TileGrid(minWidth: 320, children: [
+              for (final f in _files)
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.table_chart_rounded),
+                    title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${prev[f]?.length ?? 0} تطابق'),
+                    trailing: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _files.remove(f))),
+                  ),
+                ),
+            ]),
+        ],
+        empty: const EmptyPanel(
+          icon: Icons.auto_fix_high_rounded,
+          title: 'تعديل نفس القيمة بكل الملفات سوة',
+          subtitle: 'يعمل على جداول الإكسل والوورد وملفات CSV.',
+          cards: [
+            InfoTile(icon: Icons.find_replace_rounded, title: 'قيمة ← قيمة', text: 'وأكثر من تغيير بنفس الوقت'),
+            InfoTile(icon: Icons.view_column_rounded, title: 'عمود أو كل الأعمدة', text: 'الخلية كاملة أو الكلمة داخل النص'),
+            InfoTile(icon: Icons.content_copy_rounded, title: 'الأصل ما يتغير', text: 'نسخ جديدة والخلايا المعدّلة مظللة بالأصفر'),
+          ],
+        ),
       ),
     );
   }

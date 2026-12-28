@@ -36,11 +36,15 @@ class ArchiveScreen extends StatefulWidget {
   State<ArchiveScreen> createState() => _ArchiveScreenState();
 }
 
+/// من هذا العرض وفوك (الحاسبة، التابلت بالعرض): لوحة جانبية للأقسام وشبكة للأضابير.
+const wideArchiveWidth = 1000.0;
+
 class _ArchiveScreenState extends State<ArchiveScreen> {
   ArchiveCtx? _ctx;
   bool _loading = true;
   String? _yearId;
   String _query = '';
+  String? _secId; // القسم المفتوح بشاشة الحاسبة (عريضة)
   List<File> _received = const [];
 
   @override
@@ -852,32 +856,19 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.all(12), children: [
+      body: LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= wideArchiveWidth ? _wideBody(c, s, year) : _narrowBody(c, s, year),
+      ),
+    );
+  }
+
+  /// الهاتف والشاشات الضيقة: قائمة وحدة (الأقسام تنفتح وتنطوي).
+  Widget _narrowBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {
+    return ListView(padding: const EdgeInsets.all(12), children: [
         FormsIssueBanner(ctx: c),
         Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 8),
-        for (final f in _received)
-          Card(
-            key: const Key('archive_received'),
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            child: ListTile(
-              leading: const Icon(Icons.move_to_inbox_rounded),
-              title: const Text('وصل أرشيف من جهاز ثاني'),
-              subtitle: Text(f.uri.pathSegments.last),
-              trailing: FilledButton(
-                onPressed: () async {
-                  try {
-                    final m = await mergeReceived(c, f);
-                    _snack(m);
-                  } catch (e) {
-                    _snack('تعذّر الدمج: ${friendlyError(e)}');
-                  }
-                  await _checkReceived();
-                },
-                child: const Text('دمج'),
-              ),
-            ),
-          ),
+        _receivedCards(c),
         _yearPicker(s, year),
         const SizedBox(height: 12),
         if (year == null)
@@ -910,7 +901,241 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             onPressed: _addSection,
           ),
         ],
-      ]),
+      ]);
+  }
+
+  Widget _receivedCards(ArchiveCtx c) => Column(children: [
+        for (final f in _received)
+          Card(
+            key: const Key('archive_received'),
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: ListTile(
+              leading: const Icon(Icons.move_to_inbox_rounded),
+              title: const Text('وصل أرشيف من جهاز ثاني'),
+              subtitle: Text(f.uri.pathSegments.last),
+              trailing: FilledButton(
+                onPressed: () async {
+                  try {
+                    final m = await mergeReceived(c, f);
+                    _snack(m);
+                  } catch (e) {
+                    _snack('تعذّر الدمج: ${friendlyError(e)}');
+                  }
+                  await _checkReceived();
+                },
+                child: const Text('دمج'),
+              ),
+            ),
+          ),
+      ]);
+
+  /// الحاسبة (شاشة عريضة): لوحة جانبية بالسنة والبحث والأقسام، والأضابير شبكة بطاقات تملي باقي الشاشة.
+  Widget _wideBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {
+    final cs = Theme.of(context).colorScheme;
+    final secs = year == null ? const <ArchiveSection>[] : _sortedSections(s, year);
+    final sel = secs.where((x) => x.id == _secId).firstOrNull ?? secs.firstOrNull;
+    final side = ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
+      _yearPicker(s, year),
+      if (year != null) ...[
+        const SizedBox(height: 10),
+        _yearSummary(s, year),
+        TextField(
+          key: const Key('archive_search'),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث: اضبارة، قسم، أو رقم كتاب', isDense: true),
+          onChanged: (v) => setState(() => _query = arabicKey(v)),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.tonalIcon(
+          key: const Key('archive_manual_doc'),
+          icon: const Icon(Icons.edit_note_rounded),
+          label: const Text('وثيقة بالكتابة (بدون صورة)'),
+          onPressed: () async {
+            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
+            if (mounted) setState(() {});
+          },
+        ),
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
+          child: Text('الأقسام', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+        ),
+        for (final sec in secs) _sectionTile(s, sec, selected: _query.isEmpty && sec.id == sel?.id),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          key: const Key('archive_add_section'),
+          icon: const Icon(Icons.add_business_rounded),
+          label: const Text('إضافة قسم/وحدة'),
+          onPressed: _addSection,
+        ),
+      ],
+      const SizedBox(height: 14),
+      Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+    ]);
+    Widget main;
+    if (year == null) {
+      main = const Center(child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.'));
+    } else if (_query.isNotEmpty) {
+      // البحث: الكتب بالرقم، والأضابير المطابقة من كل الأقسام
+      main = ListView(padding: const EdgeInsets.all(16), children: [
+        ..._numberHits(s, year),
+        for (final sec in secs) ..._folderGridSection(s, sec, filtered: true),
+      ]);
+    } else if (sel == null) {
+      main = Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.apartment_rounded, size: 48, color: cs.primary),
+          const SizedBox(height: 10),
+          const Text('ضيف أول قسم لهاي السنة'),
+          const SizedBox(height: 10),
+          FilledButton.icon(icon: const Icon(Icons.add_business_rounded), label: const Text('إضافة قسم/وحدة'), onPressed: _addSection),
+        ]),
+      );
+    } else {
+      main = ListView(padding: const EdgeInsets.all(16), children: _folderGridSection(s, sel, header: true));
+    }
+    return Column(children: [
+      FormsIssueBanner(ctx: c),
+      _receivedCards(c),
+      Expanded(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(width: 330, child: ColoredBox(color: cs.surfaceContainerLow, child: side)),
+          VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
+          Expanded(child: main),
+        ]),
+      ),
+    ]);
+  }
+
+  /// سطر القسم باللوحة الجانبية (الحاسبة): الضغط يفتح أضابيره بالشبكة.
+  Widget _sectionTile(ArchiveStore s, ArchiveSection sec, {required bool selected}) {
+    final cs = Theme.of(context).colorScheme;
+    final all = s.foldersOf(sec.id).toList();
+    var done = 0, wait = 0;
+    for (final f in all) {
+      done += s.approvedOf(f).length;
+      wait += s.pendingOf(f).length;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: selected ? cs.primaryContainer : cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          key: Key('archive_section_${sec.name}'),
+          selected: selected,
+          leading: Icon(Icons.apartment_rounded, color: selected ? cs.onPrimaryContainer : cs.primary),
+          title: Text(sec.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
+          onTap: () => setState(() {
+            _secId = sec.id;
+            _query = '';
+          }),
+        ),
+      ),
+    );
+  }
+
+  /// أضابير القسم شبكة بطاقات بعرض الشاشة (عدد الأعمدة حسب العرض)، ويّه رأس القسم وأزراره.
+  List<Widget> _folderGridSection(ArchiveStore s, ArchiveSection sec, {bool header = false, bool filtered = false}) {
+    final cs = Theme.of(context).colorScheme;
+    final all = s.foldersOf(sec.id).toList()..sort((a, b) => compareFolderNumbers(a.number, b.number));
+    final folders = !filtered
+        ? all
+        : [
+            for (final f in all)
+              if (arabicKey(f.name).contains(_query) || numberKey(f.number).contains(numberKey(_query)) || arabicKey(sec.name).contains(_query)) f
+          ];
+    if (filtered && folders.isEmpty) return const [];
+    var done = 0, wait = 0;
+    for (final f in all) {
+      done += s.approvedOf(f).length;
+      wait += s.pendingOf(f).length;
+    }
+    final refs = folderRefsFor(s, sec.name);
+    final missing = refs.where((r) => s.folderByNumber(sec.yearId, r.number) == null).length;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(sec.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: cs.onSurfaceVariant)),
+          if (header) ...[
+            FilledButton.tonalIcon(
+              key: Key('archive_add_folder_${sec.name}'),
+              icon: const Icon(Icons.create_new_folder_rounded),
+              label: const Text('إضافة اضبارة'),
+              onPressed: () => _addFolder(sec),
+            ),
+            OutlinedButton.icon(
+              key: Key('archive_refs_${sec.name}'),
+              icon: const Icon(Icons.playlist_add_check_rounded),
+              label: Text(refs.isEmpty
+                  ? 'أضابير القسم من ملف (مرجع)'
+                  : missing == 0
+                      ? 'كل أضابير المرجع موجودة (${refs.length})'
+                      : 'إضافة $missing ناقصة من المرجع'),
+              onPressed: () async {
+                if (refs.isEmpty) {
+                  await importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId);
+                } else {
+                  final res = applyFolderRefs(s, sec);
+                  await commitRefResult(context, _ctx!, res);
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ]),
+      ),
+      LayoutBuilder(builder: (context, box) {
+        const gap = 12.0;
+        final cols = ((box.maxWidth + gap) / (280 + gap)).floor().clamp(1, 6);
+        final w = (box.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final f in folders) SizedBox(width: w, child: _folderCard(s, f)),
+          if (header && folders.isEmpty)
+            SizedBox(width: box.maxWidth, child: const Padding(padding: EdgeInsets.all(24), child: Text('ماكو أضابير بهذا القسم بعد', textAlign: TextAlign.center))),
+        ]);
+      }),
+      const SizedBox(height: 20),
+    ];
+  }
+
+  /// بطاقة اضبارة بالشبكة: رقمها، اسمها، وكتبها.
+  Widget _folderCard(ArchiveStore s, ArchiveFolder f) {
+    final cs = Theme.of(context).colorScheme;
+    final done = s.approvedOf(f).length, wait = s.pendingOf(f).length;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('archive_folder_${f.number}'),
+        onTap: () async {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => FolderScreen(ctx: _ctx!, folder: f)));
+          if (mounted) setState(() {});
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          child: Row(children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 58),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(12)),
+              child: Text(rtlNumber(f.number), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text('$done كتاب مرحّل${wait > 0 ? ' • $wait جديدة' : ''}', style: Theme.of(context).textTheme.bodySmall),
+              ]),
+            ),
+            IconButton(tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _rename(f)),
+          ]),
+        ),
+      ),
     );
   }
 

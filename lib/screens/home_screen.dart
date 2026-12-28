@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../features/common/ui.dart' show wideLayoutWidth;
 
 import '../app_state.dart';
 import '../features/archive/archive_screen.dart';
@@ -109,7 +110,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           // ارتفاع البطاقة حسب حجم الخط بالجهاز (ما يقص النص بأي هاتف أو تكبير خط)
                           sliver: SliverGrid(
                             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: cols,
+                              // بالحاسبة: البطاقات تملي العرض كله (ما يبقى عمود فارغ إذا الأقسام أقل من الأعمدة)
+                              crossAxisCount: wide ? cols.clamp(2, sectionGroups[gi].sections.length.clamp(2, 5)) : cols,
                               mainAxisSpacing: 12,
                               crossAxisSpacing: 12,
                               mainAxisExtent: 104 + 64 * MediaQuery.textScalerOf(context).scale(1),
@@ -348,15 +350,16 @@ Widget pageFor(String title) {
 
 const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات PDF', 'الأرشفة والترحيل'};
 
-/// على الشاشات العريضة (أكثر من 900): الصفحة بعرض 860 بالنص، والجوانب بلون الخلفية.
+/// على الشاشات العريضة جداً (أكثر من 1440): الصفحة بعرض 1440 بالنص. الصفحات نفسها تتوزع لوحات وأعمدة
+/// (WideSplit و TileGrid) حتى ما تبقى مساحات فارغة.
 class ReadableWidth extends StatelessWidget {
-  const ReadableWidth({super.key, required this.child, this.maxWidth = 860});
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 1440});
   final Widget child;
   final double maxWidth;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        if (c.maxWidth <= 900) return child;
+        if (c.maxWidth <= maxWidth) return child;
         return ColoredBox(
           color: Theme.of(context).scaffoldBackgroundColor,
           child: Center(child: SizedBox(width: maxWidth, child: child)),
@@ -444,11 +447,35 @@ class _SectionHubState extends State<SectionHub> {
   @override
   Widget build(BuildContext context) {
     _built[_i] ??= widget.tabs[_i].build();
+    final stack = IndexedStack(
+      index: _i,
+      children: [for (final w in _built) w ?? const SizedBox.shrink()],
+    );
+    // بالحاسبة: التبويبات بشريط جانبي (يستغل العرض بدل شريط تحت ياخذ من الطول)
+    if (MediaQuery.sizeOf(context).width >= wideLayoutWidth) {
+      final cs = Theme.of(context).colorScheme;
+      return Scaffold(
+        body: Row(children: [
+          NavigationRail(
+            selectedIndex: _i,
+            labelType: NavigationRailLabelType.all,
+            backgroundColor: cs.surfaceContainer,
+            onDestinationSelected: (i) => setState(() => _i = i),
+            destinations: [
+              for (var i = 0; i < widget.tabs.length; i++)
+                NavigationRailDestination(
+                  icon: Icon(widget.tabs[i].icon, key: Key('hub_tab_$i')),
+                  label: Text(widget.tabs[i].label),
+                ),
+            ],
+          ),
+          VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
+          Expanded(child: stack),
+        ]),
+      );
+    }
     return Scaffold(
-      body: IndexedStack(
-        index: _i,
-        children: [for (final w in _built) w ?? const SizedBox.shrink()],
-      ),
+      body: stack,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _i,
         height: 64,

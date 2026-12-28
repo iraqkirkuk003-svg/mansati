@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../common/ui.dart';
 import 'package:image/image.dart' as img;
 
 import '../../core/convert/pdf_builder.dart';
@@ -18,19 +19,13 @@ class PdfToolsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(IconData i, String t, String s, VoidCallback onTap) => Card(
-          child: ListTile(
-            leading: Icon(i, size: 30),
-            title: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text(s),
-            onTap: onTap,
-          ),
-        );
+    Widget tile(IconData i, String t, String s, VoidCallback onTap) => ToolCard(icon: i, title: t, subtitle: s, onTap: onTap);
     return Scaffold(
       appBar: AppBar(title: const Text('أدوات PDF')),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         children: [
+         TileGrid(minWidth: 340, children: [
           tile(Icons.edit_note_rounded, 'تعديل وطباعة',
               'عدّل أي نص بالملف، أضف نصاً أو صورة، امسح جزءاً، واطبع الصفحة الحالية', () async {
             final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
@@ -54,6 +49,7 @@ class PdfToolsScreen extends StatelessWidget {
             final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
             if (f.isNotEmpty && context.mounted) await _compress(context, f.first);
           }),
+         ]),
         ],
       ),
     );
