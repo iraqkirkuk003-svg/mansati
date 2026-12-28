@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -242,7 +243,11 @@ class ScanEditor extends StatefulWidget {
     this.alreadyCropped = false,
     this.photoMode = false,
     this.title = 'ضبط الإطار والوضوح',
+    this.cropModes = false,
   });
+
+  /// قص الصور (تعديل الصور): تلقائي (حواف الورقة)، زوايا حرة، أو مستطيل؛ والوضوح يبدي «أصلي».
+  final bool cropModes;
 
   final Uint8List bytes;
   final double? aspect;
@@ -262,7 +267,9 @@ class _ScanEditorState extends State<ScanEditor> {
   double _iw = 1, _ih = 1;
   Quad _quad = fullQuad;
   bool _auto = false;
-  late ScanMode _mode = widget.photoMode ? ScanMode.original : ScanMode.enhanced;
+  late ScanMode _mode = widget.photoMode || widget.cropModes ? ScanMode.original : ScanMode.enhanced;
+  _Crop _crop = _Crop.auto;
+  Quad? _detected;
   int _rotate = 0;
   double _brightness = 1, _contrast = 1;
   Uint8List? _result;
@@ -309,7 +316,9 @@ class _ScanEditorState extends State<ScanEditor> {
         d = null;
       }
       auto = d != null;
+      _detected = d;
       q = d ?? fullQuad;
+      if (widget.cropModes && d == null) _crop = _Crop.free;
     }
     if (mounted) {
       setState(() {
@@ -319,6 +328,29 @@ class _ScanEditorState extends State<ScanEditor> {
         _result = null;
       });
     }
+  }
+
+  void _setCrop(_Crop c) {
+    setState(() {
+      _crop = c;
+      switch (c) {
+        case _Crop.auto:
+          if (_detected != null) {
+            _quad = _detected!;
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما انلگت حواف ورقة واضحة: حرّك الزوايا بإيدك')));
+            _crop = _Crop.free;
+          }
+        case _Crop.free:
+          // من زوايا الصورة نفسها
+          _quad = const [NPoint(0, 0), NPoint(1, 0), NPoint(1, 1), NPoint(0, 1)];
+        case _Crop.rect:
+          // مستطيل بحدود الإطار الحالي
+          final xs = [for (final p in _quad) p.x], ys = [for (final p in _quad) p.y];
+          final x0 = xs.reduce(math.min), x1 = xs.reduce(math.max), y0 = ys.reduce(math.min), y1 = ys.reduce(math.max);
+          _quad = rectQuad(x0, y0, math.max(0.05, x1 - x0), math.max(0.05, y1 - y0));
+      }
+    });
   }
 
   /// نسبة الإطار بإحداثيات الصورة النسبية (للصور الشخصية حتى ما تنمط).
@@ -383,10 +415,31 @@ class _ScanEditorState extends State<ScanEditor> {
                   child: Center(child: InteractiveViewer(maxScale: 6, child: Image.memory(_result!))),
                 )
               : Column(children: [
+                  if (widget.cropModes)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                      child: SegmentedButton<_Crop>(
+                        key: const Key('crop_mode'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: _Crop.auto, icon: Icon(Icons.auto_awesome_rounded), label: Text('تلقائي')),
+                          ButtonSegment(value: _Crop.free, icon: Icon(Icons.pentagon_outlined), label: Text('زوايا حرة')),
+                          ButtonSegment(value: _Crop.rect, icon: Icon(Icons.crop_rounded), label: Text('مستطيل')),
+                        ],
+                        selected: {_crop},
+                        onSelectionChanged: (v) => _setCrop(v.first),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.all(8),
                     child: Text(
-                      widget.alreadyCropped
+                      widget.cropModes
+                          ? switch (_crop) {
+                              _Crop.auto => 'لگينا حواف الورقة ✅ عدّل الزوايا إذا احتجت (الميلان ينعدل وحده).',
+                              _Crop.free => 'اسحب الزوايا الأربع لأي مكان (يعدّل الميلان والمنظور).',
+                              _Crop.rect => 'اسحب الزوايا أو الحواف، واسحب من الوسط حتى تحرّك المستطيل.',
+                            }
+                          : widget.alreadyCropped
                           ? 'قصّ الماسح الورقة تلقائياً ✅ اختر الوضوح واضغط "تطبيق".'
                           : widget.photoMode
                               ? 'حرّك الزوايا الأربع حول الوجه والكتفين.'
@@ -403,7 +456,12 @@ class _ScanEditorState extends State<ScanEditor> {
                       ih: _ih,
                       quad: _quad,
                       lockAspect: _lockN,
-                      onChanged: (q) => setState(() => _quad = q),
+                      rect: widget.cropModes && _crop == _Crop.rect,
+                      onChanged: (q) => setState(() {
+                        _quad = q;
+                        // تعديل يدوي بالوضع التلقائي = زوايا حرة
+                        if (widget.cropModes && _crop == _Crop.auto) _crop = _Crop.free;
+                      }),
                     ),
                   ),
                 ]),
@@ -509,6 +567,50 @@ Quad dragLocked(Quad q, int i, NPoint p, double ratio) {
   return rectQuad(x, y, w, h);
 }
 
+/// مستطيل القص: الزاوية [i] تروح لـ [p] والمقابلة ثابتة (ترتيب الزوايا يبقى: فوق يسار، فوق يمين، تحت يمين، تحت يسار).
+Quad dragRectCorner(Quad q, int i, NPoint p) {
+  final o = q[(i + 2) % 4];
+  const min = 0.04;
+  var x0 = math.min(p.x, o.x), x1 = math.max(p.x, o.x), y0 = math.min(p.y, o.y), y1 = math.max(p.y, o.y);
+  if (x1 - x0 < min) {
+    if (p.x < o.x) {
+      x0 = o.x - min;
+    } else {
+      x1 = o.x + min;
+    }
+  }
+  if (y1 - y0 < min) {
+    if (p.y < o.y) {
+      y0 = o.y - min;
+    } else {
+      y1 = o.y + min;
+    }
+  }
+  x0 = x0.clamp(0.0, 1.0);
+  x1 = x1.clamp(0.0, 1.0);
+  y0 = y0.clamp(0.0, 1.0);
+  y1 = y1.clamp(0.0, 1.0);
+  return rectQuad(x0, y0, x1 - x0, y1 - y0);
+}
+
+/// مستطيل القص: الحافة [e] (0 فوق، 1 يمين، 2 تحت، 3 يسار) تنسحب.
+Quad dragRectEdge(Quad q, int e, double dx, double dy) {
+  final xs = [for (final p in q) p.x], ys = [for (final p in q) p.y];
+  var x0 = xs.reduce(math.min), x1 = xs.reduce(math.max), y0 = ys.reduce(math.min), y1 = ys.reduce(math.max);
+  const min = 0.04;
+  switch (e) {
+    case 0:
+      y0 = (y0 + dy).clamp(0.0, y1 - min);
+    case 1:
+      x1 = (x1 + dx).clamp(x0 + min, 1.0);
+    case 2:
+      y1 = (y1 + dy).clamp(y0 + min, 1.0);
+    default:
+      x0 = (x0 + dx).clamp(0.0, x1 - min);
+  }
+  return rectQuad(x0, y0, x1 - x0, y1 - y0);
+}
+
 /// يحرك الإطار كله.
 Quad moveQuad(Quad q, double dx, double dy) {
   final minX = q.map((p) => p.x).reduce((a, b) => a < b ? a : b);
@@ -527,12 +629,16 @@ class _CornerEditor extends StatelessWidget {
     required this.quad,
     required this.onChanged,
     this.lockAspect,
+    this.rect = false,
   });
   final Uint8List image;
   final double iw, ih;
   final Quad quad;
   final ValueChanged<Quad> onChanged;
   final double? lockAspect;
+
+  /// مستطيل: الزاوية تسحب ويه الزاويتين الجنبها، وحواف تنسحب، والوسط يحرّك.
+  final bool rect;
 
   @override
   Widget build(BuildContext context) {
@@ -546,7 +652,7 @@ class _CornerEditor extends StatelessWidget {
         child: Stack(children: [
           Positioned(left: ox, top: oy, width: w, height: h, child: Image.memory(image, fit: BoxFit.fill, gaplessPlayback: true)),
           Positioned.fill(child: CustomPaint(painter: _QuadPainter([for (final p in quad) toPx(p)], Theme.of(context).colorScheme.primary))),
-          if (lockAspect != null)
+          if (lockAspect != null || rect)
             // سحب من الوسط يحرك الإطار كله
             Positioned(
               left: toPx(quad[0]).dx + 22,
@@ -559,6 +665,31 @@ class _CornerEditor extends StatelessWidget {
                 child: const Center(child: Icon(Icons.open_with_rounded, color: Colors.white70)),
               ),
             ),
+          if (rect)
+            for (var e = 0; e < 4; e++)
+              Positioned(
+                left: (toPx(quad[e]).dx + toPx(quad[(e + 1) % 4]).dx) / 2 - 20,
+                top: (toPx(quad[e]).dy + toPx(quad[(e + 1) % 4]).dy) / 2 - 20,
+                child: GestureDetector(
+                  key: Key('crop_edge_$e'),
+                  behavior: HitTestBehavior.opaque,
+                  onPanUpdate: (d) => onChanged(dragRectEdge(quad, e, d.delta.dx / w, d.delta.dy / h)),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: e.isEven ? 26 : 10,
+                      height: e.isEven ? 10 : 26,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.85),
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           for (var i = 0; i < 4; i++)
             Positioned(
               left: toPx(quad[i]).dx - 22,
@@ -570,7 +701,9 @@ class _CornerEditor extends StatelessWidget {
                   final np = NPoint(((cur.dx - ox) / w).clamp(0.0, 1.0), ((cur.dy - oy) / h).clamp(0.0, 1.0));
                   onChanged(lockAspect != null
                       ? dragLocked(quad, i, np, lockAspect!)
-                      : [for (var j = 0; j < 4; j++) j == i ? np : quad[j]]);
+                      : rect
+                          ? dragRectCorner(quad, i, np)
+                          : [for (var j = 0; j < 4; j++) j == i ? np : quad[j]]);
                 },
                 child: Container(
                   width: 44,
@@ -615,3 +748,5 @@ class _QuadPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _QuadPainter old) => old.pts != pts || old.color != color;
 }
+
+enum _Crop { auto, free, rect }

@@ -73,23 +73,21 @@ void main() {
     }
   });
 
-  testWidgets('شاشة التدوير الدقيق: الأزرار بعُشر الدرجة، 90 يمين، والتطبيق يرجع الصورة', (t) async {
+  testWidgets('التدوير الدقيق بنفس الصفحة: الأزرار بعُشر الدرجة، 90 يمين، التطبيق والإلغاء', (t) async {
     final src = Uint8List.fromList(img.encodePng(page(w: 400, h: 300)));
     Uint8List? got;
+    var done = 0;
     await t.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (ctx) => Scaffold(
-          body: Center(
-            child: FilledButton(
-              key: const Key('open'),
-              onPressed: () async => got = await Navigator.push<Uint8List>(ctx, MaterialPageRoute(builder: (_) => RotateEditor(bytes: src))),
-              child: const Text('افتح'),
-            ),
-          ),
+      home: Scaffold(
+        body: RotateTool(
+          bytes: src,
+          onDone: (b) {
+            done++;
+            got = b;
+          },
         ),
       ),
     ));
-    await t.tap(find.byKey(const Key('open')));
     for (var i = 0; i < 20; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await t.pump(const Duration(milliseconds: 50));
@@ -108,9 +106,16 @@ void main() {
     await t.tap(find.byKey(const Key('rot_m1')));
     await t.pump();
     expect(angle(), '-0.2°', reason: 'بدون أخطاء تقريب (عشري)');
+    // إلغاء: يرجع بدون صورة
+    await t.ensureVisible(find.byKey(const Key('rot_cancel')));
+    await t.tap(find.byKey(const Key('rot_cancel')));
+    await t.pump();
+    expect(done, 1);
+    expect(got, isNull);
     await t.tap(find.byKey(const Key('rot_reset')));
     await t.tap(find.byKey(const Key('rot_right')));
     await t.pump();
+    await t.ensureVisible(find.byKey(const Key('rot_apply')));
     await t.tap(find.byKey(const Key('rot_apply')));
     for (var i = 0; i < 200 && got == null; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

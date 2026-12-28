@@ -177,6 +177,36 @@ img.Image _inpaintOne(img.Image src, img.Image out, Uint8List mask, {int grow = 
 
   // سادة = أغلب المحيط بنفس الإضاءة وبدون ملمس واضح (ورق، جدار أملس)
   final plain = near >= known * 0.7 && grain < 5.5;
+  if (plain) {
+    // بقايا الكتابة: أطراف الحروف/الختم الغامقة الملاصقة للمكان (برّه التلوين بشوية) تنضم للمسح،
+    // لحد 5 بكسل، وحافة باهتة بكسل وحد. (قبل: تبقى ظلال/حواف رمادية حول الممسوح)
+    double lumAt(int x, int y) => _px(src, x + bx0, y + by0);
+    for (var step = 0; step < 6; step++) {
+      final add = <int>[];
+      for (var y = 0; y < ch; y++) {
+        for (var x = 0; x < cw; x++) {
+          final i = y * cw + x;
+          if (hole[i] != 0) continue;
+          final touch = (x > 0 && hole[i - 1] != 0) || (x + 1 < cw && hole[i + 1] != 0) || (y > 0 && hole[i - cw] != 0) || (y + 1 < ch && hole[i + cw] != 0);
+          if (!touch) continue;
+          final l = lumAt(x, y);
+          if (l < med - 30 || (step == 0 && l < med - 12)) add.add(i);
+        }
+      }
+      if (add.isEmpty) break;
+      for (final i in add) {
+        if (base.a[i] > 0) known--;
+        hole[i] = 1;
+        base.a[i] = 0;
+      }
+    }
+    if (known <= 0) return out;
+    // ورق: نسخ ملمس ورق حقيقي من جنب المكان (بدون كتابة)، وإذا ما لگينا: التعبئة الناعمة تحت
+    if (_shiftFill(src, out, hole, cw, ch, bx0, by0, paper: med.toDouble())) {
+      _reconnectLines(src, hole, cw, ch, bx0, by0, out);
+      return out;
+    }
+  }
   // صورة عادية (سماء، عشب، جدار، قماش...): نملي بقطعة حقيقية من نفس الصورة تشبه المحيط،
   // وندمج حوافها بدون فرق لون، فيبقى الملمس (حبيبات العشب، الأفق...) طبيعي مو ممسوح.
   if (!plain && _shiftFill(src, out, hole, cw, ch, bx0, by0)) return out;
@@ -240,7 +270,8 @@ img.Image _inpaintOne(img.Image src, img.Image out, Uint8List mask, {int grow = 
 /// تعبئة بالنقل: ندوّر بالصورة على إزاحة (dx,dy) تكون المنطقة الي هناك تشبه محيط المكان الممسوح
 /// (مقارنة حلقة 8 بكسل حوله)، ننسخها، ونصحح فرق اللون بالحواف بتدرج ناعم (دمج سلس).
 /// يرجع false إذا ماكو مكان مناسب (مثلاً المكان الممسوح كبير جداً أو عند كل الحواف).
-bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, int bx0, int by0) {
+/// [paper]: لون الورق (المستندات): القطعة المنسوخة لازم بدون كتابة أو خطوط (أغمق من الورق بوضوح).
+bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, int bx0, int by0, {double? paper}) {
   final w = src.width, h = src.height;
   var hx0 = cw, hy0 = ch, hx1 = -1, hy1 = -1;
   for (var y = 0; y < ch; y++) {
@@ -273,17 +304,20 @@ bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, in
   }
   final ringPts = <int>[], holePts = <int>[];
   var k = 0;
+  // ورق: الكتابة والخطوط بالحلقة ما تنحسب (نطابق الورق بس، والخطوط تنوصل بعدين)
+  bool inkAt(int i) => paper != null && _px(src, i % cw + bx0, i ~/ cw + by0) < paper - 35;
   for (var i = 0; i < hole.length; i++) {
     if (hole[i] != 0) {
       if (k++ % 7 == 0) holePts.add(i);
-    } else if (ring[i] != 0 && (i % cw + i ~/ cw) % 2 == 0) {
+    } else if (ring[i] != 0 && (i % cw + i ~/ cw) % 2 == 0 && !inkAt(i)) {
       ringPts.add(i);
     }
   }
   if (ringPts.isEmpty) return false;
 
   // نافذة البحث (حتى ضعف حجم المكان)
-  final int reach = math.min(2 * math.max<int>(hw, hh), 1600);
+  // ورق: الملمس القريب يكفي (نافذة أصغر = أسرع بالصور الكبيرة)
+  final int reach = paper != null ? math.min(math.max<int>(hw, hh) + 150, 900) : math.min(2 * math.max<int>(hw, hh), 1600);
   final int wx0 = math.max(0, bx0 - reach), wy0 = math.max(0, by0 - reach);
   final int wx1 = math.min(w - 1, bx0 + cw - 1 + reach), wy1 = math.min(h - 1, by0 + ch - 1 + reach);
   final ww = wx1 - wx0 + 1, wh = wy1 - wy0 + 1;
@@ -324,8 +358,21 @@ bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, in
   // بحث خشن (حد أقصى ~50×50 احتمال) ثم تدقيق حول الأفضل بخطوات تتصغر
   int step = math.max(2, math.max(math.min(hw, hh) ~/ 8, (2 * reach) ~/ 50));
   var best = double.infinity, bdx = 0, bdy = 0;
+  bool inky(int dx, int dy) {
+    if (paper == null) return false;
+    var bad = 0;
+    for (final i in holePts) {
+      final b = at(i, dx, dy);
+      if (0.299 * rgb[b] + 0.587 * rgb[b + 1] + 0.114 * rgb[b + 2] < paper - 35) {
+        bad++;
+        if (bad > 0) return true;
+      }
+    }
+    return false;
+  }
+
   void tryAt(int dx, int dy) {
-    if ((dx == 0 && dy == 0) || !inside(dx, dy) || overlaps(dx, dy)) return;
+    if ((dx == 0 && dy == 0) || !inside(dx, dy) || overlaps(dx, dy) || inky(dx, dy)) return;
     final sc = score(dx, dy, best);
     if (sc < best) {
       best = sc;
@@ -355,6 +402,12 @@ bool _shiftFill(img.Image src, img.Image out, Uint8List hole, int cw, int ch, in
   for (var i = 0; i < hole.length; i++) {
     if (hole[i] != 0) continue;
     final a = at(i, 0, 0), b = at(i, bdx, bdy);
+    // ورق: فرق اللون من الورق بس (مو من كتابة/خط جنب المكان، وإلا يطلع ظل)
+    if (paper != null) {
+      final la = 0.299 * rgb[a] + 0.587 * rgb[a + 1] + 0.114 * rgb[a + 2];
+      final lb = 0.299 * rgb[b] + 0.587 * rgb[b + 1] + 0.114 * rgb[b + 2];
+      if (la < paper - 35 || lb < paper - 35) continue;
+    }
     d.r[i] = (rgb[a] - rgb[b]).toDouble();
     d.g[i] = (rgb[a + 1] - rgb[b + 1]).toDouble();
     d.b[i] = (rgb[a + 2] - rgb[b + 2]).toDouble();
@@ -391,7 +444,8 @@ double _px(img.Image im, int x, int y) {
 }
 
 /// هل البكسلات من (x,y) باتجاه (dx,dy) جزء من خط رفيع غامق (أغمق من الي فوگه وجوه بوضوح)؟
-bool _lineSide(img.Image im, int x, int y, int dx, int dy, {int n = 12}) {
+/// [n] طويل (28 بكسل) حتى سطر كتابة أو حرف ممدود ما ينحسب خط جدول ويترسم مكان الممسوح.
+bool _lineSide(img.Image im, int x, int y, int dx, int dy, {int n = 28}) {
   var dark = 0;
   for (var k = 0; k < n; k++) {
     final xx = x + dx * k, yy = y + dy * k;
@@ -408,7 +462,7 @@ bool _lineSide(img.Image im, int x, int y, int dx, int dy, {int n = 12}) {
     final m = (nb[(nb.length - 1) ~/ 2] + nb[nb.length ~/ 2]) / 2;
     if (m - v > 25) dark++;
   }
-  return dark >= n - 2;
+  return dark >= n - 4;
 }
 
 /// يوصل الخطوط المقطوعة بالمكان الممسوح: إذا خط غامق يدخل من جهة ويطلع من الجهة الثانية

@@ -106,6 +106,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   bool _move = false; // وضع التكبير والتحريك بدل التلوين
   bool _dirty = false; // تغييرات ما انحفظت
   bool _jpg = false;
+  bool _rotating = false; // التدوير الدقيق بنفس الصفحة
   double _b = 1, _c = 1;
   final _zoom = TransformationController();
 
@@ -224,7 +225,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
       appBar: AppBar(
         title: const Text('تعديل الصور'),
         actions: [
-          if (im != null) ...[
+          if (im != null && !_rotating) ...[
             IconButton(
               tooltip: 'تراجع',
               icon: const Icon(Icons.undo_rounded),
@@ -244,7 +245,16 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
           ],
         ],
       ),
-      body: im == null
+      body: im != null && _rotating
+          ? RotateTool(
+              key: const Key('rotate_tool'),
+              bytes: im,
+              onDone: (out) {
+                setState(() => _rotating = false);
+                if (out != null) _push(out);
+              },
+            )
+          : im == null
           ? EmptyState(
               icon: Icons.auto_fix_high_rounded,
               title: 'امسح أي كتابة أو شيء من الصورة',
@@ -261,8 +271,8 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                   Expanded(
                     child: Text(
                       _move
-                          ? 'وضع التكبير: كبّر بإصبعين وحرّك الصورة، ثم ارجع إلى التلوين.'
-                          : 'لوّن على الكتابة أو الشيء الذي تريد إزالته (غطِّه كاملاً)، ثم اضغط "امسح".',
+                          ? 'وضع التحريك: إصبع يحرّك الصورة، وإصبعين يكبّرون. ضغطتين ترجع الحجم.'
+                          : 'لوّن بإصبع على الكتابة أو الشيء (غطِّه كاملاً) ثم «امسح». كبّر بإصبعين بأي وقت.',
                     ),
                   ),
                   SegmentedButton<bool>(
@@ -270,7 +280,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                     showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: false, icon: Icon(Icons.brush_rounded), label: Text('تلوين')),
-                      ButtonSegment(value: true, icon: Icon(Icons.zoom_in_rounded), label: Text('تكبير')),
+                      ButtonSegment(value: true, icon: Icon(Icons.pan_tool_rounded), label: Text('تحريك')),
                     ],
                     selected: {_move},
                     onSelectionChanged: (v) => setState(() => _move = v.first),
@@ -278,7 +288,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                 ]),
               ),
               Expanded(
-                child: _Canvas(
+                child: EraseCanvas(
                   image: im,
                   strokes: _strokes,
                   brush: _brush,
@@ -288,7 +298,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                 ),
               ),
             ]),
-      bottomNavigationBar: im == null
+      bottomNavigationBar: im == null || _rotating
           ? null
           : SafeArea(
               child: Padding(
@@ -315,6 +325,12 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                           ? null
                           : () => _run(() => compute(eraseStrokes, _EraseJob(im, _strokes, _brush))),
                     ),
+                    OutlinedButton.icon(
+                      key: const Key('erase_undo_stroke'),
+                      icon: const Icon(Icons.undo_rounded),
+                      label: const Text('آخر خط'),
+                      onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes = _strokes.sublist(0, _strokes.length - 1)),
+                    ),
                     OutlinedButton(onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes = []), child: const Text('إزالة التلوين')),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.crop_rounded),
@@ -324,7 +340,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                           : () async {
                               final out = await Navigator.push<Uint8List>(
                                 context,
-                                MaterialPageRoute(builder: (_) => ScanEditor(bytes: im, title: 'قص وتعديل الميلان')),
+                                MaterialPageRoute(builder: (_) => ScanEditor(bytes: im, title: 'قص الصورة', cropModes: true)),
                               );
                               if (out != null) _push(out);
                             },
@@ -337,8 +353,11 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                           ? null
                           : () async {
                               // تدوير دقيق: 90 درجة، ميلان بعُشر الدرجة، تعديل تلقائي، شبكة، وقص الزوايا
-                              final out = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => RotateEditor(bytes: im)));
-                              if (out != null) _push(out);
+                              // بنفس الصفحة: المعاينة والأزرار تتبدل، و«تطبيق» أو «إلغاء» يرجع
+                              setState(() {
+                                _rotating = true;
+                                _strokes = [];
+                              });
                             },
                     ),
                     FilledButton.tonalIcon(
@@ -402,9 +421,11 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   }
 }
 
-class _Canvas extends StatelessWidget {
-  const _Canvas(
-      {required this.image, required this.strokes, required this.brush, required this.move, required this.zoom, required this.onChanged});
+/// لوحة التلوين: إصبع واحد يلوّن، وإصبعين يكبّرون ويحرّكون بنفس الوقت (بدون تبديل وضع).
+/// بوضع «تكبير» الإصبع الواحد يحرّك. دائرة الفرشاة تبين تحت الإصبع بحجمها الحقيقي.
+class EraseCanvas extends StatefulWidget {
+  const EraseCanvas(
+      {super.key, required this.image, required this.strokes, required this.brush, required this.move, required this.zoom, required this.onChanged});
   final Uint8List image;
   final List<List<(double, double)>> strokes;
   final double brush;
@@ -413,52 +434,183 @@ class _Canvas extends StatelessWidget {
   final ValueChanged<List<List<(double, double)>>> onChanged;
 
   @override
+  State<EraseCanvas> createState() => _CanvasState();
+}
+
+class _CanvasState extends State<EraseCanvas> {
+  Matrix4? _start;
+  Offset _startFocal = Offset.zero;
+  double _startScale = 1;
+  bool _painting = false;
+  Offset? _cursor;
+  // مكان نزول الإصبع (التلوين يبدي منه، مو من بعد مسافة السحب) وعدد الأصابع
+  final _downs = <int, Offset>{};
+  Offset? _firstDown;
+  bool _scaled = false;
+
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<Size>(
-      future: imageSizeOf(image),
+      future: imageSizeOf(widget.image),
       builder: (context, snap) {
         if (!snap.hasData) return const Center(child: CircularProgressIndicator());
         final isz = snap.data!;
         return LayoutBuilder(builder: (context, c) {
-          final s = [c.maxWidth / isz.width, c.maxHeight / isz.height].reduce((a, b) => a < b ? a : b);
+          final s = math.min(c.maxWidth / isz.width, c.maxHeight / isz.height);
           final w = isz.width * s, h = isz.height * s;
-          (double, double) norm(Offset p) => ((p.dx / w).clamp(0.0, 1.0), (p.dy / h).clamp(0.0, 1.0));
-          // التكبير يشتغل بس بوضع "تكبير"؛ بوضع التلوين الإصبع يرسم.
-          // إحداثيات الرسم داخل الصورة نفسها، فتبقى صحيحة حتى لو الصورة مكبّرة.
-          final picture = Center(
-            child: SizedBox(
-              width: w,
-              height: h,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: GestureDetector(
-                  onPanStart: move ? null : (d) => onChanged([...strokes, [norm(d.localPosition)]]),
-                  onPanUpdate: move || strokes.isEmpty
-                      ? null
-                      : (d) => onChanged(
-                          [...strokes.sublist(0, strokes.length - 1), [...strokes.last, norm(d.localPosition)]]),
-                  child: Stack(fit: StackFit.expand, children: [
-                    Image.memory(image,
-                        fit: BoxFit.fill,
-                        gaplessPlayback: true,
-                        // العرض بدقة الشاشة (×2 للتكبير) بدل فك الصورة كلها بذاكرة الرسوم
-                        cacheWidth: (w * MediaQuery.devicePixelRatioOf(context) * 2).round()),
-                    CustomPaint(painter: _StrokePainter(strokes, brush * w)),
-                  ]),
-                ),
+          final ox = (c.maxWidth - w) / 2, oy = (c.maxHeight - h) / 2;
+          final m = widget.zoom.value;
+          final scale = m.getMaxScaleOnAxis();
+          // نقطة الشاشة ← نقطة الصورة (0..1) حتى وهي مكبّرة ومحرّكة
+          (double, double) norm(Offset q) {
+            final inv = Matrix4.inverted(m);
+            final v = MatrixUtils.transformPoint(inv, q);
+            return (((v.dx - ox) / w).clamp(0.0, 1.0), ((v.dy - oy) / h).clamp(0.0, 1.0));
+          }
+
+          void setM(Matrix4 n) {
+            // حدود: ما تصغر أقل من الحجم الأصلي، وما تطلع الصورة برّه الشاشة
+            final sc = n.getMaxScaleOnAxis().clamp(1.0, 10.0);
+            final t = n.getTranslation();
+            final maxX = 0.0, minX = c.maxWidth - c.maxWidth * sc;
+            final maxY = 0.0, minY = c.maxHeight - c.maxHeight * sc;
+            widget.zoom.value = Matrix4.identity()
+              ..translate(t.x.clamp(minX, maxX), t.y.clamp(minY, maxY))
+              ..scale(sc, sc, 1);
+            setState(() {});
+          }
+
+          return Directionality(
+            textDirection: TextDirection.ltr,
+            child: Listener(
+              onPointerDown: (e) {
+                if (_downs.isEmpty) {
+                  _firstDown = e.localPosition;
+                  _scaled = false;
+                }
+                _downs[e.pointer] = e.localPosition;
+              },
+              onPointerUp: (e) {
+                _downs.remove(e.pointer);
+                // ضغطة بدون سحب: نقطة تلوين بمكانها
+                if (_downs.isEmpty && !_scaled && !widget.move && _firstDown != null && (e.localPosition - _firstDown!).distance < 18) {
+                  widget.onChanged([...widget.strokes, [norm(_firstDown!)]]);
+                }
+              },
+              onPointerCancel: (e) => _downs.remove(e.pointer),
+              child: GestureDetector(
+              key: const Key('erase_canvas'),
+              behavior: HitTestBehavior.opaque,
+              onScaleStart: (d) {
+                _scaled = true;
+                _start = widget.zoom.value.clone();
+                _startFocal = d.localFocalPoint;
+                _startScale = _start!.getMaxScaleOnAxis();
+                _painting = !widget.move && d.pointerCount == 1 && _downs.length <= 1;
+                if (_painting) {
+                  widget.onChanged([
+                    ...widget.strokes,
+                    [if (_firstDown != null) norm(_firstDown!), norm(d.localFocalPoint)],
+                  ]);
+                  setState(() => _cursor = d.localFocalPoint);
+                }
+              },
+              onScaleUpdate: (d) {
+                if (_painting && d.pointerCount == 1) {
+                  final st = widget.strokes;
+                  if (st.isEmpty) return;
+                  widget.onChanged([...st.sublist(0, st.length - 1), [...st.last, norm(d.localFocalPoint)]]);
+                  setState(() => _cursor = d.localFocalPoint);
+                  return;
+                }
+                if (_painting) {
+                  // نزل إصبع ثاني بنص الخط: الخط القصير ينشال، وهسه تكبير
+                  _painting = false;
+                  final st = widget.strokes;
+                  if (st.isNotEmpty && st.last.length < 6) widget.onChanged(st.sublist(0, st.length - 1));
+                  _start = widget.zoom.value.clone();
+                  _startFocal = d.localFocalPoint;
+                  _startScale = _start!.getMaxScaleOnAxis();
+                  setState(() => _cursor = null);
+                  return;
+                }
+                final st = _start;
+                if (st == null) return;
+                final ns = (_startScale * d.scale).clamp(1.0, 10.0);
+                final k = ns / _startScale;
+                // التكبير حول نقطة الإصبعين، والتحريك ويهم
+                final n = Matrix4.identity()
+                  ..translate(d.localFocalPoint.dx, d.localFocalPoint.dy)
+                  ..scale(k, k, 1)
+                  ..translate(-_startFocal.dx, -_startFocal.dy)
+                  ..multiply(st);
+                setM(n);
+              },
+              onScaleEnd: (_) => setState(() {
+                _painting = false;
+                _cursor = null;
+              }),
+              // ضغطتين ترجع الحجم (بوضع التحريك؛ بالتلوين الضغطة نقطة)
+              onDoubleTap: widget.move ? () => setM(Matrix4.identity()) : null,
+              child: ClipRect(
+                child: Stack(children: [
+                  Transform(
+                    transform: m,
+                    child: SizedBox(
+                      width: c.maxWidth,
+                      height: c.maxHeight,
+                      child: Stack(children: [
+                        Positioned(
+                          left: ox,
+                          top: oy,
+                          width: w,
+                          height: h,
+                          child: Stack(fit: StackFit.expand, children: [
+                            Image.memory(widget.image,
+                                fit: BoxFit.fill,
+                                gaplessPlayback: true,
+                                // العرض بدقة الشاشة (×2 للتكبير) بدل فك الصورة كلها بذاكرة الرسوم
+                                cacheWidth: (w * MediaQuery.devicePixelRatioOf(context) * 2).round()),
+                            CustomPaint(painter: _StrokePainter(widget.strokes, widget.brush * w)),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  // دائرة الفرشاة بحجمها الحقيقي على الشاشة
+                  if (_cursor != null)
+                    IgnorePointer(
+                      child: CustomPaint(size: Size(c.maxWidth, c.maxHeight), painter: _CursorPainter(_cursor!, widget.brush * w * scale / 2)),
+                    ),
+                ]),
               ),
             ),
+            ),
           );
-          // بوضع "تكبير" الإصبعين يكبّرون ويحرّكون. بوضع التلوين نفس التكبير يبقى ثابت والإصبع يرسم،
-          // وإحداثيات الرسم داخل الصورة نفسها فتبقى صحيحة حتى لو الصورة مكبّرة.
-          if (move) {
-            return InteractiveViewer(transformationController: zoom, minScale: 1, maxScale: 8, child: picture);
-          }
-          return ClipRect(child: Transform(transform: zoom.value, child: picture));
         });
       },
     );
   }
+}
+
+class _CursorPainter extends CustomPainter {
+  _CursorPainter(this.at, this.r);
+  final Offset at;
+  final double r;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawCircle(at, r, Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5);
+    canvas.drawCircle(at, r, Paint()
+      ..color = Colors.black87
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CursorPainter old) => old.at != at || old.r != r;
 }
 
 class _StrokePainter extends CustomPainter {

@@ -24,17 +24,19 @@ Uint8List _applyJob((Uint8List, int, double, bool) a) {
 /// للاختبار: نفس التطبيق بدون خيط ثاني.
 Uint8List rotateBytesForTest(Uint8List bytes, int quarter, double deg, {bool crop = false}) => _applyJob((bytes, quarter, deg, crop));
 
-/// تدوير دقيق: 90 درجة يمين/يسار، وميلان بدقة عُشر درجة (سحب أو أزرار)، وتعديل تلقائي حسب
-/// أسطر الكتابة، وشبكة حتى تطابق الخطوط بعينك، وقص الزوايا الفارغة (اختياري). يرجع الصورة الجديدة.
-class RotateEditor extends StatefulWidget {
-  const RotateEditor({super.key, required this.bytes});
+/// تدوير دقيق بنفس صفحة تعديل الصور (طلب عباس: مو صفحة ثانية): 90 درجة يمين/يسار، وميلان بدقة
+/// عُشر درجة (سحب أو أزرار)، وتعديل تلقائي حسب أسطر الكتابة، وشبكة، وقص الزوايا الفارغة (اختياري).
+/// [onDone]: الصورة الجديدة، أو null = إلغاء.
+class RotateTool extends StatefulWidget {
+  const RotateTool({super.key, required this.bytes, required this.onDone});
   final Uint8List bytes;
+  final ValueChanged<Uint8List?> onDone;
 
   @override
-  State<RotateEditor> createState() => _RotateEditorState();
+  State<RotateTool> createState() => _RotateToolState();
 }
 
-class _RotateEditorState extends State<RotateEditor> {
+class _RotateToolState extends State<RotateTool> {
   int _quarter = 0;
   double _fine = 0;
   bool _crop = false;
@@ -64,13 +66,13 @@ class _RotateEditorState extends State<RotateEditor> {
 
   Future<void> _apply() async {
     if (_quarter % 4 == 0 && _fine == 0) {
-      Navigator.pop(context);
+      widget.onDone(null);
       return;
     }
     setState(() => _busy = true);
     try {
       final out = await compute(_applyJob, (widget.bytes, _quarter, _fine, _crop));
-      if (mounted) Navigator.pop(context, out);
+      if (mounted) widget.onDone(out);
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
@@ -89,63 +91,59 @@ class _RotateEditorState extends State<RotateEditor> {
   @override
   Widget build(BuildContext context) {
     final q = ((_quarter % 4) + 4) % 4;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('تدوير دقيق'),
-        actions: [
+    return Column(children: [
+      if (_busy) const LinearProgressIndicator(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+        child: Row(children: [
+          const Expanded(child: Text('تدوير دقيق: طابق أسطر الكتابة ويه الشبكة، أو اضغط «تعديل تلقائي».')),
           IconButton(
             key: const Key('rot_grid'),
             tooltip: _grid ? 'إخفاء الشبكة' : 'إظهار الشبكة',
             icon: Icon(_grid ? Icons.grid_on_rounded : Icons.grid_off_rounded),
             onPressed: () => setState(() => _grid = !_grid),
           ),
-          IconButton(key: const Key('rot_apply'), tooltip: 'تطبيق', icon: const Icon(Icons.check_rounded), onPressed: _busy ? null : _apply),
-        ],
+        ]),
       ),
-      body: Column(children: [
-        if (_busy) const LinearProgressIndicator(),
-        Expanded(
-          child: FutureBuilder<Size>(
-            future: imageSizeOf(widget.bytes),
-            builder: (context, snap) {
-              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              final w = snap.data!.width, h = snap.data!.height;
-              return LayoutBuilder(builder: (context, c) {
-                final total = (q * 90 + _fine) * math.pi / 180;
-                final cs = math.cos(total).abs(), sn = math.sin(total).abs();
-                final bw = w * cs + h * sn, bh = w * sn + h * cs;
-                final pad = 12.0;
-                final s = math.min((c.maxWidth - pad * 2) / bw, (c.maxHeight - pad * 2) / bh);
-                // بعد تدوير 90: أبعاد الصورة (للقص)
-                final qw = q.isOdd ? h : w, qh = q.isOdd ? w : h;
-                final (cw, ch) = innerCropSize(qw, qh, _fine);
-                return ClipRect(
-                  child: Stack(alignment: Alignment.center, children: [
-                    SizedBox(
-                      width: w * s,
-                      height: h * s,
-                      child: Transform.rotate(
-                        angle: total,
-                        child: Image.memory(widget.bytes,
-                            key: const Key('rot_preview'),
-                            fit: BoxFit.fill,
-                            gaplessPlayback: true,
-                            cacheWidth: (w * s * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 4096)),
-                      ),
+      Expanded(
+        child: FutureBuilder<Size>(
+          future: imageSizeOf(widget.bytes),
+          builder: (context, snap) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final w = snap.data!.width, h = snap.data!.height;
+            return LayoutBuilder(builder: (context, c) {
+              final total = (q * 90 + _fine) * math.pi / 180;
+              final cs = math.cos(total).abs(), sn = math.sin(total).abs();
+              final bw = w * cs + h * sn, bh = w * sn + h * cs;
+              const pad = 12.0;
+              final s = math.min((c.maxWidth - pad * 2) / bw, (c.maxHeight - pad * 2) / bh);
+              // بعد تدوير 90: أبعاد الصورة (للقص)
+              final qw = q.isOdd ? h : w, qh = q.isOdd ? w : h;
+              final (cw, ch) = innerCropSize(qw, qh, _fine);
+              return ClipRect(
+                child: Stack(alignment: Alignment.center, children: [
+                  SizedBox(
+                    width: w * s,
+                    height: h * s,
+                    child: Transform.rotate(
+                      angle: total,
+                      child: Image.memory(widget.bytes,
+                          key: const Key('rot_preview'),
+                          fit: BoxFit.fill,
+                          gaplessPlayback: true,
+                          cacheWidth: (w * s * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 4096)),
                     ),
-                    if (_crop)
-                      IgnorePointer(
-                        child: CustomPaint(size: Size(c.maxWidth, c.maxHeight), painter: _CropPainter(Size(cw * s, ch * s))),
-                      ),
-                    if (_grid) IgnorePointer(child: CustomPaint(size: Size(c.maxWidth, c.maxHeight), painter: _GridPainter(Theme.of(context).colorScheme.primary))),
-                  ]),
-                );
-              });
-            },
-          ),
+                  ),
+                  if (_crop) IgnorePointer(child: CustomPaint(size: Size(c.maxWidth, c.maxHeight), painter: _CropPainter(Size(cw * s, ch * s)))),
+                  if (_grid) IgnorePointer(child: CustomPaint(size: Size(c.maxWidth, c.maxHeight), painter: _GridPainter(Theme.of(context).colorScheme.primary))),
+                ]),
+              );
+            });
+          },
         ),
-      ]),
-      bottomNavigationBar: SafeArea(
+      ),
+      SafeArea(
+        top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -162,7 +160,7 @@ class _RotateEditorState extends State<RotateEditor> {
                 label: const Text('٩٠° يمين'),
                 onPressed: _busy ? null : () => setState(() => _quarter++),
               ),
-              FilledButton.icon(
+              FilledButton.tonalIcon(
                 key: const Key('rot_auto'),
                 icon: const Icon(Icons.auto_fix_high_rounded),
                 label: const Text('تعديل تلقائي'),
@@ -172,43 +170,42 @@ class _RotateEditorState extends State<RotateEditor> {
                 key: const Key('rot_reset'),
                 icon: const Icon(Icons.restart_alt_rounded),
                 label: const Text('تصفير'),
-                onPressed: _busy ? null : () => setState(() {
-                  _quarter = 0;
-                  _fine = 0;
-                }),
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                          _quarter = 0;
+                          _fine = 0;
+                        }),
               ),
             ]),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               _step('rot_m1', '−1°', -1),
               const SizedBox(width: 4),
               _step('rot_m01', '−0.1°', -0.1),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(_fmt(_fine),
-                    key: const Key('rot_angle'), textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    key: const Key('rot_angle'),
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ),
               _step('rot_p01', '+0.1°', 0.1),
               const SizedBox(width: 4),
               _step('rot_p1', '+1°', 1),
             ]),
-            Row(children: [
-              const Text('الميلان'),
-              Expanded(
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Slider(
-                    key: const Key('rot_slider'),
-                    min: -maxFine,
-                    max: maxFine,
-                    divisions: (maxFine * 20).round(),
-                    value: _fine,
-                    label: _fmt(_fine),
-                    onChanged: _busy ? null : _setFine,
-                  ),
-                ),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Slider(
+                key: const Key('rot_slider'),
+                min: -maxFine,
+                max: maxFine,
+                divisions: (maxFine * 20).round(),
+                value: _fine,
+                label: _fmt(_fine),
+                onChanged: _busy ? null : _setFine,
               ),
-            ]),
+            ),
             SwitchListTile(
               key: const Key('rot_crop'),
               dense: true,
@@ -218,10 +215,25 @@ class _RotateEditorState extends State<RotateEditor> {
               value: _crop,
               onChanged: _busy ? null : (v) => setState(() => _crop = v),
             ),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(key: const Key('rot_cancel'), onPressed: _busy ? null : () => widget.onDone(null), child: const Text('إلغاء')),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: FilledButton.icon(
+                  key: const Key('rot_apply'),
+                  icon: const Icon(Icons.check_rounded),
+                  label: const Text('تطبيق التدوير'),
+                  onPressed: _busy ? null : _apply,
+                ),
+              ),
+            ]),
           ]),
         ),
       ),
-    );
+    ]);
   }
 }
 

@@ -150,6 +150,57 @@ void main() {
     expect(res.getPixel(300, 110).r.toInt(), 70);
   });
 
+  test('ماسح الكائنات بالورق: ما تبقى حواف الحروف، ما ينرسم خط مكان كلمة، والي ما تلون ما يتغير، والملمس ورق حقيقي', () {
+    const w = 900, h = 500;
+    final im = img.Image(width: w, height: h);
+    var seed = 3;
+    int rnd() => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % 7 - 3;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final v = 232 + rnd();
+        im.setPixelRgb(x, y, v, v - 4, v - 12);
+      }
+    }
+    // سطر كتابة (حروف متقطعة) يعبر الصورة، وكل حرف بحافة رمادية (مثل التصوير)
+    for (var x = 40; x < w - 40; x += 24) {
+      img.fillRect(im, x1: x - 2, y1: 198, x2: x + 18, y2: 222, color: img.ColorRgb8(150, 148, 142));
+      img.fillRect(im, x1: x, y1: 200, x2: x + 16, y2: 220, color: img.ColorRgb8(25, 25, 30));
+    }
+    // خط جدول بعيد 30 بكسل
+    img.fillRect(im, x1: 0, y1: 260, x2: w - 1, y2: 261, color: img.ColorRgb8(60, 60, 60));
+    // ختم تحت
+    img.fillCircle(im, x: 450, y: 380, radius: 40, color: img.ColorRgb8(40, 60, 150));
+    final before = img.Image.from(im);
+    // يمسح كلمة بالنص: التلوين أصغر من الكتابة بشوية (الحواف برّه التلوين)
+    final mask = maskFromStrokes(w, h, [
+      [(330 / w, 210 / h), (560 / w, 210 / h)],
+    ], 20 / w);
+    final res = inpaint(im, mask);
+    var minL = 255.0, sum = 0.0, n = 0;
+    for (var y = 197; y <= 223; y++) {
+      for (var x = 340; x <= 550; x++) {
+        final p = res.getPixel(x, y);
+        final l = 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+        minL = math.min(minL, l);
+        sum += l;
+        n++;
+      }
+    }
+    expect(minL, greaterThan(200), reason: 'ماكو بقايا حروف ولا حافة رمادية ولا خط مرسوم');
+    expect((sum / n - 228).abs(), lessThan(6), reason: 'لون الورق');
+    // ملمس: مو لون واحد مسطح (ورق حقيقي)
+    var sq = 0.0;
+    for (var x = 360; x < 540; x++) {
+      final d = res.getPixel(x, 210).r - res.getPixel(x + 1, 210).r;
+      sq += d * d;
+    }
+    expect(sq / 180, greaterThan(1.0), reason: 'بيه حبيبات الورق');
+    // الي ما تلون: خط الجدول، والختم، والحروف البعيدة
+    for (final (x, y) in [(450, 260), (100, 261), (450, 380), (60, 210), (800, 210)]) {
+      expect(res.getPixel(x, y).r, before.getPixel(x, y).r, reason: '($x,$y) ما تغير');
+    }
+  });
+
   test('إزالة شي من صورة عادية (سماء وعشب): الملمس يبقى والأفق ما ينمسح', () {
     const w = 1200, h = 800;
     final im = img.Image(width: w, height: h);
