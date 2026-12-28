@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/archive/archive_sync.dart';
 import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
+import '../../core/errors.dart';
 import 'archive_ctx.dart';
 
 /// مزامنة الأرشيف بين الأجهزة عبر Google Drive (نفس الحساب بالجهازين):
@@ -111,11 +112,19 @@ class ArchiveAutoSync {
         final sig = '${e.value.id}|${e.value.modified?.toIso8601String()}';
         if (p.getString(key) == sig) continue;
         if (c != ArchiveCtx.current) break;
-        final r = await mergeArchiveZip(c.store, await drive.download(e.value.id));
+        final zip = await drive.download(e.value.id);
+        if (c != ArchiveCtx.current) break;
+        // الدمج والحفظ بقفل الأرشيف: ما يتداخل ويّه إضافة أو اعتماد أو نقل شغّال هسه
+        final r = await c.store.exclusive(() async {
+          final r = await mergeArchiveZip(c.store, zip);
+          // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
+          if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files > 0 || r.changedFolders.isNotEmpty) {
+            await c.commit(registers: r.changedFolders);
+          }
+          return r;
+        });
         await p.setString(key, sig);
-        // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
         if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files == 0 && r.changedFolders.isEmpty) continue;
-        await c.commit(registers: r.changedFolders);
         res.merged++;
         res.notes.add('$r');
       }
@@ -124,8 +133,11 @@ class ArchiveAutoSync {
       Future<String> sigNow() async => await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}' : '';
       final mineOld = files.where((f) => f.name == '$prefix$me.zip').toList();
       if (await sigNow() != p.getString('${_upSigKey}_${c.archiveId}') || mineOld.isEmpty || res.merged > 0) {
-        final bytes = await exportArchiveZip(c.store);
-        final sig = await sigNow(); // بعد الحفظ الي يسويه التصدير
+        // التصدير بالقفل: صورة كاملة للأرشيف (مو نص ملف ينكتب هسه)
+        final (bytes, sig) = await c.store.exclusive(() async {
+          final b = await exportArchiveZip(c.store);
+          return (b, await sigNow()); // بعد الحفظ الي يسويه التصدير
+        });
         final up = await drive.upload(folder, '$prefix$me.zip', bytes);
         for (final o in mineOld) {
           if (o.id == up.id) continue;
@@ -138,7 +150,7 @@ class ArchiveAutoSync {
       }
       await p.setString(_lastKey, DateTime.now().toIso8601String());
     } catch (e) {
-      res.error = '$e';
+      res.error = friendlyError(e);
     }
     return res;
   }

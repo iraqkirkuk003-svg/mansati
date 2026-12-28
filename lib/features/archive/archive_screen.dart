@@ -704,7 +704,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       )),
     );
     if (go != true || !mounted) return;
-    final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () async {
+    // بقفل الأرشيف: المزامنة التلقائية أو أي حفظ ثاني ما يتداخل ويّه الإضافة
+    final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () => s.exclusive(() async {
       final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(),
           ownUnits: own,
           onlyOwnYear: onlyOwnYear,
@@ -719,7 +720,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         await writeIndex(s, y);
       }
       return rep;
-    });
+    }));
     if (!mounted) return;
     final last = plan.isEmpty ? null : s.years.where((y) => y.year == plan.last.year).firstOrNull;
     setState(() => _yearId = last?.id ?? _yearId);

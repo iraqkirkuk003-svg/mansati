@@ -193,7 +193,8 @@ class TileGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final cols = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, 6);
+        // بطاقات أقل من الأعمدة: تتوسع وتملي السطر (ما يبقى فراغ بطرف السطر)
+        final cols = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, children.isEmpty ? 1 : children.length.clamp(1, 6));
         if (cols == 1) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: gap / 2), children[i]],

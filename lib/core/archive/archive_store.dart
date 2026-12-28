@@ -278,8 +278,9 @@ class ArchiveStore {
     final now = ownUnitOfYear(year).trim();
     if (old.isEmpty || arabicKey(old) == arabicKey(now)) return 0;
     var n = 0;
+    final ids = {for (final f in folders) if (sections.any((x) => x.id == f.sectionId) && yearOf(sectionOf(f)).year == year) f.id};
     for (final d in docs) {
-      if (d.kind == DocKind.outgoing && arabicKey(d.unit) == arabicKey(old) && yearOf(sectionOf(folderOf(d))).year == year) {
+      if (d.kind == DocKind.outgoing && arabicKey(d.unit) == arabicKey(old) && ids.contains(d.folderId)) {
         d.unit = now;
         n++;
       }
