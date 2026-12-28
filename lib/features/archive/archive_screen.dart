@@ -615,6 +615,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             : refSecs.firstWhere((k) => arabicKey(k) == arabicKey('الإدارة'), orElse: () => s.sections.any((x) => arabicKey(x.name) == arabicKey('الإدارة')) ? 'الإدارة' : 'أضابير أخرى'));
     final units = unitsOf(plan);
     final own = suggestOwn(s, units);
+    // نوع الكتب الي ما مكتوب نوعها بالملاحظات: صادرة (السجلات القديمة)، واردة، أو حسب اسم الدائرة
+    var kindPick = 'out';
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
@@ -636,10 +638,15 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   if (y.skipped.isNotEmpty) 'ملفات مو اضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
                 ].join('\n')),
               ),
-            if (units.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('الكتب الي ما مكتوب نوعها بالملاحظات تنحسب:', style: TextStyle(fontWeight: FontWeight.w700)),
+            Wrap(spacing: 6, children: [
+              for (final (k, l) in [('out', 'كلها صادرة'), ('in', 'كلها واردة'), ('unit', 'حسب اسم الدائرة')])
+                ChoiceChip(key: Key('import_years_kind_$k'), label: Text(l), selected: kindPick == k, onSelected: (_) => setD(() => kindPick = k)),
+            ]),
+            if (units.isNotEmpty && kindPick == 'unit') ...[
               const SizedBox(height: 8),
-              const Text('أشّر على اسم وحدتك (الكتب منها = صادرة، والباقي = واردة إذا ما مكتوب بالملاحظات):',
-                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('أشّر على اسم وحدتك (الكتب منها = صادرة، والباقي = واردة):', style: TextStyle(fontWeight: FontWeight.w700)),
               for (final e in units.take(12))
                 CheckboxListTile(
                   key: Key('import_years_own_${units.indexOf(e)}'),
@@ -667,7 +674,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     );
     if (go != true || !mounted) return;
     final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () async {
-      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(), ownUnits: own);
+      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(),
+          ownUnits: own,
+          kind: switch (kindPick) {
+            'out' => DocKind.outgoing,
+            'in' => DocKind.incoming,
+            _ => null,
+          });
       await c.commit(registers: touched);
       for (final y in s.years.where((y) => plan.any((p) => p.year == y.year))) {
         await writeIndex(s, y);

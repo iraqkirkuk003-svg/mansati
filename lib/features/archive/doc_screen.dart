@@ -642,8 +642,9 @@ class _DocScreenState extends State<DocScreen> {
                 child: Row(children: [
                   Icon(x == s.suggestSeries(d) ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, size: 20),
                   const SizedBox(width: 10),
-                  Text('صادر ${ArchiveStore.seriesLabel(x)}'),
-                  if (x == other.series) Text('  (مثل السابق)', style: Theme.of(ctx).textTheme.bodySmall),
+                  Expanded(
+                    child: Text('صادر ${ArchiveStore.seriesLabel(x)}${x == other.series ? '  (مثل السابق)' : ''}', softWrap: true),
+                  ),
                 ]),
               ),
           ],

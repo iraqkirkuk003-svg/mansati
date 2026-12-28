@@ -157,15 +157,23 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   final entry = coverEntry(f);
   await dir.create(recursive: true);
   final names = await zip.exists() ? {for (final e in await ZipBox.list(zip)) e.name} : <String>{};
-  final same = names.length == 1 && names.contains(entry) && _eq(await ZipBox.read(zip, entry), bytes);
+  // نفس المحتوى (نص الورقة) = ما ينكتب (الضغط يحط وقت بكل مرة فالبايتات تختلف)
+  final same = names.length == 1 && names.contains(entry) && _sameDoc(await ZipBox.read(zip, entry), bytes);
   if (!same) await ZipBox.update(zip, add: {entry: bytes}, remove: names.difference({entry}));
   return zip;
 }
 
-bool _eq(List<int>? a, List<int> b) {
-  if (a == null || a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
+bool _sameDoc(List<int>? a, List<int> b) {
+  if (a == null) return false;
+  try {
+    List<int>? doc(List<int> z) => ZipDecoder().decodeBytes(z).findFile('word/document.xml')?.content as List<int>?;
+    final x = doc(a), y = doc(b);
+    if (x == null || y == null || x.length != y.length) return false;
+    for (var i = 0; i < x.length; i++) {
+      if (x[i] != y[i]) return false;
+    }
+    return true;
+  } catch (_) {
+    return false;
   }
-  return true;
 }

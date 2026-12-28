@@ -186,7 +186,8 @@ String cellDate(String v) {
 
 /// صفوف الكتب بسجل معبّى (بالترتيب). الصادرة/الواردة من عمود الملاحظات/النوع،
 /// وإذا ما مكتوبة: الجهة وحدتي = صادرة، غيرها = واردة.
-List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<String>? own}) {
+/// [fallback]: نوع الكتاب إذا ما مكتوب بالملاحظات (مثلاً كل السجلات القديمة صادرة)؛ null = من اسم الجهة.
+List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<String>? own, DocKind? fallback}) {
   final m = detectTemplate(name, bytes, learned: learnedHeaders(s));
   if (m == null) throw StateError('ما لكينا جدول بعناوين');
   final t = loadTableFile(name, bytes);
@@ -209,9 +210,10 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
         ? DocKind.outgoing
         : k.contains('وارد')
             ? DocKind.incoming
-            : mine.contains(arabicKey(unit))
-                ? DocKind.outgoing
-                : DocKind.incoming;
+            : fallback ??
+                (mine.contains(arabicKey(unit))
+                    ? DocKind.outgoing
+                    : DocKind.incoming);
     out.add(OldRow(number, date, subject, unit, kind));
   }
   return out;
@@ -230,20 +232,24 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
 /// يضيف السنين المفحوصة للأرشيف. [otherSection]: قسم الأضابير الي مو بالمرجع.
 /// يرجع الأضابير الي تغيّرت (حتى تنكتب سجلاتها) بالتقرير.
 /// [ownUnits]: الجهات الي هي وحدتي (كتبها = صادرة، وتتعلّم كأشكال لاسم وحدتي)؛ null = المقترح.
+/// [kind]: نوع الكتب الي ما مكتوب نوعها بالملاحظات (null = من اسم الجهة: وحدتي صادرة، غيرها واردة).
+/// اسم الجهة ينحفظ بكل كتاب مثل ما مكتوب بالسجل.
 Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, List<OldYear> plan,
-    {String otherSection = 'أضابير أخرى', Set<String>? ownUnits}) async {
+    {String otherSection = 'أضابير أخرى', Set<String>? ownUnits, DocKind? kind}) async {
   final rep = ImportYearsReport();
   final touched = <ArchiveFolder>{};
+  final imported = <ArchiveDoc>[];
   final units = unitsOf(plan);
-  final mineNames = ownUnits ?? suggestOwn(s, units);
-  // التعلم: وحدتي (إذا ماكو) = الأكثر من المختارة، والأشكال الثانية رموز إلها؛ والجهات الثانية للمرجع
-  if (mineNames.isNotEmpty) {
+  final mineNames = kind != null ? <String>{} : (ownUnits ?? suggestOwn(s, units));
+  // التعلم (بس إذا النوع من اسم الجهة): وحدتي (إذا ماكو) = الأكثر من المختارة، والأشكال الثانية رموز إلها؛
+  // والجهات الثانية للمرجع
+  if (kind == null && mineNames.isNotEmpty) {
     if (s.ownUnit.trim().isEmpty) s.ownUnit = units.firstWhere((e) => mineNames.contains(e.key)).key;
     for (final n in mineNames) {
       if (arabicKey(n) != arabicKey(s.ownUnit)) s.learnOwnCode(n);
     }
   }
-  for (final e in units) {
+  for (final e in kind != null ? const <MapEntry<String, int>>[] : units) {
     if (mineNames.contains(e.key)) continue;
     if (s.matchUnit(e.key).exact == null && !s.units.any((u) => arabicKey(u.name) == arabicKey(e.key))) s.addUnit(e.key);
   }
@@ -267,7 +273,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
       }
       touched.add(f);
       final bytes = await r.file.readAsBytes();
-      final rows = registerRows(r.file.uri.pathSegments.last, bytes, s, own: own);
+      final rows = registerRows(r.file.uri.pathSegments.last, bytes, s, own: own, fallback: kind);
       // ربط الأعمدة يتعلّم (النماذج الجاية بنفس العناوين تنفهم مباشرة)
       final m = detectTemplate(r.file.uri.pathSegments.last, bytes, learned: learnedHeaders(s));
       if (m != null) learnHeaders(s, templateHeaders(r.file.uri.pathSegments.last, bytes, m), m);
@@ -282,9 +288,23 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
         }
         final d = await s.addDoc(f, row.kind, const [], number: row.number, date: row.date, subject: row.subject, unit: row.unit);
         s.approve(d);
+        imported.add(d);
         rep.docs++;
       }
     }
+    // الكتب القديمة بنفس الرقم (سجلات معتمدة من قبل): مو تكرار بينها، فما تطلع تنبيهات عليها
+    final byNum = <String, List<ArchiveDoc>>{};
+    for (final d in imported) {
+      if (d.number.isNotEmpty) byNum.putIfAbsent('${d.kind.name}|${numberKey(d.number)}', () => []).add(d);
+    }
+    for (final g in byNum.values) {
+      for (var i = 0; i < g.length; i++) {
+        for (var j = i + 1; j < g.length; j++) {
+          s.markNotDuplicate(g[i], g[j]);
+        }
+      }
+    }
+    imported.clear();
     // فهرس السنة: أضابيره الناقصة تنضاف، ويصير نموذج فهرس هاي السنة
     final idx = oy.index;
     if (idx == null && oy.legacyIndex != null) rep.notes.add('فهرس ${oy.year} بصيغة .doc قديمة: احفظه .docx بالوورد وأعد الإضافة حتى يصير نموذج سنته');
