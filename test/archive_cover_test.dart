@@ -4,10 +4,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xml/xml.dart';
 import 'package:nexa/core/archive/archive_cover.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_import_years.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/zip_box.dart';
 
 /// واجهة الاضبارة: نموذج وورد بمربعات نص (عنوان : قيمة) ينملي لكل اضبارة بمجلدها،
 /// ويتحدّث ويه كل حفظ وتغيير اسم. بيانات وهمية.
@@ -35,9 +37,14 @@ Uint8List coverDocx() {
   return Uint8List.fromList(ZipEncoder().encodeBytes(a));
 }
 
-String textOf(File f) {
-  final x = utf8.decode(ZipDecoder().decodeBytes(f.readAsBytesSync()).findFile('word/document.xml')!.content as List<int>);
-  return [for (final m in RegExp(r'<w:p>(.*?)</w:p>').allMatches(x)) RegExp(r'<w:t[^>]*>([^<]*)</w:t>').allMatches(m[1]!).map((t) => t[1]).join()].join('\n');
+String textOf(Uint8List docx) {
+  final x = XmlDocument.parse(utf8.decode(ZipDecoder().decodeBytes(docx).findFile('word/document.xml')!.content as List<int>));
+  // كل فقرة (بدون الفقرات الي جوّاها مربع نص بفقرات): نصها
+  return [
+    for (final p in x.descendants.whereType<XmlElement>().where((e) => e.name.local == 'p'))
+      if (!p.descendants.whereType<XmlElement>().any((e) => e.name.local == 'p'))
+        p.descendants.whereType<XmlElement>().where((e) => e.name.local == 't').map((e) => e.innerText).join(),
+  ].join('\n');
 }
 
 void main() {
@@ -55,12 +62,13 @@ void main() {
     s.approve(b);
     // بدون نموذج: ماكو واجهة
     await writeRegisters(s, f);
-    expect(File('${s.root.path}$sep${coverPath(s, f)}').existsSync(), isFalse);
+    final zip = File('${s.root.path}$sep${coverZipPath(s, f)}');
+    expect(zip.existsSync(), isFalse);
     await attachCoverTemplate(s, 'واجهة.docx', coverDocx());
     await writeRegisters(s, f);
-    final cf = File('${s.root.path}$sep${coverPath(s, f)}');
-    expect(cf.existsSync(), isTrue);
-    final t = textOf(cf);
+    expect(zip.existsSync(), isTrue, reason: 'zip الواجهة بمجلد الاضبارة');
+    expect([for (final e in await ZipBox.list(zip)) e.name], [coverEntry(f)]);
+    final t = textOf((await ZipBox.read(zip, coverEntry(f)))!);
     expect(t, contains('ترويسة ثابتة'), reason: 'الباقي ما يتغير');
     expect(t, contains('اســـم الـــدائرة : الفوج التجريبي'));
     expect(t, contains('القـســـم : الإدارة'));
@@ -74,9 +82,18 @@ void main() {
     // تغيير اسم الاضبارة: الواجهة القديمة تنشال والجديدة تنكتب
     await s.renameFolder(f, 'التعاميم العامة', '1/48');
     await writeRegisters(s, f);
-    final files = Directory('${s.root.path}$sep${s.folderPath(f)}').listSync().map((e) => e.uri.pathSegments.last).where((n) => n.startsWith('واجهة')).toList();
-    expect(files.length, 1);
-    expect(textOf(File('${s.root.path}$sep${coverPath(s, f)}')), contains('رقــم الاضبــارة : 1/48'));
+    final z2 = File('${s.root.path}$sep${coverZipPath(s, f)}');
+    expect([for (final e in await ZipBox.list(z2)) e.name], [coverEntry(f)], reason: 'الورقة القديمة انشالت');
+    expect(textOf((await ZipBox.read(z2, coverEntry(f)))!), contains('رقــم الاضبــارة : 1/48'));
+    // نفس الأعداد: ما ينكتب من جديد
+    final before = z2.lastModifiedSync();
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await writeRegisters(s, f);
+    expect(z2.lastModifiedSync(), before);
+    // النموذج انشال: zip الواجهة ينشال
+    detachCoverTemplate(s);
+    await writeRegisters(s, f);
+    expect(z2.existsSync(), isFalse);
     // ملف مو وورد يرفض
     expect(() => attachCoverTemplate(s, 'x.docx', Uint8List.fromList([1, 2, 3])), throwsA(anything));
   });

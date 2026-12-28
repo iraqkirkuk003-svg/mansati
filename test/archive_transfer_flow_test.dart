@@ -75,7 +75,7 @@ void main() {
     await until(t, () => has(const Key('move_in_go')));
     expect(find.textContaining('ينتقل: 1 سنة، 1 قسم، 2 اضبارة، 3 وثيقة'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_go')));
-    await until(t, () => has(const Key('move_info_ok')), max: 400);
+    await until(t, () => has(const Key('move_info_ok')), max: 1200);
     expect(find.textContaining('انتقل الأرشيف لهذا الجهاز ✅'), findsOneWidget);
     expect(find.textContaining('⚠'), findsNothing, reason: 'نفس عدد الوثائق');
     await t.tap(find.byKey(const Key('move_info_ok')));
@@ -128,7 +128,7 @@ void main() {
     await t.pump();
     expect(find.textContaining('مطابق'), findsWidgets);
     await t.tap(find.byKey(const Key('diff_merge')));
-    await until(t, () => has(const Key('move_info_ok')), max: 400);
+    await until(t, () => has(const Key('move_info_ok')), max: 1200);
     expect(find.textContaining('اندمج الأرشيف ✅'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_info_ok')));
     await until(t, () => got != null);

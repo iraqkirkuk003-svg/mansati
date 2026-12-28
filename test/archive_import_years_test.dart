@@ -98,7 +98,7 @@ void main() {
     expect([for (final d in docs) d.subject], ['كتابنا اجازة أولى', 'كتابنا اجازة ثانية', 'كتابنا اجازة ثالثة'], reason: 'نفس الترتيب');
     expect([for (final d in docs) d.kind], [DocKind.incoming, DocKind.outgoing, DocKind.outgoing], reason: 'وارد/صادر من الملاحظات، والفارغ من الجهة');
     expect([for (final d in docs) d.date], ['2015/03/05', '2015/01/01', '2015/04/05']);
-    expect(docs.first.number, '301');
+    expect(westernDigits(docs.first.number), '301');
     expect(docs.every((d) => d.pages.isEmpty), isTrue);
     final a16 = s.years.firstWhere((y) => y.year == 2016);
     expect({for (final f in s.foldersOfYear(a16.id)) numberKey(f.number)}, {numberKey('1/47'), numberKey('1/45')}, reason: 'المؤتمرات من الفهرس');

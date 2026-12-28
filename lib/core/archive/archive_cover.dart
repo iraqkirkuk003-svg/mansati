@@ -7,6 +7,7 @@ import 'package:xml/xml.dart';
 
 import '../ooxml/package.dart';
 import 'archive_store.dart';
+import 'zip_box.dart';
 import 'archive_text.dart';
 
 /// «واجهة الاضبارة»: ورقة وورد لكل اضبارة (من نموذج المستخدم) بمجلدها، تنملي وحدها وتتحدّث ويا كل حفظ:
@@ -35,9 +36,13 @@ Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes) a
 
 void detachCoverTemplate(ArchiveStore s) => s.extra.remove('coverTemplate');
 
-/// اسم ملف الواجهة بمجلد الاضبارة.
-String coverPath(ArchiveStore s, ArchiveFolder f) =>
-    '${s.folderPath(f)}${Platform.pathSeparator}${safeName('واجهة اضبارة ${f.name} ${plainNumber(f.number).replaceAll('/', '-')}')}.docx';
+/// ملف zip الواجهة بمجلد الاضبارة (بيه ورقة الواجهة بس).
+const coverZipName = 'واجهة الاضبارة.zip';
+
+String coverZipPath(ArchiveStore s, ArchiveFolder f) => '${s.folderPath(f)}${Platform.pathSeparator}$coverZipName';
+
+/// اسم ورقة الواجهة داخل الـ zip: رقم الاضبارة (مثل «١-٤٧.docx»).
+String coverEntry(ArchiveFolder f) => '${safeName(indicDigits(plainNumber(f.number).replaceAll('/', '-')))}.docx';
 
 String _k(String t) => arabicKey(t.replaceAll('ـ', '')).replaceAll(RegExp(r'[\s()]'), '');
 
@@ -124,34 +129,41 @@ Uint8List fillCover(Uint8List tpl,
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
 
-/// يكتب واجهة الاضبارة بمجلدها (إذا موجود نموذج)، والواجهات القديمة (باسم/رقم سابق) تنشال.
+/// يكتب واجهة الاضبارة داخل zip الواجهة بمجلدها (إذا موجود نموذج). الورقة القديمة (باسم/رقم سابق)
+/// تنشال، وإذا الورقة ما تغيّرت ما ينكتب شي. بدون نموذج: zip الواجهة ينشال.
 Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   final sep = Platform.pathSeparator;
   final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
+  final zip = File('${s.root.path}$sep${coverZipPath(s, f)}');
   final rel = coverTemplate(s);
   final tf = rel == null ? null : File('${s.root.path}$sep$rel');
-  File? out;
-  if (tf != null && await tf.exists()) {
-    final byGrade = <String, int>{};
-    for (final d in s.approvedOf(f)) {
-      final g = d.grade.isEmpty ? 'ج' : d.grade;
-      byGrade[g] = (byGrade[g] ?? 0) + 1;
+  if (tf == null || !await tf.exists()) {
+    if (await zip.exists()) {
+      try {
+        await zip.delete();
+      } catch (_) {}
     }
-    final bytes = fillCover(await tf.readAsBytes(),
-        unit: s.ownUnit, section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
-    out = File('${s.root.path}$sep${coverPath(s, f)}');
-    await out.parent.create(recursive: true);
-    await writeFileAtomic(out, bytes);
+    return null;
   }
-  if (await dir.exists()) {
-    await for (final e in dir.list()) {
-      final n = e.uri.pathSegments.last;
-      if (e is File && n.startsWith('واجهة اضبارة ') && n.endsWith('.docx') && e.path != out?.path) {
-        try {
-          await e.delete();
-        } catch (_) {}
-      }
-    }
+  final byGrade = <String, int>{};
+  for (final d in s.approvedOf(f)) {
+    final g = d.grade.isEmpty ? 'ج' : d.grade;
+    byGrade[g] = (byGrade[g] ?? 0) + 1;
   }
-  return out;
+  final bytes = fillCover(await tf.readAsBytes(),
+      unit: s.ownUnit, section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
+  final entry = coverEntry(f);
+  await dir.create(recursive: true);
+  final names = await zip.exists() ? {for (final e in await ZipBox.list(zip)) e.name} : <String>{};
+  final same = names.length == 1 && names.contains(entry) && _eq(await ZipBox.read(zip, entry), bytes);
+  if (!same) await ZipBox.update(zip, add: {entry: bytes}, remove: names.difference({entry}));
+  return zip;
+}
+
+bool _eq(List<int>? a, List<int> b) {
+  if (a == null || a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
