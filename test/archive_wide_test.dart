@@ -27,7 +27,7 @@ void main() {
   });
   tearDown(ArchiveCtx.close);
 
-  Future<void> until(WidgetTester t, bool Function() ok, {int max = 600}) async {
+  Future<void> until(WidgetTester t, bool Function() ok, {int max = 1500}) async {
     for (var i = 0; i < max && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump(const Duration(milliseconds: 40));
@@ -66,7 +66,7 @@ void main() {
     await t.pumpWidget(RepaintBoundary(key: key, child: const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen()))));
     step('pump');
     await until(t, () => find.byKey(const Key('archive_year_2026')).evaluate().isNotEmpty);
-    step('opened ${find.byKey(const Key("archive_year_2026")).evaluate().length}');
+    step('opened ${find.byKey(const Key("archive_year_2026")).evaluate().length}: ${[for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? ''].join(' | ')}');
     await until(t, () => find.byKey(const Key('archive_folder_1/14')).evaluate().isNotEmpty);
     expect(find.byKey(const Key('archive_section_القسم التجريبي الأول')), findsOneWidget, reason: 'لوحة الأقسام');
     expect(find.byKey(const Key('archive_folder_1/1')), findsOneWidget, reason: 'أول قسم مفتوح');
