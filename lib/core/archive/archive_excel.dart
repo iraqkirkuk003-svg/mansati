@@ -146,7 +146,7 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
         formation: formation);
   }
   // التاريخ نص بأرقام عربية (مثل الوورد)، مو رقم تاريخ إكسل الي يطلع بأرقام إنكليزية
-  out = finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, -1);
+  out = xlsxRightToLeft(finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, -1));
   if (folder == null) return out;
   return finishXlsxDrawing(out, m.sheet,
       folderName: folder.name,
@@ -200,6 +200,36 @@ int fillHeaderLines(Iterable<XmlElement> paras,
     n++;
   }
   return n;
+}
+
+/// ورقات الإكسل كلها من اليمين لليسار (مثل شغلنا)، حتى لو النموذج انحفظ من اليسار.
+Uint8List xlsxRightToLeft(Uint8List bytes) {
+  try {
+    final archive = ZipDecoder().decodeBytes(bytes);
+    var changed = false;
+    final out = Archive();
+    for (final f in archive.files) {
+      if (f.isFile && RegExp(r'^xl/worksheets/[^/]+\.xml$').hasMatch(f.name)) {
+        final x = utf8.decode(f.content as List<int>);
+        var y = x.replaceAllMapped(RegExp(r'<sheetView\b([^>]*?)(/?)>'), (m) {
+          final attrs = m[1]!.replaceAll(RegExp(r'\s+rightToLeft="[^"]*"'), '');
+          return '<sheetView$attrs rightToLeft="1"${m[2]}>';
+        });
+        if (!y.contains('<sheetView')) {
+          y = y.replaceFirstMapped(RegExp(r'<(sheetFormatPr|cols|sheetData)\b'), (m) => '<sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews>${m[0]}');
+        }
+        if (y != x) {
+          changed = true;
+          out.add(ArchiveFile.bytes(f.name, utf8.encode(y)));
+          continue;
+        }
+      }
+      out.add(f);
+    }
+    return changed ? Uint8List.fromList(ZipEncoder().encodeBytes(out)) : bytes;
+  } catch (_) {
+    return bytes;
+  }
 }
 
 /// سجل وورد: نفس أسطر العنوان ومجموعة التواقيع.
@@ -604,7 +634,8 @@ Uint8List ensureDocxRows(Uint8List bytes, int table, int rows) {
 /// [suffix] للسجلات المقسّمة حسب الصنف (مثل «صنف أ»).
 String registerPath(ArchiveStore s, ArchiveFolder f, {TemplateMap? template, String suffix = ''}) {
   final m = template ?? f.template;
-  final name = 'اضبارة ${f.name} ${plainNumber(f.number).replaceAll('/', '-')}${suffix.isEmpty ? '' : ' - $suffix'}';
+  // مثل أسماء ملفاتنا: «اضبارة اعادة الخدمة للمراتب ١-٥-٢» (أرقام عربية)
+  final name = 'اضبارة ${f.name} ${indicDigits(plainNumber(f.number).replaceAll('/', '-'))}${suffix.isEmpty ? '' : ' - $suffix'}';
   return '${s.folderPath(f)}${Platform.pathSeparator}${safeName(name)}.${isDocxTemplate(m.file) ? 'docx' : 'xlsx'}';
 }
 
@@ -644,7 +675,7 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
     out.add(file);
   }
   // سجلات قديمة لنفس الاضبارة (قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما تتلخبط
-  final prefix = safeName('اضبارة ${f.name} ${plainNumber(f.number).replaceAll('/', '-')}');
+  final prefix = safeName('اضبارة ${f.name} ${indicDigits(plainNumber(f.number).replaceAll('/', '-'))}');
   final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
   if (await dir.exists()) {
     final keep = {for (final o in out) o.path};

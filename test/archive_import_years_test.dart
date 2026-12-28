@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:archive/archive.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
@@ -174,5 +177,29 @@ void main() {
     await s.save();
     final again = await ArchiveStore.open(s.root);
     expect(again.yearUnits['2015'], 'الفوج القديم المصحح');
+  });
+
+  test('السجل: اسمه بأرقام عربية مثل ملفاتنا، وورقته من اليمين لليسار', () async {
+    final tmp = Directory.systemTemp.createTempSync('rtl_reg');
+    final s = await ArchiveStore.open(Directory('${tmp.path}${sep}الأرشفة والترحيل'));
+    final f = s.addFolder(s.addSection(s.addYear(2016).id, 'الإدارة').id, 'اعادة الخدمة للمراتب', '1/5/2');
+    final d = await s.addDoc(f, DocKind.outgoing, const [], number: '5', date: '2016/01/01', subject: 'كتابنا', unit: 'و');
+    s.approve(d);
+    final file = await writeRegister(s, f);
+    expect(file.uri.pathSegments.last, 'اضبارة اعادة الخدمة للمراتب ١-٥-٢.xlsx');
+    final z = ZipDecoder().decodeBytes(file.readAsBytesSync());
+    for (final e in z.files.where((e) => e.name.startsWith('xl/worksheets/') && e.name.endsWith('.xml'))) {
+      expect(utf8.decode(e.content as List<int>), contains('rightToLeft="1"'));
+    }
+    // ورقة من اليسار تنقلب لليمين
+    final ltr = buildXlsx([
+      ('x', [
+        ['a']
+      ])
+    ], rtl: false);
+    final fixed = ZipDecoder().decodeBytes(xlsxRightToLeft(ltr));
+    final sheet = utf8.decode(fixed.files.firstWhere((e) => e.name.startsWith('xl/worksheets/')).content as List<int>);
+    expect(RegExp('rightToLeft').allMatches(sheet).length, 1);
+    expect(sheet, contains('rightToLeft="1"'));
   });
 }

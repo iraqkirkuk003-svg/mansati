@@ -330,7 +330,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 2));
     }
     final out = await writeRegister(s, f);
-    expect(out.path, contains('اضبارة تعاميم 1-19-1'));
+    expect(out.path, contains('اضبارة تعاميم ١-١٩-١'));
     final rows = loadTableFile('r.xlsx', out.readAsBytesSync()).sheets.first.rows;
     expect(rows[2][3], '٢٠٢٦/١٢/١٠', reason: 'التاريخ بأرقام عربية مثل الوورد');
     expect(rows[3][5], '', reason: 'الملاحظات فارغة');

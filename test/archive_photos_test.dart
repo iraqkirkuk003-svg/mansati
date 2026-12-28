@@ -164,8 +164,8 @@ void main() {
       }
       List<String> inside(ArchiveFolder x) =>
           [for (final e in Directory('${s.root.path}$sep${s.folderPath(x)}').listSync()) e.uri.pathSegments.where((p) => p.isNotEmpty).last]..sort();
-      expect(inside(f), ['اضبارة التعاميم 45-2.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip']);
-      expect(inside(g), ['اضبارة الإجازات 45-3.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip'], reason: 'حتى الفارغة');
+      expect(inside(f), ['اضبارة التعاميم ٤٥-٢.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip']);
+      expect(inside(g), ['اضبارة الإجازات ٤٥-٣.xlsx', 'كتب مصورة صادرة صنف ج.zip', 'كتب مصورة واردة صنف ج.zip'], reason: 'حتى الفارغة');
       // نموذج صنف أ انضاف: بكل الاضابير نموذجه وزيبينه، يمّ ج
       final tpl = defaultTemplate();
       await attachGradeTemplate(s, 'أ', 'نموذج صنف أ.xlsx', tpl, defaultTemplateMap('نموذج صنف أ.xlsx'));
