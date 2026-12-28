@@ -452,16 +452,23 @@ bool _lineSide(img.Image im, int x, int y, int dx, int dy, {int n = 28}) {
     final xx = x + dx * k, yy = y + dy * k;
     if (xx < 0 || yy < 0 || xx >= im.width || yy >= im.height) return false;
     final v = _px(im, xx, yy);
-    final nb = <double>[];
-    for (final o in const [-5, -4, 4, 5]) {
-      // الجيران بالاتجاه العمودي على الخط
-      final nx = xx + (dy != 0 ? o : 0), ny = yy + (dx != 0 ? o : 0);
-      if (nx >= 0 && ny >= 0 && nx < im.width && ny < im.height) nb.add(_px(im, nx, ny));
+    // الجيران بالاتجاه العمودي على الخط: خط رفيع = أغمق من الجهتين (فوگ وجوه). حافة سطر كتابة
+    // (فوگها ورق وجوها حروف) مو خط، وإلا ينرسم خط مكان الكلمة الممسوحة
+    double side(List<int> offs) {
+      var t = 0.0, n = 0;
+      for (final o in offs) {
+        final nx = xx + (dy != 0 ? o : 0), ny = yy + (dx != 0 ? o : 0);
+        if (nx >= 0 && ny >= 0 && nx < im.width && ny < im.height) {
+          t += _px(im, nx, ny);
+          n++;
+        }
+      }
+      return n == 0 ? -1 : t / n;
     }
-    if (nb.length < 2) return false;
-    nb.sort();
-    final m = (nb[(nb.length - 1) ~/ 2] + nb[nb.length ~/ 2]) / 2;
-    if (m - v > 25) dark++;
+
+    final a = side(const [-5, -4]), b = side(const [4, 5]);
+    if (a < 0 || b < 0) return false;
+    if (math.min(a, b) - v > 25) dark++;
   }
   return dark >= n - 4;
 }

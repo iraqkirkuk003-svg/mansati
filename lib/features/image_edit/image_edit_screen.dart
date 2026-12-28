@@ -447,6 +447,7 @@ class _CanvasState extends State<EraseCanvas> {
   final _downs = <int, Offset>{};
   Offset? _firstDown;
   bool _scaled = false;
+  bool _multi = false; // نزلت أكثر من إصبع بهاللمسة: ما يلوّن لحد ما ترتفع كل الأصابع
   // نسخة محلية من الخطوط: أحداث الإصبع تجي أسرع من إعادة الرسم، فلازم نبني على آخر شي (مو على القديم)
   late List<List<(double, double)>> _local = widget.strokes;
 
@@ -500,13 +501,15 @@ class _CanvasState extends State<EraseCanvas> {
                 if (_downs.isEmpty) {
                   _firstDown = e.localPosition;
                   _scaled = false;
+                  _multi = false;
                 }
                 _downs[e.pointer] = e.localPosition;
+                if (_downs.length > 1) _multi = true;
               },
               onPointerUp: (e) {
                 _downs.remove(e.pointer);
                 // ضغطة بدون سحب: نقطة تلوين بمكانها
-                if (_downs.isEmpty && !_scaled && !widget.move && _firstDown != null && (e.localPosition - _firstDown!).distance < 18) {
+                if (_downs.isEmpty && !_scaled && !_multi && !widget.move && _firstDown != null && (e.localPosition - _firstDown!).distance < 18) {
                   _emit([..._local, [norm(_firstDown!)]]);
                 }
               },
@@ -519,7 +522,8 @@ class _CanvasState extends State<EraseCanvas> {
                 _start = widget.zoom.value.clone();
                 _startFocal = d.localFocalPoint;
                 _startScale = _start!.getMaxScaleOnAxis();
-                _painting = !widget.move && d.pointerCount == 1 && _downs.length <= 1;
+                // بعد إصبعين (حتى لو رفعت واحد) ما يلوّن: يكمل تكبير/تحريك لحد ما ترفع الكل
+                _painting = !widget.move && d.pointerCount == 1 && _downs.length <= 1 && !_multi;
                 if (_painting) {
                   _emit([
                     ..._local,

@@ -188,11 +188,11 @@ void main() {
     await m.sync(now: DateTime(2026, 12, 28));
     final victim = a.docs.firstWhere((d) => d.pages.length > 1 && !d.isDeleted);
     final gone = File('${a.root.path}$sep${victim.pages[1]}');
-    final reg = File('${a.root.path}$sep${registerPath(a, a.folderOf(victim))}');
+    final reg = Directory('${a.root.path}$sep${a.folderPath(a.folderOf(victim))}').listSync().whereType<File>().firstWhere((f) => f.path.endsWith('.xlsx'));
     gone.deleteSync();
     reg.deleteSync();
     final back = await m.repair();
-    expect(back, containsAll([victim.pages[1], registerPath(a, a.folderOf(victim))]));
+    expect(back, containsAll([victim.pages[1], reg.path.substring(a.root.path.length + 1)]));
     expect(gone.readAsBytesSync(), want[victim.id]![1]);
     final rootPath = a.root.path;
     await a.root.delete(recursive: true);
