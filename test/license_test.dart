@@ -126,8 +126,10 @@ void main() {
     expect(await admin.check(), LicenseStatus.active);
     // جهاز موقوف ما يرجع بتسجيل الخروج ولا بالكلمة
     await admin.setBlocked(idOf(b), true);
-    expect(await b.check(), LicenseStatus.blocked);
+    expect(await b.check(), LicenseStatus.needsPassword, reason: 'خارج: يطلب الكلمة أول');
     expect(await b.activate('كلمة ثالثة 2028', verify: verify), 'المطور أوقف هالجهاز');
+    expect(b.cached, LicenseStatus.blocked);
+    expect(await b.check(), LicenseStatus.blocked);
     // بدون نت: الحالة المحفوظة (الخارج يبقى يطلب الكلمة)
     be.offline = true;
     expect(await a.check(), LicenseStatus.needsPassword);
