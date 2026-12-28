@@ -164,16 +164,6 @@ bool _otherYear(String date, int year) {
   return m != null && int.parse(m[1]!) != year;
 }
 
-/// ترتيب أرقام الأضابير (1/2/1 قبل 1/12/1 قبل 1/47).
-int compareFolderNumbers(String a, String b) {
-  List<int> p(String x) => [for (final t in numberKey(x).split('/')) int.tryParse(t) ?? 0];
-  final x = p(a), y = p(b);
-  for (var i = 0; i < x.length && i < y.length; i++) {
-    if (x[i] != y[i]) return x[i].compareTo(y[i]);
-  }
-  return x.length.compareTo(y.length);
-}
-
 /// الجهات المكتوبة بكل السنين المفحوصة (الأكثر أول).
 List<MapEntry<String, int>> unitsOf(List<OldYear> plan) {
   final all = <String, int>{};
