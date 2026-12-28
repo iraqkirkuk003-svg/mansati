@@ -1230,8 +1230,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           child: Row(children: [
             Icon(Icons.calendar_month_rounded, color: cs.onPrimaryContainer),
             const SizedBox(width: 10),
-            Text('سنة الأرشفة', style: TextStyle(color: cs.onPrimaryContainer)),
-            const Spacer(),
+            Expanded(child: Text('سنة الأرشفة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer))),
             Text(year == null ? 'اختار' : '${year.year}',
                 key: Key('archive_year_${year?.year ?? ''}'),
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onPrimaryContainer)),
