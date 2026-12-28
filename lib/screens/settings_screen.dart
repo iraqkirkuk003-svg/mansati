@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../features/common/ui.dart' show WideColumns;
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -135,9 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
+      body: _groups([
           const _Header('المظهر'),
           // ثلاث ألوان: ليلي، الحالي، خاكي (بيج وبني)
           for (final (v, name, icon) in [
@@ -310,10 +309,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: Text('تطوير: Abbas'),
             subtitle: Text('© 2026 Abbas • جميع الحقوق محفوظة'),
           ),
-        ],
-      ),
+      ]),
     );
   }
+}
+
+/// كل عنوان ويّه أسطره ببطاقة؛ بالحاسبة البطاقات بعمودين.
+Widget _groups(List<Widget> items) {
+  final groups = <List<Widget>>[];
+  for (final w in items) {
+    if (w is Divider) continue;
+    if (w is _Header || groups.isEmpty) groups.add([]);
+    groups.last.add(w);
+  }
+  return WideColumns(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
+    children: [
+      for (final g in groups)
+        Card(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          clipBehavior: Clip.antiAlias,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: g),
+        ),
+    ],
+  );
 }
 
 class _Header extends StatelessWidget {

@@ -212,13 +212,14 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           onSelectionChanged: (v) => setState(() => _kind = v.first),
         ),
         const SizedBox(height: 12),
+        // بالحاسبة: الرقم والتاريخ بنفس السطر
+        _pair(context,
         TextField(
           key: const Key('manual_number'),
           controller: _number,
           keyboardType: TextInputType.text,
           decoration: const InputDecoration(labelText: 'رقم الوثيقة (العدد)', prefixIcon: Icon(Icons.tag_rounded)),
         ),
-        const SizedBox(height: 10),
         TextField(
           key: const Key('manual_date'),
           controller: _date,
@@ -228,7 +229,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
             prefixIcon: const Icon(Icons.event_rounded),
             suffixIcon: IconButton(key: const Key('manual_pick_date'), icon: const Icon(Icons.calendar_month_rounded), onPressed: _pickDate),
           ),
-        ),
+        )),
         const SizedBox(height: 10),
         Autocomplete<String>(
           key: const Key('manual_unit_auto'),
@@ -323,3 +324,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
     ]);
   }
 }
+
+/// حقلين: بالحاسبة جنب بعض، وبالهاتف واحد تحت الثاني.
+Widget _pair(BuildContext context, Widget a, Widget b) => MediaQuery.sizeOf(context).width >= 1000
+    ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)])
+    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, const SizedBox(height: 10), b]);

@@ -161,7 +161,8 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final digits = widget.ctx.digits;
     return Scaffold(
       appBar: AppBar(title: const Text('المرجع')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(12, 4, 12, 28), children: [
+      // بالحاسبة: المجموعات بعمودين
+      body: WideColumns(children: [
         FormGroup(
           title: 'وحدتي',
           icon: Icons.shield_rounded,

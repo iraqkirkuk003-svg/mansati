@@ -323,3 +323,26 @@ class ToolCard extends StatelessWidget {
     );
   }
 }
+
+/// صفحة مجموعات (إعدادات، مرجع): بالحاسبة عمودين جنب بعض (المجموعات تتوزع بالتناوب)، وبالهاتف قائمة وحدة.
+class WideColumns extends StatelessWidget {
+  const WideColumns({super.key, required this.children, this.minColWidth = 560, this.padding = const EdgeInsets.fromLTRB(12, 4, 12, 28)});
+  final List<Widget> children;
+  final double minColWidth;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final n = box.maxWidth < wideLayoutWidth ? 1 : (box.maxWidth / minColWidth).floor().clamp(1, 2);
+        if (n == 1) return ListView(padding: padding, children: children);
+        final cols = [for (var c = 0; c < n; c++) [for (var i = c; i < children.length; i += n) children[i]]];
+        return ListView(padding: padding, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var c = 0; c < n; c++) ...[
+              if (c > 0) const SizedBox(width: 14),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cols[c])),
+            ],
+          ]),
+        ]);
+      });
+}

@@ -878,7 +878,12 @@ class _DocScreenState extends State<DocScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : rtlNumber(d.number)}')),
       body: wide
-          ? Row(children: [Expanded(flex: 5, child: viewer), const VerticalDivider(width: 1), Expanded(flex: 4, child: form)])
+          ? Row(children: [
+              // بدون صورة: لوحة صغيرة بالجنب والحقول تاخذ أغلب الشاشة
+              if (d.pages.isEmpty) SizedBox(width: 320, child: viewer) else Expanded(flex: 5, child: viewer),
+              const VerticalDivider(width: 1),
+              Expanded(flex: 4, child: form),
+            ])
           : d.pages.isEmpty
               // بدون صورة: شريط صغير بدل نص الشاشة فارغ
               ? Column(children: [_noImageBanner(), Expanded(child: form)])

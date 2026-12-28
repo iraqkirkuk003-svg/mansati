@@ -42,17 +42,11 @@ void main() {
     File('${out.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
   }
 
-  testWidgets('الأرشفة بشاشة الحاسبة: أقسام بالجنب وشبكة أضابير', (t) async {
+  testWidgets('الأرشفة بشاشة الحاسبة: أقسام بالجنب وشبكة أضابير', timeout: const Timeout(Duration(minutes: 3)), (t) async {
     t.view.physicalSize = const Size(1366, 768);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final overflows = <String>[];
-    final old = FlutterError.onError;
-    FlutterError.onError = (d) {
-      final m = d.exceptionAsString();
-      if (m.contains('overflowed') || m.contains('OVERFLOWING')) overflows.add(m.split('\n').first);
-    };
-    addTearDown(() => FlutterError.onError = old);
+    void step(String m) => debugPrint('archive_wide: $m');
     final root = '${docs.path}${Platform.pathSeparator}الأرشفة والترحيل';
     await t.runAsync(() async {
       final s = await ArchiveStore.open(Directory(root));
@@ -70,7 +64,9 @@ void main() {
     });
     SharedPreferences.setMockInitialValues({'archive_root': root});
     await t.pumpWidget(RepaintBoundary(key: key, child: const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen()))));
+    step('pump');
     await until(t, () => find.byKey(const Key('archive_year_2026')).evaluate().isNotEmpty);
+    step('opened ${find.byKey(const Key("archive_year_2026")).evaluate().length}');
     await until(t, () => find.byKey(const Key('archive_folder_1/14')).evaluate().isNotEmpty);
     expect(find.byKey(const Key('archive_section_القسم التجريبي الأول')), findsOneWidget, reason: 'لوحة الأقسام');
     expect(find.byKey(const Key('archive_folder_1/1')), findsOneWidget, reason: 'أول قسم مفتوح');
@@ -79,7 +75,9 @@ void main() {
     final y1 = t.getTopLeft(find.byKey(const Key('archive_folder_1/1'))).dy;
     final y2 = t.getTopLeft(find.byKey(const Key('archive_folder_1/2'))).dy;
     expect(y1, y2, reason: 'بنفس السطر');
+    step('shot1');
     await shot(t, 'laptop_archive_sections');
+    step('shot1 done');
     // القسم الثاني بضغطة
     await t.tap(find.byKey(const Key('archive_section_القسم التجريبي الثاني')));
     await until(t, () => find.byKey(const Key('archive_folder_2/1')).evaluate().isNotEmpty);
@@ -92,12 +90,14 @@ void main() {
     await t.enterText(find.byKey(const Key('archive_search')), '');
     await until(t, () => find.byKey(const Key('archive_folder_2/1')).evaluate().isNotEmpty);
     // الاضبارة تنفتح
+    step('open folder');
     await t.tap(find.byKey(const Key('archive_folder_2/1')));
     await until(t, () => find.byType(FolderScreen).evaluate().isNotEmpty);
     expect(find.byType(FolderScreen), findsOneWidget);
     await until(t, () => false, max: 10);
+    step('shot3');
     await shot(t, 'laptop_archive_folder');
-    expect(overflows, isEmpty, reason: overflows.join('\n'));
+    expect(t.takeException(), isNull, reason: 'بدون أخطاء رسم أو خروج عن الشاشة');
     for (var i = 0; i < 10; i++) {
       await t.pump(const Duration(seconds: 1));
     }

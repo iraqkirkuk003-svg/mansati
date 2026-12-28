@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import '../common/pick_files.dart';
+import '../common/ui.dart' show wideLayoutWidth;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -540,15 +541,41 @@ class _FolderScreenState extends State<FolderScreen> {
             onChanged: (v) => setState(() => _query = arabicKey(v)),
           ),
           const SizedBox(height: 8),
-          if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('ماكو وثائق بعد', textAlign: TextAlign.center)),
+          if (list.isEmpty && MediaQuery.sizeOf(context).width < wideLayoutWidth)
+            const Padding(padding: EdgeInsets.all(24), child: Text('ماكو وثائق بعد', textAlign: TextAlign.center)),
           if (list.isNotEmpty && !selecting)
             Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
           ];
-          return ListView.builder(
-            padding: const EdgeInsets.all(12),
-            itemCount: head.length + list.length,
-            itemBuilder: (_, i) => i < head.length ? head[i] : _docTile(list[i - head.length]),
-          );
+          return LayoutBuilder(builder: (context, box) {
+            if (box.maxWidth < wideLayoutWidth) {
+              return ListView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: head.length + list.length,
+                itemBuilder: (_, i) => i < head.length ? head[i] : _docTile(list[i - head.length]),
+              );
+            }
+            // الحاسبة: الأزرار والفلاتر والبحث بلوحة جانبية، والوثائق بباقي الشاشة
+            final cs = Theme.of(context).colorScheme;
+            return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                width: 380,
+                child: Material(
+                  color: cs.surfaceContainerLow,
+                  child: ListView(padding: const EdgeInsets.all(14), children: head),
+                ),
+              ),
+              VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
+              Expanded(
+                child: list.isEmpty
+                    ? const Center(child: Text('ماكو وثائق بعد'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                        itemCount: list.length,
+                        itemBuilder: (_, i) => _docTile(list[i]),
+                      ),
+              ),
+            ]);
+          });
         }),
       ),
     );
