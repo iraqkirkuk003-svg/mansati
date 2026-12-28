@@ -1494,7 +1494,8 @@ class ArchiveStore {
   bool isOwnUnitText(String text) {
     final t = arabicKey(text).replaceAll('ـ', '');
     if (t.isEmpty) return false;
-    for (final n in ownNames) {
+    // أسماء وحدتي: الحالي ورموزه، وأسماء السنين القديمة (كتاب ٢٠١٦ بترويسة اسم ذاك الوقت)
+    for (final n in [...ownNames, ...yearUnits.values]) {
       final k = arabicKey(n);
       if (k.isEmpty) continue;
       if (t == k || t.contains(k) || _charSimilar(t, k) >= 0.75) return true;

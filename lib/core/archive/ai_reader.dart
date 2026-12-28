@@ -132,8 +132,11 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
       b.writeln('  ${f.number} — ${f.name}');
     }
   }
-  if (s.ownUnit.trim().isNotEmpty) {
-    b.writeln('OUR UNIT: ${s.ownUnit}${s.ownCodes.isEmpty ? '' : ' (also written as: ${s.ownCodes.join(' | ')})'}');
+  // سنة قديمة إلها اسم وحدتها (مثل ٢٠١٦): هو اسم وحدتنا بكتب ذيك السنة
+  final yearOwn = s.ownUnitFor(folder);
+  final ownForms = [if (yearOwn.trim().isNotEmpty && yearOwn != s.ownUnit) s.ownUnit, ...s.ownCodes]..removeWhere((x) => x.trim().isEmpty);
+  if (yearOwn.trim().isNotEmpty) {
+    b.writeln('OUR UNIT: $yearOwn${ownForms.isEmpty ? '' : ' (also written as: ${ownForms.join(' | ')})'}');
   }
   if (kind == DocKind.incoming && s.units.isNotEmpty) {
     b.writeln('KNOWN SENDER UNITS (if the sender is one of them or one of its written forms, return its official name exactly):');
