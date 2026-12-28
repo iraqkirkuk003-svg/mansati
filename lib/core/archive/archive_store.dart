@@ -324,6 +324,9 @@ class ArchiveStore {
       s.ownUnit = j['ownUnit'] ?? '';
       s.fileRefParts = j['fileRefParts'] ?? 2;
       s.extra.addAll((j['extra'] as Map<String, dynamic>?) ?? {});
+      for (final e in ((j['sums'] as Map?) ?? const {}).entries) {
+        s.sums[_sumKey('${e.key}')] = '${e.value}';
+      }
       s._localizePaths();
       await s._recoverRename();
     }
@@ -369,6 +372,20 @@ class ArchiveStore {
   /// بيانات الأرشيف انفتحت من النسخة السابقة (الأساسي تالف): ما ننظّف أي ملف «زايد» هالمرة.
   bool recovered = false;
 
+  /// بصمة كل صورة بالأرشيف (الحجم:crc32) بمسارها: الصور صارت ملفات عادية (مو zip بيه فحص)، فصورة تلفت
+  /// بمكانها (بايت تغيّر، انقصت، صارت أصفار) تنعرف وترجع سليمة من نسخة نيكسا، والنسخة ما ينكتب فوقها التالف.
+  final Map<String, String> sums = {};
+  static String _sumKey(String ref) => ref.replaceAll(RegExp(r'[\\/]+'), '/');
+  static String sumOf(List<int> b) => '${b.length}:${ZipBox.crc32(b).toRadixString(16)}';
+
+  /// صورة الأرشيف [ref] مطابقة لبصمتها؟ null = ما إلها بصمة (صورة من إصدار قديم).
+  bool? pageOk(String ref, List<int> b) {
+    final w = sums[_sumKey(ref)];
+    return w == null ? null : w == sumOf(b);
+  }
+
+  void _setSum(String ref, List<int> b) => sums[_sumKey(ref)] = sumOf(b);
+
   /// ينادى بعد كل حفظ ناجح (النسخة المتزامنة داخل نيكسا تتحدث).
   void Function()? onSaved;
 
@@ -377,21 +394,30 @@ class ArchiveStore {
   Future<void> save() => exclusive(() async {
         // نقل الصور فشل (zip مقفول، قرص ممتلي…): البيانات تنحفظ والصور تبقى بمكانها القديم سليمة،
         // والسبب يبين ([placeIssue]) ويتعاد وحده بكل حفظ جاي. الحفظ نفسه ما يفشل بسببه.
-        try {
-          await _relocate(docs);
-          placeIssue = null;
-        } catch (e) {
-          if (e is ArchiveCrash) rethrow;
-          placeIssue = e is FileSystemException ? 'ملف مقفول أو القرص ممتلي (${e.path ?? ''})' : '$e';
+        // صورة مكانها الجديد لساته مأخوذ بصورة ثانية من نفس الكتاب (تبديل/تزحيف أسماء): تمر بمكان وسطي،
+        // وبعد ما تنحفظ البيانات ويطلع الي جان بمكانها، دورة ثانية توصلها (ولا صورة تنكتب فوق صورة بأي لحظة)
+        for (var round = 0; round < 3; round++) {
+          _again = false;
+          try {
+            await _relocate(docs);
+            placeIssue = null;
+          } catch (e) {
+            if (e is ArchiveCrash) rethrow;
+            placeIssue = e is FileSystemException ? 'ملف مقفول أو القرص ممتلي (${e.path ?? ''})' : '$e';
+          }
+          debugCrash?.call('relocated');
+          await _writeDb();
+          debugCrash?.call('saved');
+          await _flushDrops();
+          if (!_again) break;
         }
-        debugCrash?.call('relocated');
-        await _writeDb();
-        debugCrash?.call('saved');
-        await _flushDrops();
         // التزامن بالخلفية يبدي برّه القفل (لو بدى من داخله، يعبر القفل ويتداخل ويه الحفظ الجاي)
         final cb = onSaved;
         if (cb != null) Zone.root.run(cb);
       });
+
+  bool _again = false;
+  String get movingDir => _sep('.nexa_archive', 'moving');
 
   /// للاختبار بس: انقطاع (إطفاء) بنقطة من الحفظ. null بالبرنامج.
   static void Function(String stage)? debugCrash;
@@ -412,6 +438,13 @@ class ArchiveStore {
   Future<void> _lockTail = Future<void>.value();
   static final _lockKey = Object();
 
+  /// بصمات الصور المستخدمة بس (الي انشالت أو تغيّر مكانها ما تبقى).
+  Map<String, String> _liveSums() {
+    final live = {for (final d in docs) for (final p in d.pages) _sumKey(p)};
+    sums.removeWhere((k, _) => !live.contains(k));
+    return sums;
+  }
+
   Future<void> _writeDb() async {
     final f = _dbFile;
     await f.parent.create(recursive: true);
@@ -426,6 +459,7 @@ class ArchiveStore {
       'ownUnit': ownUnit,
       'fileRefParts': fileRefParts,
       'extra': extra,
+      'sums': _liveSums(),
     });
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(data, flush: true);
@@ -612,6 +646,7 @@ class ArchiveStore {
   /// مكان صورة الكتاب المعتمد: (المجلد أو zip القديم، اسمها جوّاه بـ «/») — null للجديدة والسلة.
   static (String, String)? photoSlot(String p) {
     if (isZipRef(p)) return splitZipRef(p);
+    if (!p.contains('كتب مصورة ') || p.startsWith('.nexa_archive')) return null; // سريع: الجديدة والسلة
     final parts = p.split(RegExp(r'[\\/]+'));
     for (var i = 1; i < parts.length - 1; i++) {
       if (parts[0] == '.nexa_archive') return null;
@@ -665,8 +700,21 @@ class ArchiveStore {
   Future<File> pageFile(String ref) async {
     if (!isZipRef(ref)) {
       final f = File(_sep(root.path, ref));
-      if ((await f.exists() && await f.length() > 0) || recover == null) return f;
-      await pageBytes(ref); // ترجع من نسخة نيكسا لمكانها
+      if (recover == null) return f;
+      if (await f.exists()) {
+        final st = await f.stat();
+        final key = '$ref|${st.size}|${st.modified.microsecondsSinceEpoch}';
+        if (st.size > 0 && _okFiles.contains(key)) return f;
+        final b = await f.readAsBytes();
+        if (b.isNotEmpty && pageOk(ref, b) != false) {
+          if (_okFiles.length > 5000) _okFiles.clear();
+          _okFiles.add(key);
+          return f;
+        }
+      }
+      // ضايعة أو تالفة: ترجع من نسخة نيكسا لمكانها قبل العرض
+      final got = await pageBytes(ref, heal: false);
+      if (got != null) await _healPage(ref, got);
       return f;
     }
     final (z, e) = splitZipRef(ref);
@@ -695,18 +743,30 @@ class ArchiveStore {
     return out;
   }
 
+  /// صور اتأكدنا منها (المسار|الحجم|وقت التعديل) حتى العرض ما يعيد الفحص كل مرة.
+  final _okFiles = <String>{};
+
   /// صورة ما تنقرا من الجهاز (انمسحت أو تلفت): تنجاب من نسخة نيكسا (يحددها البرنامج).
   Future<List<int>?> Function(String ref)? recover;
 
   /// [heal]: الصورة الي انجابت من نسخة نيكسا ترجع لمكانها بالجهاز (النقل نفسه ما يحتاجها).
   Future<Uint8List?> pageBytes(String ref, {bool heal = true}) async {
-    Uint8List? data;
+    Uint8List? data, damaged;
     try {
       if (!isZipRef(ref)) {
         final f = File(_sep(root.path, ref));
         if (await f.exists()) data = await f.readAsBytes();
         // صورة صفر بايت (نقل انقطع بالنص، أو كارت خربان): مثل الضايعة، ترجع من نسخة نيكسا
         if (data != null && data.isEmpty) data = null;
+        if (data != null) {
+          final ok = pageOk(ref, data);
+          if (ok == null) {
+            _setSum(ref, data); // صورة إصدار قديم: بصمتها من أول قراءة
+          } else if (!ok) {
+            damaged = data; // تلفت بمكانها: السليمة من نسخة نيكسا
+            data = null;
+          }
+        }
       } else {
         final (z, e) = splitZipRef(ref);
         final zip = File(_sep(root.path, z));
@@ -717,9 +777,10 @@ class ArchiveStore {
     } on FileSystemException {
       data = null;
     }
-    if (data != null || recover == null) return data;
-    final got = await recover!(ref);
-    if (got == null) return null;
+    if (data != null) return data;
+    final got = recover == null ? null : await recover!(ref);
+    // النسخة هم ما بيها السليمة: التالفة أحسن من ولا شي (تبين وتنطبع)
+    if (got == null || (!isZipRef(ref) && pageOk(ref, got) == false)) return damaged;
     final bytes = Uint8List.fromList(got);
     // ترجع لمكانها بالجهاز (بالقفل، حتى ما تتداخل ويه حفظ)
     // برّه القفل حتى ينتظر دوره (لو انطلب من داخل عملية مقفولة)
@@ -731,7 +792,7 @@ class ArchiveStore {
         try {
           if (!isZipRef(ref)) {
             final f = File(_sep(root.path, ref));
-            if (await f.exists() && await f.length() > 0) return;
+            if (await f.exists() && await f.length() > 0 && pageOk(ref, await f.readAsBytes()) != false) return;
             await f.parent.create(recursive: true);
             await writeFileAtomic(f, bytes);
             return;
@@ -906,6 +967,21 @@ class ArchiveStore {
       }
     }
     if (plan.isEmpty) return;
+    // المكان الجديد لساته عليه صورة (بالبيانات المحفوظة): ما ينكتب فوقها، تروح لمكان وسطي هالدورة
+    Set<String>? busy; // يتحسب بس إذا أكو نقل لمجلد الكتب (الجديدة والسلة أسماءها جديدة دائماً)
+    for (var k = plan.length - 1; k >= 0; k--) {
+      final (d, i, from, to) = plan[k];
+      if (to == from || photoSlot(to) == null) continue;
+      busy ??= {for (final d in docs) ...d.pages, ..._drops};
+      if (!busy.contains(to)) continue;
+      if (from.startsWith('$movingDir${Platform.pathSeparator}')) {
+        plan.removeAt(k); // بالمكان الوسطي من قبل: تبقى لحد ما يفرغ مكانها (الحفظ الجاي)
+        continue;
+      }
+      plan[k] = (d, i, from, _sep(movingDir, '${d.id}-$i-${newId().substring(0, 6)}${_ext(to)}'));
+      _again = true;
+    }
+    if (plan.isEmpty) return;
     Object? err;
     StackTrace? st;
     final done = <(ArchiveDoc, int, String, String)>[];
@@ -921,6 +997,7 @@ class ArchiveStore {
           final dst = File(_sep(root.path, m.$4));
           await dst.parent.create(recursive: true);
           await writeFileAtomic(dst, data);
+          _setSum(m.$4, data);
           done.add(m);
         } catch (e, s) {
           err ??= e;
@@ -996,6 +1073,11 @@ class ArchiveStore {
 
   /// المجلد انتقل بإعادة تسمية: الأصول الي تنتظر تنشال صارت بالمكان الجديد.
   void _retargetDrops(String oldPath, String newPath) {
+    // بصمات الصور تمشي ويه المجلد
+    final o = '${_sumKey(oldPath)}/', n = _sumKey(newPath);
+    for (final k in [for (final k in sums.keys) if (k.startsWith(o)) k]) {
+      sums['$n${k.substring(o.length - 1)}'] = sums.remove(k)!;
+    }
     final moved = [for (final p in _drops) if (p.startsWith('$oldPath${Platform.pathSeparator}')) p];
     for (final p in moved) {
       _drops
@@ -1147,7 +1229,7 @@ class ArchiveStore {
         } catch (_) {}
       }
     }
-    for (final sub in [pendingDir, trashDir, _sep('.nexa_archive', 'staging')]) {
+    for (final sub in [pendingDir, trashDir, _sep('.nexa_archive', 'staging'), movingDir]) {
       final d = dir(sub);
       if (!await d.exists()) continue;
       await for (final e in d.list(recursive: true, followLinks: false)) {

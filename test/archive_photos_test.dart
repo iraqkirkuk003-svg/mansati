@@ -413,7 +413,9 @@ void main() {
       await ZipBox.createEmpty(File('$abs${sep}كتب مصورة صادرة صنف أ.zip'));
       s.extra['layoutV'] = 5;
       final db = File('${s.root.path}$sep.nexa_archive${sep}archive.json');
-      final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>;
+      final j = jsonDecode(db.readAsStringSync()) as Map<String, dynamic>
+        ..remove('check') // الإصدار القديم ويه تعديلنا: بدون بصمة البيانات
+        ..remove('sums');
       for (final x in (j['docs'] as List).cast<Map<String, dynamic>>()) {
         x['pages'] = [for (final d in [a, b, c]) if (d.id == x['id']) ...d.pages];
       }
@@ -441,6 +443,50 @@ void main() {
   });
 
   group('النسخة المتزامنة داخل نيكسا', () {
+    test('صورة تلفت بمكانها (بايت تغيّر، نفس الحجم): تنعرف بالبصمة، النسخة ما ينكتب فوقها التالف، وترجع سليمة', () async {
+      final (s, f) = await fresh();
+      final d = await approved(s, f, DocKind.outgoing, '61', [img('a.jpg', [1, 2, 3, 4]), img('b.jpg', [5, 6])]);
+      await s.save();
+      final m = ArchiveMirror(s.root, Directory('${tmp.path}${sep}mirror_sum'), guard: s.exclusive, verify: s.pageOk);
+      await m.sync();
+      final file = File('${s.root.path}$sep${d.pages.first}');
+      file.writeAsBytesSync([1, 2, 9, 4]); // نفس الحجم، بايت تغيّر
+      expect(s.pageOk(d.pages.first, file.readAsBytesSync()), isFalse);
+      await m.sync(); // التالف ما ينسخ فوق السليم
+      expect(m.fileAt(d.pages.first).readAsBytesSync(), [1, 2, 3, 4]);
+      // بدون نسخة: التالفة أحسن من ولا شي
+      expect(await s.pageBytes(d.pages.first), [1, 2, 9, 4]);
+      s.recover = (ref) => m.pageFromCopy(ref, mark: ArchiveStore.zipMark);
+      expect(await s.pageBytes(d.pages.first), [1, 2, 3, 4]);
+      final shown = await s.pageFile(d.pages.first);
+      expect(shown.readAsBytesSync(), [1, 2, 3, 4], reason: 'رجعت لمكانها قبل العرض');
+      // البصمة تنحفظ ويه البيانات وتبقى بعد الفتح، وتمشي ويه تغيير اسم الاضبارة
+      await s.save();
+      final again = await ArchiveStore.open(s.root);
+      expect(again.pageOk(d.pages.first, [1, 2, 3, 4]), isTrue);
+      await again.renameFolder(again.folders.single, 'اسم جديد للاضبارة', again.folders.single.number);
+      await again.save();
+      final p2 = again.docs.single.pages.first;
+      expect(p2, contains('اسم جديد للاضبارة'));
+      expect(again.pageOk(p2, File('${s.root.path}$sep$p2').readAsBytesSync()), isTrue);
+    });
+
+    test('تبديل أسماء صور نفس الكتاب (تزحيف): ولا صورة تنكتب فوق صورة بأي لحظة', () async {
+      final (s, f) = await fresh();
+      final d = await approved(s, f, DocKind.outgoing, '70', [img('a.jpg', [1]), img('b.jpg', [2]), img('c.jpg', [3])]);
+      await s.save();
+      // الأصل ينشال من أول: المرفقات تتزحف (١ يصير أصل، ٢ يصير ١)
+      final keep = [d.pages[1], d.pages[2]];
+      d.pages
+        ..clear()
+        ..addAll(keep);
+      await s.save();
+      expect([for (final p in d.pages) (await s.pageBytes(p))!.single], [2, 3]);
+      expect(d.pages.toSet().length, 2);
+      expect(d.pages.every((p) => ArchiveStore.photoSlot(p) != null), isTrue, reason: 'وصلت لمكانها بنفس الحفظ');
+      expect(filesIn('${s.root.path}$sep${ArchiveStore.photoSlot(d.pages.first)!.$1}').length, 2);
+    });
+
     test('تتزامن، ترجّع المحذوف من مجلد الجهاز، وتبني نفسها إذا انمسحت', () async {
       final (s, f) = await fresh();
       await approved(s, f, DocKind.outgoing, '1', [img('a.jpg', [1])]);

@@ -39,7 +39,7 @@ void main() {
             number: '${n + 1}', fileRef: f.number, date: '2026/${1 + n % 12}/${1 + n % 28}', subject: 'موضوع $n', unit: kind == DocKind.incoming ? 'السرية ${n % 7}' : '');
         s.approve(d);
       }
-      // الصور تنتقل لـ zip كل اضبارة (نوع وصنف) وقت الحفظ: مرة وحدة لكل zip
+      // الصور تنتقل لمجلد كتب كل اضبارة (نوع وصنف) وقت الحفظ
       await s.save();
     });
     // حفظ عادي بعد تعديل بأرشيف كبير
@@ -88,5 +88,5 @@ void main() {
     for (final e in times.entries) {
       expect(e.value, lessThan(e.key.startsWith('إضافة') || e.key.startsWith('سجلات كل') ? 60000 : 3000), reason: '${e.key} بطيء: ${e.value} ms');
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

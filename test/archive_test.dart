@@ -701,7 +701,7 @@ void main() {
     d.attachNames = ['براءة ذمة'];
     s.approve(d);
     await s.save();
-    expect(d.pages[1], endsWith('::٩٤٠٢/١.jpg'), reason: 'المرفق برقمه بس');
+    expect(d.pages[1], endsWith('٩٤٠٢${Platform.pathSeparator}١.jpg'), reason: 'المرفق برقمه بس');
     expect(await s.pageBytes(d.pages[1]), [4, 5]);
   });
 

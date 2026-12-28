@@ -12,7 +12,12 @@ import 'zip_box.dart';
 /// - [restoreAll]: مجلد الأرشيف كله انحذف: يرجع كامل من النسخة.
 /// كل نسخ ملف: لملف مؤقت ثم تبديل، حتى الإطفاء أو السكر بالنص ما يتلف النسخة.
 class ArchiveMirror {
-  ArchiveMirror(this.root, this.base, {this.guard});
+  ArchiveMirror(this.root, this.base, {this.guard, this.verify});
+
+  /// بصمة صورة الكتاب (من بيانات الأرشيف): false = تالفة (ما تنكتب فوق السليمة بالنسخة)، null = ما معروفة.
+  final bool? Function(String rel, List<int> bytes)? verify;
+
+  bool _isData(String rel) => rel.endsWith('.zip') || rel.endsWith('.xlsx') || rel.endsWith('.docx') || rel.endsWith('.json');
 
   /// قفل الأرشيف (حتى ما ينسخ ملف بنص كتابته): كل نسخ ملف يمر منه.
   final Future<void> Function(Future<void> Function() f)? guard;
@@ -119,6 +124,8 @@ class ArchiveMirror {
           if (e.key.endsWith('archive.json')) readArchiveJson(await src.readAsString());
           // صورة صارت صفر بايت: ما تنكتب فوق النسخة السليمة
           if (await src.length() == 0 && await dst.exists() && await dst.length() > 0) throw const FormatException('ملف فارغ');
+          // صورة كتاب تلفت بمكانها (بصمتها ما تطابق): السليمة بالنسخة تبقى
+          if (verify != null && !_isData(e.key) && verify!(e.key, await src.readAsBytes()) == false) throw const FormatException('صورة تالفة');
           // تغيّر كله: الصور الي طلعت منه تنحفظ 30 يوم (حتى النسخة اليومية ترجّعها)
           if (e.key.endsWith('.zip') && await dst.exists()) await _keepRemovedEntries(dst, src, e.key, day);
           await _atomicCopy(src, dst);
@@ -335,7 +342,9 @@ class ArchiveMirror {
       final i = ref.indexOf(mark);
       if (i < 0) {
         final f = findAny(ref);
-        return f == null ? null : await f.readAsBytes();
+        final b = f == null ? null : await f.readAsBytes();
+        if (b != null && verify != null && verify!(ref, b) == false) return null;
+        return b;
       }
       final z = ref.substring(0, i), e = ref.substring(i + mark.length);
       final mz = fileAt(z);

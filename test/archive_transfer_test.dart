@@ -254,7 +254,7 @@ void main() {
     a.approve(d);
     await a.save();
     final rel = d.pages.first;
-    expect(rel, endsWith('::٥/٥.jpg'));
+    expect(rel, endsWith('صنف ج${Platform.pathSeparator}٥${Platform.pathSeparator}٥.jpg'));
     expect(rel.contains(Platform.pathSeparator), isTrue);
     // كأنه انسخ من نظام ثاني: الفواصل الثانية («\\» بدل «/» أو العكس)
     final foreign = rel.replaceAll(Platform.pathSeparator, Platform.pathSeparator == '/' ? '\\' : '/');
@@ -266,7 +266,7 @@ void main() {
     db.writeAsStringSync(jsonEncode(j));
     final back = await ArchiveStore.open(a.root);
     final p = back.docs.single.pages.first;
-    expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز (والاسم داخل الـ zip دائماً «/»)');
+    expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز');
     expect(await back.pageBytes(p), [7, 7, 7]);
   });
 

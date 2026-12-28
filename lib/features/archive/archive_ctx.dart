@@ -202,7 +202,7 @@ class ArchiveCtx {
       } catch (_) {}
       unawaited(_dropStaleMirrors(base, roots.values.toSet()));
     }
-    final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive);
+    final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive, verify: s.pageOk);
     if (!on) await mirror.stop();
     // صورة تلفت/انمسحت بالجهاز وقت العرض أو القراءة: تنجاب من نسخة نيكسا وترجع لمكانها
     if (on) s.recover = (ref) => mirror.pageFromCopy(ref, mark: ArchiveStore.zipMark);
