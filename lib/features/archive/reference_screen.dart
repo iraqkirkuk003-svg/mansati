@@ -26,7 +26,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   ArchiveStore get s => widget.ctx.store;
   late final _own = TextEditingController(text: s.ownUnit);
   late final _formation = TextEditingController(text: formationOf(s));
-  late final _codes = TextEditingController(text: s.ownCodes.join('\n'));
+  late final _codes = [...s.ownCodes];
   late String? _year = widget.yearId ?? (s.years.isEmpty ? null : s.years.first.id);
   String _q = '';
 
@@ -34,7 +34,6 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   void dispose() {
     _own.dispose();
     _formation.dispose();
-    _codes.dispose();
     super.dispose();
   }
 
@@ -102,7 +101,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   Future<void> _saveOwn() async {
     final n = s.changeOwnUnit(_own.text);
     s.extra['formation'] = _formation.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    s.ownCodes = _codes.text.split('\n');
+    s.ownCodes = _codes;
     await widget.ctx.commit(registers: s.folders);
     for (final y in s.years) {
       try {
@@ -110,6 +109,13 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       } catch (_) {}
     }
     _snack(n > 0 ? 'انحفظ • تحدّثت $n وثيقة صادرة وكل السجلات والفهارس' : 'انحفظ • انكتبت السجلات والفهارس من جديد');
+  }
+
+  /// أسماء وحدتي الثانية تنحفظ فوراً (إضافة، تعديل، حذف).
+  Future<void> _keepCodes() async {
+    s.ownCodes = _codes;
+    await s.save();
+    _snack('انحفظت أسماء وحدتي');
   }
 
   Future<String?> _ask(String title, String label, String initial) async {
@@ -177,14 +183,40 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
               minLines: 1,
               maxLines: 3,
             ),
-            LabeledField(
-              fieldKey: const Key('archive_own_codes'),
-              label: 'شلون تنكتب وحدتي بالكتب',
-              help: 'اختصار بكل سطر، مثل «ف مش٢ ل مش٣٧». منها يعرف الكتاب الأصلي من «إلى/» و«نسخة إلى»، ويتعلمها وحده من تحدد الأصل.',
-              controller: _codes,
-              minLines: 3,
-              maxLines: 8,
-            ),
+            Text('أسماء ثانية لوحدتي (مختصرة أو قديمة)', style: Theme.of(context).textTheme.titleSmall),
+            Text('مثل «ف مش٢ ل مش٣٧». منها يعرف الصادرة والكتاب الأصلي من «إلى/»، ويتعلم وحده أشكال جديدة. اضغط على الاسم حتى تعدّله.',
+                style: Theme.of(context).textTheme.bodySmall),
+            Wrap(key: const Key('archive_own_codes'), spacing: 6, runSpacing: 6, children: [
+              for (var i = 0; i < _codes.length; i++)
+                InputChip(
+                  key: Key('archive_own_code_$i'),
+                  label: Text(_codes[i]),
+                  onPressed: () async {
+                    final v = await _ask('تعديل اسم الوحدة', 'الاسم', _codes[i]);
+                    if (v == null || v.isEmpty || !mounted) return;
+                    setState(() => _codes[i] = v);
+                    await _keepCodes();
+                  },
+                  deleteButtonTooltipMessage: 'حذف',
+                  onDeleted: () async {
+                    setState(() => _codes.removeAt(i));
+                    await _keepCodes();
+                  },
+                ),
+              ActionChip(
+                key: const Key('archive_own_code_add'),
+                avatar: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('إضافة اسم'),
+                onPressed: () async {
+                  final v = await _ask('اسم ثاني لوحدتي', 'الاسم', '');
+                  if (v == null || v.isEmpty || !mounted) return;
+                  if (_codes.any((c) => arabicKey(c) == arabicKey(v))) return;
+                  setState(() => _codes.add(v));
+                  await _keepCodes();
+                },
+              ),
+            ]),
+            const SizedBox(height: 4),
             FilledButton.icon(
               key: const Key('archive_own_save'),
               icon: const Icon(Icons.save_rounded),
