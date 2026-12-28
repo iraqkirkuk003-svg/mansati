@@ -1166,6 +1166,13 @@ class ArchiveStore {
       y.year = oldYear;
       rethrow;
     }
+    // نموذج فهرس السنة الخاص (إذا إلها) يمشي ويه رقمها
+    final it = extra['indexTemplates'];
+    if (it is Map && it.containsKey('y$oldPath')) {
+      extra['indexTemplates'] = {...it}
+        ..['y$newPath'] = it['y$oldPath']
+        ..remove('y$oldPath');
+    }
     _log('تعديل سنة', '$oldPath ← $newPath');
   }
 

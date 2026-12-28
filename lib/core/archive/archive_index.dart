@@ -59,7 +59,13 @@ String formationOf(ArchiveStore s) => (s.extra['formation'] as String?) ?? '';
 
 Future<void> attachIndexTemplate(ArchiveStore s, String scope, String name, Uint8List bytes) async {
   final sep = Platform.pathSeparator;
-  final rel = 'نماذج${sep}فهرس${scope == 'all' ? '' : ' صنف $scope'}$sep${safeName(name)}';
+  // [scope]: «all» الفهرس العام، صنف (أ/ب/ج)، أو «y2016» فهرس سنة وحدة (من ملفها القديم)
+  final label = scope == 'all'
+      ? ''
+      : scope.startsWith('y')
+          ? ' سنة ${scope.substring(1)}'
+          : ' صنف $scope';
+  final rel = 'نماذج${sep}فهرس$label$sep${safeName(name)}';
   final file = File('${s.root.path}$sep$rel');
   await file.parent.create(recursive: true);
   if (await file.exists()) {
@@ -326,7 +332,9 @@ Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
     final grade = scope == 'all' ? null : scope;
     final rows = indexRows(s, y, grade: grade);
     Uint8List? bytes;
-    final t = tpls[scope];
+    // فهرس السنة الخاص (من ملفها القديم) يغلب على العام
+    final own = scope == 'all' ? tpls['y${y.year}'] : null;
+    final t = own != null && await File('${s.root.path}$sep$own').exists() ? own : tpls[scope];
     if (t != null && await File('${s.root.path}$sep$t').exists()) {
       try {
         bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows,

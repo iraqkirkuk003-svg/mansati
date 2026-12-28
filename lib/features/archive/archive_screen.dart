@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/archive/archive_import_years.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart';
 import '../../core/archive/archive_store.dart';
@@ -588,6 +589,80 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (n == true) _snack('صارت سنة $old ← ${y.year}: انتقل مجلدها وانكتب الفهرس والسجلات من جديد (تواريخ الكتب ثابتة)');
   }
 
+  /// سنين مشتغلة بالحاسبة قبل نيكسا (مجلد لكل سنة بيه ملف إكسل لكل اضبارة وفهرس السنة):
+  /// يفحص، يبين الملخص، وبعد الموافقة يضيف الأضابير والكتب ويكتب السجلات والفهرس. الأصل ما يتغير.
+  Future<void> _importOldYears() async {
+    final c = _ctx!;
+    final s = c.store;
+    final path = await FilePicker.getDirectoryPath(dialogTitle: 'المجلد الي بيه سنين الترحيل (مثل «ترحيل الوثائق من 2015 الى 2019»)');
+    if (path == null || !mounted) return;
+    final plan = await runWithProgress(context, 'يقرا السنين والأضابير…', () => scanOldYears(Directory(path), s));
+    if (plan == null || !mounted) return;
+    if (plan.every((y) => y.registers.isEmpty && y.index == null)) {
+      _snack('ما لكيت بهذا المجلد سنين بيها ملفات أضابير («اضبارة … رقم») أو فهرس');
+      return;
+    }
+    final other = TextEditingController(text: 'أضابير أخرى');
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('import_years_preview'),
+        title: const Text('إضافة السنين القديمة'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final y in plan)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Text('${y.year % 100}'.padLeft(2, '0'))),
+                title: Text('سنة ${y.year}'),
+                subtitle: Text([
+                  '${y.registers.length} اضبارة • ${y.rows} كتاب',
+                  y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
+                  if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: الناقص بس ينضاف',
+                  if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف ما انقرا',
+                  if (y.skipped.isNotEmpty) 'ملفات مو اضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
+                ].join('\n')),
+              ),
+            const SizedBox(height: 8),
+            const Text('كل اضبارة تروح لقسمها حسب مرجع الأضابير (برقمها). الي مو بالمرجع تروح لقسم:'),
+            TextField(key: const Key('import_years_other'), controller: other),
+            const SizedBox(height: 8),
+            Text('كل صف يصير كتاب مرحّل (بدون صورة) بنفس ترتيبه، وفهرس كل سنة يصير نموذج فهرسها. الملفات الأصلية ما تتغير، والإعادة ما تكرر شي.',
+                style: Theme.of(ctx).textTheme.bodySmall),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('import_years_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () async {
+      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim());
+      await c.commit(registers: touched);
+      for (final y in s.years.where((y) => plan.any((p) => p.year == y.year))) {
+        await writeIndex(s, y);
+      }
+      return rep;
+    });
+    if (!mounted) return;
+    final last = plan.isEmpty ? null : s.years.where((y) => y.year == plan.last.year).firstOrNull;
+    setState(() => _yearId = last?.id ?? _yearId);
+    if (res != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('import_years_done'),
+          icon: const Icon(Icons.check_circle_rounded),
+          title: const Text('انضافت السنين'),
+          content: Text('$res'),
+          actions: [FilledButton(key: const Key('import_years_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+        ),
+      );
+    }
+  }
+
   Future<void> _addSection() async {
     final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم');
     if (v == null || v.isEmpty) return;
@@ -655,6 +730,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
               if (v == 'root') await _chooseRoot();
               if (v == 'unify') await _unifyName();
+              if (v == 'import_years') await _importOldYears();
               if (v == 'versions') await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ArchiveVersionsScreen(ctx: c)));
               if (v == 'move_out') await _moveOut();
               if (v == 'move_in') await _moveIn();
@@ -679,6 +755,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                     value: 'forms_delete',
                     child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو تفريغ النماذج'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_import_years'),
+                  value: 'import_years',
+                  child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('إضافة سنين قديمة (نماذج ترحيل وفهرس)'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
               const PopupMenuItem(
                   key: Key('archive_menu_move_out'),
