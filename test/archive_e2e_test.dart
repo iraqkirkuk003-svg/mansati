@@ -199,6 +199,10 @@ void main() {
     expect(await m.restoreAll(Directory(rootPath)), greaterThan(0));
     var s = await ArchiveStore.open(Directory(rootPath));
     expect(s.docs.length, b.docs.length);
+    // مثل ما يسوي البرنامج وقت الفتح (مجلدات الصور الفارغة ما تنحفظ بالنسخة)
+    for (final f in s.folders) {
+      await s.ensurePhotoDirs(f);
+    }
     await checkLayout(s, 'بعد ما رجع الأرشيف كله من نسخة نيكسا');
     await pagesOk(s, 'بعد الإرجاع الكامل');
 

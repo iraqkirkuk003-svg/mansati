@@ -270,6 +270,12 @@ class ArchiveCtx {
       openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لمجلدات باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
     }
     await s.relayoutAll(); // الكتب المصورة: مجلد لكل نوع وصنف بالاضبارة (zip القديم يتحول)
+    // مجلدات الكتب المصورة لكل اضبارة (حتى الفارغة: بعد النقل أو الإرجاع من نسخة نيكسا ما تنفقد)
+    for (final f in s.folders.toList()) {
+      try {
+        await s.ensurePhotoDirs(f);
+      } catch (_) {}
+    }
     // الأرقام المطبوعة من أول كتاب (بذرة مرة وحدة)
     if (s.extra['digitsSeeded'] != 1) {
       try {

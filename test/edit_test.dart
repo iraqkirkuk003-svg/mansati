@@ -186,6 +186,24 @@ void main() {
         n++;
       }
     }
+    if (minL <= 200) {
+      // تشخيص بالـ CI: وين الغامق
+      var bx0 = w, by0 = h, bx1 = 0, by1 = 0, cnt = 0;
+      for (var y = 190; y <= 230; y++) {
+        for (var x = 300; x <= 600; x++) {
+          final p = res.getPixel(x, y);
+          if (0.299 * p.r + 0.587 * p.g + 0.114 * p.b < 200) {
+            cnt++;
+            bx0 = math.min(bx0, x);
+            bx1 = math.max(bx1, x);
+            by0 = math.min(by0, y);
+            by1 = math.max(by1, y);
+          }
+        }
+      }
+      // ignore: avoid_print
+      print('DIAG dark=$cnt box=($bx0,$by0)-($bx1,$by1) row210=${[for (var x = 300; x <= 600; x += 10) res.getPixel(x, 210).r.toInt()]} col450=${[for (var y = 190; y <= 230; y += 2) res.getPixel(450, y).r.toInt()]}');
+    }
     expect(minL, greaterThan(200), reason: 'ماكو بقايا حروف ولا حافة رمادية ولا خط مرسوم');
     expect((sum / n - 228).abs(), lessThan(6), reason: 'لون الورق');
     // ملمس: مو لون واحد مسطح (ورق حقيقي)

@@ -60,6 +60,8 @@ void main() {
     await a2.up();
     await t.pump();
     expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1.6));
+    // ignore: avoid_print
+    print('DIAG strokes=${strokes.map((x) => '${x.length}:${x.first}').toList()} scale=${zoom.value.getMaxScaleOnAxis()}');
     expect(strokes.length, 1, reason: 'التكبير ما يلوّن');
 
     // نقطة بنص الشاشة بعد التكبير = نفس نص الصورة تقريباً

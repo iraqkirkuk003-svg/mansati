@@ -110,11 +110,17 @@ Future<int> copyArchiveTree(Directory from, Directory to, {void Function(int don
   if (dst.startsWith('$src$sep')) throw StateError('المكان الجديد داخل المجلد المنسوخ');
   if (await to.exists() && !(await to.list().isEmpty)) throw StateError('مكان الأرشيف بهذا الجهاز بيه ملفات');
   final files = <File>[];
+  final dirs = <Directory>[];
   await for (final e in from.list(recursive: true, followLinks: false)) {
     if (e is File) files.add(e);
+    if (e is Directory) dirs.add(e);
   }
   await Directory(dst).create(recursive: true);
   try {
+    // المجلدات الفارغة هم تنتقل (مجلدات الكتب المصورة الي ما بيها كتب بعد، مثل الجهاز الأول بالضبط)
+    for (final d in dirs) {
+      await Directory('$dst$sep${norm(d.absolute.path).substring(src.length + 1)}').create(recursive: true);
+    }
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
       final rel = norm(f.absolute.path).substring(src.length + 1);
