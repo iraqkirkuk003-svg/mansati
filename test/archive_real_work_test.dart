@@ -171,10 +171,10 @@ void main() {
 
   /// الفحص الشامل بعد كل خطوة
   Future<void> checkAll(WidgetTester t, ArchiveStore s, String step) async {
+    // كتابة النماذج بعد العملية (الفهرس آخرها) تخلص قبل الفحص
+    await frames(t, 3);
+    await until(t, () => !s.busy, '$step: كتابة النماذج خلصت', max: 3000);
     await t.runAsync(() async {
-      // كتابة النماذج بعد العملية (الفهرس آخرها) تخلص قبل الفحص: تنتظر قفل الأرشيف
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await s.exclusive(() async {});
       for (final d in s.docs) {
         final exp = want[d.id];
         if (exp == null) continue;

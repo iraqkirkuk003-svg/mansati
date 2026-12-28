@@ -432,8 +432,17 @@ class ArchiveStore {
     final prev = _lockTail;
     final done = Completer<void>();
     _lockTail = done.future;
-    return prev.then((_) => runZoned(f, zoneValues: {_lockKey: this})).whenComplete(done.complete);
+    _queued++;
+    return prev.then((_) => runZoned(f, zoneValues: {_lockKey: this})).whenComplete(() {
+      _queued--;
+      done.complete();
+    });
   }
+
+  int _queued = 0;
+
+  /// أكو كتابة بالأرشيف شغالة أو بالدور (الحفظ، النماذج، التزامن).
+  bool get busy => _queued > 0;
 
   Future<void> _lockTail = Future<void>.value();
   static final _lockKey = Object();
