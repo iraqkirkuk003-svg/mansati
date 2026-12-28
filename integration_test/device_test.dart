@@ -316,6 +316,7 @@ void main() {
     expect(first, isNull, reason: 'الإيقاف يرجع بدون ملف');
     expect(lastGot, greaterThan(0));
     var firstAfterResume = -1;
+    final resumedAt = DateTime.now();
     step('update resume');
     final file = await fetchAndroidUpdate(u.version, u.apk!, onProgress: (g, t) {
       if (firstAfterResume < 0) firstAfterResume = g;
@@ -333,6 +334,17 @@ void main() {
     expect(again?.path, file.path);
     expect(sw.elapsedMilliseconds, lessThan(3000), reason: 'ما ينزل مرة ثانية');
     step('update all ok');
+    // سكربت المحاكي يطلّع البرنامج للخلفية ٤٠ ثانية بعد «update resume»: ننتظر يرجع قبل اختبارات الشاشات
+    // (بالخلفية ما ترتسم الشاشة، فالتنقل بين الصفحات ما يكمل)
+    if (Platform.isAndroid) {
+      while (DateTime.now().difference(resumedAt) < const Duration(seconds: 50)) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      for (var i = 0; i < 90 && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      step('update: back to app ${WidgetsBinding.instance.lifecycleState}');
+    }
   }, timeout: const Timeout(Duration(minutes: 10)));
 
   Future<(bool, Duration)> waitStarted(File marker, Duration limit) async {
