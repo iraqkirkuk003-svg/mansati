@@ -202,4 +202,79 @@ void main() {
     expect(RegExp('rightToLeft').allMatches(sheet).length, 1);
     expect(sheet, contains('rightToLeft="1"'));
   });
+
+  test('أشكال أسماء الملفات اليدوية وعلامات الاتجاه المخفية', () {
+    expect(parseRegisterName('\u200f\u200f\u200f\u200fاضبار  نقل وتعيين المراتب 1-2-2.xls'), ('نقل وتعيين المراتب', '1/2/2'));
+    expect(parseRegisterName('اضبارة  الترقية والعلاوات 1-12-2-.xls'), ('الترقية والعلاوات', '1/12/2'));
+    expect(parseRegisterName('اضبارة الطلبات والتاييدات 1-26- -2.xls'), ('الطلبات والتاييدات', '1/26/2'));
+    expect(parseRegisterName('اضبارة الشهداء والمتوفين للمراتب 1-27-2 (2).xls'), ('الشهداء والمتوفين للمراتب', '1/27/2'));
+    expect(parseRegisterName('اضبارة الجرحى والمصابين للمراتب1-29-2 -.xls'), ('الجرحى والمصابين للمراتب', '1/29/2'));
+    expect(parseRegisterName('اضبارة الشهداء 1 - 27 - 2.xls'), ('الشهداء', '1/27/2'));
+    expect(parseRegisterName('اضبارة تبديل الصنف للضباط1-15  -1.xls'), ('تبديل الصنف للضباط', '1/15/1'));
+    expect(parseRegisterName('اضبارة نقل وتعيين الضباط 1- 2- -1.xls'), ('نقل وتعيين الضباط', '1/2/1'));
+    expect(parseRegisterName('اضبارةالاجازات للضباط 1-19-1.xls'), ('الاجازات للضباط', '1/19/1'));
+    expect(parseRegisterName('الطلبات و التاييددات 1-26-2.xls'), ('الطلبات و التاييددات', '1/26/2'));
+    expect(parseRegisterName('اضبارة العام 1- 47.xls'), ('العام', '1/47'));
+    expect(parseRegisterName('اضبارة قبول المباشرات 1-5-10.xls'), ('قبول المباشرات', '1/5/10'));
+    expect(yearOfName(cleanName('\u200f\u200f\u200f\u200fترحيل 2017')), 2017);
+  });
+
+  test('مجلد بسنين وبكل سنة مجلد قسم: القسم من مجلده، وحدتي القديمة صادرة والجهات الثانية واردة، المنسوخ من سنة ثانية والمكرر بأكثر من اضبارة ما ينضاف', () async {
+    final tmp = Directory.systemTemp.createTempSync('old_sec');
+    final root = Directory('${tmp.path}${sep}ترحيل وثائق من 2015-2019')..createSync();
+    final s17 = Directory('${root.path}$sep\u200f\u200fترحيل 2017${sep}الادارة')..createSync(recursive: true);
+    final s18 = Directory('${root.path}$sep\u200f\u200f\u200f\u200fترحيل 2018${sep}الادارة')..createSync(recursive: true);
+    const old = 'الفوج القديم التجريبي لواء التجربة';
+    const brig = 'جهة تجريبية ثانية';
+    File('${s17.path}$sep\u200f\u200fاضبارة نقل وتعيين المراتب  1- 2- 2.xlsx').writeAsBytesSync(buildXlsx([
+      ('سجل', [
+        head,
+        ['١', old, '10', '2017/01/05', 'كتابنا أ', ''],
+        ['٢', brig, '46', '2017/01/07', 'كتاب تجريبي مكرر', ''],
+        ['٣', '$old ', '11', '2017/02/01', 'كتابنا ب', ''],
+      ])
+    ]));
+    File('${s17.path}${sep}اضبارة الجرحى والمصابين للمراتب 1-29-2.xlsx').writeAsBytesSync(buildXlsx([
+      ('سجل', [
+        head,
+        ['١', brig, '46', '2017/01/07', 'كتاب تجريبي مكرر', ''],
+        ['٢', old, '12', '2017/03/01', 'كتابنا ج', ''],
+      ])
+    ]));
+    File('${s18.path}${sep}اضبارة نقل وتعيين المراتب  1- 2- 2.xlsx').writeAsBytesSync(buildXlsx([
+      ('سجل', [
+        head,
+        ['١', old, '10', '2017/01/05', 'كتابنا أ', ''],
+        ['٢', old, '5', '2018/01/09', 'كتابنا ٢٠١٨', ''],
+      ])
+    ]));
+    final s = await ArchiveStore.open(Directory('${tmp.path}${sep}الأرشفة والترحيل'));
+    s.ownUnit = 'الفوج الحالي التجريبي';
+    final plan = await scanOldYears(root, s);
+    expect(plan.map((p) => p.year), [2017, 2018]);
+    expect(plan[0].registers.map((r) => r.section).toSet(), {'الادارة'});
+    expect(plan[1].otherYearRows, 1);
+    final own = suggestOwn(s, unitsOf(plan));
+    expect(own, {old}, reason: 'الأكثر وأشكاله، مو اللواء');
+    final (rep, _) = await importOldYears(s, plan, ownUnits: own, onlyOwnYear: true, firstFolderOnly: true);
+    final y17 = s.years.firstWhere((y) => y.year == 2017), y18 = s.years.firstWhere((y) => y.year == 2018);
+    expect(s.sectionsOf(y17.id).map((x) => x.name), ['الادارة']);
+    final docs17 = s.docs.where((d) => s.yearOf(s.sectionOf(s.folderOf(d))).id == y17.id).toList();
+    expect(docs17.length, 4, reason: 'كتاب ٤٦ بأول اضبارة بس');
+    final k46 = docs17.where((d) => westernDigits(d.number) == '46').single;
+    expect(numberKey(s.folderOf(k46).number), numberKey('1/2/2'), reason: 'أول اضبارة بالرقم');
+    expect(k46.kind, DocKind.incoming, reason: 'من جهة ثانية');
+    expect(k46.unit, brig);
+    expect(docs17.where((d) => d.unit == old).every((d) => d.kind == DocKind.outgoing), isTrue);
+    final docs18 = s.docs.where((d) => s.yearOf(s.sectionOf(s.folderOf(d))).id == y18.id).toList();
+    expect(docs18.map((d) => d.subject), ['كتابنا ٢٠١٨'], reason: 'المنسوخ من ٢٠١٧ ما انضاف');
+    expect(s.ownUnit, 'الفوج الحالي التجريبي', reason: 'اسم وحدتي الحالي ثابت');
+    expect(s.ownCodes, isEmpty, reason: 'اسم ذاك الوقت مو رمز لوحدتي الحالية');
+    expect(s.yearUnits['2017'], old);
+    expect(s.units.map((u) => u.name), [brig], reason: 'الجهة الواردة للمرجع');
+    expect(rep.notes.join(' '), contains('بأول اضبارة'));
+    // الإعادة: ما يتكرر ولا ينضاف كتاب ٤٦ للاضبارة الثانية
+    final (rep2, _) = await importOldYears(s, await scanOldYears(root, s), ownUnits: own, onlyOwnYear: true, firstFolderOnly: true);
+    expect(rep2.docs, 0);
+  });
 }

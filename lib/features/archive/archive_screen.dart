@@ -616,7 +616,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final units = unitsOf(plan);
     final own = suggestOwn(s, units);
     // نوع الكتب الي ما مكتوب نوعها بالملاحظات: صادرة (السجلات القديمة)، واردة، أو حسب اسم الدائرة
-    var kindPick = 'out';
+    var kindPick = 'unit';
+    // كتاب تاريخه سنة ثانية (سجل منسوخ من سنة قبلها) ما ينضاف؛ والمكرر بأكثر من اضبارة بأول اضبارة بس
+    var onlyOwnYear = true, firstFolderOnly = true;
+    final offYear = plan.fold(0, (a, y) => a + y.otherYearRows);
+    final secNames = {for (final y in plan) for (final r in y.registers) if (r.section != null) r.section!};
+    final allHaveSection = plan.every((y) => y.registers.every((r) => r.section != null));
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
@@ -631,6 +636,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 title: Text('سنة ${y.year}'),
                 subtitle: Text([
                   '${y.registers.length} اضبارة • ${y.rows} كتاب',
+                  if (y.registers.any((r) => r.section != null))
+                    'القسم: ${{for (final r in y.registers) if (r.section != null) r.section!}.join('، ')}',
+                  if (y.otherYearRows > 0) '${y.otherYearRows} كتاب تاريخه سنة ثانية',
                   y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
                   if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: الناقص بس ينضاف',
                   if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف ما انقرا',
@@ -658,9 +666,28 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   subtitle: Text('${e.value} كتاب'),
                 ),
             ],
+            CheckboxListTile(
+              key: const Key('import_years_only_year'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: onlyOwnYear,
+              onChanged: (v) => setD(() => onlyOwnYear = v ?? true),
+              title: Text('الكتاب الي تاريخه سنة ثانية ما ينضاف${offYear > 0 ? ' ($offYear كتاب)' : ''}'),
+            ),
+            CheckboxListTile(
+              key: const Key('import_years_first_folder'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: firstFolderOnly,
+              onChanged: (v) => setD(() => firstFolderOnly = v ?? true),
+              title: const Text('الكتاب المكرر بأكثر من اضبارة بنفس السنة ينضاف بأول اضبارة بس'),
+            ),
             const SizedBox(height: 8),
-            const Text('كل اضبارة تروح لقسمها حسب مرجع الأضابير (برقمها). الي مو بالمرجع تروح لقسم:'),
-            TextField(key: const Key('import_years_other'), controller: other),
+            if (secNames.isNotEmpty) Text('الأضابير الي بمجلد قسم تروح لقسمها: ${secNames.join('، ')}'),
+            if (!allHaveSection) ...[
+              const Text('كل اضبارة تروح لقسمها حسب مرجع الأضابير (برقمها). الي مو بالمرجع تروح لقسم:'),
+              TextField(key: const Key('import_years_other'), controller: other),
+            ],
             const SizedBox(height: 8),
             Text('كل صف يصير كتاب مرحّل (بدون صورة) بنفس ترتيبه، وفهرس كل سنة يصير نموذج فهرسها. الملفات الأصلية ما تتغير، والإعادة ما تكرر شي.',
                 style: Theme.of(ctx).textTheme.bodySmall),
@@ -676,6 +703,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () async {
       final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(),
           ownUnits: own,
+          onlyOwnYear: onlyOwnYear,
+          firstFolderOnly: firstFolderOnly,
           kind: switch (kindPick) {
             'out' => DocKind.outgoing,
             'in' => DocKind.incoming,
