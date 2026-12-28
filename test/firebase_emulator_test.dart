@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:nexa/core/account/accounts.dart';
 import 'package:nexa/core/license/backend.dart';
 import 'package:nexa/core/license/license.dart';
 
@@ -80,4 +81,23 @@ void main() {
     expect(await phone.activate('كلمة جديدة 2027'), isNull);
     expect(await phone.check(), LicenseStatus.active);
   }, skip: on ? false : 'بدون محاكي Firebase', timeout: const Timeout(Duration(minutes: 3)));
+
+  test('حسابات نيكسا (محاكي Firebase): حساب جديد، دخول، كلمة غلط، نسيت كلمة السر، وGoogle', () async {
+    final acc = Accounts(be(), MapStore());
+    final mail = 'user${DateTime.now().microsecondsSinceEpoch}@example.com';
+    final a = await acc.register(mail, 'كلمة سر طويلة 1', name: 'مستخدم', confirm: 'كلمة سر طويلة 1');
+    expect(a.uid, isNotEmpty);
+    await expectLater(acc.register(mail, 'كلمة سر طويلة 1'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('من قبل'))));
+    await acc.signOut(a.uid);
+    await expectLater(acc.signIn(mail, 'غلط غلط غلط'), throwsA(isA<AccountError>()));
+    expect((await acc.signIn(mail, 'كلمة سر طويلة 1')).uid, a.uid);
+    await acc.resetPassword(mail); // رابط تغيير الكلمة (المحاكي يسجله)
+    await acc.resetPassword('nobody-${DateTime.now().microsecondsSinceEpoch}@example.com'); // ما ينكشف
+    // Google: المحاكي يقبل هوية وهمية
+    final idToken = jsonEncode({'sub': 'g-${DateTime.now().microsecondsSinceEpoch}', 'email': 'g$mail', 'email_verified': true});
+    final g = await acc.signInGoogle(idToken);
+    expect(g.provider, 'google');
+    expect(g.email, 'g$mail');
+    expect(acc.all.length, 2);
+  }, skip: on ? false : 'بدون محاكي Firebase', timeout: const Timeout(Duration(minutes: 2)));
 }

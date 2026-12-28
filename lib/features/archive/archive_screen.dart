@@ -11,7 +11,9 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/archive_transfer.dart' show archiveFolderName;
 import '../../core/archive/folder_refs.dart';
+import '../../app_state.dart';
 import '../../core/errors.dart';
+import '../account/account_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart' show runWithProgress;
 import 'archive_auto_sync.dart';
@@ -46,6 +48,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   String _query = '';
   String? _secId; // القسم المفتوح بشاشة الحاسبة (عريضة)
   List<File> _received = const [];
+  bool _needLogin = false; // حسابات نيكسا مشغّلة وماكو حساب داخل
 
   @override
   void initState() {
@@ -54,6 +57,21 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _init() async {
+    // كل شخص بحسابه: بدون حساب ما ينفتح أرشيف
+    final accounts = AppScope.maybeRead(context)?.accounts;
+    if (accounts != null && accounts.active == null) {
+      ArchiveCtx.close();
+      setState(() {
+        _needLogin = true;
+        _loading = false;
+        _ctx = null;
+      });
+      return;
+    }
+    _needLogin = false;
+    // الأرشيف المفتوح لحساب ثاني (تبدّل الحساب): يتسكّر
+    final open = ArchiveCtx.current;
+    if (open != null && ArchiveCtx.accountUid != null && open.store.extra['ownerUid'] != ArchiveCtx.accountUid) ArchiveCtx.close();
     final savedPath = await ArchiveCtx.savedRoot();
     var saved = ArchiveCtx.current;
     if (saved == null && savedPath != null) {
@@ -236,7 +254,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   /// ([ask] = يطلبه إذا ما مفعّل). أكثر من واحد ← تختار. يرجع المسار أو null.
   Future<String?> _findOld({required bool ask}) async {
     final bases = await _bases(ask: ask);
-    final found = await findExistingArchives(bases);
+    // أرشيف حساب ثاني بنفس الجهاز ما يطلع (كل حساب يشوف أرشيفه بس)
+    final found = [
+      for (final f in await findExistingArchives(bases))
+        if (await ArchiveCtx.mineOrFree(f)) f,
+    ];
     if (found.isEmpty) {
       if (ask) _snack('ما لقيت أرشيف سابق بالمستندات');
       return null;
@@ -262,8 +284,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       await _deviceFolderPermission();
       info = await DeviceFolder.info();
     }
-    if (info != null && info.granted) return '${info.docs}${Platform.pathSeparator}$archiveFolderName';
-    return ArchiveCtx.defaultRoot();
+    final base = info != null && info.granted ? '${info.docs}${Platform.pathSeparator}$archiveFolderName' : await ArchiveCtx.defaultRoot();
+    // الحساب الثاني بالجهاز: مجلده الخاص جنب الأول (ما يكتب بأرشيف غيره)
+    if (await ArchiveCtx.mineOrFree(base)) return base;
+    final who = ArchiveCtx.accountEmail.split('@').first.replaceAll(RegExp(r'[^\w\u0600-\u06FF.-]'), '');
+    return '$base - ${who.isEmpty ? 'حساب ثاني' : who}';
   }
 
   Future<bool> _filesAccess() async {
@@ -764,8 +789,49 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (mounted) setState(() {});
   }
 
+  /// زر الحسابات (إذا حسابات نيكسا مشغّلة): تبديل، إضافة، خروج ← الأرشيف يتبدّل ويه الحساب.
+  Widget? _accountButton() {
+    final acc = AppScope.maybeRead(context)?.accounts;
+    if (acc == null) return null;
+    final a = acc.active;
+    return IconButton(
+      key: const Key('archive_account'),
+      tooltip: a == null ? 'الحساب' : 'الحساب: ${a.label}',
+      icon: const Icon(Icons.account_circle_rounded),
+      onPressed: () async {
+        final changed = await showAccountsSheet(context);
+        if (changed && mounted) _reopen();
+      },
+    );
+  }
+
+  void _reopen() {
+    ArchiveAutoSync.instance.stop();
+    ArchiveCtx.close();
+    setState(() {
+      _ctx = null;
+      _loading = true;
+      _yearId = null;
+    });
+    _init();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_needLogin && !_loading) {
+      final acc = AppScope.read(context).accounts!;
+      return Scaffold(
+        appBar: AppBar(title: const Text('الأرشفة والترحيل')),
+        body: AccountForm(
+          key: const Key('archive_login'),
+          accounts: acc,
+          onDone: () {
+            AppScope.read(context).applyAccount();
+            _reopen();
+          },
+        ),
+      );
+    }
     if (_loading) {
       return Scaffold(
         body: Center(
@@ -788,6 +854,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       appBar: AppBar(
         title: const Text('الأرشفة والترحيل'),
         actions: [
+          if (_accountButton() != null) _accountButton()!,
           IconButton(
             key: const Key('archive_reference'),
             tooltip: 'المرجع',
@@ -1380,7 +1447,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Widget _welcome() => Scaffold(
-        appBar: AppBar(title: const Text('الأرشفة والترحيل')),
+        appBar: AppBar(title: const Text('الأرشفة والترحيل'), actions: [if (_accountButton() != null) _accountButton()!]),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),

@@ -88,9 +88,22 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   return mergeArchiveData(s, j, entry);
 }
 
+/// حزمة/أرشيف لحساب نيكسا ثاني: ما تندمج.
+class ForeignArchiveError implements Exception {
+  ForeignArchiveError(this.email);
+  final String email;
+  @override
+  String toString() => 'هذا أرشيف حساب ثاني${email.isEmpty ? '' : ' ($email)'}: ما يندمج بأرشيفك حتى ما يتداخل الشغل والمرجع. ادخل بحسابه إذا تريده';
+}
+
 /// الدمج نفسه: بيانات أرشيف ([j] مثل archive.json) وملفاته من [entry] (مسار نسبي ← البايتات).
 /// يستخدمه النقل بين الأجهزة، واسترجاع نسخة يومية (آخر 30 يوم).
 Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry) async {
+  // كل حساب أرشيفه: حزمة أرشيف حساب ثاني (شخص ثاني، شغله ومرجعه غير) ما تندمج أبداً حتى ما يتداخل الشغل
+  final mine = '${s.extra['ownerUid'] ?? ''}', theirs = '${(j['extra'] as Map?)?['ownerUid'] ?? ''}';
+  if (mine.isNotEmpty && theirs.isNotEmpty && mine != theirs) {
+    throw ForeignArchiveError('${(j['extra'] as Map?)?['ownerEmail'] ?? ''}');
+  }
   final rep = MergeReport();
   final sep = Platform.pathSeparator;
 

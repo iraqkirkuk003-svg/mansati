@@ -31,6 +31,7 @@ Future<void> main() async {
   final state = AppState(prefs);
   // التحكم بالأجهزة (إذا البناء بيه Firebase): الحالة المحفوظة فوراً، والتأكد من السيرفر بالخلفية
   state.initLicense(await currentDeviceInfo());
+  state.initAccounts();
   runApp(MansatiApp(state: state));
   unawaited(state.recheckLicense(force: true));
 }

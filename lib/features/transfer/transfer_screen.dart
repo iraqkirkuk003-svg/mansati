@@ -106,6 +106,9 @@ class _ReceiveState extends State<_Receive> {
         await f.writeAsBytes(bytes, flush: true);
         await store.add(name, bytes);
         if (mounted) setState(() => _log.insert(0, '✅ $rel'));
+      }, onIdle: () {
+        // 15 دقيقة بدون إرسال: الاستقبال يتوقف وحده (أمان)، وترجع تفتحه إذا تحتاج
+        if (mounted) setState(() => _idleStopped = true);
       });
       await rx.start();
       final ips = await localAddresses();
@@ -121,6 +124,8 @@ class _ReceiveState extends State<_Receive> {
     }
   }
 
+  bool _idleStopped = false;
+
   @override
   void dispose() {
     _rx?.stop();
@@ -131,6 +136,14 @@ class _ReceiveState extends State<_Receive> {
   Widget build(BuildContext context) {
     final rx = _rx;
     if (_error != null) return Center(child: Text('تعذّر تشغيل الاستقبال: $_error'));
+    if (_idleStopped) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text('توقف الاستقبال وحده بعد 15 دقيقة بدون إرسال (حماية). اطلع وارجع افتح «استقبال» إذا تحتاجه.', textAlign: TextAlign.center),
+        ),
+      );
+    }
     if (rx == null) return const Center(child: CircularProgressIndicator());
     return WideSplit(
       side: [

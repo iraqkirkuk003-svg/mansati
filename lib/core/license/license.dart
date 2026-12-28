@@ -148,15 +148,34 @@ class License {
   }
 
   /// التفعيل بكلمة السر. يرجع null إذا تفعّل، أو سبب الرفض. [verify] للتحقق بخيط ثاني.
+  /// محاولات غلط متتالية: بعد 5 ينتظر (دقيقة وتتضاعف لحد ساعة)، حتى محد يجرب كلمات وحدة ورا وحدة.
+  static const kFails = 'lic_fail_n', kFailAt = 'lic_fail_at';
+
+  Duration? lockedFor() {
+    final n = store.getInt(kFails) ?? 0;
+    if (n < 5) return null;
+    final wait = Duration(seconds: (60 * (1 << (n - 5).clamp(0, 6))).clamp(60, 3600));
+    final at = DateTime.fromMillisecondsSinceEpoch(store.getInt(kFailAt) ?? 0);
+    final left = at.add(wait).difference(_now());
+    return left.isNegative ? null : left;
+  }
+
   Future<String?> activate(String password, {Future<bool> Function(String password, String hash)? verify}) async {
     if (password.trim().isEmpty) return 'اكتب كلمة السر';
+    final lock = lockedFor();
+    if (lock != null) return 'محاولات غلط كثيرة: انتظر ${lock.inMinutes >= 1 ? '${lock.inMinutes + 1} دقيقة' : '${lock.inSeconds + 1} ثانية'} وجرّب';
     try {
       final s = await _deviceSession();
       final cfg = await backend.get(configPath, s.idToken);
       final hash = '${cfg?['passHash'] ?? ''}';
       if (hash.isEmpty) return 'المطور ما حدد كلمة السر بعد';
       final ok = verify == null ? checkOwnerPassword(password, hash) : await verify(password, hash);
-      if (!ok) return 'كلمة السر غلط';
+      if (!ok) {
+        await store.setInt(kFails, (store.getInt(kFails) ?? 0) + 1);
+        await store.setInt(kFailAt, _now().millisecondsSinceEpoch);
+        return 'كلمة السر غلط';
+      }
+      await store.remove(kFails);
       final ver = (cfg?['passVer'] as int?) ?? 1;
       final doc = await backend.get('$devices/${s.uid}', s.idToken);
       if (doc?['status'] == 'blocked') {

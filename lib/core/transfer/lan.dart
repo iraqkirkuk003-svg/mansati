@@ -9,18 +9,46 @@ import 'package:http/http.dart' as http;
 /// نقل الملفات بين الهاتف واللابتوب على نفس الواي فاي أو نقطة اتصال الهاتف (بدون نت خارجي).
 /// المستقبل يشغل خادم صغير برمز سري، والمرسل يلگاه بالبحث أو يكتب رقمه القصير، ويكتب الرمز.
 class LanReceiver {
-  LanReceiver({required this.onFile});
+  LanReceiver({required this.onFile, this.idle = const Duration(minutes: 15), this.onIdle});
+
+  /// بدون أي إرسال لهذي المدة: الاستقبال يتوقف وحده (ما يبقى الجهاز مفتوح على الشبكة).
+  final Duration idle;
+  final void Function()? onIdle;
+  Timer? _idleTimer;
+
+  /// أكبر ملف بالإرسال الواحد (حماية من ملف ضخم يخلّص ذاكرة الجهاز).
+  static const maxBytes = 1536 << 20;
 
   /// يستدعى لكل ملف يوصل (الاسم، البايتات، والمسار داخل المجلد إذا انرسل مجلد كامل).
   final Future<void> Function(String name, Uint8List bytes, String? folderPath) onFile;
 
   HttpServer? _server;
-  final String pin = (Random.secure().nextInt(9000) + 1000).toString();
+  /// رمز من ٦ أرقام (عشوائي آمن) لكل جلسة استقبال.
+  final String pin = (Random.secure().nextInt(900000) + 100000).toString();
   int received = 0;
 
-  /// محاولات برمز غلط: بعد 10 يتوقف الاستلام لهذي الجلسة (حتى محد يجرب كل الرموز الأربعة أرقام).
+  /// محاولات برمز غلط: بعد 5 يتوقف الاستلام لهذي الجلسة (حتى محد يجرب الرموز).
   int wrongPins = 0;
-  static const maxWrongPins = 10;
+  static const maxWrongPins = 5;
+
+  /// مقارنة بوقت ثابت (ما تكشف كم رقم صح من سرعة الرد).
+  bool _pinOk(String? got) {
+    final g = _western(got ?? '');
+    if (g.length != pin.length) return false;
+    var d = 0;
+    for (var i = 0; i < pin.length; i++) {
+      d |= g.codeUnitAt(i) ^ pin.codeUnitAt(i);
+    }
+    return d == 0;
+  }
+
+  void _armIdle() {
+    _idleTimer?.cancel();
+    _idleTimer = Timer(idle, () async {
+      await stop();
+      onIdle?.call();
+    });
+  }
 
   int? get port => _server?.port;
 
@@ -31,6 +59,7 @@ class LanReceiver {
       _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
     }
     _server!.listen(_handle);
+    _armIdle();
   }
 
   Future<void> _handle(HttpRequest req) async {
@@ -43,15 +72,26 @@ class LanReceiver {
         if (wrongPins >= maxWrongPins) {
           res.statusCode = HttpStatus.tooManyRequests;
           res.write('locked');
-        } else if (req.uri.queryParameters['pin'] != pin) {
+        } else if (!_pinOk(req.headers.value('x-nexa-pin') ?? req.uri.queryParameters['pin'])) {
           wrongPins++;
           res.statusCode = HttpStatus.forbidden;
           res.write('wrong pin');
         } else {
+          _armIdle();
           final name = safeFileName(req.uri.queryParameters['name']);
+          if (req.contentLength > maxBytes) {
+            res.statusCode = HttpStatus.requestEntityTooLarge;
+            res.write('too large');
+            return;
+          }
           final builder = BytesBuilder(copy: false);
           await for (final chunk in req) {
             builder.add(chunk);
+            if (builder.length > maxBytes) {
+              res.statusCode = HttpStatus.requestEntityTooLarge;
+              res.write('too large');
+              return;
+            }
           }
           final path = safeRelativePath(req.uri.queryParameters['path']);
           await onFile(name, builder.takeBytes(), path);
@@ -69,7 +109,10 @@ class LanReceiver {
     }
   }
 
-  Future<void> stop() async => _server?.close(force: true);
+  Future<void> stop() async {
+    _idleTimer?.cancel();
+    await _server?.close(force: true);
+  }
 }
 
 /// اسم الجهاز يطلع بقائمة الأجهزة عند المرسل.
@@ -214,14 +257,17 @@ Future<List<(String relPath, File file)>> listFolder(String dir) async {
 /// إرسال ملف لجهاز ثاني. [folderPath] = مساره داخل مجلد (مثل "الأوراق/2026/كشف.xlsx").
 Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes, {String? folderPath}) async {
   final hp = hostPort.contains(':') ? hostPort : '$hostPort:$defaultPort';
+  final p = _western(pin.trim());
   final uri = Uri.parse('http://$hp/upload').replace(queryParameters: {
-    'pin': pin,
+    // الرمز بالرأس (الإصدار الجديد) وبالرابط (حتى الإصدار القديم يستقبل)
+    'pin': p,
     'name': name,
     if (folderPath != null) 'path': folderPath,
   });
   // الملفات الكبيرة تاخذ وقت: 5 دقايق أقل شي، ودقيقة لكل 10 ميگا
   final wait = Duration(minutes: max(5, (bytes.length / (10 << 20)).ceil()));
-  final r = await http.post(uri, body: bytes).timeout(wait);
+  final r = await http.post(uri, headers: {'x-nexa-pin': p}, body: bytes).timeout(wait);
+  if (r.statusCode == 413) throw 'الملف كبير جداً للإرسال مرة وحدة (أكثر من 1.5 گيگا)';
   if (r.statusCode == 403) throw 'الرمز خاطئ';
   if (r.statusCode == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
@@ -237,3 +283,10 @@ Future<bool> ping(String hostPort) async {
     return false;
   }
 }
+
+/// أرقام عربية/فارسية ← إنجليزية (الرمز ينكتب بأي لوحة).
+String _western(String t) => String.fromCharCodes(t.runes.map((c) => c >= 0x0660 && c <= 0x0669
+    ? c - 0x0660 + 0x30
+    : c >= 0x06F0 && c <= 0x06F9
+        ? c - 0x06F0 + 0x30
+        : c));

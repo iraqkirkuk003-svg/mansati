@@ -4,9 +4,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/account/accounts.dart';
+import 'core/cloud/google_account.dart';
 import 'core/license/backend.dart';
 import 'core/license/license.dart';
 import 'core/owner_lock.dart';
+import 'features/archive/archive_ctx.dart' show ArchiveCtx;
 
 /// حالة التطبيق العامة: الوضع (داكن/فاتح) وإعدادات القفل.
 class AppState extends ChangeNotifier {
@@ -36,6 +39,24 @@ class AppState extends ChangeNotifier {
   /// التفعيل والتحكم بالأجهزة (Firebase). null = البناء بدون Firebase (يرجع لكلمة البناء أو بدون قفل).
   License? license;
   DateTime? _lastLicenseCheck;
+
+  /// حسابات نيكسا (كل شخص بحسابه وأرشيفه ودرايفه). null = بناء بدون Firebase (بدون حسابات).
+  Accounts? accounts;
+
+  void initAccounts({AccountBackend? backend}) {
+    if (backend == null && (firebaseApiKey.isEmpty || firebaseProjectId.isEmpty)) return;
+    accounts = Accounts(backend ?? FirebaseBackend(firebaseApiKey, firebaseProjectId), _PrefsStore(_prefs));
+    applyAccount();
+  }
+
+  /// الحساب الشغّال ← مكان أرشيفه ودرايفه.
+  void applyAccount() {
+    final a = accounts?.active;
+    ArchiveCtx.accountUid = a?.uid;
+    ArchiveCtx.accountEmail = a?.email ?? '';
+    GoogleAccount.instance.setScope(a?.uid);
+    notifyListeners();
+  }
 
   /// يشغّل التحكم بالأجهزة إذا البناء بيه مفاتيح Firebase.
   void initLicense(DeviceInfo device, {LicenseBackend? backend}) {
@@ -157,6 +178,9 @@ class AppScope extends InheritedNotifier<AppState> {
   /// قراءة بدون اشتراك بالتحديثات (للاستخدام خارج build).
   static AppState read(BuildContext context) =>
       context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  /// مثل [read] بس يرجع null إذا ماكو (الاختبارات والشاشات المفتوحة لحالها).
+  static AppState? maybeRead(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()?.notifier;
 }
 
 /// مفاتيح Firebase (من أسرار GitHub وقت البناء؛ مو سرية بس ما تنحط بالكود).

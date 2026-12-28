@@ -139,6 +139,27 @@ void main() {
     expect(await a.check(), LicenseStatus.active);
   });
 
+  test('محاولات كلمة السر الغلط: بعد 5 ينتظر (يتضاعف)، والكلمة الصح بعد الانتظار تشتغل وتصفّر العدّاد', () async {
+    final be = FakeBackend();
+    var now = DateTime(2026, 12, 29, 10);
+    final admin = License(be, MapStore(), const DeviceInfo(name: 'لابتوب المطور', platform: 'windows', model: 'w', version: '0.3.101'), now: () => now);
+    expect(await admin.adminLogin('dev@example.com', 'سر المطور'), isNull);
+    await admin.setPassword('كلمة صحيحة 2026', hasher: fast);
+    final st = MapStore();
+    final p = License(be, st, info, now: () => now);
+    for (var i = 0; i < 5; i++) {
+      expect(await p.activate('غلط $i غلط', verify: verify), 'كلمة السر غلط');
+    }
+    expect(await p.activate('كلمة صحيحة 2026', verify: verify), contains('انتظر'), reason: 'حتى الصح ينتظر');
+    now = now.add(const Duration(seconds: 61));
+    expect(await p.activate('غلط ثاني غلط', verify: verify), 'كلمة السر غلط');
+    expect(await p.activate('كلمة صحيحة 2026', verify: verify), contains('انتظر'), reason: 'الانتظار تضاعف');
+    now = now.add(const Duration(seconds: 121));
+    expect(await p.activate('كلمة صحيحة 2026', verify: verify), isNull);
+    expect(p.lockedFor(), isNull);
+    expect(st.getInt(License.kFails), isNull, reason: 'الدخول الصحيح يصفّر');
+  });
+
   test('قيم Firestore ترجع مثل ما هي', () {
     final t = DateTime.utc(2026, 12, 24, 7, 30);
     final enc = encodeFields({'a': 'نص', 'b': 5, 'c': true, 'd': t, 'e': null});

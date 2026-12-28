@@ -1,0 +1,158 @@
+import 'dart:convert';
+
+import '../license/backend.dart';
+import '../license/license.dart' show KeyStore;
+
+/// حساب نيكسا على هذا الجهاز (كل حساب أرشيفه الخاص).
+class NexaAccount {
+  NexaAccount({required this.uid, required this.email, this.name = '', this.provider = 'password', this.refresh = ''});
+  final String uid;
+  final String email;
+  String name;
+
+  /// 'password' (إيميل وكلمة سر بنيكسا) أو 'google'
+  final String provider;
+  String refresh;
+
+  String get label => name.trim().isNotEmpty ? name.trim() : email;
+
+  Map<String, Object?> toJson() => {'uid': uid, 'email': email, 'name': name, 'provider': provider, 'refresh': refresh};
+  static NexaAccount fromJson(Map<String, dynamic> j) => NexaAccount(
+      uid: '${j['uid']}', email: '${j['email'] ?? ''}', name: '${j['name'] ?? ''}', provider: '${j['provider'] ?? 'password'}', refresh: '${j['refresh'] ?? ''}');
+}
+
+/// خطأ بالدخول/التسجيل برسالة عربية واضحة.
+class AccountError implements Exception {
+  AccountError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// حسابات نيكسا بالجهاز: حساب أو حسابين ([maxAccounts])، وواحد منهم الشغّال. الدخول يحتاج نت مرة وحدة،
+/// وبعدها الحساب يشتغل بدون نت (الأرشيف على الجهاز). الخروج يشيل الحساب من الجهاز بس (أرشيفه يبقى بمكانه).
+class Accounts {
+  Accounts(this.backend, this.store);
+  final AccountBackend backend;
+  final KeyStore store;
+
+  static const maxAccounts = 2;
+  static const _kList = 'nexa_accounts', _kActive = 'nexa_account_active';
+
+  List<NexaAccount> get all {
+    try {
+      final raw = store.getString(_kList);
+      if (raw == null || raw.isEmpty) return [];
+      return [for (final x in jsonDecode(raw) as List) NexaAccount.fromJson(Map<String, dynamic>.from(x as Map))];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  NexaAccount? get active {
+    final l = all;
+    if (l.isEmpty) return null;
+    final id = store.getString(_kActive);
+    return l.where((a) => a.uid == id).firstOrNull ?? l.first;
+  }
+
+  Future<void> _save(List<NexaAccount> l) => store.setString(_kList, jsonEncode([for (final a in l) a.toJson()]));
+
+  static final _mail = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  void _checkRoom(String uid) {
+    final l = all;
+    if (l.any((a) => a.uid == uid)) return;
+    if (l.length >= maxAccounts) throw AccountError('بالجهاز $maxAccounts حسابات: سجّل خروج واحد منهم أول');
+  }
+
+  Future<NexaAccount> _add(NexaAccount a) async {
+    _checkRoom(a.uid);
+    final l = all..removeWhere((x) => x.uid == a.uid);
+    final old = all.where((x) => x.uid == a.uid).firstOrNull;
+    if (a.name.isEmpty && old != null) a.name = old.name;
+    l.add(a);
+    await _save(l);
+    await store.setString(_kActive, a.uid);
+    return a;
+  }
+
+  Future<NexaAccount> _guard(Future<NexaAccount> Function() f) async {
+    try {
+      return await f();
+    } on OfflineError {
+      throw AccountError('الدخول يحتاج نت مرة وحدة: اتصل وجرّب');
+    } on DeniedError catch (e) {
+      throw AccountError(e.message);
+    }
+  }
+
+  /// حساب جديد بإيميل وكلمة سر.
+  Future<NexaAccount> register(String email, String password, {String name = '', String? confirm}) => _guard(() async {
+        final e = email.trim().toLowerCase();
+        if (!_mail.hasMatch(e)) throw AccountError('اكتب الإيميل صح (مثل name@gmail.com)');
+        if (password.length < 8) throw AccountError('كلمة السر لازم 8 حروف أو أكثر');
+        if (confirm != null && confirm != password) throw AccountError('الكلمتين مو نفس الشي');
+        if (all.length >= maxAccounts) throw AccountError('بالجهاز $maxAccounts حسابات: سجّل خروج واحد منهم أول');
+        final s = await backend.signUpEmail(e, password);
+        return _add(NexaAccount(uid: s.uid, email: e, name: name.trim(), refresh: s.refreshToken));
+      });
+
+  /// دخول بإيميل وكلمة سر.
+  Future<NexaAccount> signIn(String email, String password) => _guard(() async {
+        final e = email.trim().toLowerCase();
+        if (!_mail.hasMatch(e)) throw AccountError('اكتب الإيميل صح (مثل name@gmail.com)');
+        if (password.isEmpty) throw AccountError('اكتب كلمة السر');
+        final s = await backend.signIn(e, password);
+        _checkRoom(s.uid);
+        return _add(NexaAccount(uid: s.uid, email: e, refresh: s.refreshToken));
+      });
+
+  /// دخول بحساب Google ([idToken] من Google).
+  Future<NexaAccount> signInGoogle(String idToken, {String email = ''}) => _guard(() async {
+        final (s, mail) = await backend.signInGoogle(idToken);
+        _checkRoom(s.uid);
+        return _add(NexaAccount(uid: s.uid, email: (mail.isEmpty ? email : mail).toLowerCase(), provider: 'google', refresh: s.refreshToken));
+      });
+
+  /// «نسيت كلمة السر»: رابط تغييرها يوصل للإيميل.
+  Future<void> resetPassword(String email) async {
+    final e = email.trim().toLowerCase();
+    if (!_mail.hasMatch(e)) throw AccountError('اكتب إيميل حسابك أول');
+    try {
+      await backend.sendPasswordReset(e);
+    } on OfflineError {
+      throw AccountError('يحتاج نت: اتصل وجرّب');
+    } on DeniedError catch (x) {
+      // ما نكشف إذا الإيميل إله حساب أو لا (أمان)
+      if (x.message.contains('غلط') || x.message.contains('EMAIL_NOT_FOUND')) return;
+      throw AccountError(x.message);
+    }
+  }
+
+  Future<void> switchTo(String uid) async {
+    if (!all.any((a) => a.uid == uid)) throw AccountError('الحساب مو موجود بالجهاز');
+    await store.setString(_kActive, uid);
+  }
+
+  Future<void> rename(String uid, String name) async {
+    final l = all;
+    for (final a in l) {
+      if (a.uid == uid) a.name = name.trim();
+    }
+    await _save(l);
+  }
+
+  /// يشيل الحساب من الجهاز (أرشيفه يبقى على الجهاز، ويرجع إذا رجع سجّل دخول).
+  Future<void> signOut(String uid) async {
+    final l = all..removeWhere((a) => a.uid == uid);
+    await _save(l);
+    if (store.getString(_kActive) == uid) {
+      if (l.isEmpty) {
+        await store.remove(_kActive);
+      } else {
+        await store.setString(_kActive, l.first.uid);
+      }
+    }
+  }
+}

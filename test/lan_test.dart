@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:nexa/core/transfer/lan.dart';
 
 void main() {
@@ -37,6 +38,30 @@ void main() {
     await expectLater(sendFile(addr, rx.pin, 'y.txt', data), throwsA(contains('أوقف الجهاز الآخر الاستقبال')));
     expect(got, ['خارج.txt']);
     await rx.stop();
+  });
+
+  test('حماية الاستقبال: رمز ٦ أرقام، يقبل الأرقام العربية، الرمز بالرأس، 5 محاولات غلط، ويتوقف وحده بدون إرسال', () async {
+    final got = <String>[];
+    var idled = false;
+    final rx = LanReceiver(onFile: (n, b, p) async => got.add(n), idle: const Duration(milliseconds: 600), onIdle: () => idled = true);
+    await rx.start(port: 0);
+    expect(rx.pin.length, 6);
+    final addr = '127.0.0.1:${rx.port}';
+    final arabic = String.fromCharCodes(rx.pin.codeUnits.map((c) => c - 0x30 + 0x0660));
+    await sendFile(addr, arabic, 'a.txt', Uint8List.fromList([1]));
+    expect(got, ['a.txt'], reason: 'الرمز بالأرقام العربية يشتغل');
+    // الرأس بس (بدون الرابط) هم يشتغل
+    final r = await http.post(Uri.parse('http://$addr/upload?name=b.txt'), headers: {'x-nexa-pin': rx.pin}, body: [2]);
+    expect(r.statusCode, 200);
+    // رمز ناقص/أطول ما ينقبل
+    final r2 = await http.post(Uri.parse('http://$addr/upload?name=c.txt&pin=${rx.pin.substring(1)}'), body: [3]);
+    expect(r2.statusCode, 403);
+    expect(got, ['a.txt', 'b.txt']);
+    // بدون إرسال: يتوقف وحده
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    expect(idled, isTrue);
+    expect(await ping(addr), isFalse, reason: 'ما يبقى مفتوح على الشبكة');
+    expect(LanReceiver.maxWrongPins, 5);
   });
 
   test('الرقم القصير: آخر رقم من العنوان، والمرسل يكمله من شبكته (واي فاي أو نقطة اتصال)', () async {

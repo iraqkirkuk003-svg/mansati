@@ -10,11 +10,14 @@ import 'package:http/http.dart' as http;
 /// يفتح صفحة Google، وبعد الموافقة يرجع الرمز لخادم محلي على 127.0.0.1،
 /// ونبدله بمفاتيح وصول (PKCE + loopback حسب توصيات Google للبرامج المثبتة).
 class OAuthTokens {
-  OAuthTokens({required this.accessToken, required this.expiry, this.refreshToken, this.email});
+  OAuthTokens({required this.accessToken, required this.expiry, this.refreshToken, this.email, this.idToken});
   final String accessToken;
   final DateTime expiry;
   final String? refreshToken;
   final String? email;
+
+  /// هوية الحساب (للدخول لنيكسا بحساب Google)
+  final String? idToken;
 
   bool get expired => DateTime.now().isAfter(expiry.subtract(const Duration(minutes: 1)));
 }
@@ -82,6 +85,7 @@ OAuthTokens _parseTokens(http.Response r, {String? keepRefresh, String? keepEmai
     expiry: DateTime.now().add(Duration(seconds: (body['expires_in'] as num?)?.toInt() ?? 3600)),
     refreshToken: (body['refresh_token'] as String?) ?? keepRefresh,
     email: emailFromIdToken(body['id_token'] as String?) ?? keepEmail,
+    idToken: body['id_token'] as String?,
   );
 }
 

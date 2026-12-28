@@ -37,7 +37,14 @@ class ArchiveCtx {
   /// كتب صورة من صورها ضاعت (خطأ v0.3.90) وما انلگت بنسخة نيكسا: تبين للمستخدم حتى يعيد إضافتها.
   final missingImages = <ArchiveDoc>[];
   static ArchiveCtx? _current;
-  static const _key = 'archive_root';
+  static const _legacyKey = 'archive_root';
+
+  /// حساب نيكسا الشغّال (كل حساب أرشيفه الخاص). null = بدون حسابات (بناء بدون Firebase، أو الاختبار).
+  static String? accountUid;
+  static String accountEmail = '';
+
+  /// مكان أرشيف الحساب الشغّال محفوظ بمفتاح خاص بيه.
+  static String get _key => accountUid == null ? _legacyKey : '${_legacyKey}_$accountUid';
 
   static ArchiveCtx? get current => _current;
 
@@ -142,8 +149,37 @@ class ArchiveCtx {
     return m.hasData ? saved : null;
   }
 
-  /// مجلد الأرشيف المحفوظ (null = ما انختار بعد).
-  static Future<String?> savedRoot() async => (await SharedPreferences.getInstance()).getString(_key);
+  /// مجلد الأرشيف المحفوظ (null = ما انختار بعد). أول حساب يدخل ياخذ الأرشيف الموجود قبل الحسابات
+  /// (إذا مو لحساب ثاني).
+  static Future<String?> savedRoot() async {
+    final p = await SharedPreferences.getInstance();
+    final mine = p.getString(_key);
+    if (mine != null || accountUid == null) return mine;
+    final legacy = p.getString(_legacyKey);
+    if (legacy == null) return null;
+    final owner = await archiveOwnerAt(legacy);
+    return owner == null || owner == accountUid ? legacy : null;
+  }
+
+  /// صاحب الأرشيف (حساب نيكسا) المكتوب ببياناته. ماكو = null (أرشيف قبل الحسابات).
+  static Future<String?> archiveOwnerAt(String root) async {
+    final sep = Platform.pathSeparator;
+    for (final n in ['archive.json', 'archive.json.bak']) {
+      try {
+        final j = jsonDecode(await File('$root$sep.nexa_archive$sep$n').readAsString()) as Map;
+        final id = (j['extra'] as Map?)?['ownerUid'];
+        return id is String && id.isNotEmpty ? id : null;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  /// الأرشيف مسموح للحساب الشغّال؟ (إله، أو قبل الحسابات)
+  static Future<bool> mineOrFree(String root) async {
+    if (accountUid == null) return true;
+    final o = await archiveOwnerAt(root);
+    return o == null || o == accountUid;
+  }
 
   /// المجلد الافتراضي: الهاتف = داخل البرنامج، اللابتوب = المستندات.
   static Future<String> defaultRoot() async {
@@ -190,6 +226,19 @@ class ArchiveCtx {
       } catch (_) {}
     }
     final s = await ArchiveStore.open(Directory(root));
+    // كل حساب أرشيفه: أرشيف حساب ثاني ما ينفتح أبداً، وأرشيف قبل الحسابات يصير لهذا الحساب
+    final uid = accountUid;
+    if (uid != null) {
+      final owner = s.extra['ownerUid'];
+      if (owner is String && owner.isNotEmpty && owner != uid) {
+        throw StateError('هذا الأرشيف لحساب ثاني (${s.extra['ownerEmail'] ?? ''}): ما ينفتح بحسابك. ادخل بحسابه، أو اختار مجلد ثاني');
+      }
+      if (owner != uid) {
+        s.extra['ownerUid'] = uid;
+        s.extra['ownerEmail'] = accountEmail;
+        await s.save();
+      }
+    }
     if (id == null || s.extra['archiveId'] != id) {
       s.extra['archiveId'] = id ??= newId();
       await s.save();

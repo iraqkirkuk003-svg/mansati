@@ -45,8 +45,21 @@ abstract class LicenseBackend {
   Future<void> delete(String path, String token);
 }
 
+/// حسابات نيكسا (كل شخص بحسابه): إيميل وكلمة سر، أو حساب Google.
+abstract class AccountBackend {
+  /// حساب جديد بإيميل وكلمة سر. يرجع الجلسة.
+  Future<AuthSession> signUpEmail(String email, String password);
+  Future<AuthSession> signIn(String email, String password);
+
+  /// «نسيت كلمة السر»: يوصل رابط تغييرها للإيميل.
+  Future<void> sendPasswordReset(String email);
+
+  /// الدخول بحساب Google (هوية الحساب من Google). يرجع الجلسة والإيميل.
+  Future<(AuthSession, String)> signInGoogle(String idToken);
+}
+
 /// Firebase (Auth + Firestore) عن طريق REST: نفس الكود للأندرويد والويندوز، بدون مكتبات Firebase.
-class FirebaseBackend implements LicenseBackend {
+class FirebaseBackend implements LicenseBackend, AccountBackend {
   /// [authBase]/[tokenBase]/[firestoreBase]: للمحاكي المحلي بالاختبار (Firebase Emulator).
   FirebaseBackend(this.apiKey, this.projectId,
       {http.Client? client,
@@ -90,6 +103,11 @@ class FirebaseBackend implements LicenseBackend {
     if (m.contains('PERMISSION_DENIED') || m.contains('Missing or insufficient permissions')) return 'مو مسموح';
     if (m.contains('ADMIN_ONLY_OPERATION') || m.contains('OPERATION_NOT_ALLOWED')) return 'الدخول المجهول مو مفعّل بمشروع Firebase';
     if (m.contains('API key not valid')) return 'مفتاح Firebase غلط';
+    if (m.contains('EMAIL_EXISTS')) return 'هذا الإيميل إله حساب من قبل: سجّل دخول، أو «نسيت كلمة السر»';
+    if (m.contains('INVALID_EMAIL')) return 'الإيميل مكتوب غلط';
+    if (m.contains('WEAK_PASSWORD')) return 'كلمة السر ضعيفة: 8 حروف أو أكثر';
+    if (m.contains('USER_DISABLED')) return 'هذا الحساب موقوف';
+    if (m.contains('INVALID_IDP_RESPONSE') || m.contains('INVALID_ID_TOKEN')) return 'Google رفض الدخول، جرّب مرة ثانية';
     return m;
   }
 
@@ -113,6 +131,31 @@ class FirebaseBackend implements LicenseBackend {
       Uri.parse('$authBase/v1/accounts:signInWithPassword?key=$apiKey'),
       headers: {'content-type': 'application/json'},
       body: jsonEncode({'email': email.trim(), 'password': password, 'returnSecureToken': true})))));
+
+  @override
+  Future<AuthSession> signUpEmail(String email, String password) async => _session(_json(await _send(() => _http.post(
+      Uri.parse('$authBase/v1/accounts:signUp?key=$apiKey'),
+      headers: {'content-type': 'application/json'},
+      body: jsonEncode({'email': email.trim(), 'password': password, 'returnSecureToken': true})))));
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    _json(await _send(() => _http.post(Uri.parse('$authBase/v1/accounts:sendOobCode?key=$apiKey'),
+        headers: {'content-type': 'application/json'}, body: jsonEncode({'requestType': 'PASSWORD_RESET', 'email': email.trim()}))));
+  }
+
+  @override
+  Future<(AuthSession, String)> signInGoogle(String idToken) async {
+    final j = _json(await _send(() => _http.post(Uri.parse('$authBase/v1/accounts:signInWithIdp?key=$apiKey'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({
+          'postBody': 'id_token=${Uri.encodeQueryComponent(idToken)}&providerId=google.com',
+          'requestUri': 'http://localhost',
+          'returnSecureToken': true,
+          'returnIdpCredential': true,
+        }))));
+    return (_session(j), '${j['email'] ?? ''}');
+  }
 
   Map<String, String> _auth(String t) => {'authorization': 'Bearer $t', 'content-type': 'application/json'};
 

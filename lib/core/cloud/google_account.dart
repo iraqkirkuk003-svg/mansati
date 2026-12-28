@@ -15,8 +15,19 @@ class GoogleAccount {
   GoogleAccount._();
   static final GoogleAccount instance = GoogleAccount._();
 
-  static const _kEmail = 'google_email';
-  static const _kRefresh = 'google_refresh_token';
+  /// حساب نيكسا الشغّال: كل حساب درايفه الخاص (حساب Google مالته)، حتى نسخ شخص ما تروح لدرايف شخص ثاني.
+  static String? scope;
+  static String get _kEmail => scope == null ? 'google_email' : 'google_email_$scope';
+  static String get _kRefresh => scope == null ? 'google_refresh_token' : 'google_refresh_token_$scope';
+
+  /// بدّل حساب نيكسا: جلسة Google السابقة ما تنستخدم للحساب الجديد.
+  void setScope(String? uid) {
+    if (scope == uid) return;
+    scope = uid;
+    _android = null;
+    _desktop = null;
+    _lastAndroidToken = null;
+  }
 
   final _http = NexaHttpClient();
   bool _inited = false;
@@ -88,6 +99,51 @@ class GoogleAccount {
     throw OAuthError('تسجيل الدخول متاح على أندرويد وويندوز فقط');
   }
 
+  /// للدخول لنيكسا بحساب Google: هوية الحساب (id token) والإيميل. ما يحتاج إذن الدرايف.
+  Future<(String, String)> loginIdToken() async {
+    if (Platform.isAndroid) {
+      await _initAndroid();
+      try {
+        final acc = await GoogleSignIn.instance.authenticate();
+        final t = acc.authentication.idToken;
+        if (t == null || t.isEmpty) throw OAuthError('Google ما رجّع هوية الحساب، جرّب مرة ثانية');
+        return (t, acc.email);
+      } on GoogleSignInException catch (e) {
+        throw OAuthError(_androidError(e));
+      }
+    }
+    if (Platform.isWindows) {
+      final rx = await LoopbackReceiver.start();
+      final verifier = randomVerifier();
+      final state = randomVerifier().substring(0, 16);
+      final url = buildAuthUrl(
+        clientId: GoogleConfig.desktopClientId,
+        redirectUri: rx.redirectUri,
+        scopes: const ['openid', 'email', 'profile'],
+        state: state,
+        challenge: codeChallenge(verifier),
+      );
+      var opened = false;
+      try {
+        opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+      } catch (_) {}
+      if (!opened) {
+        await rx.close();
+        throw OAuthError('تعذّر فتح المتصفح');
+      }
+      final code = await rx.waitForCode(state);
+      final t = await exchangeCode(_http,
+          code: code,
+          verifier: verifier,
+          redirectUri: rx.redirectUri,
+          clientId: GoogleConfig.desktopClientId,
+          clientSecret: GoogleConfig.desktopClientSecret);
+      if (t.idToken == null) throw OAuthError('Google ما رجّع هوية الحساب، جرّب مرة ثانية');
+      return (t.idToken!, t.email ?? '');
+    }
+    throw OAuthError('الدخول بحساب Google متاح على أندرويد وويندوز فقط');
+  }
+
   String _androidError(GoogleSignInException e) => switch (e.code) {
         GoogleSignInExceptionCode.canceled => 'أُلغي تسجيل الدخول (إذا لم تلغِه أنت: تأكد أن بريدك مضاف مستخدماً تجريبياً)',
         GoogleSignInExceptionCode.clientConfigurationError => 'إعدادات Google Cloud ناقصة (الحزمة أو SHA-1)',
@@ -99,7 +155,15 @@ class GoogleAccount {
   Future<String> accessToken({bool force = false, bool interactive = true}) async {
     if (Platform.isAndroid) {
       await _initAndroid();
+      final want = (await _prefs).getString(_kEmail);
+      if (want == null) throw OAuthError('سجّل الدخول إلى Google أولاً');
       _android ??= await GoogleSignIn.instance.attemptLightweightAuthentication(reportAllExceptions: false);
+      // جلسة Google بالهاتف لحساب ثاني (شخص ثاني بنفس الهاتف): ما تنستخدم أبداً
+      if (_android != null && _android!.email.toLowerCase() != want.toLowerCase()) {
+        _android = null;
+        if (!interactive) throw OAuthError('درايف هذا الحساب يحتاج تسجيل دخول Google ($want)');
+        await signIn();
+      }
       if (_android == null) throw OAuthError('سجّل الدخول إلى Google أولاً');
       if (force && _lastAndroidToken != null) {
         await _android!.authorizationClient.clearAuthorizationToken(accessToken: _lastAndroidToken!);
