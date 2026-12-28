@@ -48,6 +48,7 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   );
   if (scope == null) return null;
   final changed = <ArchiveFolder>[];
+  var where = 'كل السنين';
   if (scope == 'folder') {
     await attachTemplate(s, folder!, p.name, bytes, ok);
     changed.add(folder);
@@ -55,7 +56,6 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
     // وين ينطبق: كل السنين، سنة وحدة، أو السنين الجاية بس (الموجودة تبقى على نموذجها)
     var reach = TemplateReach.allYears;
     int? year;
-    var where = 'كل السنين';
     if (s.years.isNotEmpty) {
       final years = s.years.map((y) => y.year).toList()..sort((a, b) => b.compareTo(a));
       if (!context.mounted) return null;
