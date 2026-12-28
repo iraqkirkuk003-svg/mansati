@@ -11,6 +11,7 @@ import '../../core/archive/archive_transfer.dart' show archiveFolderName;
 import '../../core/archive/folder_refs.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
+import '../common/pick.dart' show runWithProgress;
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
@@ -521,6 +522,76 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
   }
 
+  /// تعديل رقم السنة: مجلدها وكل الي جوّاه ينتقل، والفهرس والسجلات وسجل أرقام الكتب ينكتبون من جديد
+  /// بالرقم الجديد. وتواريخ الكتب (اختياري): الي سنتها القديمة تصير الجديدة.
+  Future<void> _editYear(ArchiveYear y) async {
+    final c = _ctx!;
+    final s = c.store;
+    final ctl = TextEditingController(text: '${y.year}');
+    final count = s.docs.where((d) => !d.isDeleted && s.yearOf(s.sectionOf(s.folderOf(d))).id == y.id).length;
+    var dates = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('تعديل سنة ${y.year}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(
+                key: const Key('archive_year_edit_field'),
+                controller: ctl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'السنة الصحيحة'),
+              ),
+              const SizedBox(height: 12),
+              Text('مجلد السنة وكل أقسامها وأضابيرها وصورها ينتقل للرقم الجديد، والفهرس والسجلات ينكتبون من جديد.',
+                  style: Theme.of(ctx).textTheme.bodySmall),
+              if (count > 0)
+                CheckboxListTile(
+                  key: const Key('archive_year_edit_dates'),
+                  contentPadding: EdgeInsets.zero,
+                  value: dates,
+                  onChanged: (v) => set(() => dates = v ?? false),
+                  title: const Text('غيّر سنة تواريخ الكتب هم'),
+                  subtitle: Text('$count كتاب: بس الي تاريخه بسنة ${y.year}. خليها مطفية إذا التواريخ صحيحة.'),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            FilledButton(key: const Key('archive_year_edit_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('تعديل')),
+          ],
+        ),
+      ),
+    );
+    final nv = int.tryParse(westernDigits(ctl.text.trim()));
+    if (ok != true || nv == null || nv == y.year || !mounted) return;
+    final sep = Platform.pathSeparator;
+    // أسماء ملفات الفهرس القديمة (بالرقم القديم): تنمسح بعد النقل وينكتب الجديد
+    final oldIdx = [for (final g in [null, ...ArchiveStore.grades]) indexPath(y, grade: g).split(sep).last];
+    final old = y.year;
+    if (s.years.any((o) => o.id != y.id && o.year == nv)) {
+      _snack('سنة $nv موجودة');
+      return;
+    }
+    // runWithProgress يبين الخطأ إذا صار (والبيانات ما تنحفظ نص)
+    final n = await runWithProgress(context, 'يعدّل السنة وينقل مجلدها…', () async {
+      final n = await s.renameYear(y, nv, docDates: dates);
+      for (final name in oldIdx) {
+        final f = File('${s.root.path}$sep${y.year}$sep$name');
+        if (await f.exists()) await f.delete();
+      }
+      // السجلات وسجل أرقام الكتب والفهرس بالرقم الجديد
+      await c.commit(registers: s.foldersOfYear(y.id));
+      await writeIndex(s, y);
+      return n;
+    });
+    if (!mounted) return;
+    setState(() {});
+    if (n != null) _snack('صارت سنة $old ← ${y.year}: انتقل مجلدها وانكتب الفهرس والسجلات من جديد${n > 0 ? ' • تبدّل $n تاريخ' : ''}');
+  }
+
   Future<void> _addSection() async {
     final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم');
     if (v == null || v.isEmpty) return;
@@ -750,6 +821,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         onSelected: (v) {
           if (v == '__add__') {
             _addYear();
+          } else if (v == '__edit__') {
+            if (year != null) _editYear(year);
           } else {
             setState(() => _yearId = v);
           }
@@ -768,6 +841,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               ]),
             ),
           const PopupMenuDivider(),
+          if (year != null)
+            PopupMenuItem<String>(
+              key: const Key('archive_year_edit'),
+              value: '__edit__',
+              child: Row(children: [const Icon(Icons.edit_calendar_rounded, size: 20), const SizedBox(width: 10), Text('تعديل سنة ${year.year}')]),
+            ),
           const PopupMenuItem<String>(
             key: Key('archive_add_year'),
             value: '__add__',
