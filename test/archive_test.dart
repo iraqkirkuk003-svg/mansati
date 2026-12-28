@@ -509,7 +509,8 @@ void main() {
     expect(xml, contains('لعام (2026)'));
 
     final files = await writeIndex(s, y);
-    expect(files.single.path, endsWith('فهرس الأضابير 2026.docx'));
+    expect(files.single.path, endsWith('2026${Platform.pathSeparator}الادارة${Platform.pathSeparator}فهرس أضابير الادارة 2026.docx'), reason: 'فهرس القسم بمجلده');
+    expect(File('${s.root.path}${Platform.pathSeparator}2026${Platform.pathSeparator}فهرس الأضابير 2026.docx').existsSync(), isFalse, reason: 'ماكو فهرس بمجلد السنة');
   });
 
   test('التعلم من ملف معبّى: سجل ترحيل يعلّم الوحدات واسم وحدتي، وفهرس يضيف الاضابير لسنته', () async {

@@ -255,10 +255,15 @@ Uint8List finishDocxRegister(Uint8List bytes,
 String folderTitle(String name, String number) => stripNumberFromName(name, number);
 
 /// سطر الوحدة بالنموذج: «اسم وحدتي  (القسم)» (القسم إذا كل الاضابير بنفس القسم).
-String unitLineOf(ArchiveStore s, Iterable<ArchiveFolder> folders) {
-  final unit = (folders.isEmpty ? s.ownUnit : s.ownUnitFor(folders.first)).trim();
+String unitLineOf(ArchiveStore s, Iterable<ArchiveFolder> folders, {ArchiveSection? section}) {
+  final unit = (folders.isNotEmpty
+          ? s.ownUnitFor(folders.first)
+          : section != null
+              ? s.ownUnitOfYear(s.years.firstWhere((y) => y.id == section.yearId).year)
+              : s.ownUnit)
+      .trim();
   if (unit.isEmpty) return '';
-  final secs = {for (final f in folders) s.sectionOf(f).name.trim()}..remove('');
+  final secs = section != null ? {section.name.trim()} : ({for (final f in folders) s.sectionOf(f).name.trim()}..remove(''));
   return secs.length == 1 ? '$unit  (${secs.single})' : unit;
 }
 

@@ -106,7 +106,10 @@ void main() {
     final a16 = s.years.firstWhere((y) => y.year == 2016);
     expect({for (final f in s.foldersOfYear(a16.id)) numberKey(f.number)}, {numberKey('1/47'), numberKey('1/45')}, reason: 'المؤتمرات من الفهرس');
     expect(indexTemplates(s).containsKey('y2016'), isTrue, reason: 'فهرس ٢٠١٦ صار نموذج سنته');
-    expect(File('${s.root.path}$sep${indexPath(a16)}').existsSync(), isTrue);
+    for (final sec in s.sectionsOf(a16.id)) {
+      expect(File('${s.root.path}$sep${sectionIndexPath(a16, sec)}').existsSync(), isTrue, reason: 'فهرس قسم ${sec.name} بمجلده');
+    }
+    expect(File('${s.root.path}$sep${indexPath(a16)}').existsSync(), isFalse, reason: 'ماكو فهرس بمجلد السنة');
     // سجل الإجازات انكتب بالمكان الصحيح وبيه الثلاث كتب
     final reg = File('${s.root.path}$sep${registerPath(s, ijaza)}');
     expect(reg.existsSync(), isTrue);

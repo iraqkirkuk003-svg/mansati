@@ -1,13 +1,17 @@
 @Timeout(Duration(minutes: 15))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:nexa/core/archive/archive_cover.dart' show coverPrefix;
+import 'package:nexa/core/archive/archive_cover.dart' show coverName, coverPrefix;
+import 'package:nexa/core/archive/archive_excel.dart' show folderTitle, sectionBookPath;
+import 'package:nexa/core/archive/archive_index.dart' show sectionIndexPath;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/archive_transfer.dart' show archiveFolderName;
@@ -219,6 +223,49 @@ void main() {
           expect(rows[i], contains(ok[i].subject), reason: '$step: سجل ${f.name} صف ${i + 1}');
           expect(rows[i], contains(westernDigits(ok[i].number)), reason: '$step: سجل ${f.name} صف ${i + 1} الرقم');
         }
+      }
+      // الشكل بالضبط (طلب عباس): السنة ← مجلدات الأقسام بس؛ القسم ← سجل أرقام الصادرة + الواردة + فهرس أضابير القسم
+      // + مجلدات أضابيره؛ الاضبارة ← نموذج الترحيل + الواجهة (وورد) + مجلدات الكتب المصورة (مو zip)
+      for (final y in s.years) {
+        final yd = Directory('${s.root.path}$sep${y.year}');
+        if (!yd.existsSync()) continue;
+        final secNames = {for (final sec in s.sectionsOf(y.id)) safeName(sec.name)};
+        for (final e in yd.listSync()) {
+          final n = e.path.split(sep).last;
+          expect(e is Directory && secNames.contains(n), isTrue, reason: '$step: «$n» ما لازم يكون بمجلد السنة ${y.year}');
+        }
+        for (final sec in s.sectionsOf(y.id)) {
+          final sd = Directory('${yd.path}$sep${safeName(sec.name)}');
+          if (!sd.existsSync()) continue;
+          final files = {for (final e in sd.listSync().whereType<File>()) e.path.split(sep).last};
+          final wantFiles = {
+            for (final k in DocKind.values) sectionBookPath(s, sec, k).split(sep).last,
+            sectionIndexPath(y, sec).split(sep).last,
+          };
+          expect(files, wantFiles, reason: '$step: ملفات قسم ${sec.name}');
+          final dirs = {for (final e in sd.listSync().whereType<Directory>()) e.path.split(sep).last};
+          expect(dirs, {for (final f in s.folders.where((f) => f.sectionId == sec.id)) s.folderPath(f).split(sep).last}, reason: '$step: أضابير قسم ${sec.name}');
+          // فهرس القسم بيه أضابيره بس (منعزل عن القسم الثاني)
+          final x = ZipDecoder().decodeBytes(File('${sd.path}$sep${sectionIndexPath(y, sec).split(sep).last}').readAsBytesSync());
+          final words = RegExp(r'<w:t(?: [^>]*)?>([^<]*)</w:t>').allMatches(utf8.decode(x.findFile('word/document.xml')!.content as List<int>)).map((m) => m[1]!).join(' ');
+          final mine = {for (final f in s.folders.where((f) => f.sectionId == sec.id)) folderTitle(f.name, f.number)};
+          for (final f in s.foldersOfYear(y.id)) {
+            final t = folderTitle(f.name, f.number);
+            if (f.sectionId == sec.id) {
+              expect(words, contains(t), reason: '$step: فهرس ${sec.name} بيه «$t»');
+            } else if (!mine.any((m) => m.contains(t) || t.contains(m))) {
+              expect(words, isNot(contains(t)), reason: '$step: فهرس ${sec.name} ما بيه «$t» (من قسم ثاني)');
+            }
+          }
+        }
+      }
+      for (final f in s.folders) {
+        final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
+        final files = {for (final e in dir.listSync().whereType<File>()) e.path.split(sep).last};
+        expect(files.where((n) => n.startsWith(coverPrefix)).toList(), [coverName(f)], reason: '$step: واجهة ${f.name} وورد بمجلدها');
+        expect(files.where((n) => n.endsWith('.zip')), isEmpty, reason: '$step: ماكو zip بـ ${f.name}');
+        expect(files.where((n) => n.startsWith('اضبارة ')).isNotEmpty, isTrue, reason: '$step: نموذج ترحيل ${f.name}');
+        expect(files.every((n) => n.startsWith('اضبارة ') || n.startsWith(coverPrefix)), isTrue, reason: '$step: ملفات ${f.name}: $files');
       }
       // سجل أرقام الكتب: كل مرحّل مرة وحدة، والباقي ما موجود
       for (final d in s.docs) {

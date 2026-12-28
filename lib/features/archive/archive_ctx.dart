@@ -256,13 +256,13 @@ class ArchiveCtx {
       for (final f in s.folders)
         if (restored.any((r) => r.startsWith('${s.folderPath(f)}$sep'))) f,
     };
-    if (s.extra['registersAll'] != 4) {
+    if (s.extra['registersAll'] != 5) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 4; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة
+        s.extra['registersAll'] = 5; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
         await s.save();
       } catch (_) {}
     } else if (fixed.isNotEmpty || touched.isNotEmpty) {
@@ -397,7 +397,14 @@ class ArchiveCtx {
         unwritten['sec:${sec.id}'] = 'سجل أرقام الكتب لقسم «${sec.name}»: ${_why(e)}';
       }
     }
-    // فهرس الأضابير السنوي ينحدّث وياها
+    // قسم ناقصه فهرس أضابيره بمجلده (قسم جديد، أو أرشيف من الإصدار القبله: الفهرس جان بمجلد السنة)
+    for (final sec in store.sections) {
+      try {
+        final yr = store.years.firstWhere((x) => x.id == sec.yearId);
+        if (!File('${store.root.path}$sep${sectionIndexPath(yr, sec)}').existsSync()) years.add(yr.id);
+      } catch (_) {}
+    }
+    // فهرس أضابير كل قسم ينحدّث وياها
     for (final y in years) {
       final yr = store.years.where((x) => x.id == y).firstOrNull;
       if (yr == null) continue;

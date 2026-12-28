@@ -250,7 +250,7 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
         ],
       ),
       FormGroup(
-        title: 'نموذج فهرس الأضابير (لكل سنة)',
+        title: 'نموذج فهرس الأضابير (لكل قسم)',
         icon: Icons.format_list_numbered_rtl_rounded,
         subtitle: 'يملي لكل اضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وبالآخر المجموع.',
         children: [

@@ -35,8 +35,9 @@ int compareFolderNumbers(String a, String b) {
 }
 
 /// صفوف الفهرس لسنة. [grade] = فهرس صنف واحد بس (null = كل الأصناف).
-List<IndexRow> indexRows(ArchiveStore s, ArchiveYear year, {String? grade}) {
-  final folders = s.foldersOfYear(year.id).toList()..sort((a, b) => compareFolderNumbers(a.number, b.number));
+List<IndexRow> indexRows(ArchiveStore s, ArchiveYear year, {String? grade, ArchiveSection? section}) {
+  final folders = s.foldersOfYear(year.id).where((f) => section == null || f.sectionId == section.id).toList()
+    ..sort((a, b) => compareFolderNumbers(a.number, b.number));
   final rows = <IndexRow>[];
   for (final f in folders) {
     final by = <String, int>{for (final g in ArchiveStore.grades) g: 0};
@@ -79,7 +80,7 @@ Future<void> attachIndexTemplate(ArchiveStore s, String scope, String name, Uint
 String _e(String v) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /// فهرس افتراضي (لحد ما يضيف المستخدم نموذجه): نفس الأعمدة، عناوين مدموجة، من اليمين لليسار.
-Uint8List defaultIndexDocx(ArchiveStore s, ArchiveYear year, List<IndexRow> rows, {String? grade}) {
+Uint8List defaultIndexDocx(ArchiveStore s, ArchiveYear year, List<IndexRow> rows, {String? grade, ArchiveSection? section}) {
   String run(String t, {bool bold = false, int size = 24}) =>
       '<w:r><w:rPr>${bold ? '<w:b/><w:bCs/>' : ''}<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>'
       '<w:sz w:val="$size"/><w:szCs w:val="$size"/><w:rtl/></w:rPr><w:t xml:space="preserve">${_e(t)}</w:t></w:r>';
@@ -94,6 +95,7 @@ Uint8List defaultIndexDocx(ArchiveStore s, ArchiveYear year, List<IndexRow> rows
   if (unit.isNotEmpty) b.write(para('الوحدة : $unit', bold: true));
   final form = formationOf(s).trim();
   if (form.isNotEmpty) b.write(para('التشكيل: $form', bold: true));
+  if (section != null) b.write(para('القسم : ${section.name}', bold: true));
   b.write(para('فهرس الأضابير${grade == null ? '' : ' للصنف ($grade)'} لعام (${year.year})', bold: true, center: true, size: 28));
   b.write('<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="5000" w:type="pct"/><w:jc w:val="center"/><w:tblBorders>'
       '${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((x) => '<w:$x w:val="single" w:sz="6" w:space="0" w:color="000000"/>').join()}'
@@ -320,32 +322,66 @@ int blankSignatureLines(Iterable<XmlElement> boxes) {
 int blankSignatureBoxes(XmlDocument doc) => blankSignatureLines(descendantsNamed(doc, 'txbxContent'));
 
 /// مسار فهرس السنة: بمجلد السنة نفسه.
+/// فهرس السنة كلها بمجلد السنة (الإصدارات القبلها): ينشال وحده، والفهرس صار لكل قسم بمجلده.
 String indexPath(ArchiveYear y, {String? grade}) =>
     '${y.year}${Platform.pathSeparator}${safeName('فهرس الأضابير ${y.year}${grade == null ? '' : ' - صنف $grade'}')}.docx';
 
-/// يكتب فهرس السنة العام، وفهرس لكل صنف إله نموذج خاص. يرجع الملفات.
+/// بداية اسم فهرس القسم بمجلده.
+const sectionIndexPrefix = 'فهرس أضابير ';
+
+/// فهرس أضابير القسم بمجلد القسم: «2026/الإدارة/فهرس أضابير الإدارة 2026.docx» (طلب عباس 28 ديسمبر 2026).
+String sectionIndexPath(ArchiveYear y, ArchiveSection sec, {String? grade}) =>
+    '${y.year}${Platform.pathSeparator}${safeName(sec.name)}${Platform.pathSeparator}'
+    '${safeName('$sectionIndexPrefix${sec.name} ${y.year}${grade == null ? '' : ' - صنف $grade'}')}.docx';
+
+/// يكتب فهرس أضابير كل قسم بالسنة بمجلده (العام، وفهرس لكل صنف إله نموذج خاص). يرجع الملفات.
+/// فهرس السنة القديم بمجلد السنة، وفهرس قسم باسم قديم، ينشالون.
 Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
   final sep = Platform.pathSeparator;
   final tpls = indexTemplates(s);
   final out = <File>[];
-  for (final scope in ['all', ...ArchiveStore.grades.where(tpls.containsKey)]) {
-    final grade = scope == 'all' ? null : scope;
-    final rows = indexRows(s, y, grade: grade);
-    Uint8List? bytes;
-    // فهرس السنة الخاص (من ملفها القديم) يغلب على العام
-    final own = scope == 'all' ? tpls['y${y.year}'] : null;
-    final t = own != null && await File('${s.root.path}$sep$own').exists() ? own : tpls[scope];
-    if (t != null && await File('${s.root.path}$sep$t').exists()) {
-      try {
-        bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows,
-            unit: unitLineOf(s, rows.map((r) => r.folder)), formation: formationOf(s));
-      } catch (_) {}
+  final secs = s.sectionsOf(y.id).toList();
+  for (final sec in secs) {
+    for (final scope in ['all', ...ArchiveStore.grades.where(tpls.containsKey)]) {
+      final grade = scope == 'all' ? null : scope;
+      final rows = indexRows(s, y, grade: grade, section: sec);
+      Uint8List? bytes;
+      // فهرس السنة الخاص (من ملفها القديم) يغلب على العام
+      final own = scope == 'all' ? tpls['y${y.year}'] : null;
+      final t = own != null && await File('${s.root.path}$sep$own').exists() ? own : tpls[scope];
+      if (t != null && await File('${s.root.path}$sep$t').exists()) {
+        try {
+          bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows,
+              unit: unitLineOf(s, rows.map((r) => r.folder), section: sec), formation: formationOf(s));
+        } catch (_) {}
+      }
+      bytes ??= defaultIndexDocx(s, y, rows, grade: grade, section: sec);
+      final f = File('${s.root.path}$sep${sectionIndexPath(y, sec, grade: grade)}');
+      await f.parent.create(recursive: true);
+      await writeFileAtomic(f, bytes);
+      out.add(f);
     }
-    bytes ??= defaultIndexDocx(s, y, rows, grade: grade);
-    final f = File('${s.root.path}$sep${indexPath(y, grade: grade)}');
-    await f.parent.create(recursive: true);
-    await writeFileAtomic(f, bytes);
-    out.add(f);
+  }
+  // القديم: فهرس السنة بمجلد السنة، وفهرس قسم باسم/صنف ما بقى
+  final keep = {for (final f in out) f.path};
+  for (final g in [null, ...ArchiveStore.grades]) {
+    final old = File('${s.root.path}$sep${indexPath(y, grade: g)}');
+    try {
+      if (await old.exists()) await old.delete();
+    } catch (_) {}
+  }
+  for (final sec in secs) {
+    final d = Directory('${s.root.path}$sep${y.year}$sep${safeName(sec.name)}');
+    if (!await d.exists()) continue;
+    await for (final e in d.list(followLinks: false)) {
+      if (e is! File || keep.contains(e.path)) continue;
+      final n = e.uri.pathSegments.last;
+      if (n.startsWith(sectionIndexPrefix) && n.endsWith('.docx')) {
+        try {
+          await e.delete();
+        } catch (_) {}
+      }
+    }
   }
   return out;
 }

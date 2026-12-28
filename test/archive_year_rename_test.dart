@@ -67,7 +67,7 @@ void main() {
       await writeIndex(s, y);
       ArchiveCtx.close();
     });
-    expect(File('$root${sep}2025${sep}فهرس الأضابير 2025.docx').existsSync(), isTrue);
+    expect(File('$root${sep}2025${sep}الإدارة${sep}فهرس أضابير الإدارة 2025.docx').existsSync(), isTrue);
     await t.pumpWidget(const MaterialApp(home: ArchiveScreen()));
     await until(t, () => has(find.byKey(const Key('archive_year_pick'))), 'الأرشيف انفتح');
     // الأحدث تنفتح أول (٢٠٢٧): نختار ٢٠٢٥
@@ -99,8 +99,8 @@ void main() {
     expect(has(find.byKey(const Key('archive_year_2026'))), isTrue);
     await t.runAsync(() async {
       expect(Directory('$root${sep}2025').existsSync(), isFalse, reason: 'مجلد السنة القديم راح');
-      expect(File('$root${sep}2026${sep}فهرس الأضابير 2026.docx').existsSync(), isTrue, reason: 'فهرس جديد');
-      expect(File('$root${sep}2026${sep}فهرس الأضابير 2025.docx').existsSync(), isFalse, reason: 'الفهرس القديم انمسح');
+      expect(File('$root${sep}2026${sep}الإدارة${sep}فهرس أضابير الإدارة 2026.docx').existsSync(), isTrue, reason: 'فهرس جديد');
+      expect(File('$root${sep}2026${sep}الإدارة${sep}فهرس أضابير الإدارة 2025.docx').existsSync(), isFalse, reason: 'الفهرس القديم انمسح');
       final byId = {for (final d in s.docs) d.id: d};
       expect(byId[ids['a']]!.date, '2025/03/04', reason: 'تاريخ الوثيقة ثابت');
       expect(byId[ids['b']]!.date, '2024/12/30', reason: 'تاريخ الوثيقة ثابت');
