@@ -602,7 +602,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _snack('ما لكيت بهذا المجلد سنين بيها ملفات أضابير («اضبارة … رقم») أو فهرس');
       return;
     }
-    final other = TextEditingController(text: 'أضابير أخرى');
+    // الأضابير الي مو بالمرجع: لقسم المرجع إذا قسم واحد (مثل «الإدارة»)، وإلا «الإدارة» إذا موجود
+    final refSecs = folderRefsOf(s).keys.toList();
+    final other = TextEditingController(
+        text: refSecs.length == 1
+            ? refSecs.single
+            : refSecs.firstWhere((k) => arabicKey(k) == arabicKey('الإدارة'), orElse: () => s.sections.any((x) => arabicKey(x.name) == arabicKey('الإدارة')) ? 'الإدارة' : 'أضابير أخرى'));
     final units = unitsOf(plan);
     final own = suggestOwn(s, units);
     final go = await showDialog<bool>(
