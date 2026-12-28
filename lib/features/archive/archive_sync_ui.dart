@@ -11,6 +11,7 @@ import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../transfer/transfer_screen.dart' show TransferScreen, receiveFolder;
+import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 
 /// مزامنة الأرشيف: إرسال للجهاز الثاني بالواي فاي، دمج حزمة مستلمة، ورفع/دمج من Google Drive.
@@ -163,6 +164,7 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
         ListTile(key: const Key('sync_file_merge'), leading: const Icon(Icons.merge_rounded), title: const Text('دمج حزمة أرشيف (ملف zip)'),
             onTap: () => Navigator.pop(ctx, 'file')),
         if (drive) ...[
+          _AutoSyncTile(onNow: () => Navigator.pop(ctx, 'now')),
           ListTile(leading: const Icon(Icons.cloud_upload_rounded), title: const Text('رفع نسخة الأرشيف لـ Google Drive'),
               subtitle: const Text('يحتفظ بآخر 10 نسخ'), onTap: () => Navigator.pop(ctx, 'up')),
           ListTile(leading: const Icon(Icons.cloud_download_rounded), title: const Text('دمج من Google Drive'), onTap: () => Navigator.pop(ctx, 'down')),
@@ -180,6 +182,8 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
         return null;
       case 'file':
         return await mergeArchiveFile(c);
+      case 'now':
+        return '${await ArchiveAutoSync.instance.syncNow()}';
       case 'up':
         return await uploadArchiveDrive(c);
       case 'down':
@@ -193,4 +197,62 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
     return friendlyError(e);
   }
   return null;
+}
+
+
+/// مزامنة الأجهزة (Google Drive): مفتاح التلقائي، وزر «زامن هسه».
+class _AutoSyncTile extends StatefulWidget {
+  const _AutoSyncTile({required this.onNow});
+  final VoidCallback onNow;
+  @override
+  State<_AutoSyncTile> createState() => _AutoSyncTileState();
+}
+
+class _AutoSyncTileState extends State<_AutoSyncTile> {
+  bool? _on;
+  DateTime? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      final on = await ArchiveAutoSync.enabled();
+      final last = await ArchiveAutoSync.last();
+      if (mounted) setState(() => (_on, _last) = (on, last));
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _last;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SwitchListTile(
+        key: const Key('sync_auto'),
+        secondary: const Icon(Icons.sync_rounded),
+        title: const Text('مزامنة تلقائية بين الهاتف والحاسبة'),
+        subtitle: const Text('نفس حساب Google بالجهازين: عند الفتح، كل ١٠ دقايق، وعند الخروج'),
+        value: _on ?? false,
+        onChanged: _on == null
+            ? null
+            : (v) async {
+                await ArchiveAutoSync.setEnabled(v);
+                if (v) {
+                  await ArchiveAutoSync.instance.start();
+                } else {
+                  ArchiveAutoSync.instance.stop();
+                }
+                if (mounted) setState(() => _on = v);
+              },
+      ),
+      ListTile(
+        key: const Key('sync_now'),
+        leading: const Icon(Icons.sync_alt_rounded),
+        title: const Text('زامن هسه (يدوي)'),
+        subtitle: Text(l == null
+            ? 'ما صارت مزامنة بعد'
+            : 'آخر مزامنة: ${l.year}/${l.month.toString().padLeft(2, '0')}/${l.day.toString().padLeft(2, '0')} ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}'),
+        onTap: widget.onNow,
+      ),
+    ]);
+  }
 }

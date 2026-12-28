@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -13,6 +14,7 @@ import '../../core/archive/folder_refs.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
 import '../common/pick.dart' show runWithProgress;
+import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
@@ -212,7 +214,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   Future<ArchiveCtx?> _tryOpen(String root) async {
     try {
-      return await ArchiveCtx.open(root);
+      final c = await ArchiveCtx.open(root);
+      // المزامنة التلقائية بين الأجهزة (إذا مشغّلة): هسه وكل ١٠ دقايق
+      unawaited(ArchiveAutoSync.instance.start());
+      return c;
     } catch (e) {
       _snack('تعذّر فتح الأرشيف: ${friendlyError(e)}');
       return null;

@@ -10,6 +10,7 @@ import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
 import 'features/archive/archive_ctx.dart';
+import 'features/archive/archive_auto_sync.dart';
 import 'features/common/device_identity.dart';
 import 'features/common/incoming.dart';
 import 'features/common/task_hub.dart';
@@ -146,6 +147,8 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
       _pausedAt ??= DateTime.now();
       // البرنامج طلع للخلفية (ممكن يتسكر بعدها): نسخة الأرشيف داخل نيكسا تتحدث هسه
       unawaited(ArchiveCtx.current?.mirror.now());
+      // والمزامنة بين الأجهزة ترفع آخر الشغل (إذا مشغّلة)
+      unawaited(ArchiveAutoSync.instance.onPause());
     } else if (s == AppLifecycleState.resumed) {
       final p = _pausedAt;
       _pausedAt = null;

@@ -193,6 +193,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       ..grade = d.grade
       ..gradeText = d.gradeText
       ..inRef = d.inRef
+      ..series = d.series
       ..status = d.status
       ..approvedAt = d.approvedAt
       ..deletedAt = d.deletedAt
@@ -200,6 +201,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     local.doubts
       ..clear()
       ..addAll(d.doubts);
+    local.okDups.addAll(d.okDups);
     // صفحات ناقصة (مرفق انضاف بالجهاز الثاني)
     if (incomingPages.length > local.pages.length) {
       await s.putPages(local, await _temps(incomingPages.sublist(local.pages.length), entry));
