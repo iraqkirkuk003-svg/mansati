@@ -55,7 +55,8 @@ List<String> unitLines(String unit) {
     final lvl = k.startsWith(arabicKey('لواء')) || k.startsWith(arabicKey('اللواء'))
         ? 'l'
         : (k.startsWith(arabicKey('قيادة')) || k.startsWith(arabicKey('فرقة')) || k.startsWith(arabicKey('الفرقة'))) ? 'q' : null;
-    if (lvl != null && parts.last.isNotEmpty && seen.add(lvl) && parts.length < 3) parts.add([]);
+    // مستوى جديد يبدي سطر (أول مرة بس: «قيادة فرقة» سطر واحد، وكلمة بالبداية ما تقسم)
+    if (lvl != null && seen.add(lvl) && parts.last.isNotEmpty && parts.length < 3) parts.add([]);
     parts.last.add(w);
   }
   final lines = [for (final p in parts.reversed) p.join(' ')];
