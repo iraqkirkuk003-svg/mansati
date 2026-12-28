@@ -12,6 +12,7 @@ import '../common/hint.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../ids/scan_editor.dart';
+import 'rotate_editor.dart';
 import '../../core/errors.dart';
 
 class _EraseJob {
@@ -73,6 +74,12 @@ Uint8List _adjust((Uint8List, double, double, int) a) {
   if (a.$4 % 4 != 0) im = img.copyRotate(im, angle: 90 * (a.$4 % 4));
   if (a.$2 != 1 || a.$3 != 1) im = img.adjustColor(im, brightness: a.$2, contrast: a.$3);
   return Uint8List.fromList(img.encodePng(im));
+}
+
+/// معاينة الإضاءة والتباين (تقريب سريع لنفس [img.adjustColor]): التباين حول الرمادي الوسط وبعده الإضاءة.
+List<double> _lightMatrix(double b, double c) {
+  final k = b * c, t = 128 * b * (1 - c);
+  return [k, 0, 0, 0, t, 0, k, 0, 0, t, 0, 0, k, 0, t, 0, 0, 0, 1, 0];
 }
 
 /// الحفظ بنفس نوع الصورة الأصلية (JPG يبقى JPG بجودة عالية حتى ما يكبر حجمه).
@@ -325,7 +332,14 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.rotate_right_rounded),
                       label: const Text('تدوير'),
-                      onPressed: _busy ? null : () => _run(() => compute(_adjust, (im, 1.0, 1.0, 1))),
+                      key: const Key('edit_rotate'),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              // تدوير دقيق: 90 درجة، ميلان بعُشر الدرجة، تعديل تلقائي، شبكة، وقص الزوايا
+                              final out = await Navigator.push<Uint8List>(context, MaterialPageRoute(builder: (_) => RotateEditor(bytes: im)));
+                              if (out != null) _push(out);
+                            },
                     ),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.tune_rounded),
@@ -333,20 +347,50 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                       onPressed: _busy
                           ? null
                           : () async {
+                              // كل مرة تبدي من الصورة الحالية (قبل: القيم السابقة تبقى وتنطبق مرة ثانية فوق الصورة المعدّلة)
+                              _b = 1;
+                              _c = 1;
                               final ok = await showDialog<bool>(
                                 context: context,
                                 builder: (ctx) => StatefulBuilder(
                                   builder: (ctx, setD) => AlertDialog(
                                     title: const Text('الإضاءة والتباين'),
-                                    content: Column(mainAxisSize: MainAxisSize.min, children: [
-                                      Slider(min: 0.5, max: 1.7, value: _b, onChanged: (v) => setD(() => _b = v)),
-                                      Slider(min: 0.5, max: 1.8, value: _c, onChanged: (v) => setD(() => _c = v)),
-                                    ]),
-                                    actions: [FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تطبيق'))],
+                                    content: SizedBox(
+                                      width: 360,
+                                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                        // معاينة فورية قبل التطبيق
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(maxHeight: 220),
+                                          child: ColorFiltered(
+                                            colorFilter: ColorFilter.matrix(_lightMatrix(_b, _c)),
+                                            child: Image.memory(im, key: const Key('light_preview'), fit: BoxFit.contain, cacheWidth: 720, gaplessPlayback: true),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(children: [
+                                          const SizedBox(width: 64, child: Text('الإضاءة')),
+                                          Expanded(child: Slider(key: const Key('light_b'), min: 0.5, max: 1.7, value: _b, onChanged: (v) => setD(() => _b = v))),
+                                          SizedBox(width: 44, child: Text('${(_b * 100).round()}%', textDirection: TextDirection.ltr)),
+                                        ]),
+                                        Row(children: [
+                                          const SizedBox(width: 64, child: Text('التباين')),
+                                          Expanded(child: Slider(key: const Key('light_c'), min: 0.5, max: 1.8, value: _c, onChanged: (v) => setD(() => _c = v))),
+                                          SizedBox(width: 44, child: Text('${(_c * 100).round()}%', textDirection: TextDirection.ltr)),
+                                        ]),
+                                      ]),
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => setD(() {
+                                        _b = 1;
+                                        _c = 1;
+                                      }), child: const Text('إرجاع')),
+                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                                      FilledButton(key: const Key('light_apply'), onPressed: () => Navigator.pop(ctx, true), child: const Text('تطبيق')),
+                                    ],
                                   ),
                                 ),
                               );
-                              if (ok == true) await _run(() => compute(_adjust, (im, _b, _c, 0)));
+                              if (ok == true && (_b != 1 || _c != 1)) await _run(() => compute(_adjust, (im, _b, _c, 0)));
                             },
                     ),
                   ]),
