@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
-import 'package:nexa/core/archive/zip_box.dart';
 import 'helpers/photo_dirs.dart';
 
 /// محاكاة إطفاء الجهاز بنص الحفظ: ٣٠٠ عملية عشوائية (إضافة، اعتماد، رقم، صنف، نوع، نقل، حذف/استرجاع،

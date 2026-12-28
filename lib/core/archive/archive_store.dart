@@ -698,10 +698,22 @@ class ArchiveStore {
       };
 
   Future<void> ensurePhotoDirs(ArchiveFolder f) async {
-    for (final z in photoDirsOf(f)) {
+    final want = photoDirsOf(f);
+    for (final z in want) {
       final d = dir(z);
       if (!await d.exists()) await d.create(recursive: true);
     }
+    // مجلد كتب صنف/نوع ما بقى إله كتاب ولا نموذج (الكتاب انتقل، تغيّر صنفه، أو انحذف) وهو فارغ: ينشال
+    try {
+      final fd = dir(folderPath(f));
+      final keep = {for (final z in want) dir(z).path};
+      await for (final e in fd.list(followLinks: false)) {
+        if (e is! Directory || keep.contains(e.path)) continue;
+        if (!photosDirPattern.hasMatch(e.uri.pathSegments.where((x) => x.isNotEmpty).last)) continue;
+        if (await e.list(recursive: true).any((x) => x is File)) continue;
+        await e.delete(recursive: true);
+      }
+    } catch (_) {}
   }
 
   /// ملف الصورة للعرض والقراءة: الصورة المفتوحة مباشرة، والي داخل zip تنفتح بنسخة مؤقتة.

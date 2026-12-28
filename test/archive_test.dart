@@ -10,7 +10,6 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/reader.dart';
-import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/core/ooxml/package.dart' show descendantsNamed;
 import 'package:nexa/core/tables/docx_builder.dart';
 import 'package:nexa/core/tables/table_source.dart';

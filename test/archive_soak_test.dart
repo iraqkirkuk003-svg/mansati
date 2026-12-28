@@ -7,7 +7,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_store.dart';
-import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/photo_dirs.dart';
