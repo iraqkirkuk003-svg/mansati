@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -644,6 +645,23 @@ int learnFromApproved(DigitReader digits, img.Image page, DocLayout layout, Arch
 
 /// نص الصفحة كامل (بدون إنترنت) بحجم معقول حتى القراءة بالهاتف تبقى سريعة.
 Future<String> readPageText(OcrEngine engine, img.Image page) async => (await readPageOcr(engine, page)).text;
+
+/// تجهيز صورة الكتاب للقارئ (فك، تدوير حسب الكاميرا، تصغير، رمادي) ← PNG. شغل ثقيل: ينحسب بخيط
+/// ثاني ([readFileOcr]) حتى الشاشة تبقى سلسة.
+Uint8List? ocrInputPng(Uint8List bytes) {
+  final im = img.decodeImage(bytes);
+  if (im == null) return null;
+  final page = img.bakeOrientation(im);
+  final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;
+  return _png(img.grayscale(img.Image.from(scaled)));
+}
+
+/// قراءة صفحة من ملفها: التجهيز بخيط ثاني، والقراءة بالقارئ.
+Future<OcrResult> readFileOcr(OcrEngine engine, File f) async {
+  final bytes = await f.readAsBytes();
+  final png = await Isolate.run(() => ocrInputPng(bytes));
+  return png == null ? OcrResult('', 0) : engine.recognize(png, psm: 4);
+}
 
 Future<OcrResult> readPageOcr(OcrEngine engine, img.Image page) async {
   final scaled = page.width > 1800 ? img.copyResize(page, width: 1800) : page;

@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 
 import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_excel.dart';
@@ -86,15 +85,15 @@ class _FolderScreenState extends State<FolderScreen> {
           ListTile(
             key: const Key('archive_src_single'),
             leading: const Icon(Icons.description_rounded),
-            title: const Text('كتاب واحد (الأصل فقط)'),
-            subtitle: const Text('صورة أو PDF لكتاب بدون مرفقات'),
+            title: const Text('كتاب (ويه مرفقاته إذا عنده)'),
+            subtitle: const Text('أشّر على صورة الكتاب ومرفقاته مرة وحدة: أول وحدة تختارها هي الأصل ⭐ (تكدر تغيّرها)'),
             onTap: () => Navigator.pop(ctx, 'single'),
           ),
           ListTile(
             key: const Key('archive_src_with_att'),
-            leading: const Icon(Icons.attach_file_rounded),
-            title: const Text('كتاب ويه مرفقاته'),
-            subtitle: const Text('الكتاب ومرفقاته بأي ترتيب: يعرف الأصل ويحفظها بمجلد باسم رقمه'),
+            leading: const Icon(Icons.picture_as_pdf_rounded),
+            title: const Text('كتاب من ملف PDF أو من الملفات'),
+            subtitle: const Text('نفس الشي من مدير الملفات (PDF أو صور): أول ملف الأصل والباقي مرفقات'),
             onTap: () => Navigator.pop(ctx, 'withAtt'),
           ),
           ListTile(
@@ -149,7 +148,9 @@ class _FolderScreenState extends State<FolderScreen> {
       }
       groups.add(files);
     } else {
-      final picked = await pickFilesOf(
+      final picked = src == 'single'
+          ? await pickImagesOf(title: 'اختار الكتاب ومرفقاته')
+          : await pickFilesOf(
         ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
         title: switch (src) {
           'single' => 'اختار الكتاب',
@@ -166,16 +167,25 @@ class _FolderScreenState extends State<FolderScreen> {
         paths.add(t.path);
       }
       if (paths.isEmpty) return;
-      if (src == 'withAtt') {
-        // كتاب ويه مرفقاته: كلشي وثيقة وحدة، وبشاشة التحديد تختار أي صفحة الأصل (⭐)
-        groups.add(await pagesFromFiles(paths));
-      } else {
-        for (final p in paths) {
-          groups.add(await pagesFromFiles([p]));
+      if (src == 'single' || src == 'withAtt') {
+        // كتاب ويه مرفقاته بخطوة وحدة: كلشي وثيقة وحدة، أول وحدة اختارها = الأصل ⭐
+        final pages = await pagesFromFiles(paths);
+        if (pages.length == 1) {
+          await _ingest(kind, [pages], route: true, autoApprove: true);
+          return;
         }
+        if (!mounted) return;
+        final ordered = await Navigator.push<List<List<File>>>(
+            context, MaterialPageRoute(builder: (_) => GroupPagesScreen(groups: [pages], kind: kind, oneDoc: true)));
+        if (ordered == null || ordered.isEmpty) return;
+        await _ingest(kind, ordered, route: true, autoApprove: true, keepOriginal: true);
+        return;
       }
-      // كتاب واحد أو عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
-      if (src == 'single' || src == 'files') {
+      for (final p in paths) {
+        groups.add(await pagesFromFiles([p]));
+      }
+      // عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
+      if (src == 'files') {
         await _ingest(kind, groups, route: true, autoApprove: true);
         return;
       }
@@ -244,10 +254,7 @@ class _FolderScreenState extends State<FolderScreen> {
 
   Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
 
-  Future<OcrResult> _pageOcr(OcrEngine engine, File f) async {
-    final im = img.decodeImage(await f.readAsBytes());
-    return im == null ? OcrResult('', 0) : readPageOcr(engine, img.bakeOrientation(im));
-  }
+  Future<OcrResult> _pageOcr(OcrEngine engine, File f) => readFileOcr(engine, f);
 
   /// كل وثيقة لحالها: تنحفظ، تنقرى حسب الشكل المتعلّم (إذا موجود)، وتبقى «جديدة» لحد الاعتماد.
   /// فشل وحدة ما يوقف الباقي.
@@ -284,6 +291,10 @@ class _FolderScreenState extends State<FolderScreen> {
       BackgroundWork.update((gi - 1) / groups.length, 'كتاب $gi من ${groups.length}');
       if (pages.isEmpty) continue;
       try {
+        // الأصل معروف (صفحة وحدة، أو المستخدم علّم ⭐): القراءة الذكية تبدي هسه بنفس وقت القارئ الداخلي
+        // (بدل ما تنتظره)، فالإضافة أسرع بكثير
+        final known = keepOriginal || pages.length == 1;
+        final aiEarly = known ? c.aiRead(pages.first, kind, widget.folder) : null;
         // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته
         List<String>? texts;
         var conf = 0.0;
@@ -311,7 +322,7 @@ class _FolderScreenState extends State<FolderScreen> {
         added.add(d);
         if (conf < 0 && engine != null) conf = (await _pageOcr(engine, await s.pageFile(d.pages.first))).confidence;
         // التعبئة التلقائية بـ Gemini (أدق بالأرقام العربية وخط اليد)، وبدون نت يرجع للقارئ الداخلي تحت
-        final byAi = await c.aiRead(await s.pageFile(d.pages.first), kind, widget.folder);
+        final byAi = await (aiEarly ?? c.aiRead(await s.pageFile(d.pages.first), kind, widget.folder));
         if (byAi != null) {
           aiCount++;
           await applyRead(s, d, byAi);
@@ -682,6 +693,8 @@ String fieldName(String f) => switch (f) {
       'unit' => 'الوحدة',
       'folder' => 'الاضبارة',
       'grade' => 'الصنف',
+      'inRef' => 'رقم الوارد',
+      'attachments' => 'المرفقات',
       _ => f,
     };
 
@@ -901,9 +914,14 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
   @override
   Widget build(BuildContext context) {
     final groups = groupPages(_pages, _main);
+    final one = widget.oneDoc;
     var docNo = 0, attNo = 0;
     final labels = <String>[];
     for (var i = 0; i < _pages.length; i++) {
+      if (one) {
+        labels.add(i == 0 ? '⭐ الأصل' : 'مرفق $i');
+        continue;
+      }
       if (i == 0 || _main[i]) {
         docNo++;
         attNo = 0;
@@ -914,8 +932,10 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
       }
     }
     return Scaffold(
-      appBar: AppBar(title: Text('${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
+      appBar: AppBar(
+          title: Text(one ? 'كتاب ${widget.kind.label} ويه ${_pages.length - 1} مرفق' : '${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
       body: Column(children: [
+        if (!one)
         Padding(
           padding: const EdgeInsets.all(8),
           child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -943,10 +963,13 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
         if (_reading) const Text('يقرا «المرفقات» من كل كتاب…', style: TextStyle(fontSize: 12)),
         if (_suggest != null)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(_suggest!, style: const TextStyle(fontWeight: FontWeight.w700))),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text('اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها. ⭐ على المرفق = هو الكتاب الأصلي.',
-              style: TextStyle(fontSize: 12)),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+              one
+                  ? 'أول صورة اخترتها هي الأصل ⭐ والباقي مرفقاته (ينحفظون بمجلد باسم رقم الأصل). الأصل غلط؟ اضغط على الصورة الصحيحة وتصير هي الأصل.'
+                  : 'اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها. ⭐ على المرفق = هو الكتاب الأصلي.',
+              style: TextStyle(fontSize: one ? 14 : 12)),
         ),
         Expanded(
           child: GridView.builder(
@@ -958,7 +981,17 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
               final scheme = Theme.of(context).colorScheme;
               return InkWell(
                 key: Key('group_page_$i'),
-                onTap: i == 0 ? null : () => setState(() => _main[i] = !_main[i]),
+                onTap: i == 0
+                    ? null
+                    : () => setState(() {
+                          if (one) {
+                            // الصورة المختارة تصير الأصل (أول وحدة)، والباقي بنفس ترتيبهم
+                            _pages.insert(0, _pages.removeAt(i));
+                            _suggest = null;
+                          } else {
+                            _main[i] = !_main[i];
+                          }
+                        }),
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border.all(color: main ? scheme.primary : scheme.outline, width: main ? 3 : 1),
@@ -969,6 +1002,17 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
                     Expanded(
                       child: Stack(children: [
                         Positioned.fill(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
+                        if (one && i == 0)
+                          Positioned(
+                            top: 4,
+                            left: 4,
+                            child: CircleAvatar(
+                              key: const Key('group_original_badge'),
+                              radius: 16,
+                              backgroundColor: scheme.primary,
+                              child: Icon(Icons.star_rounded, size: 20, color: scheme.onPrimary),
+                            ),
+                          ),
                         if (!main)
                           Positioned(
                             top: 0,
@@ -977,7 +1021,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
                               key: Key('group_make_original_$i'),
                               tooltip: 'هذا الكتاب الأصلي',
                               icon: const Icon(Icons.star_rounded, size: 18),
-                              onPressed: () => setState(() => _makeOriginal(i)),
+                              onPressed: () => setState(() => one ? _pages.insert(0, _pages.removeAt(i)) : _makeOriginal(i)),
                             ),
                           ),
                       ]),
@@ -998,7 +1042,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             child: FilledButton.icon(
               key: const Key('group_ok'),
               icon: const Icon(Icons.check_rounded),
-              label: Text('إضافة ${groups.length} وثيقة'),
+              label: Text(one ? 'حفظ الكتاب ومرفقاته' : 'إضافة ${groups.length} وثيقة'),
               onPressed: _reading ? null : () => Navigator.pop(context, groups),
             ),
           ),
