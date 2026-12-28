@@ -364,7 +364,72 @@ void _saveGradeTemplates(ArchiveStore s, Map<String, TemplateMap> m) =>
 /// والا نموذج الصنف العام، والا النموذج الافتراضي (file فارغ).
 TemplateMap templateFor(ArchiveStore s, ArchiveFolder f, String grade) {
   if (f.template.file.isNotEmpty) return f.template;
+  // نموذج خاص بسنة الاضبارة (لمن تغيّر النموذج للسنين الجاية بس، أو لسنة وحدة) يغلب على العام
+  final y = '${s.yearOf(s.sectionOf(f)).year}';
+  final mine = yearGradeTemplates(s)[y]?[grade];
+  if (mine != null) return mine.file == ArchiveStore.noGradeMark ? f.template : mine;
   return gradeTemplates(s)[grade] ?? f.template;
+}
+
+/// نماذج الترحيل الخاصة بسنة: السنة ← الصنف ← النموذج.
+Map<String, Map<String, TemplateMap>> yearGradeTemplates(ArchiveStore s) => {
+      for (final e in ((s.extra['yearGradeTemplates'] as Map?) ?? {}).entries)
+        '${e.key}': {
+          for (final g in ((e.value as Map?) ?? {}).entries) '${g.key}': TemplateMap.fromJson(Map<String, dynamic>.from(g.value as Map)),
+        },
+    };
+
+void _saveYearGradeTemplates(ArchiveStore s, Map<String, Map<String, TemplateMap>> m) => s.extra['yearGradeTemplates'] = {
+      for (final e in m.entries)
+        if (e.value.isNotEmpty) e.key: {for (final g in e.value.entries) g.key: g.value.toJson()},
+    };
+
+/// وين ينطبق نموذج صنف جديد.
+enum TemplateReach { allYears, oneYear, nextYears }
+
+/// يعتمد نموذج ترحيل لصنف [grade] حسب [reach]، ويرجع الأضابير الي تتغير سجلاتها:
+/// - [TemplateReach.allYears]: كل السنين (والنماذج الخاصة بسنة لهذا الصنف تنشال).
+/// - [TemplateReach.oneYear]: سنة [year] بس (الباقي على نموذجه).
+/// - [TemplateReach.nextYears]: السنين الجاية بس: كل سنة موجودة تبقى على نموذجها الحالي، والجديدة تاخذ هذا.
+Future<List<ArchiveFolder>> attachGradeTemplateFor(ArchiveStore s, String grade, String name, Uint8List bytes, TemplateMap map,
+    {TemplateReach reach = TemplateReach.allYears, int? year}) async {
+  final per = yearGradeTemplates(s);
+  final sep = Platform.pathSeparator;
+  // الخاص بسنة أو بالسنين الجاية: بمجلد إله حتى النموذج القديم (الي تبقى عليه السنين) ما يتبدّل ملفه
+  final dir = switch (reach) {
+    TemplateReach.allYears => 'نماذج${sep}صنف $grade',
+    TemplateReach.oneYear => 'نماذج${sep}صنف $grade${sep}سنة ${year ?? DateTime.now().year}',
+    TemplateReach.nextYears => 'نماذج${sep}صنف $grade${sep}الجديد ${DateTime.now().toIso8601String().substring(0, 10)}',
+  };
+  final rel = await _storeTemplate(s, dir, name, bytes);
+  final m = TemplateMap(file: rel, sheet: map.sheet, headerRow: map.headerRow, cols: {...map.cols});
+  bool inYear(ArchiveFolder f, String y) => '${s.yearOf(s.sectionOf(f)).year}' == y;
+  switch (reach) {
+    case TemplateReach.allYears:
+      for (final y in per.keys) {
+        per[y]!.remove(grade);
+      }
+      _saveYearGradeTemplates(s, per);
+      _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
+      return s.folders.toList();
+    case TemplateReach.oneYear:
+      final y = '${year ?? DateTime.now().year}';
+      (per[y] ??= {})[grade] = m;
+      _saveYearGradeTemplates(s, per);
+      return s.folders.where((f) => inYear(f, y)).toList();
+    case TemplateReach.nextYears:
+      // السنين الموجودة تتثبت على نموذجها الحالي (العام، أو الافتراضي إذا ماكو)، فولا سجل موجود يتغيّر
+      // صنف جديد (ما جان إله نموذج): السنين الموجودة ما ينضاف إلها
+      final old = gradeTemplates(s)[grade] ?? (grade == 'ج' ? TemplateMap() : TemplateMap(file: ArchiveStore.noGradeMark));
+      for (final y in s.years) {
+        final k = '${y.year}';
+        if (per[k]?.containsKey(grade) ?? false) continue;
+        (per[k] ??= {})[grade] = old;
+      }
+      _saveYearGradeTemplates(s, per);
+      _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
+      return <ArchiveFolder>[];
+  }
 }
 
 /// تشطيب سجل إكسل: الصفوف الجديدة تاخذ تنسيق أول صف بيانات بالنموذج (حدود وخط وعرض)،

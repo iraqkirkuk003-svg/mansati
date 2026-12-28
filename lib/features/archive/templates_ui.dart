@@ -52,12 +52,43 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
     await attachTemplate(s, folder!, p.name, bytes, ok);
     changed.add(folder);
   } else {
-    await attachGradeTemplate(s, scope, p.name, bytes, ok);
-    // كل الاضابير: نموذج الصنف الجديد وملفات كتبه المصورة تنسوي بكل وحدة وحدها
-    changed.addAll(s.folders);
+    // وين ينطبق: كل السنين، سنة وحدة، أو السنين الجاية بس (الموجودة تبقى على نموذجها)
+    var reach = TemplateReach.allYears;
+    int? year;
+    var where = 'كل السنين';
+    if (s.years.isNotEmpty) {
+      final years = s.years.map((y) => y.year).toList()..sort((a, b) => b.compareTo(a));
+      if (!context.mounted) return null;
+      final pick = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(title: Text('نموذج صنف $scope الجديد ينطبق على'), children: [
+          SimpleDialogOption(
+              key: const Key('tpl_reach_all'),
+              onPressed: () => Navigator.pop(ctx, 'all'),
+              child: const Text('كل السنين (كل السجلات تنكتب من جديد بيه)')),
+          SimpleDialogOption(
+              key: const Key('tpl_reach_next'),
+              onPressed: () => Navigator.pop(ctx, 'next'),
+              child: const Text('السنين الجاية بس (الموجودة تبقى على نموذجها، ولا سجل يتغير)')),
+          for (final y in years)
+            SimpleDialogOption(key: Key('tpl_reach_year_$y'), onPressed: () => Navigator.pop(ctx, 'y$y'), child: Text('سنة $y بس')),
+        ]),
+      );
+      if (pick == null) return null;
+      if (pick == 'next') {
+        reach = TemplateReach.nextYears;
+        where = 'السنين الجاية (الموجودة على نموذجها)';
+      } else if (pick.startsWith('y')) {
+        reach = TemplateReach.oneYear;
+        year = int.parse(pick.substring(1));
+        where = 'سنة $year';
+      }
+    }
+    changed.addAll(await attachGradeTemplateFor(s, scope, p.name, bytes, ok, reach: reach, year: year));
   }
   await c.commit(registers: changed);
-  return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لكل وثائق صنف $scope. السابق محفوظ.';
+  if (scope != 'folder') await s.save();
+  return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لصنف $scope: $where. السابق محفوظ، وربط الأعمدة اتعلّمه.';
 }
 
 /// نموذج «سجل أرقام الكتب» (إكسل أو وورد) للصادرة أو الواردة: يفهم أعمدته (ويتعلم من تصحيحك)،

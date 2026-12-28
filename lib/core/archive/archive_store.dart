@@ -565,11 +565,22 @@ class ArchiveStore {
   String photosZipOf(ArchiveDoc d) => _sep(folderPath(folderOf(d)), photosZipName(d.kind, d.grade));
 
   /// أصناف الاضبارة الي إلها zip ونموذج: صنف ج دائماً + كل صنف إله نموذج ترحيل + أصناف كتبها.
-  Set<String> gradesOf(ArchiveFolder f) => {
-        'ج',
-        for (final k in ((extra['gradeTemplates'] as Map?) ?? const {}).keys) '$k',
-        for (final d in approvedOf(f)) d.grade.isEmpty ? 'ج' : d.grade,
-      };
+  Set<String> gradesOf(ArchiveFolder f) {
+    // نماذج خاصة بسنة الاضبارة: صنف انضاف إلها بس، أو صنف جديد «للسنين الجاية» (مو إلها: noGradeMark)
+    final mine = (((extra['yearGradeTemplates'] as Map?) ?? const {})['${yearOf(sectionOf(f)).year}'] as Map?) ?? const {};
+    bool off(String g) => mine[g] is Map && (mine[g] as Map)['file'] == noGradeMark;
+    return {
+      'ج',
+      for (final k in ((extra['gradeTemplates'] as Map?) ?? const {}).keys)
+        if (!off('$k')) '$k',
+      for (final k in mine.keys)
+        if (!off('$k')) '$k',
+      for (final d in approvedOf(f)) d.grade.isEmpty ? 'ج' : d.grade,
+    };
+  }
+
+  /// علامة بنماذج السنة: هذا الصنف مو لهاي السنة (انضاف للسنين الجاية بس).
+  static const noGradeMark = '__none__';
 
   /// ملفات zip المطلوبة بالاضبارة (تنسوي فارغة إذا ماكو، حتى تبين للمستخدم من أول يوم).
   Set<String> photoZipsOf(ArchiveFolder f) => {
@@ -1172,6 +1183,12 @@ class ArchiveStore {
       extra['indexTemplates'] = {...it}
         ..['y$newPath'] = it['y$oldPath']
         ..remove('y$oldPath');
+    }
+    final yt = extra['yearGradeTemplates'];
+    if (yt is Map && yt.containsKey(oldPath)) {
+      extra['yearGradeTemplates'] = {...yt}
+        ..[newPath] = yt[oldPath]
+        ..remove(oldPath);
     }
     _log('تعديل سنة', '$oldPath ← $newPath');
   }
