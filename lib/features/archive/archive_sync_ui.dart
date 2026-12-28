@@ -218,7 +218,12 @@ class _AutoSyncTileState extends State<_AutoSyncTile> {
     () async {
       final on = await ArchiveAutoSync.enabled();
       final last = await ArchiveAutoSync.last();
-      if (mounted) setState(() => (_on, _last) = (on, last));
+      if (mounted) {
+        setState(() {
+          _on = on;
+          _last = last;
+        });
+      }
     }();
   }
 
