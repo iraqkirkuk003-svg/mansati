@@ -447,6 +447,8 @@ class _CanvasState extends State<EraseCanvas> {
   final _downs = <int, Offset>{};
   Offset? _firstDown;
   bool _scaled = false;
+  double _baseScale = 1;
+  int _startPointers = 0;
   bool _multi = false; // نزلت أكثر من إصبع بهاللمسة: ما يلوّن لحد ما ترتفع كل الأصابع
   // نسخة محلية من الخطوط: أحداث الإصبع تجي أسرع من إعادة الرسم، فلازم نبني على آخر شي (مو على القديم)
   late List<List<(double, double)>> _local = widget.strokes;
@@ -504,7 +506,15 @@ class _CanvasState extends State<EraseCanvas> {
                   _multi = false;
                 }
                 _downs[e.pointer] = e.localPosition;
-                if (_downs.length > 1) _multi = true;
+                if (_downs.length > 1) {
+                  _multi = true;
+                  if (_painting) {
+                    _painting = false;
+                    final st = _local;
+                    if (st.isNotEmpty && st.last.length < 8) _emit(st.sublist(0, st.length - 1));
+                    setState(() => _cursor = null);
+                  }
+                }
               },
               onPointerUp: (e) {
                 _downs.remove(e.pointer);
@@ -519,24 +529,24 @@ class _CanvasState extends State<EraseCanvas> {
               behavior: HitTestBehavior.opaque,
               onScaleStart: (d) {
                 _scaled = true;
-                _start = widget.zoom.value.clone();
-                _startFocal = d.localFocalPoint;
-                _startScale = _start!.getMaxScaleOnAxis();
-                // بعد إصبعين (حتى لو رفعت واحد) ما يلوّن: يكمل تكبير/تحريك لحد ما ترفع الكل
-                _painting = !widget.move && d.pointerCount == 1 && _downs.length <= 1 && !_multi;
-                if (_painting) {
-                  _emit([
-                    ..._local,
-                    [if (_firstDown != null) norm(_firstDown!), norm(d.localFocalPoint)],
-                  ]);
-                  setState(() => _cursor = d.localFocalPoint);
-                }
+                _start = null; // أساس التكبير ينحسب أول ما ينزل إصبع ثاني (أو بوضع التحريك)
+                _painting = false;
               },
               onScaleUpdate: (d) {
-                if (_painting && d.pointerCount == 1) {
-                  final st = _local;
-                  if (st.isEmpty) return;
-                  _emit([...st.sublist(0, st.length - 1), [...st.last, norm(d.localFocalPoint)]]);
+                final zooming = widget.move || _multi || d.pointerCount > 1 || _downs.length > 1;
+                if (!zooming) {
+                  // إصبع واحد: يلوّن (الخط يبدي من مكان نزول الإصبع)
+                  if (!_painting) {
+                    _painting = true;
+                    _emit([
+                      ..._local,
+                      [if (_firstDown != null) norm(_firstDown!), norm(d.localFocalPoint)],
+                    ]);
+                  } else {
+                    final st = _local;
+                    if (st.isEmpty) return;
+                    _emit([...st.sublist(0, st.length - 1), [...st.last, norm(d.localFocalPoint)]]);
+                  }
                   setState(() => _cursor = d.localFocalPoint);
                   return;
                 }
@@ -544,16 +554,20 @@ class _CanvasState extends State<EraseCanvas> {
                   // نزل إصبع ثاني بنص الخط: الخط القصير ينشال، وهسه تكبير
                   _painting = false;
                   final st = _local;
-                  if (st.isNotEmpty && st.last.length < 6) _emit(st.sublist(0, st.length - 1));
+                  if (st.isNotEmpty && st.last.length < 8) _emit(st.sublist(0, st.length - 1));
+                  setState(() => _cursor = null);
+                }
+                if (_start == null || _startPointers != d.pointerCount) {
+                  // أساس جديد كل ما تغيّر عدد الأصابع (حتى الصورة ما تقفز)
                   _start = widget.zoom.value.clone();
                   _startFocal = d.localFocalPoint;
                   _startScale = _start!.getMaxScaleOnAxis();
-                  setState(() => _cursor = null);
+                  _baseScale = d.scale == 0 ? 1 : d.scale;
+                  _startPointers = d.pointerCount;
                   return;
                 }
-                final st = _start;
-                if (st == null) return;
-                final ns = (_startScale * d.scale).clamp(1.0, 10.0);
+                final st = _start!;
+                final ns = (_startScale * d.scale / _baseScale).clamp(1.0, 10.0);
                 final k = ns / _startScale;
                 // التكبير حول نقطة الإصبعين، والتحريك ويهم
                 final n = Matrix4.identity()
@@ -566,6 +580,7 @@ class _CanvasState extends State<EraseCanvas> {
               onScaleEnd: (_) => setState(() {
                 _painting = false;
                 _cursor = null;
+                _start = null;
               }),
               // ضغطتين ترجع الحجم (بوضع التحريك؛ بالتلوين الضغطة نقطة)
               onDoubleTap: widget.move ? () => setM(Matrix4.identity()) : null,
