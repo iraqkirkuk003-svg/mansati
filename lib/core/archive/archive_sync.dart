@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -31,9 +32,14 @@ String zipPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), '/');
 /// [save] = false لأرشيف جاي من جهاز ثاني (فلاش/هارد): ينقرا مثل ما هو وما يتغير بيه شي.
 Future<Uint8List> exportArchiveZip(ArchiveStore s, {bool save = true}) async {
   if (save) await s.save();
-  final out = Archive();
+  // القراءة والضغط بخيط منفصل: الأرشيف الكبير ما يوقف الشاشة
   final root = s.root.path;
-  await for (final e in s.root.list(recursive: true, followLinks: false)) {
+  return Isolate.run(() => _zipArchiveDir(root));
+}
+
+Future<Uint8List> _zipArchiveDir(String root) async {
+  final out = Archive();
+  await for (final e in Directory(root).list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
     if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;

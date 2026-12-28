@@ -72,9 +72,24 @@ class ArchiveAutoSync {
     _timer = null;
   }
 
-  /// الخروج من البرنامج: يرفع آخر الشغل (إذا التلقائي مشغّل).
+  /// الخروج من البرنامج: يرفع آخر الشغل (إذا التلقائي مشغّل)، بس إذا آخر مزامنة قبل أكثر من ٣ دقايق
+  /// (الطلعة والرجعة السريعة ما ترفع الأرشيف كل مرة).
   Future<void> onPause() async {
-    if (await enabled()) await syncNow(quiet: true);
+    if (!await enabled()) return;
+    final l = await last();
+    if (l != null && DateTime.now().difference(l) < const Duration(minutes: 3)) return;
+    await syncNow(quiet: true);
+  }
+
+  /// أكبر حجم للأرشيف ينرفع تلقائياً (الحزمة تنبني بالذاكرة): الأكبر يتزامن بالنقل اليدوي (هارد، فلاش، واي فاي).
+  static const maxAutoBytes = 700 * 1024 * 1024;
+
+  static Future<int> _archiveBytes(Directory root) async {
+    var n = 0;
+    await for (final e in root.list(recursive: true, followLinks: false)) {
+      if (e is File) n += await e.length();
+    }
+    return n;
   }
 
   /// مزامنة هسه. [quiet]: بدون طلب تسجيل دخول (للتلقائي). مزامنة وحدة بالوقت.
@@ -132,7 +147,10 @@ class ArchiveAutoSync {
       final j = File('${c.store.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
       Future<String> sigNow() async => await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}' : '';
       final mineOld = files.where((f) => f.name == '$prefix$me.zip').toList();
-      if (await sigNow() != p.getString('${_upSigKey}_${c.archiveId}') || mineOld.isEmpty || res.merged > 0) {
+      final changed = await sigNow() != p.getString('${_upSigKey}_${c.archiveId}') || mineOld.isEmpty || res.merged > 0;
+      if (changed && await _archiveBytes(c.store.root) > maxAutoBytes) {
+        res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميگا: ارفعه بالنقل (هارد، فلاش، واي فاي) حتى ما يثقل الجهاز');
+      } else if (changed) {
         // التصدير بالقفل: صورة كاملة للأرشيف (مو نص ملف ينكتب هسه)
         final (bytes, sig) = await c.store.exclusive(() async {
           final b = await exportArchiveZip(c.store);
