@@ -84,6 +84,59 @@ void main() {
     expect(admin.isAdmin, isFalse);
   });
 
+  test('تسجيل الخروج وتغيير كلمة السر: جهاز وحده، كل الأجهزة، والرجوع بالكلمة الصحيحة بس', () async {
+    final be = FakeBackend();
+    var now = DateTime(2026, 12, 28, 10);
+    final admin = License(be, MapStore(), const DeviceInfo(name: 'لابتوب المطور', platform: 'windows', model: 'w', version: '0.3.99'), now: () => now);
+    expect(await admin.adminLogin('dev@example.com', 'سر المطور'), isNull);
+    await admin.setPassword('كلمة أولى 2026', hasher: fast);
+    final a = License(be, MapStore(), info, now: () => now);
+    final b = License(be, MapStore(), const DeviceInfo(name: 'هاتف ثاني', platform: 'android', model: 'm2', version: '0.3.99'), now: () => now);
+    expect(await a.activate('كلمة أولى 2026', verify: verify), isNull);
+    expect(await b.activate('كلمة أولى 2026', verify: verify), isNull);
+    String idOf(License l) => l.deviceId!;
+
+    // خروج جهاز وحده: هو بس يطلب الكلمة، والثاني يكمل
+    await admin.logoutDevice(idOf(a));
+    expect((await admin.listDevices()).firstWhere((d) => d.id == idOf(a)).loggedOut, isTrue);
+    expect(await a.check(), LicenseStatus.needsPassword);
+    expect(await b.check(), LicenseStatus.active);
+    expect(await a.activate('غلط غلط غلط', verify: verify), 'كلمة السر غلط');
+    expect(await a.check(), LicenseStatus.needsPassword, reason: 'الغلط ما يرجعه');
+    expect(await a.activate('كلمة أولى 2026', verify: verify), isNull);
+    expect(await a.check(), LicenseStatus.active);
+    expect((await admin.listDevices()).firstWhere((d) => d.id == idOf(a)).loggedOut, isFalse);
+
+    // خروج كل الأجهزة: جهاز المطور يبقى
+    expect(await admin.logoutAll(), 2);
+    expect(await a.check(), LicenseStatus.needsPassword);
+    expect(await b.check(), LicenseStatus.needsPassword);
+    expect(await admin.check(), LicenseStatus.active);
+    // بعد الخروج المطور يغيّر الكلمة (بدون «من الكل»): الخارجين يحتاجون الجديدة، القديمة ما تشتغل
+    await admin.setPassword('كلمة ثانية 2027', hasher: fast);
+    expect(await a.activate('كلمة أولى 2026', verify: verify), 'كلمة السر غلط');
+    expect(await a.activate('كلمة ثانية 2027', verify: verify), isNull);
+    expect(await a.check(), LicenseStatus.active);
+    expect(await b.check(), LicenseStatus.needsPassword, reason: 'بعده خارج لحد ما يكتب الكلمة');
+    // تغيير الكلمة «من الكل» يحافظ على باقي الإعدادات
+    be.docs['nexa/config'] = {...be.docs['nexa/config']!, 'extra': 'يبقى'};
+    await admin.setPassword('كلمة ثالثة 2028', requireAll: true, hasher: fast);
+    expect(be.docs['nexa/config']!['extra'], 'يبقى');
+    expect(await a.check(), LicenseStatus.needsPassword);
+    expect(await admin.check(), LicenseStatus.active);
+    // جهاز موقوف ما يرجع بتسجيل الخروج ولا بالكلمة
+    await admin.setBlocked(idOf(b), true);
+    expect(await b.check(), LicenseStatus.blocked);
+    expect(await b.activate('كلمة ثالثة 2028', verify: verify), 'المطور أوقف هالجهاز');
+    // بدون نت: الحالة المحفوظة (الخارج يبقى يطلب الكلمة)
+    be.offline = true;
+    expect(await a.check(), LicenseStatus.needsPassword);
+    be.offline = false;
+    now = now.add(const Duration(hours: 1));
+    expect(await a.activate('كلمة ثالثة 2028', verify: verify), isNull);
+    expect(await a.check(), LicenseStatus.active);
+  });
+
   test('قيم Firestore ترجع مثل ما هي', () {
     final t = DateTime.utc(2026, 12, 24, 7, 30);
     final enc = encodeFields({'a': 'نص', 'b': 5, 'c': true, 'd': t, 'e': null});

@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import '../owner_lock.dart';
 import 'backend.dart';
 
@@ -276,8 +278,10 @@ class License {
     final cfg = await backend.get(configPath, s.idToken);
     final ver = ((cfg?['passVer'] as int?) ?? 0) + 1;
     final minVer = requireAll ? ver : ((cfg?['minVer'] as int?) ?? 0);
-    final hash = hasher == null ? pbkdf2Sha256Hex(p, ownerSalt, ownerIterations) : hasher(p);
-    await backend.put(configPath, {'passHash': hash, 'passVer': ver, 'minVer': minVer, 'updated': _now()}, s.idToken);
+    // البصمة (120 ألف دورة) بخيط ثاني: الشاشة ما توقف ثواني
+    final hash = hasher != null ? hasher(p) : await Isolate.run(() => pbkdf2Sha256Hex(p, ownerSalt, ownerIterations));
+    // باقي الإعدادات (لو المطور ضايف شي ثاني) تبقى مثل ما هي
+    await backend.put(configPath, {...?cfg, 'passHash': hash, 'passVer': ver, 'minVer': minVer, 'updated': _now()}, s.idToken);
     final me = deviceId;
     if (me != null) {
       try {
