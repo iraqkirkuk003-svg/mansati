@@ -65,6 +65,10 @@ void main() {
     await tapKey(t, 'archive_dup_keep');
     expect(find.byKey(const Key('archive_series_ask')), findsOneWidget);
     await tapKey(t, 'archive_series_pick_1');
+    // الحفظ (ملف حقيقي) يخلص بالخلفية: ننطيه وقت
+    for (var i = 0; i < 100 && find.textContaining('احتمال تكرار').evaluate().isNotEmpty; i++) {
+      await frames(t, 1);
+    }
     expect(b.series, 'سري');
     expect(c.store.duplicatesOf(b), isEmpty);
     expect(find.textContaining('احتمال تكرار'), findsNothing);
@@ -74,6 +78,9 @@ void main() {
     await frames(t, 8);
     expect(find.textContaining('من نفس الجهة'), findsOneWidget);
     await tapKey(t, 'archive_dup_keep');
+    for (var i = 0; i < 100 && find.textContaining('من نفس الجهة').evaluate().isNotEmpty; i++) {
+      await frames(t, 1);
+    }
     expect(find.byKey(const Key('archive_series_ask')), findsNothing, reason: 'الوارد ما يسأل سلسلة');
     expect(c.store.duplicatesOf(i2), isEmpty);
     final again = await t.runAsync(() => ArchiveStore.open(c.store.root));
