@@ -7,7 +7,6 @@ import 'package:xml/xml.dart';
 
 import '../ooxml/package.dart';
 import 'archive_store.dart';
-import 'zip_box.dart';
 import 'archive_text.dart';
 
 /// «واجهة الاضبارة»: ورقة وورد لكل اضبارة (من نموذج المستخدم) بمجلدها، تنملي وحدها وتتحدّث ويا كل حفظ:
@@ -36,13 +35,42 @@ Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes) a
 
 void detachCoverTemplate(ArchiveStore s) => s.extra.remove('coverTemplate');
 
-/// ملف zip الواجهة بمجلد الاضبارة (بيه ورقة الواجهة بس).
+/// نموذج الواجهة الجاهز (بالبرنامج): ينضاف مرة وحدة إذا ما مضاف نموذج، حتى كل اضبارة إلها واجهة من أول يوم.
+/// ترويسته تنكتب من اسم وحدتي (سطر لكل مستوى). نموذج المستخدم (ويه الشعار) يتبدّل من «النماذج».
+Future<bool> installBuiltinCover(ArchiveStore s, Uint8List bytes) async {
+  if (s.extra['builtinCover'] == 1) return false;
+  if (coverTemplate(s) == null) await attachCoverTemplate(s, 'نموذج واجهة الاضبارة.docx', bytes);
+  s.extra['builtinCover'] = 1;
+  return true;
+}
+
+/// اسم الوحدة الكامل ← أسطر الترويسة من الأكبر للأصغر: «فوج … لواء … قيادة فرقة …» = [قيادة فرقة …، لواء …، فوج …].
+List<String> unitLines(String unit) {
+  final words = unit.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.isEmpty) return const ['', '', ''];
+  final parts = <List<String>>[[]];
+  final seen = <String>{};
+  for (final w in words) {
+    final k = arabicKey(w.replaceAll('ـ', ''));
+    final lvl = k.startsWith(arabicKey('لواء')) || k.startsWith(arabicKey('اللواء'))
+        ? 'l'
+        : (k.startsWith(arabicKey('قيادة')) || k.startsWith(arabicKey('فرقة')) || k.startsWith(arabicKey('الفرقة'))) ? 'q' : null;
+    if (lvl != null && parts.last.isNotEmpty && seen.add(lvl) && parts.length < 3) parts.add([]);
+    parts.last.add(w);
+  }
+  final lines = [for (final p in parts.reversed) p.join(' ')];
+  return [...lines, '', ''].take(3).toList();
+}
+
+/// zip الواجهة بالإصدارات القبلها (v0.3.9x): ينشال وحده، والواجهة صارت ملف وورد عادي مثل السجل.
 const coverZipName = 'واجهة الاضبارة.zip';
 
-String coverZipPath(ArchiveStore s, ArchiveFolder f) => '${s.folderPath(f)}${Platform.pathSeparator}$coverZipName';
+/// بداية اسم ملف الواجهة بمجلد الاضبارة (مثل السجل): «واجهة اضبارة <الاسم> <١-٤٧>.docx».
+const coverPrefix = 'واجهة اضبارة ';
 
-/// اسم ورقة الواجهة داخل الـ zip: رقم الاضبارة (مثل «١-٤٧.docx»).
-String coverEntry(ArchiveFolder f) => '${safeName(indicDigits(plainNumber(f.number).replaceAll('/', '-')))}.docx';
+String coverName(ArchiveFolder f) => '${safeName('$coverPrefix${f.name} ${indicDigits(plainNumber(f.number).replaceAll('/', '-'))}')}.docx';
+
+String coverPath(ArchiveStore s, ArchiveFolder f) => '${s.folderPath(f)}${Platform.pathSeparator}${coverName(f)}';
 
 String _k(String t) => arabicKey(t.replaceAll('ـ', '')).replaceAll(RegExp(r'[\s()]'), '');
 
@@ -88,6 +116,18 @@ Uint8List fillCover(Uint8List tpl,
   final doc = pkg.xml(path);
   if (doc == null) return tpl;
   final total = byGrade.values.fold<int>(0, (a, b) => a + b);
+  // ترويسة النموذج الجاهز: [[وحدة١]]، [[وحدة٢]]، [[وحدة٣]]
+  final heads = unitLines(unit);
+  for (final t in descendantsNamed(doc, 't').toList()) {
+    var v = t.innerText;
+    if (!v.contains('[[وحدة')) continue;
+    for (var i = 0; i < 3; i++) {
+      v = v.replaceAll('[[وحدة${['١', '٢', '٣'][i]}]]', heads[i]);
+    }
+    t.children
+      ..clear()
+      ..add(XmlText(v));
+  }
   String gradeOf(String text) {
     final m = RegExp(r'صن[ـ]*ف\s*\(?\s*([أابج])').firstMatch(text.replaceAll('ـ', ''));
     final g = m?[1];
@@ -131,22 +171,28 @@ Uint8List fillCover(Uint8List tpl,
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
 }
 
-/// يكتب واجهة الاضبارة داخل zip الواجهة بمجلدها (إذا موجود نموذج). الورقة القديمة (باسم/رقم سابق)
-/// تنشال، وإذا الورقة ما تغيّرت ما ينكتب شي. بدون نموذج: zip الواجهة ينشال.
+/// يكتب واجهة الاضبارة بمجلدها ملف وورد عادي (إذا موجود نموذج)، مثل السجل. الواجهة القديمة (باسم/رقم سابق،
+/// أو zip الإصدار القديم) تنشال، وإذا الورقة ما تغيّرت ما ينكتب شي. بدون نموذج: الواجهة تنشال.
 Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   final sep = Platform.pathSeparator;
   final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
-  final zip = File('${s.root.path}$sep${coverZipPath(s, f)}');
+  final file = File('${s.root.path}$sep${coverPath(s, f)}');
   final rel = coverTemplate(s);
   final tf = rel == null ? null : File('${s.root.path}$sep$rel');
-  if (tf == null || !await tf.exists()) {
-    if (await zip.exists()) {
+  final keep = tf != null && await tf.exists();
+  // القديمة: zip الإصدار القبله، وواجهات بغير اسم (الاضبارة تغيّر اسمها/رقمها)
+  if (await dir.exists()) {
+    await for (final e in dir.list(followLinks: false)) {
+      if (e is! File) continue;
+      final n = e.uri.pathSegments.last;
+      final old = n == coverZipName || (n.startsWith(coverPrefix) && n.endsWith('.docx') && (!keep || e.path != file.path));
+      if (!old) continue;
       try {
-        await zip.delete();
+        await e.delete();
       } catch (_) {}
     }
-    return null;
   }
+  if (!keep) return null;
   final byGrade = <String, int>{};
   for (final d in s.approvedOf(f)) {
     final g = d.grade.isEmpty ? 'ج' : d.grade;
@@ -154,13 +200,14 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   }
   final bytes = fillCover(await tf.readAsBytes(),
       unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
-  final entry = coverEntry(f);
   await dir.create(recursive: true);
-  final names = await zip.exists() ? {for (final e in await ZipBox.list(zip)) e.name} : <String>{};
   // نفس المحتوى (نص الورقة) = ما ينكتب (الضغط يحط وقت بكل مرة فالبايتات تختلف)
-  final same = names.length == 1 && names.contains(entry) && _sameDoc(await ZipBox.read(zip, entry), bytes);
-  if (!same) await ZipBox.update(zip, add: {entry: bytes}, remove: names.difference({entry}));
-  return zip;
+  List<int>? now;
+  try {
+    if (await file.exists()) now = await file.readAsBytes();
+  } catch (_) {}
+  if (!_sameDoc(now, bytes)) await writeFileAtomic(file, bytes);
+  return file;
 }
 
 bool _sameDoc(List<int>? a, List<int> b) {

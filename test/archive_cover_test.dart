@@ -62,13 +62,19 @@ void main() {
     s.approve(b);
     // بدون نموذج: ماكو واجهة
     await writeRegisters(s, f);
-    final zip = File('${s.root.path}$sep${coverZipPath(s, f)}');
-    expect(zip.existsSync(), isFalse);
+    final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
+    List<String> covers() => [for (final e in dir.listSync().whereType<File>()) e.uri.pathSegments.last].where((n) => n.startsWith(coverPrefix) || n.endsWith('.zip')).toList();
+    expect(covers(), isEmpty);
+    // zip الواجهة من الإصدار القديم: ينشال بأول كتابة
+    final oldZip = File('${dir.path}$sep$coverZipName');
+    await ZipBox.createEmpty(oldZip);
+    await ZipBox.update(oldZip, add: {'١-٤٧.docx': coverDocx()});
     await attachCoverTemplate(s, 'واجهة.docx', coverDocx());
     await writeRegisters(s, f);
-    expect(zip.existsSync(), isTrue, reason: 'zip الواجهة بمجلد الاضبارة');
-    expect([for (final e in await ZipBox.list(zip)) e.name], [coverEntry(f)]);
-    final t = textOf((await ZipBox.read(zip, coverEntry(f)))!);
+    final file = File('${s.root.path}$sep${coverPath(s, f)}');
+    expect(covers(), [coverName(f)], reason: 'الواجهة ملف وورد عادي بمجلد الاضبارة (مو zip)، والـ zip القديم انشال');
+    expect(coverName(f), 'واجهة اضبارة التعاميم ١-٤٧.docx', reason: 'مثل اسم السجل');
+    final t = textOf(file.readAsBytesSync());
     expect(t, contains('ترويسة ثابتة'), reason: 'الباقي ما يتغير');
     expect(t, contains('اســـم الـــدائرة : الفوج التجريبي'));
     expect(t, contains('القـســـم : الإدارة'));
@@ -82,20 +88,65 @@ void main() {
     // تغيير اسم الاضبارة: الواجهة القديمة تنشال والجديدة تنكتب
     await s.renameFolder(f, 'التعاميم العامة', '1/48');
     await writeRegisters(s, f);
-    final z2 = File('${s.root.path}$sep${coverZipPath(s, f)}');
-    expect([for (final e in await ZipBox.list(z2)) e.name], [coverEntry(f)], reason: 'الورقة القديمة انشالت');
-    expect(textOf((await ZipBox.read(z2, coverEntry(f)))!), contains('رقــم الاضبــارة : 1/48'));
+    final f2 = File('${s.root.path}$sep${coverPath(s, f)}');
+    final dir2 = Directory('${s.root.path}$sep${s.folderPath(f)}');
+    expect([for (final e in dir2.listSync().whereType<File>()) e.uri.pathSegments.last].where((n) => n.startsWith(coverPrefix)).toList(), [coverName(f)], reason: 'القديمة انشالت');
+    expect(textOf(f2.readAsBytesSync()), contains('رقــم الاضبــارة : 1/48'));
     // نفس الأعداد: ما ينكتب من جديد
-    final before = z2.lastModifiedSync();
+    final before = f2.lastModifiedSync();
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     await writeRegisters(s, f);
-    expect(z2.lastModifiedSync(), before);
-    // النموذج انشال: zip الواجهة ينشال
+    expect(f2.lastModifiedSync(), before);
+    // كتاب جديد: الأعداد تتحدّث
+    final n = await s.addDoc(f, DocKind.incoming, const [], number: '50', date: '2026/03/01', subject: 'جديد', unit: 'جهة');
+    s.approve(n);
+    await writeRegisters(s, f);
+    expect(textOf(f2.readAsBytesSync()), contains('عدد الوثائق صنف(ج): (4)'));
+    // النموذج انشال: الواجهة تنشال
     detachCoverTemplate(s);
     await writeRegisters(s, f);
-    expect(z2.existsSync(), isFalse);
+    expect(f2.existsSync(), isFalse);
     // ملف مو وورد يرفض
     expect(() => attachCoverTemplate(s, 'x.docx', Uint8List.fromList([1, 2, 3])), throwsA(anything));
+  });
+
+  test('أسطر الترويسة من اسم الوحدة: من الأكبر للأصغر', () {
+    expect(unitLines('الفوج التجريبي الثاني لواء التجربة الأول قيادة فرقة التجربة'), ['قيادة فرقة التجربة', 'لواء التجربة الأول', 'الفوج التجريبي الثاني']);
+    expect(unitLines('السرية الأولى اللواء الخامس'), ['اللواء الخامس', 'السرية الأولى', '']);
+    expect(unitLines('مستشفى تجريبي'), ['مستشفى تجريبي', '', '']);
+    expect(unitLines(''), ['', '', '']);
+    expect(unitLines('قيادة فرقة التجربة'), ['قيادة فرقة التجربة', '', ''], reason: 'بالبداية ما ينقسم');
+  });
+
+  test('النموذج الجاهز: ينضاف مرة وحدة، كل اضبارة (حتى الفارغة وبكل الأقسام) إلها واجهة وورد بترويستها، ونموذج المستخدم يبقى', () async {
+    final asset = File('assets/templates/cover.docx').readAsBytesSync();
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('cover_builtin'));
+    s.ownUnit = 'الفوج التجريبي الثاني لواء التجربة الأول قيادة فرقة التجربة';
+    final y = s.addYear(2026);
+    final a = s.addFolder(s.addSection(y.id, 'الإدارة').id, 'التعاميم', '1/47');
+    final b = s.addFolder(s.addSection(y.id, 'الحسابات').id, 'الرواتب', '3/2');
+    final d = await s.addDoc(a, DocKind.outgoing, const [], number: '5', date: '2026/01/02', subject: 'م', unit: '');
+    s.approve(d);
+    expect(await installBuiltinCover(s, asset), isTrue);
+    expect(coverTemplate(s), isNotNull);
+    expect(await installBuiltinCover(s, asset), isFalse, reason: 'مرة وحدة');
+    for (final f in [a, b]) {
+      await writeRegisters(s, f);
+      final file = File('${s.root.path}$sep${coverPath(s, f)}');
+      expect(file.existsSync(), isTrue, reason: 'واجهة ${f.name}');
+      final t = textOf(file.readAsBytesSync());
+      expect(t, contains('قيادة فرقة التجربة'));
+      expect(t, contains('لواء التجربة الأول'));
+      expect(t, contains('الفوج التجريبي الثاني'));
+      expect(t, isNot(contains('[[وحدة')));
+      expect(t, contains(': ${f.number}'));
+    }
+    expect(textOf(File('${s.root.path}$sep${coverPath(s, a)}').readAsBytesSync()), contains('(1)'), reason: 'كتاب صنف ج واحد');
+    // نموذج المستخدم قبل الجاهز: يبقى
+    final s2 = await ArchiveStore.open(Directory.systemTemp.createTempSync('cover_user'));
+    await attachCoverTemplate(s2, 'واجهتي.docx', coverDocx());
+    await installBuiltinCover(s2, asset);
+    expect(coverTemplate(s2), contains('واجهتي'));
   });
 
   test('وحدتي من السجلات القديمة: نفس الوحدة بأكثر من شكل', () async {

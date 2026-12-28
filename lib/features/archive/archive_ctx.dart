@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/ai_reader.dart';
 import '../../core/archive/archive_excel.dart';
+import '../../core/archive/archive_cover.dart' show coverPath, coverTemplate, installBuiltinCover;
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/archive_move.dart' show findExistingArchives;
@@ -235,6 +236,13 @@ class ArchiveCtx {
         await s.save();
       } catch (_) {}
     }
+    // واجهة الاضبارة الجاهزة (وورد): كل اضبارة إلها واجهة بمجلدها، مرة وحدة
+    if (s.extra['builtinCover'] != 1) {
+      try {
+        await installBuiltinCover(s, (await rootBundle.load('assets/templates/cover.docx')).buffer.asUint8List());
+        await s.save();
+      } catch (_) {}
+    }
     // اضبارة رقمها انكتب ويا اسمها: يتصلّح لرقم بس، وسجلها ينكتب من جديد
     final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
@@ -248,13 +256,13 @@ class ArchiveCtx {
       for (final f in s.folders)
         if (restored.any((r) => r.startsWith('${s.folderPath(f)}$sep'))) f,
     };
-    if (s.extra['registersAll'] != 3) {
+    if (s.extra['registersAll'] != 4) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 3; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف
+        s.extra['registersAll'] = 4; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة
         await s.save();
       } catch (_) {}
     } else if (fixed.isNotEmpty || touched.isNotEmpty) {
@@ -363,6 +371,8 @@ class ArchiveCtx {
       }
       try {
         if (store.photoDirsOf(f).any((z) => !Directory('${store.root.path}$sep$z').existsSync())) all.add(f);
+        // الواجهة ناقصة (اضبارة قديمة، انمسحت، أو بعدها zip من الإصدار القبله)
+        if (coverTemplate(store) != null && !File('${store.root.path}$sep${coverPath(store, f)}').existsSync()) all.add(f);
       } catch (_) {}
     }
     // نموذج مفتوح ببرنامج ثاني ما يوقف الباقي: كل الاضابير تنكتب، والي ما انكتب ينعاد بعدين

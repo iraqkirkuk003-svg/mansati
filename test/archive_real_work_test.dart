@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:nexa/core/archive/archive_cover.dart' show coverZipName;
+import 'package:nexa/core/archive/archive_cover.dart' show coverPrefix;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/archive_transfer.dart' show archiveFolderName;
@@ -205,7 +205,7 @@ void main() {
         expect(s.folderPath(f).split(RegExp(r'[\\/]'))[1], safeName(s.sectionOf(f).name), reason: '$step: ${f.name} داخل مجلد قسمه');
         for (final e in dir.listSync()) {
           final name = e.path.split(sep).last;
-          expect((e is File && (name.endsWith('.xlsx') || name.endsWith('.docx') || name == coverZipName)) || (e is Directory && ArchiveStore.photosDirPattern.hasMatch(name)), isTrue,
+          expect((e is File && (name.endsWith('.xlsx') || name.endsWith('.docx') || name.startsWith(coverPrefix))) || (e is Directory && ArchiveStore.photosDirPattern.hasMatch(name)), isTrue,
               reason: '$step: «$name» ما لازم يكون بمجلد الاضبارة ${f.name}');
         }
         for (final kind in DocKind.values) {
