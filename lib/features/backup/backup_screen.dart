@@ -37,8 +37,8 @@ class _BackupScreenState extends State<BackupScreen> {
     if (!mounted) return;
     setState(() {
       _email = mail;
-      _auto = prefs.getBool(kAutoDrive) ?? false;
-      _last = DateTime.tryParse(prefs.getString(kLastDrive) ?? '');
+      _auto = prefs.getBool(autoDriveKey) ?? false;
+      _last = DateTime.tryParse(prefs.getString(lastDriveKey) ?? '');
     });
   }
 
@@ -154,7 +154,7 @@ class _BackupScreenState extends State<BackupScreen> {
 
   Future<void> _toggleAuto(bool v) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(kAutoDrive, v);
+    await prefs.setBool(autoDriveKey, v);
     setState(() => _auto = v);
     if (v) {
       await _run(() async {

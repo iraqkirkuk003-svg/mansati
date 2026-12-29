@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +15,21 @@ const backupSettingsKeys = ['theme_mode', 'theme_warm', 'id_templates_v1', 'pers
 
 const kAutoDrive = 'auto_drive_backup';
 const kLastDrive = 'last_drive_backup';
+
+/// حساب نيكسا الشغّال (ينضبط من AppState.applyAccount): كل حساب نسخه بإسمه، والنسخ التلقائي إله.
+String? backupOwnerUid;
+String backupOwnerLabel = '';
+
+/// مفاتيح النسخ التلقائي لكل حساب لحاله.
+String get autoDriveKey => backupOwnerUid == null ? kAutoDrive : '${kAutoDrive}_$backupOwnerUid';
+String get lastDriveKey => backupOwnerUid == null ? kLastDrive : '${kLastDrive}_$backupOwnerUid';
+
+/// نسخة حساب ثاني: ما تنسترجع بهذا الحساب حتى ما تختلط الملفات.
+class ForeignBackupError implements Exception {
+  const ForeignBackupError();
+  @override
+  String toString() => 'هذي النسخة لحساب ثاني بنيكسا. سجّل دخول بنفس الحساب الي سوّاها حتى تسترجعها.';
+}
 // الأرشيف إله نسخته الخاصة (مجلد «نيكسا - الأرشيف» بالدرايف) لأنه ممكن يكون كبير؛
 // تنرفع تلقائياً مع النسخ اليومي من شاشة الأرشيف، ويدويّاً من زر المزامنة.
 const autoPrefix = 'نيكسا - نسخة تلقائية';
@@ -21,18 +39,21 @@ String backupName({bool auto = false, DateTime? at}) {
   final d = at ?? DateTime.now();
   String two(int x) => x.toString().padLeft(2, '0');
   final p = auto ? autoPrefix : 'نيكسا - نسخة احتياطية';
-  return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}.zip';
+  final who = backupOwnerLabel.replaceAll(RegExp(r'[\\/:*?"<>|@]+'), ' ').trim();
+  return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}${who.isEmpty ? '' : ' - $who'}.zip';
 }
 
 Future<Uint8List> makeBackupZip() async {
   final store = await FileStore.instance();
   final prefs = await SharedPreferences.getInstance();
-  return store.exportZip({for (final k in backupSettingsKeys) k: prefs.get(k)});
+  return store.exportZip({for (final k in backupSettingsKeys) k: prefs.get(k), if (backupOwnerUid != null) 'owner_uid': backupOwnerUid});
 }
 
 /// يسترجع نسخة بدون ما يمسح الموجود. يرجع عدد الملفات المضافة.
 Future<int> restoreBackupZip(Uint8List bytes) async {
   final store = await FileStore.instance();
+  final owner = backupOwner(bytes);
+  if (owner != null && backupOwnerUid != null && owner != backupOwnerUid) throw const ForeignBackupError();
   final (added, settings) = await store.importZip(bytes);
   final prefs = await SharedPreferences.getInstance();
   for (final k in ['id_templates_v1', 'persons_v1']) {
@@ -40,6 +61,19 @@ Future<int> restoreBackupZip(Uint8List bytes) async {
     if (v is String && prefs.getString(k) == null) await prefs.setString(k, v);
   }
   return added;
+}
+
+/// صاحب النسخة (uid) من settings.json، أو null لنسخة قديمة/بدون حساب.
+String? backupOwner(Uint8List bytes) {
+  try {
+    final f = ZipDecoder().decodeBytes(bytes).find('settings.json');
+    if (f == null) return null;
+    final m = jsonDecode(utf8.decode(f.readBytes()!));
+    final o = m is Map ? m['owner_uid'] : null;
+    return o is String && o.isNotEmpty ? o : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// رفع نسخة للدرايف + حذف النسخ التلقائية القديمة (يبقي آخر 10).
@@ -55,7 +89,7 @@ Future<DriveFile> uploadBackup(DriveClient drive, {bool auto = false}) async {
     }
   }
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(kLastDrive, DateTime.now().toIso8601String());
+  await prefs.setString(lastDriveKey, DateTime.now().toIso8601String());
   return f;
 }
 
@@ -64,9 +98,9 @@ Future<bool> autoBackupIfDue() async {
   try {
     if (!GoogleAccount.supported) return false;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(kAutoDrive) != true) return false;
+    if (prefs.getBool(autoDriveKey) != true) return false;
     if (await GoogleAccount.instance.email() == null) return false;
-    final last = DateTime.tryParse(prefs.getString(kLastDrive) ?? '');
+    final last = DateTime.tryParse(prefs.getString(lastDriveKey) ?? '');
     if (last != null && DateTime.now().difference(last) < const Duration(hours: 24)) return false;
     await uploadBackup(GoogleAccount.instance.drive(interactive: false), auto: true);
     return true;

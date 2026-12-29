@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/account/accounts.dart';
+import 'core/cloud/backup_service.dart' show backupOwnerUid, backupOwnerLabel;
 import 'core/cloud/google_account.dart';
 import 'core/license/backend.dart';
 import 'core/license/license.dart';
@@ -55,6 +56,8 @@ class AppState extends ChangeNotifier {
     ArchiveCtx.accountUid = a?.uid;
     ArchiveCtx.accountEmail = a?.email ?? '';
     GoogleAccount.instance.setScope(a?.uid);
+    backupOwnerUid = a?.uid;
+    backupOwnerLabel = a?.label ?? '';
     notifyListeners();
   }
 

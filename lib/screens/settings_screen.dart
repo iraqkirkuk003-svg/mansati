@@ -235,7 +235,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (name == null) return;
     await acc.rename(a.uid, name);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    AppScope.maybeRead(this.context)?.applyAccount(); // اسم النسخ يتبع الاسم الجديد
+    setState(() {});
   }
 
   @override
