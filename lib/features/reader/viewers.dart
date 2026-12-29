@@ -12,8 +12,7 @@ import '../../core/ooxml/spreadsheet.dart';
 import '../../core/ooxml/xlsx_parser.dart';
 import '../../core/text_decode.dart';
 import '../../core/errors.dart';
-import '../../core/pdf/pdf_edit.dart' show singlePage;
-import '../common/output.dart' show printPdfBytes;
+import '../common/output.dart' show printPdfWithChoice;
 import '../pdf_edit/pdf_edit_screen.dart';
 import 'table_view.dart';
 
@@ -38,9 +37,9 @@ class _PdfFileViewState extends State<PdfFileView> {
   Future<void> _printCurrent() async {
     final page = _current;
     try {
-      await pdfrxFlutterInitialize();
-      final one = await singlePage(await File(widget.path).readAsBytes(), page);
-      await printPdfBytes(one, '$_name - صفحة ${page + 1}');
+      final bytes = await File(widget.path).readAsBytes();
+      if (!mounted) return;
+      await printPdfWithChoice(context, bytes, _name, current: page);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
     }
@@ -74,7 +73,7 @@ class _PdfFileViewState extends State<PdfFileView> {
           FloatingActionButton.small(
             heroTag: 'pdf_print_current',
             key: const Key('pdf_print_current'),
-            tooltip: 'طباعة الصفحة الحالية',
+            tooltip: 'طباعة: الصفحة الحالية أو كل الصفحات أو صفحات محددة',
             onPressed: _printCurrent,
             child: const Icon(Icons.print_rounded),
           ),

@@ -894,13 +894,16 @@ void _closeIn(({int doc, List<({int buf, int doc})> arg}) m) {
   }
 }
 
-/// صفحة وحدة كملف PDF مستقل (لطباعة الصفحة الحالية).
-Future<Uint8List> singlePage(Uint8List source, int pageIndex) async {
+/// صفحة واحدة كملف PDF مستقل (لطباعة الصفحة الحالية).
+Future<Uint8List> singlePage(Uint8List source, int pageIndex) => pickPages(source, [pageIndex]);
+
+/// صفحات مختارة (بالترتيب المعطى، تبدأ من 0) كملف PDF مستقل.
+Future<Uint8List> pickPages(Uint8List source, List<int> pages) async {
   final src = await PdfDocument.openData(source, sourceName: 'nexa-page');
   try {
     final out = await PdfDocument.createNew(sourceName: 'nexa-one');
     try {
-      out.pages = [src.pages[pageIndex]];
+      out.pages = [for (final i in pages) src.pages[i]];
       return await out.encodePdf();
     } finally {
       await out.dispose();
@@ -1030,4 +1033,51 @@ List<LayoutCharData> dropInnerZeroWidth(List<LayoutCharData> cs) {
     out.add(c);
   }
   return out;
+}
+
+/// يقرأ مدى الصفحات مثل «1-3، 5» أو «١-٣,٥» (الترقيم يبدأ من 1) ويرجعها تبدأ من 0 بدون تكرار.
+/// يرجع null إذا كان النص غير صحيح أو فيه صفحة خارج [count].
+List<int>? parsePageRange(String text, int count) {
+  const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+  final b = StringBuffer();
+  for (final ch in text.split('')) {
+    final i = ar.indexOf(ch), j = fa.indexOf(ch);
+    b.write(i >= 0 ? '$i' : (j >= 0 ? '$j' : ch));
+  }
+  final parts = b.toString().replaceAll(RegExp(r'\s*[-–—]\s*'), '-').split(RegExp(r'[,،;؛\s]+')).where((x) => x.isNotEmpty).toList();
+  if (parts.isEmpty) return null;
+  final out = <int>[];
+  for (final p in parts) {
+    final m = RegExp(r'^(\d+)(?:\s*[-–—]\s*(\d+))?$').firstMatch(p);
+    if (m == null) return null;
+    final a = int.parse(m.group(1)!), z = int.parse(m.group(2) ?? m.group(1)!);
+    if (a < 1 || z < 1 || a > count || z > count) return null;
+    final step = a <= z ? 1 : -1;
+    for (var k = a; step > 0 ? k <= z : k >= z; k += step) {
+      if (!out.contains(k - 1)) out.add(k - 1);
+    }
+  }
+  return out;
+}
+
+/// نص مخفي غير مقروء: صفحة ممسوحة ضوئياً عليها طبقة نص من التعرف الضوئي (OCR) خاطئة أو بترميز تالف،
+/// مثل «i(Ji.,rrs."ll3lS .IJl». لا يُعرض للتعديل كنص لأن تعديله يخرّب الصفحة.
+bool looksGarbled(String text) {
+  final s = text.trim();
+  if (s.isEmpty) return false;
+  if (s.runes.any((c) => (c >= 0x600 && c <= 0x6FF) || (c >= 0x750 && c <= 0x77F) || (c >= 0xFB50 && c <= 0xFEFF))) return false;
+  if (s.runes.any((c) => c == 0xFFFD)) return true; // رمز الاستبدال: ترميز تالف
+  final chars = s.replaceAll(RegExp(r'\s'), '');
+  if (chars.length < 8) return false;
+  // خطوط نقاط أو رموز بلا حروف (مثل فواصل الجداول) ليست نصاً تالفاً
+  if (RegExp(r'[A-Za-z]').allMatches(chars).length < 4) return false;
+  final symbols = RegExp(r'''[^A-Za-z0-9\u00C0-\u024F]''').allMatches(chars).length;
+  final words = s.split(RegExp(r'\s+')).where((w) => w.length >= 3).toList();
+  // كلمة تخلط حروفاً وأرقاماً ورموزاً (مثل ll3lS أو (4it-) علامة التعرف الخاطئ
+  final mixed = words.where((w) => RegExp(r'[A-Za-z]').hasMatch(w) && RegExp(r'[0-9|\\#+(){}\[\]"]').hasMatch(w)).length;
+  // نسبة كبيرة من الحروف المتشابهة (l و I و |)
+  final confusable = RegExp(r'[lI|1]').allMatches(chars).length;
+  return symbols / chars.length > 0.18 ||
+      (words.isNotEmpty && mixed / words.length >= 0.3) ||
+      confusable / chars.length > 0.3;
 }

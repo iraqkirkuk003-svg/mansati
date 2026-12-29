@@ -275,6 +275,34 @@ class _ScanEditorState extends State<ScanEditor> {
   Uint8List? _result;
   bool _busy = false;
 
+  /// التراجع خطوة خطوة: الإطار ونوع القص والوضوح والإضاءة والتباين والتدوير قبل كل تغيير.
+  final _undo = <({Quad quad, _Crop crop, ScanMode mode, double b, double c, int rot})>[];
+  Quad? _restoreQuad;
+  void _snap() {
+    _undo.add((quad: _quad, crop: _crop, mode: _mode, b: _brightness, c: _contrast, rot: _rotate));
+    if (_undo.length > 50) _undo.removeAt(0);
+  }
+
+  void _undoStep() {
+    if (_undo.isEmpty) return;
+    final s = _undo.removeLast();
+    final rotated = s.rot != _rotate;
+    setState(() {
+      _crop = s.crop;
+      _mode = s.mode;
+      _brightness = s.b;
+      _contrast = s.c;
+      _quad = s.quad;
+      _result = null;
+      if (rotated) {
+        _rotate = s.rot;
+        _restoreQuad = s.quad;
+        _shown = null;
+      }
+    });
+    if (rotated) _load();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -318,7 +346,11 @@ class _ScanEditorState extends State<ScanEditor> {
       auto = d != null;
       _detected = d;
       q = d ?? fullQuad;
-      if (widget.cropModes && d == null) _crop = _Crop.free;
+      if (widget.cropModes && d == null && _restoreQuad == null) _crop = _Crop.free;
+    }
+    if (_restoreQuad != null) {
+      q = _restoreQuad!;
+      _restoreQuad = null;
     }
     if (mounted) {
       setState(() {
@@ -331,6 +363,7 @@ class _ScanEditorState extends State<ScanEditor> {
   }
 
   void _setCrop(_Crop c) {
+    _snap();
     setState(() {
       _crop = c;
       switch (c) {
@@ -397,9 +430,17 @@ class _ScanEditorState extends State<ScanEditor> {
         actions: [
           if (_result == null)
             IconButton(
-              tooltip: 'تدوير',
+              key: const Key('scan_undo'),
+              tooltip: 'تراجع خطوة واحدة',
+              icon: const Icon(Icons.undo_rounded),
+              onPressed: _undo.isEmpty || _shown == null ? null : _undoStep,
+            ),
+          if (_result == null)
+            IconButton(
+              tooltip: 'تدوير الصورة ربع دورة',
               icon: const Icon(Icons.rotate_90_degrees_cw_rounded),
               onPressed: () {
+                _snap();
                 _rotate = (_rotate + 1) % 4;
                 setState(() => _shown = null);
                 _load();
@@ -457,6 +498,7 @@ class _ScanEditorState extends State<ScanEditor> {
                       quad: _quad,
                       lockAspect: _lockN,
                       rect: widget.cropModes && _crop == _Crop.rect,
+                      onStart: _snap,
                       onChanged: (q) => setState(() {
                         _quad = q;
                         // تعديل يدوي بالوضع التلقائي = زوايا حرة
@@ -478,6 +520,7 @@ class _ScanEditorState extends State<ScanEditor> {
                           label: Text(m.label),
                           selected: _mode == m,
                           onSelected: (_) => setState(() {
+                            if (_mode != m) _snap();
                             _mode = m;
                             if (_result != null) _apply();
                           }),
@@ -491,6 +534,7 @@ class _ScanEditorState extends State<ScanEditor> {
                           min: 0.6,
                           max: 1.6,
                           value: _brightness,
+                          onChangeStart: (_) => _snap(),
                           onChanged: (v) => setState(() => _brightness = v),
                           onChangeEnd: (_) => _result != null ? _apply() : null,
                         ),
@@ -503,6 +547,7 @@ class _ScanEditorState extends State<ScanEditor> {
                           min: 0.6,
                           max: 1.8,
                           value: _contrast,
+                          onChangeStart: (_) => _snap(),
                           onChanged: (v) => setState(() => _contrast = v),
                           onChangeEnd: (_) => _result != null ? _apply() : null,
                         ),
@@ -628,6 +673,7 @@ class _CornerEditor extends StatelessWidget {
     required this.ih,
     required this.quad,
     required this.onChanged,
+    this.onStart,
     this.lockAspect,
     this.rect = false,
   });
@@ -635,6 +681,9 @@ class _CornerEditor extends StatelessWidget {
   final double iw, ih;
   final Quad quad;
   final ValueChanged<Quad> onChanged;
+
+  /// بداية سحب (زاوية أو حافة أو الإطار كله): يحفظ خطوة للتراجع.
+  final VoidCallback? onStart;
   final double? lockAspect;
 
   /// مستطيل: الزاوية تسحب ويه الزاويتين الجنبها، وحواف تنسحب، والوسط يحرّك.
@@ -661,6 +710,7 @@ class _CornerEditor extends StatelessWidget {
               height: (toPx(quad[2]).dy - toPx(quad[0]).dy - 44).clamp(0, double.infinity),
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                onPanStart: (_) => onStart?.call(),
                 onPanUpdate: (d) => onChanged(moveQuad(quad, d.delta.dx / w, d.delta.dy / h)),
                 child: const Center(child: Icon(Icons.open_with_rounded, color: Colors.white70)),
               ),
@@ -673,6 +723,7 @@ class _CornerEditor extends StatelessWidget {
                 child: GestureDetector(
                   key: Key('crop_edge_$e'),
                   behavior: HitTestBehavior.opaque,
+                  onPanStart: (_) => onStart?.call(),
                   onPanUpdate: (d) => onChanged(dragRectEdge(quad, e, d.delta.dx / w, d.delta.dy / h)),
                   child: Container(
                     width: 40,
@@ -696,6 +747,7 @@ class _CornerEditor extends StatelessWidget {
               top: toPx(quad[i]).dy - 22,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                onPanStart: (_) => onStart?.call(),
                 onPanUpdate: (d) {
                   final cur = toPx(quad[i]) + d.delta;
                   final np = NPoint(((cur.dx - ox) / w).clamp(0.0, 1.0), ((cur.dy - oy) / h).clamp(0.0, 1.0));

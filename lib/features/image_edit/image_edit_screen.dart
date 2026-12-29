@@ -152,8 +152,8 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   void _push(Uint8List next) {
     setState(() {
       _history.add(_img!);
-      // نحتفظ بآخر 6 خطوات للتراجع بس (كل خطوة صورة كاملة بالذاكرة)
-      if (_history.length > 6) _history.removeAt(0);
+      // نحتفظ بآخر 15 خطوة للتراجع (كل خطوة صورة مضغوطة بالذاكرة)
+      if (_history.length > 15) _history.removeAt(0);
       _img = next;
       _strokes = [];
       _dirty = true;

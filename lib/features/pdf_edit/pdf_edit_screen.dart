@@ -40,6 +40,20 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   PageGeom? _geom;
   List<PdfTextBlock> _blocks = [];
   final _edits = <PdfEdit>[];
+
+  /// التراجع خطوة خطوة: نسخة من التعديلات قبل كل تغيير (حتى تعديل نفس النص مرتين يرجع للتعديل الأول).
+  final _undo = <List<PdfEdit>>[];
+  void _snap() {
+    _undo.add(List.of(_edits));
+    if (_undo.length > 100) _undo.removeAt(0);
+  }
+
+  void _undoStep() => setState(() {
+        if (_undo.isEmpty) return;
+        _edits
+          ..clear()
+          ..addAll(_undo.removeLast());
+      });
   var _mode = _Mode.text;
   Offset? _dragStart, _dragEnd;
   String? _error;
@@ -150,7 +164,23 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
 
   List<PdfEdit> get _pageEdits => _edits.where((e) => e.page == _page).toList();
 
+  /// نص الصفحة الممسوحة ضوئياً (طبقة تعرف ضوئي خاطئة): ما ينعدل كنص.
+  bool get _scanned => _blocks.isNotEmpty && _blocks.every((b) => looksGarbled(b.text));
+
+  Future<void> _explainGarbled() => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.document_scanner_rounded),
+          title: const Text('هذا النص غير قابل للتعديل'),
+          content: const Text(
+              'هذه الصفحة صورة ممسوحة ضوئياً، والنص الظاهر فيها جزء من الصورة. أما النص المخفي المرفق بها فقد استُخرج بالتعرف الضوئي بشكل خاطئ، لذلك يظهر رموزاً غير مفهومة.\n\n'
+              'للتعديل: اختر «مسح» واسحب مربعاً على الكلمة لإزالتها، ثم اختر «نص جديد» واكتب النص الصحيح مكانها.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('فهمت'))],
+        ),
+      );
+
   Future<void> _editBlock(PdfTextBlock b) async {
+    if (looksGarbled(b.text)) return _explainGarbled();
     final prev = _edits.whereType<ReplaceTextEdit>().where((e) => identical(e.block, b)).firstOrNull;
     final res = await _textDialog(
       title: 'تعديل النص',
@@ -160,6 +190,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     );
     if (res == null) return;
     setState(() {
+      _snap();
       _edits.removeWhere((e) => e is ReplaceTextEdit && identical(e.block, b));
       if (res.text != b.text || res.size != b.fontSize || res.color != b.color) {
         _edits.add(ReplaceTextEdit(b, res.text, fontSize: res.size, color: res.color));
@@ -170,7 +201,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   Future<void> _addText(Offset p) async {
     final res = await _textDialog(title: 'نص جديد', text: '', size: 14, color: 0xFF000000);
     if (res == null || res.text.trim().isEmpty) return;
-    setState(() => _edits.add(AddTextEdit(_page, p.dx, p.dy, res.text, fontSize: res.size, color: res.color)));
+    setState(() {
+      _snap();
+      _edits.add(AddTextEdit(_page, p.dx, p.dy, res.text, fontSize: res.size, color: res.color));
+    });
   }
 
   Future<void> _addImage(Offset p) async {
@@ -209,7 +243,10 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     if (width == null) return;
     w = width;
     h = w * decoded.height / decoded.width;
-    setState(() => _edits.add(AddImageEdit(_page, DRect(p.dx - w / 2, p.dy - h / 2, p.dx + w / 2, p.dy + h / 2), png)));
+    setState(() {
+      _snap();
+      _edits.add(AddImageEdit(_page, DRect(p.dx - w / 2, p.dy - h / 2, p.dx + w / 2, p.dy + h / 2), png));
+    });
   }
 
   Future<({String text, double size, int color})?> _textDialog(
@@ -279,6 +316,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     setState(() {
       _bytes = out;
       _edits.clear();
+      _undo.clear(); // بعد الحفظ الملف الجديد هو الأساس
     });
     await _open();
   }
@@ -286,9 +324,8 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   Future<void> _printPage() async {
     try {
       final out = await _applied();
-      if (out == null) return;
-      final one = await singlePage(out, _page);
-      await printPdfBytes(one, '${baseName(widget.name)} - صفحة ${_page + 1}');
+      if (out == null || !mounted) return;
+      await printPdfWithChoice(context, out, baseName(widget.name), current: _page);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
@@ -330,13 +367,13 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
           actions: [
             IconButton(
               key: const Key('pdf_undo'),
-              tooltip: 'تراجع',
-              onPressed: _edits.isEmpty ? null : () => setState(() => _edits.removeLast()),
+              tooltip: 'تراجع خطوة واحدة',
+              onPressed: _undo.isEmpty ? null : _undoStep,
               icon: const Icon(Icons.undo_rounded),
             ),
             IconButton(
               key: const Key('pdf_print_page'),
-              tooltip: 'طباعة الصفحة الحالية',
+              tooltip: 'طباعة: الصفحة الحالية أو كل الصفحات أو صفحات محددة',
               onPressed: _doc == null ? null : _printPage,
               icon: const Icon(Icons.print_rounded),
             ),
@@ -387,7 +424,9 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               switch (_mode) {
-                _Mode.text => 'اضغط على أي نص في الصفحة لتعديله',
+                _Mode.text => _scanned
+                    ? 'هذه الصفحة صورة ممسوحة ضوئياً: استخدم «مسح» ثم «نص جديد» لتعديل الكلمات'
+                    : 'اضغط على أي نص في الصفحة لتعديله',
                 _Mode.add => 'اضغط في المكان الذي تريد الكتابة فيه',
                 _Mode.image => 'اضغط في المكان الذي تريد وضع الصورة فيه',
                 _Mode.erase => 'اسحب مربعاً على ما تريد مسحه',
@@ -458,6 +497,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
                       final a = _dragStart, b = _dragEnd;
                       setState(() {
                         if (a != null && b != null && (a - b).distance > 4) {
+                          _snap();
                           _edits.add(EraseEdit(_page, DRect(a.dx, a.dy, b.dx, b.dy).normalized()));
                         }
                         _dragStart = _dragEnd = null;
@@ -471,7 +511,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
                     painter: _EditsPainter(
                       bg: _bg,
                       k: k,
-                      blocks: _mode == _Mode.text ? _blocks : const [],
+                      blocks: _mode == _Mode.text ? [for (final b in _blocks) if (!looksGarbled(b.text)) b] : const [],
                       edits: _pageEdits,
                       drag: _dragStart != null && _dragEnd != null
                           ? DRect(_dragStart!.dx, _dragStart!.dy, _dragEnd!.dx, _dragEnd!.dy).normalized()
