@@ -38,6 +38,11 @@ void main() {
     expect(_top(t, 'open_history'), lessThan(_top(t, 'appearance_dark')));
     expect(_top(t, 'appearance_dark'), lessThan(_top(t, 'check_update')));
 
+    // المستخدم العادي ما يشوف المطور ولا الذكاء الاصطناعي ولا أزرار التجربة
+    expect(find.byKey(const Key('settings_dev_panel')), findsNothing);
+    expect(find.text('الذكاء الاصطناعي'), findsNothing);
+    expect(find.textContaining('جرّب'), findsNothing);
+
     // دخول من الإعدادات
     await t.tap(find.byKey(const Key('settings_login')));
     await t.pumpAndSettle();

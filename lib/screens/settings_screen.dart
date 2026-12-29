@@ -287,6 +287,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeveloperPanel())),
             ),
+            // الذكاء الاصطناعي وأزرار تجربة Gemini وGroq: للمطور بس
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Text('الذكاء الاصطناعي', style: TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          Builder(builder: (context) {
+            final on = GroqClient.hasBuiltInKey || GroqClient.hasGemini;
+            final which = [if (GroqClient.hasGemini) 'Gemini للصور', if (GroqClient.hasBuiltInKey) 'Groq للنص'].join(' + ');
+            Future<void> test(String label, Future<String> Function() run) async {
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.showSnackBar(SnackBar(content: Text('جارٍ تجربة $label...')));
+              try {
+                final r = await run();
+                messenger.showSnackBar(SnackBar(content: Text('$label يعمل ✅ ($r)')));
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('$label لم يعمل: ${friendlyError(e)}')));
+              }
+            }
+
+            return Column(children: [
+              ListTile(
+                leading: Icon(on ? Icons.check_circle_rounded : Icons.error_outline_rounded,
+                    color: on ? Colors.green : Theme.of(context).colorScheme.error),
+                title: Text(on ? 'مفعّل ($which)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
+                subtitle: Text(on ? 'إذا توقفت إحداهما (حد استخدام أو خطأ) تُكمل الأخرى' : ''),
+              ),
+              if (GroqClient.hasGemini)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.wifi_tethering_rounded),
+                  title: const Text('جرّب Gemini'),
+                  onTap: () => test('Gemini', () => GeminiClient().ask('أجب بكلمة واحدة: تمام')),
+                ),
+              if (GroqClient.hasBuiltInKey)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.wifi_tethering_rounded),
+                  title: const Text('جرّب Groq'),
+                  onTap: () => test('Groq', () => GroqClient(apiKey: '').ask('أجب بكلمة واحدة: تمام')),
+                ),
+            ]);
+          }),
           ],
           // ٣. القفل والأمان
           const _Header('القفل والأمان', Icons.lock_rounded),
@@ -359,44 +401,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
           ),
           const Divider(),
-          const _Header('الذكاء الاصطناعي', Icons.auto_awesome_rounded),
-          Builder(builder: (context) {
-            final on = GroqClient.hasBuiltInKey || GroqClient.hasGemini;
-            final which = [if (GroqClient.hasGemini) 'Gemini للصور', if (GroqClient.hasBuiltInKey) 'Groq للنص'].join(' + ');
-            Future<void> test(String label, Future<String> Function() run) async {
-              final messenger = ScaffoldMessenger.of(context);
-              messenger.showSnackBar(SnackBar(content: Text('جارٍ تجربة $label...')));
-              try {
-                final r = await run();
-                messenger.showSnackBar(SnackBar(content: Text('$label يعمل ✅ ($r)')));
-              } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('$label لم يعمل: ${friendlyError(e)}')));
-              }
-            }
-
-            return Column(children: [
-              ListTile(
-                leading: Icon(on ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                    color: on ? Colors.green : Theme.of(context).colorScheme.error),
-                title: Text(on ? 'مفعّل ($which)' : 'غير مفعّل (لا يوجد مفتاح في هذه النسخة)'),
-                subtitle: Text(on ? 'إذا توقفت إحداهما (حد استخدام أو خطأ) تُكمل الأخرى' : ''),
-              ),
-              if (GroqClient.hasGemini)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.wifi_tethering_rounded),
-                  title: const Text('جرّب Gemini'),
-                  onTap: () => test('Gemini', () => GeminiClient().ask('أجب بكلمة واحدة: تمام')),
-                ),
-              if (GroqClient.hasBuiltInKey)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.wifi_tethering_rounded),
-                  title: const Text('جرّب Groq'),
-                  onTap: () => test('Groq', () => GroqClient(apiKey: '').ask('أجب بكلمة واحدة: تمام')),
-                ),
-            ]);
-          }),
           // المظهر: تحت، بأزرار صغيرة بسطر واحد
           const _Header('المظهر', Icons.palette_rounded),
           Padding(
