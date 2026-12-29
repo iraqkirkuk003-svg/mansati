@@ -62,6 +62,14 @@ const sectionGroups = <SectionGroup>[
       phase: 6,
       tabs: ['تعديل الصور', 'الماسح'],
     ),
+    Section(
+      title: 'المستمسكات',
+      subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
+      icon: Icons.badge_rounded,
+      color: Color(0xFFF97316),
+      phase: 4,
+      tabs: ['المستمسكات', 'ملفات الأشخاص'],
+    ),
   ]),
   SectionGroup('التدقيق والذكاء', [
     Section(
@@ -85,24 +93,6 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.auto_awesome_rounded,
       color: Color(0xFFD946EF),
       phase: 6,
-    ),
-  ]),
-  SectionGroup('المستمسكات والربط', [
-    Section(
-      title: 'المستمسكات',
-      subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
-      icon: Icons.badge_rounded,
-      color: Color(0xFFF97316),
-      phase: 4,
-      tabs: ['المستمسكات', 'ملفات الأشخاص'],
-    ),
-    Section(
-      title: 'المزامنة والنسخ',
-      subtitle: 'هاتف ↔ لابتوب، Google Drive، ونسخ احتياطي',
-      icon: Icons.sync_rounded,
-      color: Color(0xFF06B6D4),
-      phase: 7,
-      tabs: ['المزامنة والنقل', 'النسخ الاحتياطي'],
     ),
   ]),
   SectionGroup('الأرشفة', [

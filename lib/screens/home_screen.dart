@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: wide ? 1200 : double.infinity),
+                    constraints: BoxConstraints(maxWidth: wide ? 1100 : double.infinity),
                     child: CustomScrollView(
                       key: PageStorageKey('sheet_${sectionGroups[gi].title}'),
                       slivers: [
@@ -110,14 +110,16 @@ class _HomeScreenState extends State<HomeScreen> {
                           // ارتفاع البطاقة حسب حجم الخط بالجهاز (ما يقص النص بأي هاتف أو تكبير خط)
                           sliver: SliverGrid(
                             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              // بالحاسبة: البطاقات تملي العرض كله (ما يبقى عمود فارغ إذا الأقسام أقل من الأعمدة)
-                              crossAxisCount: wide ? cols.clamp(2, sectionGroups[gi].sections.length.clamp(2, 5)) : cols,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              mainAxisExtent: 104 + 64 * MediaQuery.textScalerOf(context).scale(1),
+                              // بالحاسبة: بطاقات عريضة (الأيقونة جنب الاسم) بثلاث أعمدة كحد أعلى، حتى ما تصير صغيرة ومتفرقة
+                              crossAxisCount: wide ? sectionGroups[gi].sections.length.clamp(2, 3) : cols,
+                              mainAxisSpacing: wide ? 16 : 12,
+                              crossAxisSpacing: wide ? 16 : 12,
+                              mainAxisExtent: wide
+                                  ? 76 + 48 * MediaQuery.textScalerOf(context).scale(1)
+                                  : 104 + 64 * MediaQuery.textScalerOf(context).scale(1),
                             ),
                             delegate: SliverChildListDelegate(
-                                [for (final s in sectionGroups[gi].sections) _SectionCard(section: s)]),
+                                [for (final s in sectionGroups[gi].sections) _SectionCard(section: s, wide: wide)]),
                           ),
                         ),
                         const SliverToBoxAdapter(child: SizedBox(height: 28)),
@@ -143,7 +145,6 @@ class _SheetTabs extends StatelessWidget {
   static const _icons = [
     Icons.folder_copy_rounded,
     Icons.fact_check_rounded,
-    Icons.badge_rounded,
     Icons.inventory_2_rounded,
   ];
 
@@ -157,7 +158,12 @@ class _SheetTabs extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SizedBox(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+          // بالحاسبة الأوراق بالنص بعرض مريح (مو متفرقة على عرض الشاشة كله)
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: SizedBox(
           height: 70,
           // كل الأوراق تبين بعرض الشاشة (حتى بالهاتف ما تختفي ورقة)
           child: Row(children: [
@@ -195,6 +201,8 @@ class _SheetTabs extends StatelessWidget {
                 ),
               ),
           ]),
+        ),
+        ),
         ),
       ),
     );
@@ -282,17 +290,46 @@ class _Hero extends StatelessWidget {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.section});
+  const _SectionCard({required this.section, this.wide = false});
   final Section section;
+  /// بالحاسبة: الأيقونة جنب الاسم والوصف (بطاقة عريضة).
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final c = section.color;
+    final iconBox = Container(
+      padding: EdgeInsets.all(wide ? 13 : 10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [c, Color.lerp(c, Colors.black, 0.18)!]),
+        borderRadius: BorderRadius.circular(wide ? 16 : 14),
+        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
+      ),
+      child: Icon(section.icon, color: Colors.white, size: wide ? 30 : 24),
+    );
+    final texts = [
+      Text(section.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: (wide ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(height: 3),
+      Text(
+        section.subtitle,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: (wide ? theme.textTheme.bodyMedium : theme.textTheme.bodySmall)?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
+      ),
+    ];
+    final arrow = Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6));
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)),
+      ),
       child: InkWell(
         onTap: () => openSection(context, section),
         child: Ink(
@@ -305,34 +342,25 @@ class _SectionCard extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [c, Color.lerp(c, Colors.black, 0.18)!]),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [BoxShadow(color: c.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
+            padding: EdgeInsets.all(wide ? 18 : 14),
+            child: wide
+                ? Row(children: [
+                    iconBox,
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: texts),
                     ),
-                    child: Icon(section.icon, color: Colors.white, size: 24),
+                    const SizedBox(width: 8),
+                    arrow,
+                  ])
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [iconBox, const Spacer(), arrow]),
+                      const Spacer(),
+                      ...texts,
+                    ],
                   ),
-                  const Spacer(),
-                  Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
-                ]),
-                const Spacer(),
-                Text(section.title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(
-                  section.subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
-                ),
-              ],
-            ),
           ),
         ),
       ),

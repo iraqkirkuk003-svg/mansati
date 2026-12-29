@@ -63,7 +63,7 @@ void main() {
     await t.tap(find.byKey(const Key('settings_rename_ok')));
     await t.pumpAndSettle();
     expect(state.accounts!.active!.name, 'عباس');
-    expect(find.descendant(of: find.byKey(const Key('settings_profile_name')), matching: find.text('عباس')), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('settings_profile_name'))).data, 'عباس');
 
     // المظهر يتغيّر من الأزرار الصغيرة
     await t.tap(find.byKey(const Key('appearance_dark')));

@@ -10,6 +10,7 @@ import '../core/ai/gemini_client.dart';
 import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
+import '../features/transfer/transfer_screen.dart';
 import '../core/errors.dart';
 import '../features/history/history_screen.dart';
 import '../core/account/accounts.dart';
@@ -169,7 +170,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Row(children: [
                 Icon(google ? Icons.g_mobiledata_rounded : Icons.mail_outline_rounded, size: 18, color: t.colorScheme.primary),
                 const SizedBox(width: 4),
-                Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (إيميل وكلمة سر)', style: t.textTheme.labelMedium),
+                Flexible(
+                  child: Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (إيميل وكلمة سر)',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelMedium),
+                ),
               ]),
             ]),
           ),
@@ -277,6 +281,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : 'درايف هذا الحساب بس: رفع واسترجاع، ونسخ تلقائي يومي'),
             trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
+          ),
+          ListTile(
+            key: const Key('settings_transfer'),
+            leading: const Icon(Icons.devices_rounded),
+            title: const Text('النقل بين الأجهزة'),
+            subtitle: const Text('هاتف ↔ لابتوب بالواي فاي (الأرشفة إلها مزامنتها داخلها)'),
+            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen())),
           ),
           // ٢. المطور (يبين بس بجهاز المطور بعد دخوله)
           if (state.license?.isAdmin == true) ...[
