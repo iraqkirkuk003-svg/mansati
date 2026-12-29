@@ -12,6 +12,8 @@ import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
 import '../core/errors.dart';
 import '../features/history/history_screen.dart';
+import '../core/account/accounts.dart';
+import '../features/account/account_screen.dart';
 import '../features/common/update_ui.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
@@ -112,6 +114,130 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// بطاقة الملف الشخصي: الاسم والإيميل وطريقة الدخول، وأزرار تعديل الاسم والحسابات.
+  Widget _profile(BuildContext context, AppState state) {
+    final t = Theme.of(context);
+    final acc = state.accounts;
+    if (acc == null) {
+      return const ListTile(
+        leading: Icon(Icons.cloud_off_rounded),
+        title: Text('الحسابات غير متوفرة بهذه النسخة'),
+      );
+    }
+    final a = acc.active;
+    if (a == null) {
+      return Padding(
+        key: const Key('settings_profile'),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+        child: Row(children: [
+          CircleAvatar(radius: 28, child: Icon(Icons.person_outline_rounded, size: 30, color: t.colorScheme.primary)),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('ما مسجّل دخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              SizedBox(height: 2),
+              Text('سجّل دخول حتى يكون إلك أرشيفك ودرايفك الخاص'),
+            ]),
+          ),
+          FilledButton(
+            key: const Key('settings_login'),
+            onPressed: () => _login(context, acc, state, 'حسابك بنيكسا'),
+            child: const Text('دخول'),
+          ),
+        ]),
+      );
+    }
+    final google = a.provider == 'google';
+    final initial = a.label.trim().isEmpty ? '?' : a.label.trim().characters.first.toUpperCase();
+    return Padding(
+      key: const Key('settings_profile'),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: t.colorScheme.primary,
+            child: Text(initial, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: t.colorScheme.onPrimary)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(a.label, key: const Key('settings_profile_name'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 2),
+              Text(a.email, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+              const SizedBox(height: 6),
+              Row(children: [
+                Icon(google ? Icons.g_mobiledata_rounded : Icons.mail_outline_rounded, size: 18, color: t.colorScheme.primary),
+                const SizedBox(width: 4),
+                Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (إيميل وكلمة سر)', style: t.textTheme.labelMedium),
+              ]),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('settings_rename'),
+              icon: const Icon(Icons.edit_rounded, size: 18),
+              label: const Text('تعديل الاسم'),
+              onPressed: () => _rename(context, acc, a),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('settings_accounts'),
+              icon: const Icon(Icons.manage_accounts_rounded, size: 18),
+              label: Text(acc.all.length > 1 ? 'تبديل / خروج' : 'الحسابات'),
+              onPressed: () async {
+                await showAccountsSheet(context);
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _login(BuildContext context, Accounts acc, AppState state, String title) async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (pctx) => Scaffold(
+          appBar: AppBar(title: const Text('تسجيل الدخول')),
+          body: AccountForm(accounts: acc, title: title, onDone: () => Navigator.pop(pctx, true)),
+        ),
+      ),
+    );
+    if (ok == true) state.applyAccount();
+  }
+
+  Future<void> _rename(BuildContext context, Accounts acc, NexaAccount a) async {
+    final c = TextEditingController(text: a.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('تعديل الاسم'),
+        content: TextField(
+          key: const Key('settings_rename_field'),
+          controller: c,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(labelText: 'الاسم الي يبين بالحساب'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')),
+          FilledButton(key: const Key('settings_rename_ok'), onPressed: () => Navigator.pop(d, c.text), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (name == null) return;
+    await acc.rename(a.uid, name);
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -137,32 +263,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       body: _groups([
-          const _Header('المظهر'),
-          // ثلاث ألوان: ليلي، الحالي، خاكي (بيج وبني)
-          for (final (v, name, icon) in [
-            ('dark', 'ليلي', Icons.dark_mode_rounded),
-            ('light', 'الحالي (نيلي فاتح)', Icons.light_mode_rounded),
-            ('khaki', 'خاكي (بيج وبني)', Icons.palette_rounded),
-          ])
-            RadioListTile<String>(
-              key: Key('appearance_$v'),
-              value: v,
-              groupValue: state.appearance,
-              onChanged: (x) => state.setAppearance(x!),
-              title: Text(name),
-              secondary: Icon(icon),
-            ),
-          const Divider(),
-          const _Header('القفل والأمان'),
-          // تبين بس بجهاز المطور (بعد دخوله)
-          if (state.license?.isAdmin == true)
+          // ١. الحساب: الملف الشخصي فوك كلشي
+          const _Header('الحساب', Icons.person_rounded),
+          _profile(context, state),
+          ListTile(
+            key: const Key('settings_drive'),
+            leading: const Icon(Icons.add_to_drive_rounded),
+            title: const Text('النسخ إلى Google Drive'),
+            subtitle: Text(state.accounts?.active == null
+                ? 'رفع واسترجاع، ونسخ تلقائي يومي'
+                : 'درايف هذا الحساب بس: رفع واسترجاع، ونسخ تلقائي يومي'),
+            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
+          ),
+          // ٢. المطور (يبين بس بجهاز المطور بعد دخوله)
+          if (state.license?.isAdmin == true) ...[
+            const _Header('المطور', Icons.admin_panel_settings_rounded),
             ListTile(
               key: const Key('settings_dev_panel'),
               leading: const Icon(Icons.admin_panel_settings_rounded),
               title: const Text('لوحة المطور'),
               subtitle: const Text('الأجهزة الي يشتغل عليها نيكسا وكلمة السر'),
+              trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeveloperPanel())),
             ),
+          ],
+          // ٣. القفل والأمان
+          const _Header('القفل والأمان', Icons.lock_rounded),
           SwitchListTile(
             secondary: const Icon(Icons.pin_rounded),
             title: const Text('قفل بالرمز السري'),
@@ -201,7 +328,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 : null,
           ),
           const Divider(),
-          const _Header('الملفات التي يُنشئها البرنامج'),
+          const _Header('الملفات التي يُنشئها البرنامج', Icons.description_rounded),
           SwitchListTile(
             secondary: const Icon(Icons.pin_outlined),
             title: const Text('الأرقام في الملفات ١٢٣ (هندية)'),
@@ -222,7 +349,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text('تبدأ الجداول والفقرات والشرائح وأوراق الإكسل من اليمين'),
           ),
           const Divider(),
-          const _Header('السجل'),
+          const _Header('السجل', Icons.history_rounded),
           ListTile(
             key: const Key('open_history'),
             leading: const Icon(Icons.history_rounded),
@@ -232,16 +359,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HistoryScreen())),
           ),
           const Divider(),
-          const _Header('حساب Google'),
-          ListTile(
-            leading: const Icon(Icons.account_circle_rounded),
-            title: const Text('تسجيل الدخول بحساب Google والنسخ إلى Google Drive'),
-            subtitle: const Text('دخول/خروج، رفع واسترجاع، نسخ تلقائي يومي'),
-            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
-          ),
-          const Divider(),
-          const _Header('الذكاء الاصطناعي'),
+          const _Header('الذكاء الاصطناعي', Icons.auto_awesome_rounded),
           Builder(builder: (context) {
             final on = GroqClient.hasBuiltInKey || GroqClient.hasGemini;
             final which = [if (GroqClient.hasGemini) 'Gemini للصور', if (GroqClient.hasBuiltInKey) 'Groq للنص'].join(' + ');
@@ -279,8 +397,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ]);
           }),
-          const Divider(),
-          const _Header('حول'),
+          // المظهر: تحت، بأزرار صغيرة بسطر واحد
+          const _Header('المظهر', Icons.palette_rounded),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (v, name, icon) in [
+                ('dark', 'ليلي', Icons.dark_mode_rounded),
+                ('light', 'نيلي فاتح', Icons.light_mode_rounded),
+                ('khaki', 'خاكي (بيج وبني)', Icons.palette_rounded),
+              ])
+                ChoiceChip(
+                  key: Key('appearance_$v'),
+                  avatar: Icon(icon, size: 18),
+                  label: Text(name),
+                  selected: state.appearance == v,
+                  onSelected: (_) => state.setAppearance(v),
+                ),
+            ]),
+          ),
+          const _Header('حول', Icons.info_rounded),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: ClipRRect(
@@ -336,14 +472,19 @@ Widget _groups(List<Widget> items) {
 }
 
 class _Header extends StatelessWidget {
-  const _Header(this.text);
+  const _Header(this.text, [this.icon]);
   final String text;
+  final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-        child: Text(text,
-            style: TextStyle(
-                color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700)),
-      );
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+      child: Row(children: [
+        if (icon != null) ...[Icon(icon, size: 18, color: c), const SizedBox(width: 8)],
+        Expanded(child: Text(text, style: TextStyle(color: c, fontWeight: FontWeight.w700))),
+      ]),
+    );
+  }
 }
