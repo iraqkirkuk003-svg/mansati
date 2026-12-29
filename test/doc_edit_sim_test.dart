@@ -60,7 +60,7 @@ void main() {
 
   Future<void> save(WidgetTester t, ArchiveCtx ctx) async {
     await tapKey(t, 'archive_approve');
-    await until(t, () => find.textContaining('انحفظ التعديل').evaluate().isNotEmpty || find.textContaining('ما ينفع').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('حُفظ التعديل').evaluate().isNotEmpty || find.textContaining('لا يجوز أن يكون').evaluate().isNotEmpty);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await t.pump();
   }
@@ -146,7 +146,7 @@ void main() {
     // ٥) حقل لازم فارغ: يرفض وما يتغير شي
     await t.enterText(find.byKey(const Key('archive_field_subject')), '');
     await save(t, ctx);
-    expect(find.textContaining('ما ينفع الموضوع فارغ'), findsOneWidget);
+    expect(find.textContaining('لا يجوز أن يكون الموضوع فارغاً'), findsOneWidget);
     expect(d.subject, 'موضوع معدل تجريبي');
     expect(rowsOf(s, a).any((r) => r.contains('موضوع معدل تجريبي')), isTrue);
     await t.enterText(find.byKey(const Key('archive_field_subject')), 'موضوع معدل تجريبي');
@@ -158,7 +158,7 @@ void main() {
     await until(t, () => find.byKey(const Key('archive_move_yes')).evaluate().isNotEmpty);
     expect(find.textContaining('«الإجازات»'), findsWidgets);
     await t.tap(find.byKey(const Key('archive_move_yes')));
-    await until(t, () => find.textContaining('انتقلت لاضبارة').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('نُقلت إلى إضبارة').evaluate().isNotEmpty);
     expect(s.folderOf(d), b);
     expect(rowsOf(s, a).any((r) => r.contains('9101')), isFalse);
     expect(rowsOf(s, a).any((r) => r.contains('9002')), isTrue, reason: 'الوثيقة الثانية تبقى');

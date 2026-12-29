@@ -66,17 +66,17 @@ void main() {
 
     await t.tap(find.byKey(const Key('go')));
     await t.pumpAndSettle();
-    expect(find.text('نقل الأرشيف من جهاز ثاني لهذا الجهاز'), findsOneWidget);
+    expect(find.text('نقل الأرشيف من جهاز آخر إلى هذا الجهاز'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
     await t.pumpAndSettle(); // القائمة تكمل طلعتها
     expect(find.textContaining('لگيت'), findsOneWidget);
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('move_in_go')));
-    expect(find.textContaining('ينتقل: 1 سنة، 1 قسم، 2 اضبارة، 3 وثيقة'), findsOneWidget);
+    expect(find.textContaining('سيُنقل: 1 سنة، 1 قسم، 2 إضبارة، 3 وثيقة'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_go')));
     await until(t, () => has(const Key('move_info_ok')), max: 1200);
-    expect(find.textContaining('انتقل الأرشيف لهذا الجهاز ✅'), findsOneWidget);
+    expect(find.textContaining('نُقل الأرشيف إلى هذا الجهاز ✅'), findsOneWidget);
     expect(find.textContaining('⚠'), findsNothing, reason: 'نفس عدد الوثائق');
     await t.tap(find.byKey(const Key('move_info_ok')));
     await until(t, () => got != null);
@@ -122,14 +122,14 @@ void main() {
     await until(t, () => has(const Key('diff_merge')));
     // المقارنة
     expect(find.text('مقارنة الأرشيف'), findsOneWidget);
-    expect(find.textContaining('1 ينضاف'), findsWidgets, reason: 'وثيقة وحدة جديدة');
+    expect(find.textContaining('1 سيُضاف'), findsWidgets, reason: 'وثيقة وحدة جديدة');
     expect(find.textContaining('صادرة'), findsWidgets);
     await t.tap(find.byKey(const Key('diff_filter_same')));
     await t.pump();
     expect(find.textContaining('مطابق'), findsWidgets);
     await t.tap(find.byKey(const Key('diff_merge')));
     await until(t, () => has(const Key('move_info_ok')), max: 1200);
-    expect(find.textContaining('اندمج الأرشيف ✅'), findsOneWidget);
+    expect(find.textContaining('دُمج الأرشيف ✅'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_info_ok')));
     await until(t, () => got != null);
     final s = got!.store;

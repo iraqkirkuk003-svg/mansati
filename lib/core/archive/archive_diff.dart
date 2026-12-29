@@ -24,12 +24,12 @@ enum DiffStatus {
 
 extension DiffStatusText on DiffStatus {
   String get label => switch (this) {
-        DiffStatus.add => 'ينضاف',
+        DiffStatus.add => 'سيُضاف',
         DiffStatus.same => 'مطابق',
-        DiffStatus.update => 'يتحدّث',
+        DiffStatus.update => 'سيُحدَّث',
         DiffStatus.keep => 'مختلف (يبقى الموجود)',
-        DiffStatus.skip => 'ما ينضاف',
-        DiffStatus.localOnly => 'هنا بس',
+        DiffStatus.skip => 'لن يُضاف',
+        DiffStatus.localOnly => 'هنا فقط',
       };
 }
 
@@ -68,7 +68,7 @@ String? docKey(ArchiveDoc d) {
   return '${d.kind.key}|$n|${normalizeDate(d.date).isEmpty ? d.date.trim() : normalizeDate(d.date)}';
 }
 
-/// يلگه الوثيقة المحلية المطابقة لوثيقة جاية: بالمعرّف، وإلا بالمفتاح (نفس الكتاب انكتب بالجهازين) بنفس السنة.
+/// يلگه الوثيقة المحلية المطابقة لوثيقة جاية: بالمعرّف، وإلا بالمفتاح (الكتاب نفسه كُتب في الجهازين) بنفس السنة.
 /// [yearOfLocal] يرجع سنة وثيقة محلية. [usedIds] وثائق محلية انطابقت (ما تنطابق مرتين).
 /// [among]: المحلية الي تنفع للمطابقة بالمفتاح (بالدمج: الي جانت موجودة قبل ما يبدي، مو الي انضافت بنفس الدمج).
 ArchiveDoc? matchLocalDoc(ArchiveStore s, ArchiveDoc d, String? localYearId, {Set<String>? usedIds, Set<String>? among}) {
@@ -109,13 +109,13 @@ List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, St
     if (local.date != d.date) 'التاريخ: ${local.date} ← ${d.date}',
     if (local.subject.trim() != d.subject.trim()) 'الموضوع: «${local.subject}» ← «${d.subject}»',
     if (arabicKey(local.unit) != arabicKey(d.unit)) 'الوحدة: «${local.unit}» ← «${d.unit}»',
-    if (numberKey(local.fileRef) != numberKey(d.fileRef)) 'رقم الاضبارة: ${rtlNumber(local.fileRef)} ← ${rtlNumber(d.fileRef)}',
+    if (numberKey(local.fileRef) != numberKey(d.fileRef)) 'رقم الإضبارة: ${rtlNumber(local.fileRef)} ← ${rtlNumber(d.fileRef)}',
     if ((local.grade.isEmpty ? 'ج' : local.grade) != (d.grade.isEmpty ? 'ج' : d.grade)) 'الصنف: ${local.grade} ← ${d.grade}',
     if (numberKey(local.inRef) != numberKey(d.inRef)) 'رقم الوارد: ${rtlNumber(local.inRef)} ← ${rtlNumber(d.inRef)}',
     if (local.series != d.series) 'السلسلة: «${ArchiveStore.seriesLabel(local.series)}» ← «${ArchiveStore.seriesLabel(d.series)}»',
     if (st(local) != st(d)) 'الحالة: ${st(local)} ← ${st(d)}',
-    if (d.pages.length > local.pages.length) 'صفحات زايدة بالجاي: ${d.pages.length - local.pages.length}',
-    if (localFolder != null && inFolder != null && localFolder != inFolder) 'الاضبارة: $localFolder ← $inFolder',
+    if (d.pages.length > local.pages.length) 'صفحات زائدة في الوارد: ${d.pages.length - local.pages.length}',
+    if (localFolder != null && inFolder != null && localFolder != inFolder) 'الإضبارة: $localFolder ← $inFolder',
   ];
 }
 
@@ -176,7 +176,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     // نفس الدمج: برقمها داخل السنة، وإلا بالمعرّف
     final local = (yid == null ? null : s.foldersOfYear(yid).where((l) => numberKey(l.number) == numberKey(f.number)).firstOrNull) ??
         s.folders.where((l) => l.id == f.id).firstOrNull;
-    final n = DiffNode('folder', 'اضبارة «${f.name}» ${rtlNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same);
+    final n = DiffNode('folder', 'إضبارة «${f.name}» ${rtlNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same);
     if (local != null) {
       if (arabicKey(local.name) != arabicKey(f.name)) {
         n.status = DiffStatus.keep;
@@ -186,7 +186,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
       final want = secLocal[f.sectionId];
       if (ls != null && (want == null || want.id != ls.id)) {
         n.status = DiffStatus.keep;
-        n.notes.add('هنا بقسم «${ls.name}»: تبقى بقسمها');
+        n.notes.add('هنا في قسم «${ls.name}»: تبقى في قسمها');
       }
     }
     inc('folder', n.status);
@@ -217,9 +217,9 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
       } else if (incomingNewer(local, d)) {
         n = DiffNode('doc', _docTitle(d), DiffStatus.update, notes: ch);
       } else {
-        n = DiffNode('doc', _docTitle(d), DiffStatus.keep, notes: ['الموجودة هنا أحدث: تبقى', ...ch.map((c) => '(بالجاي) $c')]);
+        n = DiffNode('doc', _docTitle(d), DiffStatus.keep, notes: ['الموجودة هنا أحدث: تبقى', ...ch.map((c) => '(في الوارد) $c')]);
       }
-      if (local.id != d.id) n.notes.add('نفس الكتاب انكتب بالجهازين');
+      if (local.id != d.id) n.notes.add('الكتاب نفسه كُتب في الجهازين');
     }
     inc('doc', n.status);
     fNode.children.add(n);

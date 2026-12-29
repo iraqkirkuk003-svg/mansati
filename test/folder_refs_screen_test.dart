@@ -68,7 +68,7 @@ void main() {
     await t.tap(find.byKey(const Key('open')));
     await t.pumpAndSettle();
     expect(find.text('⚠ ماكو رقم: اكتبه'), findsOneWidget);
-    expect(find.text('حفظ المرجع (3 اضبارة)'), findsOneWidget);
+    expect(find.text('حفظ المرجع (3 إضبارة)'), findsOneWidget);
 
     // بلا قسم: ما ينحفظ
     await t.tap(find.byKey(const Key('refs_save')));
@@ -82,21 +82,21 @@ void main() {
     await t.tap(find.byKey(const Key('refs_save')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('اضبارة بلا رقم: كمّلها أو شيل التأشير منها'), findsOneWidget, reason: 'التنبيه الجديد يطلع فوراً');
+    expect(find.text('إضبارة بلا رقم: أكملها أو ألغِ تحديدها'), findsOneWidget, reason: 'التنبيه الجديد يطلع فوراً');
     expect(find.text('اكتب اسم القسم'), findsNothing);
     await t.tap(find.byKey(const Key('refs_on_0_2')));
     await t.pump();
-    expect(find.text('حفظ المرجع (2 اضبارة)'), findsOneWidget);
+    expect(find.text('حفظ المرجع (2 إضبارة)'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('refs_save')));
     await until(t, () => find.byKey(const Key('refs_apply')).evaluate().isNotEmpty);
-    expect(find.text('انحفظ المرجع ✅'), findsOneWidget);
+    expect(find.text('حُفظ المرجع ✅'), findsOneWidget);
     expect([for (final r in folderRefsFor(s, 'الادارة')) (r.name, westernDigits(r.number))], [('التعاميم', '45/2'), ('الإجازات', '45/3')]);
 
     await t.tap(find.byKey(const Key('refs_apply')));
     await until(t, () => find.byKey(const Key('refs_result_ok')).evaluate().isNotEmpty, max: 150);
-    expect(find.textContaining('انضافت 1 اضبارة'), findsOneWidget);
-    expect(find.textContaining('1 موجودة من قبل'), findsOneWidget);
+    expect(find.textContaining('أُضيفت 1 إضبارة'), findsOneWidget);
+    expect(find.textContaining('1 موجودة مسبقاً'), findsOneWidget);
     final names = {for (final f in s.folders) numberKey(f.number): f.name};
     expect(names, {'45/2': 'تعاميم قديمة', '45/3': 'الإجازات'}, reason: 'الموجودة ما تتغير، والناقصة انضافت');
     // انحفظ بالأرشيف (يرجع بعد الفتح)

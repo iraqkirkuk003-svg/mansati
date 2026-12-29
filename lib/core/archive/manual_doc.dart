@@ -34,7 +34,7 @@ ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {requir
 /// نتيجة الوثيقة اليدوية: انعتمدت (وترحّلت للنماذج) لو بقت جديدة وليش.
 typedef ManualResult = ({ArchiveDoc doc, bool approved, String why});
 
-/// وثيقة بالكتابة (بدون صورة): الحقول تنحفظ مثل ما انكتبت، ورقم الاضبارة = رقم اضبارتها.
+/// وثيقة مكتوبة (بدون صورة): الحقول تنحفظ مثل ما انكتبت، ورقم الاضبارة = رقم اضبارتها.
 /// إذا كاملة وما مكررة تنعتمد فوراً (وتترحّل للنماذج بعد [ArchiveCtx.commit])؛ المكررة توكف وتنذكر.
 Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind kind,
     {required String number, required String date, required String subject, String unit = '', String inRef = ''}) async {

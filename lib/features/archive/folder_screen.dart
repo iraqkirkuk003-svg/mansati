@@ -66,56 +66,56 @@ class _FolderScreenState extends State<FolderScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('إضافة وثيقة ${kind.label} لاضبارة «${widget.folder.name}»', style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('إضافة وثيقة ${kind.label} إلى إضبارة «${widget.folder.name}»', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
           if (Platform.isAndroid)
             ListTile(
               key: const Key('archive_src_scan'),
               leading: const Icon(Icons.document_scanner_rounded),
               title: const Text('ماسح الهاتف'),
-              subtitle: const Text('أكثر من صفحة؟ تحدد الأصل والمرفق بعد المسح'),
+              subtitle: const Text('أكثر من صفحة؟ تحدّد الأصل والمرفقات بعد المسح'),
               onTap: () => Navigator.pop(ctx, 'scan'),
             ),
           ListTile(
             key: const Key('archive_src_scanner'),
             leading: const Icon(Icons.scanner_rounded),
-            title: const Text('سحب من جهاز الأرشيف (السكنر)'),
-            subtitle: const Text('يسحب الأوراق من مجلد السكنر، كل كتاب باضبارته، والكامل يترحّل بالنموذج'),
+            title: const Text('سحب من جهاز الأرشيف (الماسح الضوئي)'),
+            subtitle: const Text('يسحب الأوراق من مجلد الماسح الضوئي، ويضع كل كتاب في إضبارته، ويُرحَّل المكتمل إلى النموذج'),
             onTap: () => Navigator.pop(ctx, 'scanner'),
           ),
           ListTile(
             key: const Key('archive_src_single'),
             leading: const Icon(Icons.description_rounded),
-            title: const Text('كتاب (ويه مرفقاته إذا عنده)'),
-            subtitle: const Text('أشّر على صورة الكتاب ومرفقاته مرة وحدة: أول وحدة تختارها هي الأصل ⭐ (تكدر تغيّرها)'),
+            title: const Text('كتاب (مع مرفقاته إن وُجدت)'),
+            subtitle: const Text('حدّد صورة الكتاب ومرفقاته دفعة واحدة: أول صورة تختارها هي الأصل ⭐ (ويمكنك تغييرها)'),
             onTap: () => Navigator.pop(ctx, 'single'),
           ),
           ListTile(
             key: const Key('archive_src_with_att'),
             leading: const Icon(Icons.picture_as_pdf_rounded),
             title: const Text('كتاب من ملف PDF أو من الملفات'),
-            subtitle: const Text('نفس الشي من مدير الملفات (PDF أو صور): أول ملف الأصل والباقي مرفقات'),
+            subtitle: const Text('الطريقة نفسها من مدير الملفات (PDF أو صور): أول ملف هو الأصل والباقي مرفقات'),
             onTap: () => Navigator.pop(ctx, 'withAtt'),
           ),
           ListTile(
             key: const Key('archive_src_many_att'),
             leading: const Icon(Icons.library_add_rounded),
-            title: const Text('عدة كتب ويه مرفقاتها'),
-            subtitle: const Text('كل كتاب ويه مرفقاته: البرنامج يرتبها من «المرفقات» و«إلى/» وأنت تراجع'),
+            title: const Text('عدة كتب مع مرفقاتها'),
+            subtitle: const Text('كل كتاب مع مرفقاته: يرتّبها البرنامج من «المرفقات» و«إلى/» وأنت تراجعها'),
             onTap: () => Navigator.pop(ctx, 'manyAtt'),
           ),
           ListTile(
             key: const Key('archive_src_files'),
             leading: const Icon(Icons.photo_library_rounded),
             title: const Text('عدة كتب بدون مرفقات'),
-            subtitle: const Text('اختار مجموعة كتب مرة وحدة (مثلاً عشرة): كل واحد ينقرا ويملي النموذج، والكامل يترحّل وحده'),
+            subtitle: const Text('اختر مجموعة كتب دفعة واحدة (عشرة مثلاً): يُقرأ كل كتاب ويملأ النموذج، ويُرحَّل المكتمل تلقائياً'),
             onTap: () => Navigator.pop(ctx, 'files'),
           ),
           ListTile(
             key: const Key('archive_src_manual'),
             leading: const Icon(Icons.edit_note_rounded),
-            title: const Text('بالكتابة (بدون صورة)'),
-            subtitle: const Text('تكتب الرقم والتاريخ والوحدة والموضوع، وتترحّل للنموذج'),
+            title: const Text('كتابة يدوية (بدون صورة)'),
+            subtitle: const Text('تكتب الرقم والتاريخ والوحدة والموضوع، فتُرحَّل إلى النموذج'),
             onTap: () => Navigator.pop(ctx, 'manual'),
           ),
         ])),
@@ -150,14 +150,14 @@ class _FolderScreenState extends State<FolderScreen> {
       groups.add(files);
     } else {
       final picked = src == 'single'
-          ? await pickImagesOf(title: 'اختار الكتاب ومرفقاته')
+          ? await pickImagesOf(title: 'اختر الكتاب ومرفقاته')
           : await pickFilesOf(
         ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
         title: switch (src) {
-          'single' => 'اختار الكتاب',
-          'withAtt' => 'اختار الكتاب ومرفقاته',
-          'manyAtt' => 'اختار الكتب ومرفقاتها',
-          _ => 'اختار الكتب',
+          'single' => 'اختر الكتاب',
+          'withAtt' => 'اختر الكتاب ومرفقاته',
+          'manyAtt' => 'اختر الكتب ومرفقاتها',
+          _ => 'اختر الكتب',
         },
       );
       // نسخة مؤقتة من كل ملف (الأصل ما يتغير، وبعض الأجهزة ما تعطي مسار مباشر)
@@ -219,7 +219,7 @@ class _FolderScreenState extends State<FolderScreen> {
   static const scannerDirKey = 'archive_scanner_dir';
 
   Future<String?> _pickScannerDir() async {
-    final d = await FilePicker.getDirectoryPath(dialogTitle: 'اختار المجلد الي يحفظ بيه السكنر');
+    final d = await FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد الذي يحفظ فيه الماسح الضوئي');
     if (d == null) return null;
     await (await SharedPreferences.getInstance()).setString(scannerDirKey, d);
     return d;
@@ -391,23 +391,23 @@ class _FolderScreenState extends State<FolderScreen> {
     final how = c.ai == null
         ? ''
         : offline > 0 && aiCount == 0
-            ? ' • ماكو نت: انقرت بالقارئ الداخلي'
+            ? ' • لا يوجد اتصال بالإنترنت: قُرئت بالقارئ الداخلي'
             : offline > 0
-                ? ' • $offline منها بالقارئ الداخلي (النت انقطع)'
+                ? ' • $offline منها بالقارئ الداخلي (انقطع الإنترنت)'
                 : '';
     final auto = route || autoApprove
-        ? ' • ترحّلت تلقائياً $approved${routed > 0 ? ' • انحفظت $routed باضابيرها' : ''} • تحتاج مراجعة ${ok - approved}'
+        ? ' • رُحّلت تلقائياً $approved${routed > 0 ? ' • حُفظت $routed في أضابيرها' : ''} • تحتاج إلى مراجعة ${ok - approved}'
         : ' (جديدة: راجعها واعتمدها)';
-    _snack('انضافت $ok وثيقة ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    _snack('أُضيفت $ok وثيقة ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
     if (alerts.isNotEmpty && mounted) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           key: const Key('archive_folder_alert'),
           icon: const Icon(Icons.warning_amber_rounded),
-          title: const Text('كتب مو لهاي الاضبارة'),
+          title: const Text('كتب لا تخص هذه الإضبارة'),
           content: SingleChildScrollView(child: Text(alerts.join('\n\n'))),
-          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
     }
@@ -503,9 +503,9 @@ class _FolderScreenState extends State<FolderScreen> {
           Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
           Text(
               f.template.file.isNotEmpty
-                  ? 'النموذج: ${f.template.file.split(Platform.pathSeparator).last} (خاص بهاي الاضبارة)'
+                  ? 'النموذج: ${f.template.file.split(Platform.pathSeparator).last} (خاص بهذه الإضبارة)'
                   : gt.isEmpty
-                      ? 'النموذج: مؤقت (التسلسل، القسم/الوحدة، رقم الوثيقة، التاريخ، الموضوع، النوع) — بدّله بالرسمي من زر الجدول'
+                      ? 'النموذج: مؤقت (التسلسل، القسم/الوحدة، رقم الوثيقة، التاريخ، الموضوع، النوع) — استبدله بالنموذج الرسمي من زر الجدول'
                       : 'النموذج حسب الصنف: ${[for (final g in ArchiveStore.grades) if (gt[g] != null) 'صنف $g: ${gt[g]!.file.split(Platform.pathSeparator).last}'].join(' • ')}',
               style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 10),
@@ -542,7 +542,7 @@ class _FolderScreenState extends State<FolderScreen> {
           ),
           const SizedBox(height: 8),
           if (list.isEmpty && MediaQuery.sizeOf(context).width < wideLayoutWidth)
-            const Padding(padding: EdgeInsets.all(24), child: Text('ماكو وثائق بعد', textAlign: TextAlign.center)),
+            const Padding(padding: EdgeInsets.all(24), child: Text('لا توجد وثائق بعد', textAlign: TextAlign.center)),
           if (list.isNotEmpty && !selecting)
             Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
           ];
@@ -567,7 +567,7 @@ class _FolderScreenState extends State<FolderScreen> {
               VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
               Expanded(
                 child: list.isEmpty
-                    ? const Center(child: Text('ماكو وثائق بعد'))
+                    ? const Center(child: Text('لا توجد وثائق بعد'))
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                         itemCount: list.length,
@@ -593,7 +593,7 @@ class _FolderScreenState extends State<FolderScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('حذف ${docs.length} وثيقة؟'),
-        content: const Text('تروح للسلة وتكدر ترجعها خلال 30 يوم. السجل والفهرس يتحدثون.'),
+        content: const Text('تُنقل إلى السلة ويمكنك استرجاعها خلال 30 يوماً. يُحدَّث السجل والفهرس.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('archive_sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
@@ -608,7 +608,7 @@ class _FolderScreenState extends State<FolderScreen> {
     if (!mounted) return;
     setState(_sel.clear);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('انحذفت ${docs.length} وثيقة (بالسلة)'),
+      content: Text('حُذفت ${docs.length} وثيقة (في السلة)'),
       action: SnackBarAction(
           label: 'تراجع',
           onPressed: () async {
@@ -629,7 +629,7 @@ class _FolderScreenState extends State<FolderScreen> {
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text('انقل ${docs.length} وثيقة لاضبارة'),
+        title: Text('انقل ${docs.length} وثيقة إلى إضبارة'),
         children: [
           for (final f in s.foldersOfYear(year).where((f) => f.id != widget.folder.id))
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
@@ -657,7 +657,7 @@ class _FolderScreenState extends State<FolderScreen> {
       await widget.ctx.commit(registers: [widget.folder, target]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('انتقلت ${docs.length} وثيقة'),
+          content: Text('نُقلت ${docs.length} وثيقة'),
           action: SnackBarAction(
               label: 'تراجع',
               onPressed: () async {
@@ -714,11 +714,11 @@ class _FolderScreenState extends State<FolderScreen> {
 
 String fieldName(String f) => switch (f) {
       'number' => 'رقم الوثيقة',
-      'fileRef' => 'رقم الاضبارة',
+      'fileRef' => 'رقم الإضبارة',
       'date' => 'التاريخ',
       'subject' => 'الموضوع',
       'unit' => 'الوحدة',
-      'folder' => 'الاضبارة',
+      'folder' => 'الإضبارة',
       'grade' => 'الصنف',
       'inRef' => 'رقم الوارد',
       'attachments' => 'المرفقات',
@@ -734,7 +734,7 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
   if (r.number.isNotEmpty && !okNum.hasMatch(plainNumber(r.number))) {
     r.number = '';
     r.doubts.add('number');
-    r.notes['number'] = 'رقم الوثيقة ما انقرى واضح: اكتبه';
+    r.notes['number'] = 'لم يُقرأ رقم الوثيقة بوضوح: اكتبه';
   }
   if (r.fileRef.isNotEmpty && !okRef.hasMatch(plainNumber(r.fileRef).replaceAll(' ', ''))) {
     r.fileRef = '';
@@ -802,7 +802,7 @@ class _TemplateMapDialogState extends State<TemplateMapDialog> {
       content: SizedBox(
         width: 460,
         child: ListView(shrinkWrap: true, children: [
-          const Text('تأكد كل معلومة بأي عمود تنكتب. اللي ما تريده خليه «بدون».'),
+          const Text('تأكد من العمود الذي تُكتب فيه كل معلومة، واختر «بدون» لما لا تريده.'),
           const SizedBox(height: 8),
           for (final e in templateFields.entries)
             Padding(
@@ -911,7 +911,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             for (final g in plan)
               for (var j = 0; j < g.length; j++) j == 0,
           ]);
-        _suggest = 'رتّبها البرنامج: الكتاب الأصلي أول (من «إلى/» و«نسخة إلى») ومرفقاته وراه حسب «المرفقات» المكتوبة. راجعها وغيّر إذا تريد.';
+        _suggest = 'رتّبها البرنامج: الكتاب الأصلي أولاً (من «إلى/» و«نسخة إلى») ثم مرفقاته حسب «المرفقات» المكتوبة. راجعها وغيّرها إن أردت.';
       }
     });
   }
@@ -938,7 +938,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     final p = _pages[i];
     _pages[i] = _pages[start];
     _pages[start] = p;
-    _suggest = 'صارت الصفحة الأصل، والمجلد راح يكون باسم رقمها.';
+    _suggest = 'أصبحت الصفحة هي الأصل، وسيكون المجلد باسم رقمها.';
   }
 
   Future<void> _remember(String mode) async => (await SharedPreferences.getInstance()).setString(_prefKey, mode);
@@ -965,7 +965,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-          title: Text(one ? 'كتاب ${widget.kind.label} ويه ${_pages.length - 1} مرفق' : '${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
+          title: Text(one ? 'كتاب ${widget.kind.label} مع ${_pages.length - 1} مرفق' : '${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
       body: Column(children: [
         if (!one)
         Padding(
@@ -992,15 +992,15 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
           ]),
         ),
         if (_reading) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-        if (_reading) const Text('يقرا «المرفقات» من كل كتاب…', style: TextStyle(fontSize: 12)),
+        if (_reading) const Text('جارٍ قراءة «المرفقات» من كل كتاب…', style: TextStyle(fontSize: 12)),
         if (_suggest != null)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(_suggest!, style: const TextStyle(fontWeight: FontWeight.w700))),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Text(
               one
-                  ? 'أول صورة اخترتها هي الأصل ⭐ والباقي مرفقاته (ينحفظون بمجلد باسم رقم الأصل). الأصل غلط؟ اضغط على الصورة الصحيحة وتصير هي الأصل.'
-                  : 'اضغط على أي صفحة حتى تبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للي قبلها. ⭐ على المرفق = هو الكتاب الأصلي.',
+                  ? 'أول صورة اخترتها هي الأصل ⭐ والباقي مرفقاته (تُحفظ في مجلد باسم رقم الأصل). هل الأصل خطأ؟ اضغط على الصورة الصحيحة لتصبح هي الأصل.'
+                  : 'اضغط على أي صفحة لتبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للصفحة التي قبلها. ⭐ على المرفق تعني أنه الكتاب الأصلي.',
               style: TextStyle(fontSize: one ? 14 : 12)),
         ),
         Expanded(
@@ -1114,11 +1114,11 @@ Future<({Set<ArchiveFolder> touched, int approved, int routed, List<String> aler
           await s.updateDoc(d, folder: target);
           if (!gradeFromLetter) d.grade = s.defaultGrade(target, d.kind);
           routed++;
-          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} مو هاي الاضبارة ← انحفظ باضبارته «${target.name}»');
+          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} لا يخص هذه الإضبارة ← حُفظ في إضبارته «${target.name}»');
         } else if (target == null) {
           // اضبارته ما موجودة: يبقى هنا موقوف (ما يترحّل) لحد ما تسويها أو تنقله
           d.doubts.add('folder');
-          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} وما عندك اضبارة بهالرقم ← موقوف هنا وما يترحّل لحد ما تسوي الاضبارة وتنقله');
+          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} ولا توجد لديك إضبارة بهذا الرقم ← أُوقف هنا ولن يُرحَّل حتى تُنشئ الإضبارة وتنقله إليها');
         }
       }
       touched.add(s.folderOf(d));

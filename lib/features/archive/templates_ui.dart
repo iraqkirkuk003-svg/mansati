@@ -27,7 +27,7 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   } catch (e) {
     return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
   }
-  if (m == null) return 'ما لكينا جدول بعناوين بالنموذج';
+  if (m == null) return 'لم يُعثر على جدول بعناوين في النموذج';
   if (!context.mounted) return null;
   final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
   if (ok == null || !context.mounted) return null;
@@ -39,7 +39,7 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
     context: context,
     builder: (ctx) => SimpleDialog(title: const Text('هذا النموذج لـ'), children: [
       if (folder != null)
-        SimpleDialogOption(key: const Key('tpl_scope_folder'), onPressed: () => Navigator.pop(ctx, 'folder'), child: Text('هذي الاضبارة بس (${folder.name})')),
+        SimpleDialogOption(key: const Key('tpl_scope_folder'), onPressed: () => Navigator.pop(ctx, 'folder'), child: Text('هذه الإضبارة فقط (${folder.name})')),
       for (final g in ArchiveStore.grades)
         SimpleDialogOption(
           key: Key('tpl_scope_$g'),
@@ -50,7 +50,7 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   );
   if (scope == null) return null;
   final changed = <ArchiveFolder>[];
-  var where = 'كل السنين';
+  var where = 'كل السنوات';
   if (scope == 'folder') {
     await attachTemplate(s, folder!, p.name, bytes, ok);
     changed.add(folder);
@@ -67,19 +67,19 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
           SimpleDialogOption(
               key: const Key('tpl_reach_all'),
               onPressed: () => Navigator.pop(ctx, 'all'),
-              child: const Text('كل السنين (كل السجلات تنكتب من جديد بيه)')),
+              child: const Text('كل السنوات (تُعاد كتابة كل السجلات به)')),
           SimpleDialogOption(
               key: const Key('tpl_reach_next'),
               onPressed: () => Navigator.pop(ctx, 'next'),
-              child: const Text('السنين الجاية بس (الموجودة تبقى على نموذجها، ولا سجل يتغير)')),
+              child: const Text('السنوات القادمة فقط (تبقى الموجودة على نموذجها، ولا يتغير أي سجل)')),
           for (final y in years)
-            SimpleDialogOption(key: Key('tpl_reach_year_$y'), onPressed: () => Navigator.pop(ctx, 'y$y'), child: Text('سنة $y بس')),
+            SimpleDialogOption(key: Key('tpl_reach_year_$y'), onPressed: () => Navigator.pop(ctx, 'y$y'), child: Text('سنة $y فقط')),
         ]),
       );
       if (pick == null) return null;
       if (pick == 'next') {
         reach = TemplateReach.nextYears;
-        where = 'السنين الجاية (الموجودة على نموذجها)';
+        where = 'السنوات القادمة (الموجودة على نموذجها)';
       } else if (pick.startsWith('y')) {
         reach = TemplateReach.oneYear;
         year = int.parse(pick.substring(1));
@@ -90,20 +90,20 @@ Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {Archiv
   }
   await c.commit(registers: changed);
   if (scope != 'folder') await s.save();
-  return scope == 'folder' ? 'اعتمد النموذج «${p.name}» لهذي الاضبارة. السابق محفوظ.' : 'اعتمد «${p.name}» لصنف $scope: $where. السابق محفوظ، وربط الأعمدة اتعلّمه.';
+  return scope == 'folder' ? 'اعتُمد النموذج «${p.name}» لهذه الإضبارة. السابق محفوظ.' : 'اعتُمد «${p.name}» لصنف $scope: $where. السابق محفوظ، وتعلّم البرنامج ربط الأعمدة.';
 }
 
 /// نموذج «واجهة الاضبارة» (وورد): ينحفظ، وكل الأضابير تنكتب واجهتها بيه.
 Future<String?> pickCoverTemplate(BuildContext context, ArchiveCtx c) async {
   final s = c.store;
-  final picked = await pickFilesOf(ext: ['docx', 'doc'], title: 'نموذج واجهة الاضبارة (وورد)');
+  final picked = await pickFilesOf(ext: ['docx', 'doc'], title: 'نموذج واجهة الإضبارة (وورد)');
   final p = picked.firstOrNull;
   if (p == null) return null;
-  if (p.name.toLowerCase().endsWith('.doc')) return 'الملف وورد قديم (.doc): افتحه بالوورد واحفظه «حفظ باسم» ← Word Document (.docx) وضيفه';
+  if (p.name.toLowerCase().endsWith('.doc')) return 'الملف بصيغة وورد قديمة (.doc): افتحه في وورد واحفظه «حفظ باسم» ← Word Document (.docx) ثم أضفه';
   try {
     await attachCoverTemplate(s, p.name, await p.readAsBytes());
     await c.commit(registers: s.folders);
-    return 'اعتمد «${p.name}» واجهة لكل الأضابير: انكتبت بكل مجلد اضبارة وتتحدّث وحدها';
+    return 'اعتُمد «${p.name}» واجهةً لكل الأضابير: كُتبت في كل مجلد إضبارة وتُحدَّث تلقائياً';
   } catch (e) {
     return 'تعذّر: ${e is StateError ? e.message : friendlyError(e)}';
   }
@@ -123,7 +123,7 @@ Future<String?> pickBookTemplate(BuildContext context, ArchiveCtx c, DocKind kin
   } catch (e) {
     return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
   }
-  if (m == null) return 'ما لكينا جدول بعناوين بالنموذج';
+  if (m == null) return 'لم يُعثر على جدول بعناوين في النموذج';
   if (!context.mounted) return null;
   final ok = await showDialog<TemplateMap>(context: context, builder: (_) => TemplateMapDialog(name: p.name, bytes: bytes, map: m!));
   if (ok == null) return null;
@@ -133,7 +133,7 @@ Future<String?> pickBookTemplate(BuildContext context, ArchiveCtx c, DocKind kin
   for (final sec in s.sections) {
     await writeSectionBooks(s, sec);
   }
-  return 'اعتمد «${p.name}» لسجل أرقام الكتب ${kind == DocKind.outgoing ? 'الصادرة' : 'الواردة'}، وانكتبت كل السجلات بيه. السابق محفوظ.';
+  return 'اعتُمد «${p.name}» لسجل أرقام الكتب ${kind == DocKind.outgoing ? 'الصادرة' : 'الواردة'}، وكُتبت كل السجلات به. السابق محفوظ.';
 }
 
 String? _gradeIn(String name) {
@@ -151,7 +151,7 @@ Future<String?> pickIndexTemplate(BuildContext context, ArchiveCtx c, String sco
   final bytes = await p.readAsBytes();
   final year = s.years.isEmpty ? ArchiveYear(id: '_', year: DateTime.now().year) : s.years.first;
   try {
-    if (fillIndexTemplate(bytes, year, const []) == null) return 'ما فهمت جدول الفهرس بالنموذج (لازم بيه عناوين مثل: اسم الاضبارة، رقم الاضبارة، عدد الوثائق)';
+    if (fillIndexTemplate(bytes, year, const []) == null) return 'تعذّر فهم جدول الفهرس في النموذج (يجب أن يحتوي على عناوين مثل: اسم الإضبارة، رقم الإضبارة، عدد الوثائق)';
   } catch (e) {
     return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
   }
@@ -160,7 +160,7 @@ Future<String?> pickIndexTemplate(BuildContext context, ArchiveCtx c, String sco
   for (final y in s.years) {
     await writeIndex(s, y);
   }
-  return 'اعتمد نموذج الفهرس «${p.name}»${scope == 'all' ? '' : ' لصنف $scope'}.';
+  return 'اعتُمد نموذج الفهرس «${p.name}»${scope == 'all' ? '' : ' لصنف $scope'}.';
 }
 
 /// قسم «النماذج» بالمرجع: نموذج الترحيل لكل صنف، ونموذج الفهرس العام ولكل صنف.
@@ -196,7 +196,7 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
           subtitle: Text(sub),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             if (reset != null)
-              IconButton(key: Key('${(key as ValueKey).value}_reset'), tooltip: 'رجوع للافتراضي', icon: const Icon(Icons.restart_alt_rounded), onPressed: reset),
+              IconButton(key: Key('${(key as ValueKey).value}_reset'), tooltip: 'الرجوع إلى الافتراضي', icon: const Icon(Icons.restart_alt_rounded), onPressed: reset),
             OutlinedButton.icon(key: key, icon: const Icon(Icons.swap_horiz_rounded, size: 18), label: const Text('تغيير'), onPressed: onTap),
           ]),
         );
@@ -211,7 +211,7 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
       FormGroup(
         title: 'نماذج الترحيل حسب الصنف',
         icon: Icons.table_view_rounded,
-        subtitle: 'كل وثيقة تنكتب بسجل صنفها. الاضبارة الي إلها نموذج خاص تبقى عليه.',
+        subtitle: 'تُكتب كل وثيقة في سجل صنفها. والإضبارة التي لها نموذج خاص تبقى عليه.',
         children: [
           for (final g in ArchiveStore.grades)
             row(Key('tpl_reg_$g'), g, 'صنف $g', _name(reg[g]?.file), () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: g)),
@@ -225,14 +225,14 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
                             final m = detectTemplate('نموذج ترحيل صنف ج.xlsx', b);
                             if (m != null) await attachGradeTemplate(s, 'ج', 'نموذج ترحيل صنف ج.xlsx', b, m);
                           }
-                          return rewriteAll('صنف $g رجع للنموذج الأصلي، وانكتبت السجلات من جديد');
+                          return rewriteAll('عاد صنف $g إلى النموذج الأصلي، وأُعيدت كتابة السجلات');
                         })),
         ],
       ),
       FormGroup(
         title: 'نموذج سجل أرقام الكتب',
         icon: Icons.menu_book_rounded,
-        subtitle: 'لكل قسم سجل للصادرة وسجل للواردة. تكدر تختار نموذجك (إكسل أو وورد) ويتعلم أعمدته، أو يبقى الجدول الجاهز.',
+        subtitle: 'لكل قسم سجل للصادرة وسجل للواردة. يمكنك اختيار نموذجك (إكسل أو وورد) فيتعلم البرنامج أعمدته، أو إبقاء الجدول الجاهز.',
         children: [
           for (final k in DocKind.values)
             row(Key('tpl_book_${k.name}'), k == DocKind.outgoing ? 'ص' : 'و', k == DocKind.outgoing ? 'الكتب الصادرة' : 'الكتب الواردة',
@@ -245,51 +245,51 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
                           for (final sec in s.sections) {
                             await writeSectionBooks(s, sec);
                           }
-                          return 'رجع للجدول الجاهز';
+                          return 'عاد إلى الجدول الجاهز';
                         })),
         ],
       ),
       FormGroup(
         title: 'نموذج فهرس الأضابير (لكل قسم)',
         icon: Icons.format_list_numbered_rtl_rounded,
-        subtitle: 'يملي لكل اضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وبالآخر المجموع.',
+        subtitle: 'يملأ لكل إضبارة عدد وثائقها الصادرة والواردة حسب الصنف، وفي النهاية المجموع.',
         children: [
           for (final sc in ['all', ...ArchiveStore.grades])
             row(Key('tpl_idx_$sc'), sc == 'all' ? '★' : sc, sc == 'all' ? 'الفهرس العام' : 'فهرس صنف $sc',
-                sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'ما ينعمل (إلا إذا ضفت نموذج)' : _name(idx[sc])),
+                sc == 'all' ? _name(idx[sc]) : (idx[sc] == null ? 'لا يُنشأ (إلا إذا أضفت نموذجاً)' : _name(idx[sc])),
                 () => _do(() => pickIndexTemplate(context, widget.ctx, sc))),
         ],
       ),
       FormGroup(
-        title: 'واجهة الاضبارة',
+        title: 'واجهة الإضبارة',
         icon: Icons.article_rounded,
-        subtitle: 'ورقة لكل اضبارة بمجلدها تنملي وحدها: اسم الدائرة (وحدتي من المرجع)، القسم، اسم الاضبارة ورقمها، عدد الوثائق وحسب كل صنف.',
+        subtitle: 'ورقة لكل إضبارة في مجلدها تُملأ تلقائياً: اسم الدائرة (وحدتي من المرجع)، والقسم، واسم الإضبارة ورقمها، وعدد الوثائق حسب كل صنف.',
         children: [
-          row(const Key('tpl_cover'), '▣', 'نموذج الواجهة', coverTemplate(s) == null ? 'ما مضاف (ما تنعمل واجهة)' : _name(coverTemplate(s)),
+          row(const Key('tpl_cover'), '▣', 'نموذج الواجهة', coverTemplate(s) == null ? 'غير مضاف (لا تُنشأ واجهة)' : _name(coverTemplate(s)),
               () => _do(() => pickCoverTemplate(context, widget.ctx)),
               reset: coverTemplate(s) == null
                   ? null
                   : () => _do(() async {
                         detachCoverTemplate(s);
-                        return rewriteAll('انشالت الواجهة من الأضابير');
+                        return rewriteAll('أُزيلت الواجهة من الأضابير');
                       })),
         ],
       ),
       FormGroup(
-        title: 'تعلّم من ملف معبّى',
+        title: 'التعلّم من ملف مملوء',
         icon: Icons.school_rounded,
-        subtitle: 'اعطيه سجل ترحيل أو فهرس مملي بإيدك: ياخذ منه ربط الأعمدة، والوحدات للمرجع، واسم وحدتك، والاضابير وأرقامها.',
+        subtitle: 'أعطه سجل ترحيل أو فهرساً ملأته يدوياً: يأخذ منه ربط الأعمدة، والوحدات للمرجع، واسم وحدتك، والأضابير وأرقامها.',
         children: [
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton.icon(
                 key: const Key('learn_register'),
                 icon: const Icon(Icons.table_view_rounded),
-                label: const Text('سجل ترحيل معبّى'),
+                label: const Text('سجل ترحيل مملوء'),
                 onPressed: () => _do(() => learnRegisterFile(context, widget.ctx))),
             OutlinedButton.icon(
                 key: const Key('learn_index'),
                 icon: const Icon(Icons.format_list_numbered_rtl_rounded),
-                label: const Text('فهرس معبّى'),
+                label: const Text('فهرس مملوء'),
                 onPressed: () => _do(() => learnIndexFile(context, widget.ctx))),
           ]),
         ],
@@ -299,7 +299,7 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
 }
 
 Future<String?> learnRegisterFile(BuildContext context, ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx', 'xls'], dialogTitle: 'سجل ترحيل معبّى');
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx', 'xls'], dialogTitle: 'سجل ترحيل مملوء');
   final p = picked.firstOrNull;
   if (p == null) return null;
   try {
@@ -312,23 +312,23 @@ Future<String?> learnRegisterFile(BuildContext context, ArchiveCtx c) async {
 }
 
 Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'فهرس أضابير معبّى');
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'فهرس أضابير مملوء');
   final p = picked.firstOrNull;
   if (p == null) return null;
   final bytes = await p.readAsBytes();
   if (!context.mounted) return null;
-  final sec = TextEditingController(text: 'الاضابير');
+  final sec = TextEditingController(text: 'الأضابير');
   final useAsTemplate = ValueNotifier(true);
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('الاضابير الجديدة تنضاف تحت قسم'),
+      title: const Text('تُضاف الأضابير الجديدة تحت قسم'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(key: const Key('learn_index_section'), controller: sec),
         ValueListenableBuilder(
           valueListenable: useAsTemplate,
           builder: (ctx2, v, child) => CheckboxListTile(
-              value: v, onChanged: (x) => useAsTemplate.value = x ?? true, title: const Text('واعتمده نموذج للفهرس العام')),
+              value: v, onChanged: (x) => useAsTemplate.value = x ?? true, title: const Text('واعتمده نموذجاً للفهرس العام')),
         ),
       ]),
       actions: [
@@ -340,7 +340,7 @@ Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
   if (go != true) return null;
   try {
     final s = c.store;
-    final r = learnFromFilledIndex(s, bytes, section: sec.text.trim().isEmpty ? 'الاضابير' : sec.text.trim());
+    final r = learnFromFilledIndex(s, bytes, section: sec.text.trim().isEmpty ? 'الأضابير' : sec.text.trim());
     if (useAsTemplate.value) await attachIndexTemplate(s, 'all', p.name, bytes);
     await s.ensureFolders();
     await s.save();

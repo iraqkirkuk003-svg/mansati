@@ -311,7 +311,7 @@ void main() {
 
   Future<void> saveEdit(WidgetTester t) async {
     await tapKey(t, 'archive_approve');
-    await until(t, () => has(find.textContaining('انحفظ التعديل')) || has(k('archive_move_yes')), 'حفظ التعديل');
+    await until(t, () => has(find.textContaining('حُفظ التعديل')) || has(k('archive_move_yes')), 'حفظ التعديل');
   }
 
   /// يضيف كتب من «الملفات» ويرجع الجديدة

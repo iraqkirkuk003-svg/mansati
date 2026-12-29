@@ -28,8 +28,8 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
     return FormGroup(
       title: 'مرجع الأضابير لكل قسم',
       icon: Icons.playlist_add_check_rounded,
-      subtitle: 'قائمة أضابير كل قسم (الاسم والرقم) تنحفظ مرة وحدة لكل السنين: بكل سنة جديدة الأقسام وأضابيرها تنعمل وحدها، '
-          'وبزر القسم تنضاف الناقصة. الموجودة ما تتغير.',
+      subtitle: 'تُحفظ قائمة أضابير كل قسم (الاسم والرقم) مرة واحدة لكل السنوات: في كل سنة جديدة تُنشأ الأقسام وأضابيرها تلقائياً، '
+          'وبزر القسم تُضاف الناقصة. ولا تتغير الموجودة.',
       trailing: FilledButton.tonalIcon(
         key: const Key('refs_import'),
         icon: const Icon(Icons.upload_file_rounded),
@@ -41,7 +41,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
       ),
       children: [
         if (refs.isEmpty)
-          Text('ما اكو مرجع بعد. اختار ملف (وورد، إكسل، صورة أو PDF) بي جدول الأضابير: اسمها ورقمها.',
+          Text('لا يوجد مرجع بعد. اختر ملفاً (وورد، إكسل، صورة أو PDF) فيه جدول الأضابير: اسمها ورقمها.',
               style: Theme.of(context).textTheme.bodySmall),
         for (final e in refs.entries)
           ListTile(
@@ -49,7 +49,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.apartment_rounded),
             title: Text(e.key),
-            subtitle: Text('${e.value.length} اضبارة بالمرجع'),
+            subtitle: Text('${e.value.length} إضبارة في المرجع'),
             trailing: const Icon(Icons.edit_rounded),
             onTap: () async {
               await Navigator.push(
@@ -75,7 +75,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
 Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? section, String? yearId}) async {
   final picked = await pickFilesOf(
     ext: ['xlsx', 'xls', 'docx', 'csv', 'pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic'],
-    title: 'ملف بي قائمة الأضابير (اسم ورقم)',
+    title: 'ملف فيه قائمة الأضابير (اسم ورقم)',
   );
   final p = picked.firstOrNull;
   if (p == null || !context.mounted) return;
@@ -95,8 +95,8 @@ Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? secti
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('ما لگيت أضابير بالملف'),
-        content: const Text('لازم يكون بي جدول: عمود لاسم الاضبارة وعمود لرقمها (مثل «رقم الاضبارة» و«اسم الاضبارة»).'),
+        title: const Text('لم يُعثر على أضابير في الملف'),
+        content: const Text('يجب أن يحتوي على جدول: عمود لاسم الإضبارة وعمود لرقمها (مثل «رقم الاضبارة» و«اسم الاضبارة»).'),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
       ),
     );
@@ -194,7 +194,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
       for (final r in on) {
         final k = numberKey(r.number.text);
         if (r.name.text.trim().isEmpty || k.isEmpty) {
-          _snack('اضبارة بلا ${r.name.text.trim().isEmpty ? 'اسم' : 'رقم'}: كمّلها أو شيل التأشير منها');
+          _snack('إضبارة بلا ${r.name.text.trim().isEmpty ? 'اسم' : 'رقم'}: أكملها أو ألغِ تحديدها');
           return;
         }
         if (seen.containsKey(k)) {
@@ -249,19 +249,19 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: const Text('انحفظ المرجع ✅'),
+          title: const Text('حُفظ المرجع ✅'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('أضيف الأضابير الناقصة هسه لـ ${sections.length == 1 ? 'قسم «${sections.first}»' : '${sections.length} أقسام'} بسنة:'),
+            Text('هل أُضيف الأضابير الناقصة الآن إلى ${sections.length == 1 ? 'قسم «${sections.first}»' : '${sections.length} أقسام'} في سنة:'),
             const SizedBox(height: 8),
             Wrap(spacing: 6, children: [
               for (final y in s.years)
                 ChoiceChip(label: Text('${y.year}'), selected: y.id == yearId, onSelected: (_) => set(() => yearId = y.id)),
             ]),
             const SizedBox(height: 8),
-            Text('الموجودة ما تتغير. وكل سنة جديدة تضيفها تاخذ المرجع وحدها.', style: Theme.of(ctx).textTheme.bodySmall),
+            Text('لا تتغير الموجودة. وكل سنة جديدة تضيفها تأخذ المرجع تلقائياً.', style: Theme.of(ctx).textTheme.bodySmall),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعدين')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقاً')),
             FilledButton(key: const Key('refs_apply'), onPressed: () => Navigator.pop(ctx, true), child: const Text('أضف')),
           ],
         ),
@@ -294,7 +294,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
           child: FilledButton.icon(
             key: const Key('refs_save'),
             icon: const Icon(Icons.save_rounded),
-            label: Text('حفظ المرجع ($total اضبارة)'),
+            label: Text('حفظ المرجع ($total إضبارة)'),
             onPressed: _saving ? null : _save,
           ),
         ),
@@ -303,7 +303,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
         if (widget.source != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text('من «${widget.source}». راجعها: الي بيها ⚠ تحتاج تصحيح، والي ما تريدها شيل التأشير منها.',
+            child: Text('من «${widget.source}». راجعها: ما عليه ⚠ يحتاج إلى تصحيح، وألغِ تحديد ما لا تريده.',
                 style: Theme.of(context).textTheme.bodySmall),
           ),
         for (var gi = 0; gi < _groups.length; gi++)
@@ -335,7 +335,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
                   child: TextButton.icon(
                     key: Key('refs_add_row_$gi'),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('اضبارة'),
+                    label: const Text('إضبارة'),
                     onPressed: () => setState(() => _groups[gi].rows.add(_Row('', '', ''))),
                   ),
                 ),
@@ -358,7 +358,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
               key: Key('refs_name_${gi}_$ri'),
               controller: r.name,
               enabled: r.on,
-              decoration: const InputDecoration(labelText: 'اسم الاضبارة', isDense: true),
+              decoration: const InputDecoration(labelText: 'اسم الإضبارة', isDense: true),
               onChanged: (_) => setState(() => r.note = ''),
             ),
           ),
@@ -388,17 +388,17 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
 /// يحفظ الأضابير الي انضافت من المرجع (سجلاتها والفهرس) ويبين النتيجة.
 Future<void> commitRefResult(BuildContext context, ArchiveCtx c, RefApplyResult res) async {
   if (res.added.isNotEmpty || res.addedSections.isNotEmpty) {
-    await runWithProgress(context, 'جارٍ إضافة ${res.added.length} اضبارة…', () async {
+    await runWithProgress(context, 'جارٍ إضافة ${res.added.length} إضبارة…', () async {
       await c.store.ensureFolders();
       await c.commit(registers: res.added);
     });
   }
   if (!context.mounted) return;
   final lines = [
-    if (res.addedSections.isNotEmpty) 'انضاف ${res.addedSections.length} قسم: ${res.addedSections.map((x) => x.name).join('، ')}',
-    'انضافت ${res.added.length} اضبارة',
-    if (res.existing > 0) '${res.existing} موجودة من قبل (ما تغيّرت)',
-    if (res.skipped.isNotEmpty) 'ما انضافت ${res.skipped.length}:\n${res.skipped.join('\n')}',
+    if (res.addedSections.isNotEmpty) 'أُضيف ${res.addedSections.length} قسم: ${res.addedSections.map((x) => x.name).join('، ')}',
+    'أُضيفت ${res.added.length} إضبارة',
+    if (res.existing > 0) '${res.existing} موجودة مسبقاً (لم تتغير)',
+    if (res.skipped.isNotEmpty) 'لم تُضف ${res.skipped.length}:\n${res.skipped.join('\n')}',
   ];
   await showDialog<void>(
     context: context,

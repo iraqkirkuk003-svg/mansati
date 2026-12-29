@@ -57,7 +57,7 @@ class _DocScreenState extends State<DocScreen> {
   Future<bool> _saveFields() async {
     final date = _date.text.trim().isEmpty ? '' : normalizeDate(_date.text);
     if (_date.text.trim().isNotEmpty && date.isEmpty) {
-      _snack('التاريخ ما ينفهم: اكتبه مثل 2026/12/22');
+      _snack('التاريخ غير مفهوم: اكتبه مثل 2026/12/22');
       return false;
     }
     String? changed(TextEditingController c, String old) => c.text.trim() == old ? null : c.text.trim();
@@ -99,7 +99,7 @@ class _DocScreenState extends State<DocScreen> {
       if (_unit.text.trim().isEmpty) 'الوحدة',
     ];
     if (empty.isNotEmpty) {
-      _snack('الوثيقة مرحّلة: ما ينفع ${empty.join('، ')} فارغ. اكتبه، أو «إرجاع للمراجعة» إذا تريد تطلّعها من النماذج');
+      _snack('الوثيقة مرحّلة: لا يجوز أن يكون ${empty.join('، ')} فارغاً. اكتبه، أو اختر «إرجاع للمراجعة» إذا أردت إخراجها من النماذج');
       return;
     }
     final from = s.folderOf(d);
@@ -112,15 +112,15 @@ class _DocScreenState extends State<DocScreen> {
       final yearId = s.sectionOf(from).yearId;
       final target = s.foldersOfYear(yearId).where((f) => matchFolderNumber(ref, [f.number]) != null).firstOrNull;
       if (target == null) {
-        _snack('ماكو اضبارة بالرقم ${rtlNumber(ref)} بهالسنة: الوثيقة بقت باضبارتها «${from.name}»');
+        _snack('لا توجد إضبارة بالرقم ${rtlNumber(ref)} في هذه السنة: بقيت الوثيقة في إضبارتها «${from.name}»');
       } else if (mounted) {
         setState(() => _asking = true);
         final go = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('رقم اضبارة ثانية'),
-            content: Text('الرقم ${rtlNumber(ref)} لاضبارة «${target.name}» بقسم «${s.sectionOf(target).name}».\n'
-                'أنقل الوثيقة لها؟ (تطلع من سجل «${from.name}» وتنضاف لسجلها)'),
+            title: const Text('رقم إضبارة أخرى'),
+            content: Text('الرقم ${rtlNumber(ref)} لإضبارة «${target.name}» في قسم «${s.sectionOf(target).name}».\n'
+                'هل تُنقل الوثيقة إليها؟ (تخرج من سجل «${from.name}» وتُضاف إلى سجلها)'),
             actions: [
               TextButton(key: const Key('archive_move_no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('تبقى هنا')),
               FilledButton(key: const Key('archive_move_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('انقلها')),
@@ -131,7 +131,7 @@ class _DocScreenState extends State<DocScreen> {
         if (go == true) {
           await s.updateDoc(d, folder: target);
           touched.add(target);
-          moved = ' • انتقلت لاضبارة «${target.name}»';
+          moved = ' • نُقلت إلى إضبارة «${target.name}»';
         } else {
           // تبقى هنا: رقم اضبارتها يرجع رقم هذي الاضبارة (حتى النموذج ما يطبع رقم غلط)
           await s.updateDoc(d, fileRef: from.number);
@@ -140,7 +140,7 @@ class _DocScreenState extends State<DocScreen> {
       }
     }
     await widget.ctx.commit(registers: touched);
-    _snack('انحفظ التعديل وانحدّثت كل النماذج$moved');
+    _snack('حُفظ التعديل وحُدّثت كل النماذج$moved');
     if (mounted) setState(() {});
   }
 
@@ -148,7 +148,7 @@ class _DocScreenState extends State<DocScreen> {
     if (!await _saveFields()) return;
     final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
     if (dups.isNotEmpty) {
-      _snack('بيها تشابه مع وثيقة سابقة: قرّر من التنبيه أولاً');
+      _snack('فيها تشابه مع وثيقة سابقة: اتخذ قرارك من التنبيه أولاً');
       setState(() {});
       return;
     }
@@ -169,7 +169,7 @@ class _DocScreenState extends State<DocScreen> {
     }
     await widget.ctx.commit(registers: [s.folderOf(d)]);
     if (!mounted) return;
-    _snack('اعتمدت • تسلسلها ${s.seqOf(d)} • انحدّث سجل الترحيل');
+    _snack('اعتُمدت • تسلسلها ${s.seqOf(d)} • حُدّث سجل الترحيل');
     Navigator.pop(context);
   }
 
@@ -190,7 +190,7 @@ class _DocScreenState extends State<DocScreen> {
       await s.place(d);
       await widget.ctx.commit(registers: [s.folderOf(d)]);
       _page = 0;
-      _snack('صارت الأصل، والمجلد باسم رقم هذا الكتاب. اقرأ من جديد إذا تريد يقرا بياناته.');
+      _snack('أصبحت الأصل، وصار المجلد باسم رقم هذا الكتاب. اضغط «اقرأ من جديد» إذا أردت قراءة بياناته.');
     } catch (e) {
       _snack('تعذّر: ${friendlyError(e)}');
     } finally {
@@ -217,9 +217,9 @@ class _DocScreenState extends State<DocScreen> {
       child: ListTile(
         leading: const Icon(Icons.attach_file_rounded),
         title: Text(names.isEmpty
-            ? 'الكتاب مكتوب بيه ما بيه مرفقات، بس مضاف وياه $have'
+            ? 'مكتوب في الكتاب أنه بلا مرفقات، لكن أُضيف معه $have'
             : 'الكتاب يذكر ${names.length} مرفق (${names.join('، ')}) والمضاف $have'),
-        subtitle: const Text('أضف الناقص، أو إذا القراءة غلط تجاهل التنبيه'),
+        subtitle: const Text('أضف الناقص، أو تجاهل التنبيه إذا كانت القراءة خاطئة'),
         trailing: Wrap(spacing: 4, children: [
           if (names.length > have) TextButton(onPressed: _busy ? null : _attach, child: const Text('إضافة')),
           TextButton(
@@ -268,7 +268,7 @@ class _DocScreenState extends State<DocScreen> {
     try {
       final n = await s.addAttachments(d, files);
       await widget.ctx.commit();
-      _snack('انضاف $n مرفق ويه الكتاب');
+      _snack('أُضيف $n مرفق إلى الكتاب');
     } catch (e) {
       _snack('تعذّر: ${friendlyError(e)}');
     } finally {
@@ -288,7 +288,7 @@ class _DocScreenState extends State<DocScreen> {
         Icon(Icons.edit_note_rounded, color: cs.onSecondaryContainer),
         const SizedBox(width: 10),
         Expanded(
-          child: Text('وثيقة بالكتابة (بدون صورة): حقولها تترحّل للنماذج',
+          child: Text('وثيقة مكتوبة (بدون صورة): تُرحَّل حقولها إلى النماذج',
               style: TextStyle(color: cs.onSecondaryContainer, fontWeight: FontWeight.w600)),
         ),
       ]),
@@ -357,14 +357,14 @@ class _DocScreenState extends State<DocScreen> {
           : null;
       if (r == null) {
         if (l == null) {
-          _snack('ماكو نت للقراءة الذكية، والقارئ الداخلي يحتاج «علّم المواضع» لهذا الشكل');
+          _snack('لا يوجد اتصال بالإنترنت للقراءة الذكية، والقارئ الداخلي يحتاج إلى «علّم المواضع» لهذا الشكل');
           return;
         }
         final page = await loadPage(s, d);
         if (page == null) return;
         final engine = await widget.ctx.engine();
         r = await readDocument(s, page, await layoutOnPage(l, page, engine, kind: d.kind), engine, widget.ctx.digits, kind: d.kind);
-        if (canAi) _snack('ماكو نت: انقرت بالقارئ الداخلي');
+        if (canAi) _snack('لا يوجد اتصال بالإنترنت: قُرئت بالقارئ الداخلي');
       }
       await applyRead(s, d, r);
       _notes
@@ -389,7 +389,7 @@ class _DocScreenState extends State<DocScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حذف الوثيقة؟'),
-        content: const Text('تنتقل لسلة المحذوفات وتبقى 30 يوم تكدر ترجعها. التسلسل يتعاد تلقائياً.'),
+        content: const Text('تُنقل إلى سلة المحذوفات وتبقى فيها 30 يوماً يمكنك خلالها استرجاعها. يُعاد التسلسل تلقائياً.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('archive_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
@@ -410,7 +410,7 @@ class _DocScreenState extends State<DocScreen> {
     final doc = d;
     Navigator.pop(context);
     messenger.showSnackBar(SnackBar(
-      content: const Text('انحذفت (بالسلة)'),
+      content: const Text('حُذفت (في السلة)'),
       action: SnackBarAction(
           label: 'تراجع',
           onPressed: () async {
@@ -426,7 +426,7 @@ class _DocScreenState extends State<DocScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إرجاع للمراجعة؟'),
-        content: const Text('الوثيقة تطلع من سجل الترحيل والتسلسل يتعاد، لحد ما تعتمدها من جديد.'),
+        content: const Text('تخرج الوثيقة من سجل الترحيل ويُعاد التسلسل، إلى أن تعتمدها من جديد.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('archive_unapprove_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('إرجاع')),
@@ -446,7 +446,7 @@ class _DocScreenState extends State<DocScreen> {
     for (final p in d.pages) {
       final b = await s.pageBytes(p);
       if (b == null) {
-        _snack('صورة من صور الكتاب مو موجودة');
+        _snack('إحدى صور الكتاب غير موجودة');
         return;
       }
       imgs.add(b);
@@ -463,7 +463,7 @@ class _DocScreenState extends State<DocScreen> {
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('انقل لاضبارة'),
+        title: const Text('انقل إلى إضبارة'),
         children: [
           for (final f in s.foldersOfYear(year))
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
@@ -573,7 +573,7 @@ class _DocScreenState extends State<DocScreen> {
                               context: context,
                               builder: (ctx) => AlertDialog(
                                     title: const Text('تغيير اسم وحدتك؟'),
-                                    content: Text('من «$own» إلى «$text»: ينكتب بكل الصادرة الجاية${yearOwn ? ' لسنة $year' : ''}.'),
+                                    content: Text('من «$own» إلى «$text»: سيُكتب في كل الصادرة القادمة${yearOwn ? ' لسنة $year' : ''}.'),
                                     actions: [
                                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                                       FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تغيير')),
@@ -596,7 +596,7 @@ class _DocScreenState extends State<DocScreen> {
           ActionChip(
             key: const Key('archive_unit_teach'),
             avatar: const Icon(Icons.touch_app_rounded, size: 16),
-            label: const Text('دلّه من وين ياخذ الاسم'),
+            label: const Text('حدّد له من أين يأخذ الاسم'),
             onPressed: _busy ? null : () => _teach('unit'),
           ),
         ]),
@@ -606,7 +606,7 @@ class _DocScreenState extends State<DocScreen> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(m.suggestions.isEmpty ? 'الاسم ما موجود بالمرجع' : 'الاسم ناقص أو مختلف عن المرجع، تقصد:',
+              Text(m.suggestions.isEmpty ? 'الاسم غير موجود في المرجع' : 'الاسم ناقص أو مختلف عن المرجع، هل تقصد:',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               Wrap(spacing: 6, children: [
                 for (final u in m.suggestions)
@@ -619,7 +619,7 @@ class _DocScreenState extends State<DocScreen> {
                 ActionChip(
                   key: const Key('archive_unit_add_ref'),
                   avatar: const Icon(Icons.add_rounded, size: 16),
-                  label: const Text('أضفه للمرجع'),
+                  label: const Text('أضفه إلى المرجع'),
                   onPressed: () async {
                     s.addUnit(_unit.text.trim());
                     await s.save();
@@ -641,7 +641,7 @@ class _DocScreenState extends State<DocScreen> {
         context: context,
         builder: (ctx) => SimpleDialog(
           key: const Key('archive_series_ask'),
-          title: Text('رقم ${rtlNumber(d.number)} مستخدم لصادر ثاني بهاي السنة. هذا الصادر:'),
+          title: Text('رقم ${rtlNumber(d.number)} مستخدم لكتاب صادر آخر في هذه السنة. هذا الصادر:'),
           children: [
             for (final (i, x) in ArchiveStore.outgoingSeries.indexed)
               SimpleDialogOption(
@@ -717,11 +717,11 @@ class _DocScreenState extends State<DocScreen> {
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc))),
                 child: const Text('افتح السابقة'),
               ),
-              TextButton(key: const Key('archive_dup_keep'), onPressed: () => _notDuplicate(h.doc), child: const Text('مو مكررة (احتفظ بالثنتين)')),
-              TextButton(onPressed: _delete, child: const Text('احذف هذي')),
+              TextButton(key: const Key('archive_dup_keep'), onPressed: () => _notDuplicate(h.doc), child: const Text('ليست مكررة (احتفظ بالاثنتين)')),
+              TextButton(onPressed: _delete, child: const Text('احذف هذه')),
             ]),
           ],
-          const Text('أو عدّل الرقم/التاريخ/النوع بالأسفل إذا كانت مقروءة غلط.', style: TextStyle(fontSize: 12)),
+          const Text('أو عدّل الرقم/التاريخ/النوع في الأسفل إذا قُرئت خطأً.', style: TextStyle(fontSize: 12)),
         ]),
       ),
     );
@@ -736,7 +736,7 @@ class _DocScreenState extends State<DocScreen> {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('⚠️ رقم الاضبارة بالوثيقة ${rtlNumber(d.fileRef)} يختلف عن هذي الاضبارة ${rtlNumber(s.folderOf(d).number)}',
+          Text('⚠️ رقم الإضبارة في الوثيقة ${rtlNumber(d.fileRef)} يختلف عن رقم هذه الإضبارة ${rtlNumber(s.folderOf(d).number)}',
               style: const TextStyle(fontWeight: FontWeight.w700)),
           Wrap(spacing: 6, children: [
             TextButton(
@@ -746,7 +746,7 @@ class _DocScreenState extends State<DocScreen> {
                 await s.save();
                 setState(() {});
               },
-              child: const Text('خليها هنا'),
+              child: const Text('أبقِها هنا'),
             ),
             if (match != null)
               TextButton(
@@ -756,9 +756,9 @@ class _DocScreenState extends State<DocScreen> {
                   await widget.ctx.commit(registers: [from, match]);
                   setState(() {});
                 },
-                child: Text('انقلها لـ ${match.name}'),
+                child: Text('انقلها إلى ${match.name}'),
               ),
-            TextButton(onPressed: _moveTo, child: const Text('اختار اضبارة')),
+            TextButton(onPressed: _moveTo, child: const Text('اختر إضبارة')),
           ]),
         ]),
       ),
@@ -774,7 +774,7 @@ class _DocScreenState extends State<DocScreen> {
         ? const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
-              child: Text('وثيقة بالكتابة (بدون صورة)\nحقولها تترحّل للنماذج. إذا تريد، تگدر تضيف صورتها بزر «إضافة صورة».', textAlign: TextAlign.center),
+              child: Text('وثيقة مكتوبة (بدون صورة)\nتُرحَّل حقولها إلى النماذج. ويمكنك إضافة صورتها بزر «إضافة صورة» إن أردت.', textAlign: TextAlign.center),
             ),
           )
         : Column(children: [
@@ -827,7 +827,7 @@ class _DocScreenState extends State<DocScreen> {
               tooltip: 'تأكيد الصنف',
               icon: const Icon(Icons.check_circle_outline_rounded),
               onPressed: () => setState(() => s.setGrade(d, d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade))),
-          Expanded(child: Text(_notes['grade'] ?? 'اختار الصنف', style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          Expanded(child: Text(_notes['grade'] ?? 'اختر الصنف', style: TextStyle(color: Theme.of(context).colorScheme.error))),
         ],
       ]),
       const SizedBox(height: 10),
@@ -836,9 +836,9 @@ class _DocScreenState extends State<DocScreen> {
       _seriesField(),
       _duplicates(),
       _field('number', 'رقم الوثيقة', _number, hint: 'من العدد (المكتوب باليد غالباً)'),
-      _field('fileRef', _kind == DocKind.incoming ? 'رقم الاضبارة (بخط اليد فوق الكتاب)' : 'رقم الاضبارة بالعدد', _fileRef,
+      _field('fileRef', _kind == DocKind.incoming ? 'رقم الإضبارة (بخط اليد أعلى الكتاب)' : 'رقم الإضبارة في العدد', _fileRef,
           hint: 'مثل ٤٥/٢ (من اليمين)'),
-      if (_kind == DocKind.incoming) _field('inRef', 'رقم الوارد بخط اليد (اختياري)', _inRef, hint: 'الرقم جنب رقم الاضبارة'),
+      if (_kind == DocKind.incoming) _field('inRef', 'رقم الوارد بخط اليد (اختياري)', _inRef, hint: 'الرقم بجانب رقم الإضبارة'),
       _field('date', 'التاريخ', _date, hint: '2026/12/22'),
       _field('subject', 'الموضوع (كامل بدون تلخيص)', _subject, lines: 4),
       _unitField(),

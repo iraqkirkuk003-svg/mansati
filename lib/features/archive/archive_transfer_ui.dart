@@ -40,39 +40,39 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('نقل الأرشيف من جهاز ثاني لهذا الجهاز', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('نقل الأرشيف من جهاز آخر إلى هذا الجهاز', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('قبل ما يتغير شي تطلع مقارنة: شنو ينضاف وشنو مطابق وشنو مختلف.', textAlign: TextAlign.center),
+            child: Text('قبل أي تغيير تظهر مقارنة: ما سيُضاف، وما هو مطابق، وما هو مختلف.', textAlign: TextAlign.center),
           ),
           ListTile(
             key: const Key('move_in_wifi'),
             leading: const Icon(Icons.wifi_rounded),
             title: const Text('واي فاي مباشر'),
-            subtitle: const Text('الجهازين بنفس الشبكة: بالقديم «إرسال الأرشيف»، وهنا استقبال'),
+            subtitle: const Text('الجهازان على الشبكة نفسها: اختر «إرسال الأرشيف» في الجهاز القديم، والاستقبال هنا'),
             onTap: () => Navigator.pop(ctx, 'wifi'),
           ),
           ListTile(
             key: const Key('move_in_drive'),
             leading: const Icon(Icons.cloud_download_rounded),
             title: const Text('Google Drive'),
-            subtitle: Text(drive ? 'آخر نسخة رفعتها من الجهاز القديم' : 'سجّل دخول من «النسخ الاحتياطي» أول'),
+            subtitle: Text(drive ? 'آخر نسخة رفعتها من الجهاز القديم' : 'سجّل الدخول من «النسخ الاحتياطي» أولاً'),
             enabled: drive,
             onTap: () => Navigator.pop(ctx, 'drive'),
           ),
           ListTile(
             key: const Key('move_in_file'),
             leading: const Icon(Icons.inventory_2_rounded),
-            title: const Text('ملف حزمة (هارد، فلاشة، كيبل USB / Type-C)'),
-            subtitle: const Text('الملف الي حفظته من الجهاز القديم («حفظ حزمة الأرشيف»)'),
+            title: const Text('ملف حزمة (قرص خارجي، ذاكرة فلاش، كابل USB / Type-C)'),
+            subtitle: const Text('الملف الذي حفظته من الجهاز القديم («حفظ حزمة الأرشيف»)'),
             onTap: () => Navigator.pop(ctx, 'file'),
           ),
           ListTile(
             key: const Key('move_in_folder'),
             leading: const Icon(Icons.folder_copy_rounded),
-            title: Text('مجلد «$archiveFolderName» منسوخ بالكيبل أو الهارد'),
-            subtitle: const Text('نسخت المجلد كامل لهذا الجهاز: البرنامج يلگاه'),
+            title: Text('مجلد «$archiveFolderName» منسوخ بالكابل أو القرص الخارجي'),
+            subtitle: const Text('نسخت المجلد كاملاً إلى هذا الجهاز: سيعثر عليه البرنامج'),
             onTap: () => Navigator.pop(ctx, 'folder'),
           ),
         ]),
@@ -91,7 +91,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const TransferScreen()));
         final got = await receivedArchives();
         if (got.isEmpty) {
-          _snack(context, 'ما وصل أرشيف بعد: بالجهاز القديم «نقل لجهاز ثاني ← واي فاي» وأرسله، وبعدها رجّع هنا');
+          _snack(context, 'لم يصل أرشيف بعد: في الجهاز القديم اختر «نقل إلى جهاز آخر ← واي فاي» وأرسله، ثم عُد إلى هنا');
           return null;
         }
         got.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
@@ -104,7 +104,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         final folder = await d.ensureFolder(archiveDriveFolder);
         final files = (await d.list(folder)).where((x) => x.name.startsWith(archiveZipPrefix)).toList();
         if (files.isEmpty) {
-          _snack(context, 'ماكو أرشيف مرفوع بالدرايف: بالجهاز القديم «نقل لجهاز ثاني ← Google Drive»');
+          _snack(context, 'لا يوجد أرشيف مرفوع على Drive: في الجهاز القديم اختر «نقل إلى جهاز آخر ← Google Drive»');
           return null;
         }
         if (!context.mounted) return null;
@@ -113,7 +113,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
           showDragHandle: true,
           builder: (ctx) => SafeArea(
             child: ListView(shrinkWrap: true, children: [
-              const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار النسخة (الأحدث فوك)', style: TextStyle(fontWeight: FontWeight.w700))),
+              const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختر النسخة (الأحدث في الأعلى)', style: TextStyle(fontWeight: FontWeight.w700))),
               for (var i = 0; i < files.length; i++)
                 ListTile(
                   leading: const Icon(Icons.inventory_2_rounded),
@@ -126,7 +126,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         );
         if (pick == null || !context.mounted) return null;
         source = files[pick].name;
-        final bytes = await runWithProgress(context, 'تنزيل الأرشيف من الدرايف…', () => d.download(files[pick].id));
+        final bytes = await runWithProgress(context, 'جارٍ تنزيل الأرشيف من Drive…', () => d.download(files[pick].id));
         if (bytes == null) return null;
         inc = IncomingArchive.fromZip(bytes);
       case 'file':
@@ -134,7 +134,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         final p = picked.firstOrNull;
         if (p == null || !context.mounted) return null;
         source = p.name;
-        final bytes = await runWithProgress(context, 'قراءة الحزمة…', () async => p.readAsBytes());
+        final bytes = await runWithProgress(context, 'جارٍ قراءة الحزمة…', () async => p.readAsBytes());
         if (bytes == null) return null;
         inc = IncomingArchive.fromZip(bytes);
       case 'folder':
@@ -146,10 +146,10 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         inc = await IncomingArchive.fromFolder(Directory(dir));
     }
   } on FormatException catch (e) {
-    if (context.mounted) await _info(context, 'ما ينفع', e.message);
+    if (context.mounted) await _info(context, 'غير ممكن', e.message);
     return null;
   } catch (e) {
-    if (context.mounted) await _info(context, 'ما ينفع', friendlyError(e));
+    if (context.mounted) await _info(context, 'غير ممكن', friendlyError(e));
     return null;
   }
   if (inc == null || !context.mounted) return null;
@@ -158,7 +158,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   // ٢) وين ينحط: الأرشيف المفتوح، أو المكان الثابت بهذا الجهاز
   final target = Directory(current?.store.root.path ?? fixedRoot);
   if (incoming.folder != null && _same(incoming.folder!.path, target.path)) {
-    await _info(context, 'نفس المجلد', 'هذا المجلد هو نفسه الأرشيف المفتوح هنا.');
+    await _info(context, 'المجلد نفسه', 'هذا المجلد هو نفسه الأرشيف المفتوح هنا.');
     return null;
   }
   ArchiveStore? here = current?.store;
@@ -178,9 +178,9 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.move_down_rounded),
-        title: const Text('نقل الأرشيف لهذا الجهاز'),
+        title: const Text('نقل الأرشيف إلى هذا الجهاز'),
         content: Text('من: $source\n\n'
-            'ينتقل: ${incoming.years} سنة، ${incoming.sections} قسم، ${incoming.folders} اضبارة، ${incoming.docs} وثيقة، ويه النماذج والمرجع.\n\n'
+            'سيُنقل: ${incoming.years} سنة، ${incoming.sections} قسم، ${incoming.folders} إضبارة، ${incoming.docs} وثيقة، مع النماذج والمرجع.\n\n'
             'المكان هنا: ${target.path}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -232,11 +232,11 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   // بالنقل (تبديل/مكان فارغ) لازم نفس عدد الوثائق بالضبط؛ بالدمج يتجمعن
   final ok = act == 'merge' || docs == incoming.docs;
   final lines = [
-    if (act == 'merge') 'اندمج الأرشيف ✅' else 'انتقل الأرشيف لهذا الجهاز ✅',
-    'هسه بيه: ${s.years.length} سنة، ${s.sections.length} قسم، ${s.folders.length} اضبارة، $docs وثيقة.',
-    if (act != 'merge' && !ok) '⚠ الوثائق هنا $docs والجاي ${incoming.docs}: راجع.',
+    if (act == 'merge') 'دُمج الأرشيف ✅' else 'نُقل الأرشيف إلى هذا الجهاز ✅',
+    'يحتوي الآن على: ${s.years.length} سنة، ${s.sections.length} قسم، ${s.folders.length} إضبارة، $docs وثيقة.',
+    if (act != 'merge' && !ok) '⚠ الوثائق هنا $docs والواردة ${incoming.docs}: راجعها.',
     'المكان: ${s.root.path}',
-    if (backup != null) 'الأرشيف الي جان هنا انحفظ نسخة باسم: ${backup!.split(RegExp(r'[\\/]')).last}',
+    if (backup != null) 'حُفظ الأرشيف الذي كان هنا نسخةً باسم: ${backup!.split(RegExp(r'[\\/]')).last}',
   ];
   await _info(context, act == 'merge' ? 'تم الدمج' : 'تم النقل', lines.join('\n'));
   return res;
@@ -256,7 +256,7 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
     home = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
   } catch (_) {}
   if (!context.mounted) return null;
-  final found = await runWithProgress(context, 'أدوّر على مجلد الأرشيف…', () => findExistingArchives(copySearchBases(docs: docs, home: home)));
+  final found = await runWithProgress(context, 'جارٍ البحث عن مجلد الأرشيف…', () => findExistingArchives(copySearchBases(docs: docs, home: home)));
   final list = [for (final f in found ?? const <String>[]) if (exclude == null || !_same(f, exclude)) f];
   if (!context.mounted) return null;
   final desktop = !Platform.isAndroid && !Platform.isIOS;
@@ -267,7 +267,7 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
       child: ListView(shrinkWrap: true, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(list.isEmpty ? 'ما لگيت مجلد أرشيف منسوخ' : 'لگيت ${list.length}: اختار الي نسخته', style: const TextStyle(fontWeight: FontWeight.w700)),
+          child: Text(list.isEmpty ? 'لم يُعثر على مجلد أرشيف منسوخ' : 'عُثر على ${list.length}: اختر المجلد الذي نسخته', style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         for (final f in list)
           ListTile(
@@ -280,7 +280,7 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
         if (desktop)
           ListTile(
             leading: const Icon(Icons.drive_folder_upload_rounded),
-            title: const Text('اختار المجلد بنفسي (هارد، فلاشة، أي مكان)'),
+            title: const Text('اختيار المجلد يدوياً (قرص خارجي، ذاكرة فلاش، أي مكان)'),
             onTap: () async {
               final p = await FilePicker.getDirectoryPath(dialogTitle: 'مجلد «$archiveFolderName» المنسوخ');
               if (ctx.mounted) Navigator.pop(ctx, p);
@@ -289,8 +289,8 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
         if (!desktop && list.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Text('انسخ المجلد للهاتف (المستندات أو التنزيلات) وارجع هنا.\n'
-                'إذا على فلاشة/هارد: استعمل «ملف حزمة» (الهاتف ما يكدر يفتح مجلد كامل منها مباشرة).'),
+            child: Text('انسخ المجلد إلى الهاتف (المستندات أو التنزيلات) ثم عُد إلى هنا.\n'
+                'إذا كان على ذاكرة فلاش أو قرص خارجي: استخدم «ملف حزمة» (لا يستطيع الهاتف فتح مجلد كامل منها مباشرة).'),
           ),
       ]),
     ),
@@ -299,7 +299,7 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
 
 // ─────────────────────────── الإرسال (الجهاز القديم) ───────────────────────────
 
-/// ينقل الأرشيف من هذا الجهاز لجهاز ثاني. بعد ما يتأكد إن النقل سليم يسأل إذا تريد تمسحه من هنا.
+/// ينقل الأرشيف من هذا الجهاز إلى جهاز آخر. بعد ما يتأكد إن النقل سليم يسأل إذا تريد تمسحه من هنا.
 /// يرجع true إذا انمسح من هذا الجهاز (البرنامج يرجع لشاشة البداية).
 Future<bool> sendArchive(BuildContext context, ArchiveCtx c) async {
   final drive = GoogleAccount.supported && await GoogleAccount.instance.email() != null;
@@ -313,39 +313,39 @@ Future<bool> sendArchive(BuildContext context, ArchiveCtx c) async {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('نقل الأرشيف من هذا الجهاز لجهاز ثاني', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('نقل الأرشيف من هذا الجهاز إلى جهاز آخر', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('النقل نسخ: الأرشيف هنا يبقى لحد ما تتأكد إنه انفتح بالجديد.', textAlign: TextAlign.center),
+            child: Text('النقل نسخ: يبقى الأرشيف هنا إلى أن تتأكد من فتحه في الجهاز الجديد.', textAlign: TextAlign.center),
           ),
           ListTile(
             key: const Key('move_out_wifi'),
             leading: const Icon(Icons.wifi_rounded),
             title: const Text('واي فاي مباشر'),
-            subtitle: const Text('بالجديد: «نقل الأرشيف من جهاز ثاني ← واي فاي»'),
+            subtitle: const Text('في الجهاز الجديد: «نقل الأرشيف من جهاز آخر ← واي فاي»'),
             onTap: () => Navigator.pop(ctx, 'wifi'),
           ),
           ListTile(
             key: const Key('move_out_drive'),
             leading: const Icon(Icons.cloud_upload_rounded),
             title: const Text('Google Drive'),
-            subtitle: Text(drive ? 'يرفع نسخة، وبالجديد تنزّلها' : 'سجّل دخول من «النسخ الاحتياطي» أول'),
+            subtitle: Text(drive ? 'يرفع نسخة، وتنزّلها في الجهاز الجديد' : 'سجّل الدخول من «النسخ الاحتياطي» أولاً'),
             enabled: drive,
             onTap: () => Navigator.pop(ctx, 'drive'),
           ),
           ListTile(
             key: const Key('move_out_file'),
             leading: const Icon(Icons.save_alt_rounded),
-            title: const Text('حفظ حزمة الأرشيف (هارد، فلاشة، كيبل USB / Type-C)'),
-            subtitle: const Text('ملف واحد بكل شي: تحفظه على الهارد/الفلاشة أو تنقله بالكيبل'),
+            title: const Text('حفظ حزمة الأرشيف (قرص خارجي، ذاكرة فلاش، كابل USB / Type-C)'),
+            subtitle: const Text('ملف واحد يضم كل شيء: احفظه على قرص خارجي أو ذاكرة فلاش، أو انقله بالكابل'),
             onTap: () => Navigator.pop(ctx, 'file'),
           ),
           ListTile(
             key: const Key('move_out_folder'),
             leading: const Icon(Icons.folder_copy_rounded),
-            title: Text('نسخ مجلد «$archiveFolderName» بالكيبل'),
-            subtitle: const Text('يبين مكانه، وتنسخه كامل للجهاز الجديد'),
+            title: Text('نسخ مجلد «$archiveFolderName» بالكابل'),
+            subtitle: const Text('يعرض مكانه، فتنسخه كاملاً إلى الجهاز الجديد'),
             onTap: () => Navigator.pop(ctx, 'folder'),
           ),
         ]),
@@ -358,42 +358,42 @@ Future<bool> sendArchive(BuildContext context, ArchiveCtx c) async {
       case 'wifi':
         await sendArchiveLan(context, c);
       case 'drive':
-        final msg = await runWithProgress(context, 'رفع الأرشيف للدرايف…', () => uploadArchiveDrive(c));
+        final msg = await runWithProgress(context, 'جارٍ رفع الأرشيف إلى Drive…', () => uploadArchiveDrive(c));
         if (msg == null || !context.mounted) return false;
         _snack(context, msg);
       case 'file':
-        final bytes = await runWithProgress(context, 'تجهيز حزمة الأرشيف…', () async {
+        final bytes = await runWithProgress(context, 'جارٍ تجهيز حزمة الأرشيف…', () async {
           final z = await exportArchiveZip(c.store);
           final bad = await verifyPackage(z, c.store);
-          if (bad != null) throw StateError('الحزمة ما طلعت كاملة: $bad');
+          if (bad != null) throw StateError('الحزمة غير مكتملة: $bad');
           return z;
         });
         if (bytes == null || !context.mounted) return false;
         final uri = await FilePicker.saveFile(
-            fileName: archiveZipName(), bytes: Uint8List.fromList(bytes), dialogTitle: 'وين تحفظ حزمة الأرشيف؟ (الهارد، الفلاشة…)');
+            fileName: archiveZipName(), bytes: Uint8List.fromList(bytes), dialogTitle: 'أين تريد حفظ حزمة الأرشيف؟ (قرص خارجي، ذاكرة فلاش…)');
         if (uri == null) return false;
-        if (context.mounted) _snack(context, 'انحفظت حزمة الأرشيف ✅ (${formatSize(bytes.length)})');
+        if (context.mounted) _snack(context, 'حُفظت حزمة الأرشيف ✅ (${formatSize(bytes.length)})');
       case 'folder':
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(
             icon: const Icon(Icons.folder_copy_rounded),
             title: Text('نسخ مجلد «$archiveFolderName»'),
-            content: SelectableText('١) وصّل الجهاز بالكيبل (USB / Type-C) أو الهارد.\n'
-                '٢) انسخ هذا المجلد كامل:\n${c.store.root.path}\n'
-                '٣) بالجهاز الجديد حطه بالمستندات (أو التنزيلات)، وافتح نيكسا ← «نقل الأرشيف من جهاز ثاني» ← «مجلد منسوخ».'),
+            content: SelectableText('١) صِل الجهاز بالكابل (USB / Type-C) أو بالقرص الخارجي.\n'
+                '٢) انسخ هذا المجلد كاملاً:\n${c.store.root.path}\n'
+                '٣) في الجهاز الجديد ضعه في المستندات (أو التنزيلات)، وافتح نيكسا ← «نقل الأرشيف من جهاز آخر» ← «مجلد منسوخ».'),
             actions: [
               TextButton(
                 onPressed: () => Clipboard.setData(ClipboardData(text: c.store.root.path)),
                 child: const Text('نسخ المسار'),
               ),
-              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
+              FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً')),
             ],
           ),
         );
     }
   } catch (e) {
-    if (context.mounted) await _info(context, 'ما تم', e is StateError ? e.message : friendlyError(e));
+    if (context.mounted) await _info(context, 'لم يتم', e is StateError ? e.message : friendlyError(e));
     return false;
   }
   if (!context.mounted) return false;
@@ -411,24 +411,24 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
       builder: (ctx, set) => AlertDialog(
         title: const Text('الأرشيف هنا'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('بعد ما يوصل ويفتح بالجهاز الجديد وتتأكد إنه كامل (${s.years.length} سنة، ${s.folders.length} اضبارة، $docs وثيقة)، '
-              'تگدر تمسحه من هذا الجهاز، أو تخليه.'),
+          Text('بعد وصوله وفتحه في الجهاز الجديد والتأكد من اكتماله (${s.years.length} سنة، ${s.folders.length} إضبارة، $docs وثيقة)، '
+              'يمكنك حذفه من هذا الجهاز أو إبقاؤه.'),
           const SizedBox(height: 8),
           CheckboxListTile(
             key: const Key('move_out_sure'),
             contentPadding: EdgeInsets.zero,
             value: sure,
             onChanged: (v) => set(() => sure = v ?? false),
-            title: const Text('تأكدت: انفتح بالجهاز الجديد وكامل'),
+            title: const Text('تأكدت: فُتح في الجهاز الجديد وهو مكتمل'),
           ),
         ]),
         actions: [
-          TextButton(key: const Key('move_out_keep'), onPressed: () => Navigator.pop(ctx, false), child: const Text('خلّيه هنا')),
+          TextButton(key: const Key('move_out_keep'), onPressed: () => Navigator.pop(ctx, false), child: const Text('أبقِه هنا')),
           FilledButton(
             key: const Key('move_out_delete'),
             style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
             onPressed: sure ? () => Navigator.pop(ctx, true) : null,
-            child: const Text('امسحه من هذا الجهاز'),
+            child: const Text('احذفه من هذا الجهاز'),
           ),
         ],
       ),
@@ -440,21 +440,21 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
     context: context,
     builder: (ctx) => AlertDialog(
       icon: Icon(Icons.warning_amber_rounded, color: Theme.of(ctx).colorScheme.error),
-      title: const Text('مسح نهائي؟'),
-      content: Text('ينمسح مجلد الأرشيف كامل من هذا الجهاز:\n${s.root.path}\nما يرجع (إلا من الجهاز الجديد أو حزمة محفوظة).'),
+      title: const Text('حذف نهائي؟'),
+      content: Text('سيُحذف مجلد الأرشيف كاملاً من هذا الجهاز:\n${s.root.path}\nولا يمكن استرجاعه (إلا من الجهاز الجديد أو من حزمة محفوظة).'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
         FilledButton(
           key: const Key('move_out_delete_final'),
           style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('امسح'),
+          child: const Text('احذف'),
         ),
       ],
     ),
   );
   if (last != true || !context.mounted) return false;
-  final done = await runWithProgress(context, 'مسح الأرشيف من هذا الجهاز…', () async {
+  final done = await runWithProgress(context, 'جارٍ حذف الأرشيف من هذا الجهاز…', () async {
     await ArchiveCtx.current?.mirror.stop();
     await deleteArchiveTree(s.root);
     await ArchiveCtx.forget(dropMirror: true);

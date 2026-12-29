@@ -82,7 +82,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       } catch (_) {}
       if (at != null) {
         saved = await _tryOpen(at);
-        if (saved != null && at != savedPath) _snack('مجلد الأرشيف تغيّر اسمه أو مكانه، لقيته وفتحته: $at');
+        if (saved != null && at != savedPath) _snack('تغيّر اسم مجلد الأرشيف أو مكانه، وقد عُثر عليه وفُتح: $at');
       }
     }
     // البرنامج انحذف وانصب من جديد (أو الإعدادات انمسحت، أو المجلد تغيّر اسمه): يلكى الأرشيف بمكانه ويكمل عليه
@@ -93,9 +93,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       } catch (_) {}
       if (found != null) {
         saved = await _tryOpen(found);
-        if (saved != null) _snack('لقيت أرشيفك السابق وفتحته: $found');
+        if (saved != null) _snack('عُثر على أرشيفك السابق وفُتح: $found');
       } else if (savedPath != null) {
-        _snack('مجلد الأرشيف ما موجود بمكانه ($savedPath). إذا غيّرت اسمه اختار «فتح أرشيف سابق».');
+        _snack('مجلد الأرشيف غير موجود في مكانه ($savedPath). إذا غيّرت اسمه فاختر «فتح أرشيف سابق».');
       }
     }
     if (!mounted) return;
@@ -111,7 +111,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
   }
 
-  /// رجعت ملفات من نسخة نيكسا وقت الفتح: يگلّك شنو رجع.
+  /// استُعيدت ملفات من نسخة نيكسا وقت الفتح: يگلّك شنو رجع.
   Future<void> _reportRestored(ArchiveCtx c) async {
     if (c.missingImages.isNotEmpty && mounted) {
       final s = c.store;
@@ -125,11 +125,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           key: const Key('archive_missing_images'),
           title: const Text('كتب ناقصة صورة'),
           content: SingleChildScrollView(
-            child: Text('بالتحديث السابق، كتاب رقمه صغير ويه مرفقات، صورة الأصل ومرفقه أخذن نفس الاسم ووحدة راحت. '
-                'هذي الكتب ما لگيت صورتها الضايعة بنسخة نيكسا، فافتح كل كتاب واضغط «إضافة مرفق» وأضف صورته من جديد (من مجلد السكنر أو الصور):\n'
-                '${lines.join('\n')}${c.missingImages.length > 20 ? '\n… و${c.missingImages.length - 20} ثانية' : ''}'),
+            child: Text('في التحديث السابق، أخذت صورة الأصل ومرفقها الاسم نفسه في الكتب ذات الأرقام الصغيرة التي لها مرفقات، فضاعت إحداهما. '
+                'لم يُعثر على الصورة الضائعة لهذه الكتب في نسخة نيكسا، فافتح كل كتاب واضغط «إضافة مرفق» وأضف صورته من جديد (من مجلد الماسح الضوئي أو الصور):\n'
+                '${lines.join('\n')}${c.missingImages.length > 20 ? '\n… و${c.missingImages.length - 20} أخرى' : ''}'),
           ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
     }
@@ -140,13 +140,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('رجعت ملفات من نسخة نيكسا'),
+        title: const Text('استُعيدت ملفات من نسخة نيكسا'),
         content: SingleChildScrollView(
           child: Text(c.restoredAll > 0
-              ? 'مجلد الأرشيف ما جان موجود بالجهاز، ورجع كامل من النسخة داخل نيكسا (${c.restoredAll} ملف).'
-              : 'هذي الملفات انمسحت من مجلد الأرشيف بالجهاز، ورجعت وحدها من النسخة داخل نيكسا:\n${names.join('\n')}${more > 0 ? '\n… و$more ملف ثاني' : ''}'),
+              ? 'لم يكن مجلد الأرشيف موجوداً في الجهاز، فاستُعيد كاملاً من النسخة داخل نيكسا (${c.restoredAll} ملف).'
+              : 'حُذفت هذه الملفات من مجلد الأرشيف في الجهاز، فاستُعيدت تلقائياً من النسخة داخل نيكسا:\n${names.join('\n')}${more > 0 ? '\n… و$more ملف ثاني' : ''}'),
         ),
-        actions: [FilledButton(key: const Key('archive_restored_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+        actions: [FilledButton(key: const Key('archive_restored_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
       ),
     );
   }
@@ -172,18 +172,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final from = c.store.root.absolute.path;
     if (!mounted) return;
     if (Directory(target).absolute.path == from) {
-      _snack('مجلد أرشيفك اسمه «$archiveFolderName» من قبل');
+      _snack('مجلد أرشيفك اسمه «$archiveFolderName» مسبقاً');
       return;
     }
     if (await dirHasFiles(Directory(target))) {
-      _snack('موجود مجلد «$archiveFolderName» بيه ملفات بالمكان الجديد. افتحه أو غيّر اسمه أولاً حتى ما يختلط شي.');
+      _snack('يوجد مجلد «$archiveFolderName» فيه ملفات في المكان الجديد. افتحه أو غيّر اسمه أولاً حتى لا تختلط الملفات.');
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('توحيد اسم المجلد'),
-        content: Text('مجلد الأرشيف ينتقل:\nمن: $from\nإلى: $target\n\nكل شغلك ينتقل وياه، والبرنامج يعرف المكان الجديد وحده.'),
+        content: Text('مجلد الأرشيف ينتقل:\nمن: $from\nإلى: $target\n\nيُنقل عملك كله معه، ويتعرّف البرنامج على المكان الجديد تلقائياً.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('archive_unify_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('توحيد')),
@@ -209,12 +209,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _ctx = n;
         _yearId = _latestYear(n.store);
       });
-      _snack('صار اسم المجلد «$archiveFolderName»: ${t.path}');
+      _snack('أصبح اسم المجلد «$archiveFolderName»: ${t.path}');
     } catch (e) {
       // ما انتقل: يرجع يشتغل بالمكان القديم
       final back = await _tryOpen(from);
       if (mounted && back != null) setState(() => _ctx = back);
-      _snack('ما تغيّر شي وشغلك بمكانه: ${friendlyError(e)}');
+      _snack('لم يتغيّر شيء، وعملك باقٍ في مكانه: ${friendlyError(e)}');
     }
   }
 
@@ -260,7 +260,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         if (await ArchiveCtx.mineOrFree(f)) f,
     ];
     if (found.isEmpty) {
-      if (ask) _snack('ما لقيت أرشيف سابق بالمستندات');
+      if (ask) _snack('لم يُعثر على أرشيف سابق في المستندات');
       return null;
     }
     if (found.length == 1 || !mounted) return found.first;
@@ -269,7 +269,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('لقيت أكثر من أرشيف: اختار الي تكمل عليه')),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('عُثر على أكثر من أرشيف: اختر الأرشيف الذي تريد المتابعة عليه')),
           for (final f in found)
             ListTile(leading: const Icon(Icons.inventory_2_rounded), title: Text(f.split(RegExp(r'[\\/]')).last), subtitle: Text(f), onTap: () => Navigator.pop(ctx, f)),
         ]),
@@ -298,13 +298,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     await _deviceFolderPermission();
     info = await DeviceFolder.info();
     if (info == null || !info.granted) {
-      _snack('بدون إذن الملفات ما يكدر يدوّر على المجلد المنسوخ');
+      _snack('لا يمكن البحث عن المجلد المنسوخ دون إذن الوصول إلى الملفات');
       return false;
     }
     return true;
   }
 
-  /// نقل الأرشيف من جهاز ثاني لهذا الجهاز (بمقارنة قبل أي تغيير).
+  /// نقل الأرشيف من جهاز ثاني لهذا الجهاز (مع مقارنة قبل أي تغيير).
   Future<void> _moveIn() async {
     final root = _ctx == null ? await _fixedRoot() : _ctx!.store.root.path;
     if (!mounted) return;
@@ -328,7 +328,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _ctx = null;
         _yearId = null;
       });
-      _snack('انمسح الأرشيف من هذا الجهاز. بالجهاز الجديد كمّل شغلك.');
+      _snack('حُذف الأرشيف من هذا الجهاز. تابع عملك على الجهاز الجديد.');
     } else {
       setState(() {});
     }
@@ -343,7 +343,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _ctx = c;
       _yearId = _latestYear(c.store);
     });
-    _snack('انفتح الأرشيف: $f');
+    _snack('فُتح الأرشيف: $f');
   }
 
   /// اختيار مجلد الأرشيف: مجلد عمل ظاهر بالجهاز باسم تختاره، داخل البرنامج، أو أي مكان (باللابتوب).
@@ -358,20 +358,20 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('مكان الأرشيف: كل السنوات والاقسام والاضابير والوثائق والنماذج والسجلات تنحفظ بيه', textAlign: TextAlign.center),
+            child: Text('مكان الأرشيف: تُحفظ فيه كل السنوات والأقسام والأضابير والوثائق والنماذج والسجلات', textAlign: TextAlign.center),
           ),
           if (dev != null)
             ListTile(
               key: const Key('archive_root_device'),
               leading: const Icon(Icons.create_new_folder_rounded),
-              title: const Text('مجلد «$archiveFolderName» بالجهاز'),
-              subtitle: Text(Platform.isAndroid ? 'يبين بمدير الملفات: المستندات ← $archiveFolderName' : 'بالمستندات: ${dev.docs}', maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: const Text('مجلد «$archiveFolderName» في الجهاز'),
+              subtitle: Text(Platform.isAndroid ? 'يظهر في مدير الملفات: المستندات ← $archiveFolderName' : 'في المستندات: ${dev.docs}', maxLines: 2, overflow: TextOverflow.ellipsis),
               onTap: () => Navigator.pop(ctx, '__device__'),
             ),
           ListTile(
             key: const Key('archive_root_default'),
             leading: const Icon(Icons.folder_rounded),
-            title: Text(Platform.isAndroid ? 'داخل البرنامج (ما يبين، وينمسح إذا حذفت البرنامج)' : 'مجلد المستندات'),
+            title: Text(Platform.isAndroid ? 'داخل البرنامج (لا يظهر، ويُحذف إذا حذفت البرنامج)' : 'مجلد المستندات'),
             subtitle: Text(def, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(ctx, def),
           ),
@@ -379,9 +379,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             ListTile(
               key: const Key('archive_root_pick'),
               leading: const Icon(Icons.drive_folder_upload_rounded),
-              title: const Text('اختار أي مكان (مثل هارد خارجي)'),
+              title: const Text('اختر أي مكان (مثل قرص خارجي)'),
               onTap: () async {
-                final p = await FilePicker.getDirectoryPath(dialogTitle: 'اختار مجلد الأرشيف');
+                final p = await FilePicker.getDirectoryPath(dialogTitle: 'اختر مجلد الأرشيف');
                 if (ctx.mounted) Navigator.pop(ctx, p);
               },
             ),
@@ -406,11 +406,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       if (!await _deviceFolderPermission()) return null;
       info = await DeviceFolder.info();
       if (info == null || !info.granted) {
-        _snack('الإذن ما تفعّل: ما يكدر يسوي المجلد بذاكرة الجهاز');
+        _snack('لم يُفعَّل الإذن: لا يمكن إنشاء المجلد في ذاكرة الجهاز');
         return null;
       }
     }
-    // اسم المجلد الرئيسي ثابت بكل جهاز، حتى البرنامج يلگاه وحده بعد النقل لجهاز ثاني
+    // اسم المجلد الرئيسي ثابت بكل جهاز، حتى البرنامج يلگاه وحده بعد النقل إلى جهاز آخر
     return '${info.docs}${Platform.pathSeparator}$archiveFolderName';
   }
 
@@ -421,7 +421,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('إذن الوصول للملفات'),
-        content: const Text('حتى نيكسا يوصل لمجلد العمل بذاكرة الجهاز (ويبقى حتى لو انحذف البرنامج)، فعّل «السماح بإدارة كل الملفات» لنيكسا بالشاشة الجاية، وارجع.'),
+        content: const Text('ليصل نيكسا إلى مجلد العمل في ذاكرة الجهاز (ويبقى المجلد حتى لو حُذف البرنامج)، فعّل «السماح بإدارة كل الملفات» لنيكسا في الشاشة التالية، ثم عُد.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('archive_perm_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('فتح الإعدادات')),
@@ -434,7 +434,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        content: const Text('بعد ما تفعّل الإذن ارجع هنا واضغط «تم».'),
+        content: const Text('بعد تفعيل الإذن عُد إلى هنا واضغط «تم».'),
         actions: [FilledButton(key: const Key('archive_perm_done'), onPressed: () => Navigator.pop(ctx), child: const Text('تم'))],
       ),
     );
@@ -451,10 +451,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       final act = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('شغلك الحالي'),
+          title: const Text('عملك الحالي'),
           content: Text(targetHas
-              ? 'المجلد الجديد بيه أرشيف. تفتحه (وشغلك الحالي يبقى بمكانه)؟'
-              : 'تنقل شغلك الحالي (السنوات والاقسام والاضابير والوثائق والنماذج) للمجلد الجديد؟'),
+              ? 'المجلد الجديد يحتوي على أرشيف. هل تريد فتحه؟ (يبقى عملك الحالي في مكانه)'
+              : 'هل تريد نقل عملك الحالي (السنوات والأقسام والأضابير والوثائق والنماذج) إلى المجلد الجديد؟'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             if (!targetHas) TextButton(key: const Key('archive_root_empty'), onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('أرشيف جديد فارغ')),
@@ -467,7 +467,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       );
       if (act == null || !mounted) return;
       if (act == 'move') {
-        final done = ValueNotifier<String>('يبدي النقل…');
+        final done = ValueNotifier<String>('يبدأ النقل…');
         showDialog<void>(
           context: context,
           barrierDismissible: false,
@@ -484,10 +484,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           await cur.mirror.stop();
           final n = await moveArchiveTree(cur.store.root, Directory(target), progress: (a, b) => done.value = 'نقل $a من $b ملف');
           if (mounted) Navigator.of(context).pop();
-          _snack('انتقل شغلك ($n ملف) إلى: $target');
+          _snack('نُقل عملك ($n ملف) إلى: $target');
         } catch (e) {
           if (mounted) Navigator.of(context).pop();
-          _snack('ما انتقل شي وشغلك بمكانه: ${friendlyError(e)}');
+          _snack('لم يُنقل شيء، وعملك باقٍ في مكانه: ${friendlyError(e)}');
           return;
         }
       }
@@ -579,12 +579,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 decoration: const InputDecoration(labelText: 'السنة الصحيحة'),
               ),
               const SizedBox(height: 12),
-              Text('مجلد السنة وكل أقسامها وأضابيرها وصورها ينتقل للرقم الجديد، والفهرس والسجلات ينكتبون من جديد.',
+              Text('يُنقل مجلد السنة بكل أقسامها وأضابيرها وصورها إلى الرقم الجديد، وتُعاد كتابة الفهرس والسجلات.',
                   style: Theme.of(ctx).textTheme.bodySmall),
               if (count > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('تواريخ الكتب ($count كتاب) تبقى مثل ما هي: تاريخ الوثيقة ثابت ما يتغير.',
+                  child: Text('تبقى تواريخ الكتب ($count كتاب) كما هي: تاريخ الوثيقة ثابت لا يتغير.',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
                 ),
             ]),
@@ -607,7 +607,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       return;
     }
     // runWithProgress يبين الخطأ إذا صار (والبيانات ما تنحفظ نص)
-    final n = await runWithProgress(context, 'يعدّل السنة وينقل مجلدها…', () async {
+    final n = await runWithProgress(context, 'جارٍ تعديل السنة ونقل مجلدها…', () async {
       await s.renameYear(y, nv);
       for (final name in oldIdx) {
         final f = File('${s.root.path}$sep${y.year}$sep$name');
@@ -620,7 +620,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     });
     if (!mounted) return;
     setState(() {});
-    if (n == true) _snack('صارت سنة $old ← ${y.year}: انتقل مجلدها وانكتب الفهرس والسجلات من جديد (تواريخ الكتب ثابتة)');
+    if (n == true) _snack('أصبحت سنة $old ← ${y.year}: نُقل مجلدها وأُعيدت كتابة الفهرس والسجلات (تواريخ الكتب ثابتة)');
   }
 
   /// سنين مشتغلة بالحاسبة قبل نيكسا (مجلد لكل سنة بيه ملف إكسل لكل اضبارة وفهرس السنة):
@@ -628,12 +628,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _importOldYears() async {
     final c = _ctx!;
     final s = c.store;
-    final path = await FilePicker.getDirectoryPath(dialogTitle: 'المجلد الي بيه سنين الترحيل (مثل «ترحيل الوثائق من 2015 الى 2019»)');
+    final path = await FilePicker.getDirectoryPath(dialogTitle: 'المجلد الذي يحتوي على سنوات الترحيل (مثل «ترحيل الوثائق من 2015 الى 2019»)');
     if (path == null || !mounted) return;
-    final plan = await runWithProgress(context, 'يقرا السنين والأضابير…', () => scanOldYears(Directory(path), s));
+    final plan = await runWithProgress(context, 'جارٍ قراءة السنوات والأضابير…', () => scanOldYears(Directory(path), s));
     if (plan == null || !mounted) return;
     if (plan.every((y) => y.registers.isEmpty && y.index == null)) {
-      _snack('ما لكيت بهذا المجلد سنين بيها ملفات أضابير («اضبارة … رقم») أو فهرس');
+      _snack('لم يُعثر في هذا المجلد على سنوات فيها ملفات أضابير («اضبارة … رقم») أو فهرس');
       return;
     }
     // الأضابير الي مو بالمرجع: لقسم المرجع إذا قسم واحد (مثل «الإدارة»)، وإلا «الإدارة» إذا موجود
@@ -655,7 +655,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
         key: const Key('import_years_preview'),
-        title: const Text('إضافة السنين القديمة'),
+        title: const Text('إضافة السنوات القديمة'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final y in plan)
@@ -664,26 +664,26 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 leading: CircleAvatar(child: Text('${y.year % 100}'.padLeft(2, '0'))),
                 title: Text('سنة ${y.year}'),
                 subtitle: Text([
-                  '${y.registers.length} اضبارة • ${y.rows} كتاب',
+                  '${y.registers.length} إضبارة • ${y.rows} كتاب',
                   if (y.registers.any((r) => r.section != null))
                     'القسم: ${{for (final r in y.registers) if (r.section != null) r.section!}.join('، ')}',
-                  if (y.otherYearRows > 0) '${y.otherYearRows} كتاب تاريخه سنة ثانية',
+                  if (y.otherYearRows > 0) '${y.otherYearRows} كتاب تاريخه في سنة أخرى',
                   y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
-                  if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: الناقص بس ينضاف',
-                  if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف ما انقرا',
-                  if (y.index == null && y.legacyIndex != null) 'الفهرس ${y.legacyIndex} وورد قديم (.doc): احفظه .docx حتى يصير نموذج السنة',
-                  if (y.skipped.isNotEmpty) 'ملفات مو اضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
+                  if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: يُضاف الناقص فقط',
+                  if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف لم يُقرأ',
+                  if (y.index == null && y.legacyIndex != null) 'الفهرس ${y.legacyIndex} بصيغة وورد قديمة (.doc): احفظه بصيغة .docx ليصبح نموذج السنة',
+                  if (y.skipped.isNotEmpty) 'ملفات ليست أضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
                 ].join('\n')),
               ),
             const SizedBox(height: 8),
-            const Text('الكتب الي ما مكتوب نوعها بالملاحظات تنحسب:', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('الكتب التي لم يُكتب نوعها في الملاحظات تُحسب:', style: TextStyle(fontWeight: FontWeight.w700)),
             Wrap(spacing: 6, children: [
               for (final (k, l) in [('out', 'كلها صادرة'), ('in', 'كلها واردة'), ('unit', 'حسب اسم الدائرة')])
                 ChoiceChip(key: Key('import_years_kind_$k'), label: Text(l), selected: kindPick == k, onSelected: (_) => setD(() => kindPick = k)),
             ]),
             if (units.isNotEmpty && kindPick == 'unit') ...[
               const SizedBox(height: 8),
-              const Text('أشّر على اسم وحدتك (الكتب منها = صادرة، والباقي = واردة):', style: TextStyle(fontWeight: FontWeight.w700)),
+              const Text('حدّد اسم وحدتك (الكتب الصادرة منها = صادرة، والباقي = واردة):', style: TextStyle(fontWeight: FontWeight.w700)),
               for (final e in units.take(12))
                 CheckboxListTile(
                   key: Key('import_years_own_${units.indexOf(e)}'),
@@ -701,7 +701,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               contentPadding: EdgeInsets.zero,
               value: onlyOwnYear,
               onChanged: (v) => setD(() => onlyOwnYear = v ?? true),
-              title: Text('الكتاب الي تاريخه سنة ثانية ما ينضاف${offYear > 0 ? ' ($offYear كتاب)' : ''}'),
+              title: Text('الكتاب الذي تاريخه في سنة أخرى لا يُضاف${offYear > 0 ? ' ($offYear كتاب)' : ''}'),
             ),
             CheckboxListTile(
               key: const Key('import_years_first_folder'),
@@ -709,16 +709,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               contentPadding: EdgeInsets.zero,
               value: firstFolderOnly,
               onChanged: (v) => setD(() => firstFolderOnly = v ?? true),
-              title: const Text('الكتاب المكرر بأكثر من اضبارة بنفس السنة ينضاف بأول اضبارة بس'),
+              title: const Text('الكتاب المكرر في أكثر من إضبارة في السنة نفسها يُضاف إلى أول إضبارة فقط'),
             ),
             const SizedBox(height: 8),
-            if (secNames.isNotEmpty) Text('الأضابير الي بمجلد قسم تروح لقسمها: ${secNames.join('، ')}'),
+            if (secNames.isNotEmpty) Text('الأضابير الموجودة في مجلد قسم تذهب إلى قسمها: ${secNames.join('، ')}'),
             if (!allHaveSection) ...[
-              const Text('كل اضبارة تروح لقسمها حسب مرجع الأضابير (برقمها). الي مو بالمرجع تروح لقسم:'),
+              const Text('كل إضبارة تذهب إلى قسمها حسب مرجع الأضابير (برقمها). والتي ليست في المرجع تذهب إلى قسم:'),
               TextField(key: const Key('import_years_other'), controller: other),
             ],
             const SizedBox(height: 8),
-            Text('كل صف يصير كتاب مرحّل (بدون صورة) بنفس ترتيبه، وفهرس كل سنة يصير نموذج فهرسها. الملفات الأصلية ما تتغير، والإعادة ما تكرر شي.',
+            Text('كل صف يصبح كتاباً مرحّلاً (بدون صورة) بترتيبه نفسه، وفهرس كل سنة يصبح نموذج فهرسها. لا تتغير الملفات الأصلية، والإعادة لا تكرر شيئاً.',
                 style: Theme.of(ctx).textTheme.bodySmall),
           ]),
         ),
@@ -730,7 +730,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     );
     if (go != true || !mounted) return;
     // بقفل الأرشيف: المزامنة التلقائية أو أي حفظ ثاني ما يتداخل ويّه الإضافة
-    final res = await runWithProgress(context, 'يضيف الأضابير والكتب ويكتب السجلات والفهرس…', () => s.exclusive(() async {
+    final res = await runWithProgress(context, 'جارٍ إضافة الأضابير والكتب وكتابة السجلات والفهرس…', () => s.exclusive(() async {
       final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(),
           ownUnits: own,
           onlyOwnYear: onlyOwnYear,
@@ -755,9 +755,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         builder: (ctx) => AlertDialog(
           key: const Key('import_years_done'),
           icon: const Icon(Icons.check_circle_rounded),
-          title: const Text('انضافت السنين'),
+          title: const Text('أُضيفت السنوات'),
           content: Text('$res'),
-          actions: [FilledButton(key: const Key('import_years_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+          actions: [FilledButton(key: const Key('import_years_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
         ),
       );
     }
@@ -770,9 +770,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _addFolder(ArchiveSection sec) async {
-    final name = await _ask('اضبارة جديدة بقسم «${sec.name}»', label: 'اسم الاضبارة');
+    final name = await _ask('إضبارة جديدة في قسم «${sec.name}»', label: 'اسم الإضبارة');
     if (name == null || name.isEmpty || !mounted) return;
-    final num = await _ask('رقم الاضبارة «$name»', label: 'الرقم مثل ما مكتوب بالعدد (من اليمين)');
+    final num = await _ask('رقم الإضبارة «$name»', label: 'الرقم كما هو مكتوب في العدد (من اليمين)');
     if (num == null || num.isEmpty) return;
     ArchiveFolder? made;
     await _run((s) => made = s.addFolder(sec.id, name, num));
@@ -895,30 +895,30 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 const PopupMenuItem(
                     key: Key('archive_forms_delete'),
                     value: 'forms_delete',
-                    child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو تفريغ النماذج'))),
+                    child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو إفراغ النماذج'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
               const PopupMenuItem(
                   key: Key('archive_menu_import_years'),
                   value: 'import_years',
-                  child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('إضافة سنين قديمة (نماذج ترحيل وفهرس)'))),
+                  child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('إضافة سنوات قديمة (نماذج ترحيل وفهرس)'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
               const PopupMenuItem(
                   key: Key('archive_menu_move_out'),
                   value: 'move_out',
-                  child: ListTile(leading: Icon(Icons.move_up_rounded), title: Text('نقل لجهاز ثاني'), subtitle: Text('هاتف أو لابتوب جديد'))),
+                  child: ListTile(leading: Icon(Icons.move_up_rounded), title: Text('نقل إلى جهاز آخر'), subtitle: Text('هاتف أو حاسوب جديد'))),
               const PopupMenuItem(
                   key: Key('archive_menu_move_in'),
                   value: 'move_in',
-                  child: ListTile(leading: Icon(Icons.move_down_rounded), title: Text('نقل من جهاز ثاني'), subtitle: Text('بمقارنة قبل أي تغيير'))),
+                  child: ListTile(leading: Icon(Icons.move_down_rounded), title: Text('نقل من جهاز آخر'), subtitle: Text('مع مقارنة قبل أي تغيير'))),
               const PopupMenuItem(
                   key: Key('archive_menu_versions'),
                   value: 'versions',
-                  child: ListTile(leading: Icon(Icons.restore_rounded), title: Text('النسخ اليومية'), subtitle: Text('آخر 30 يوم: ترجيع المحذوف'))),
+                  child: ListTile(leading: Icon(Icons.restore_rounded), title: Text('النسخ اليومية'), subtitle: Text('آخر 30 يوماً: استرجاع المحذوف'))),
               if (s.root.absolute.path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last != archiveFolderName)
                 const PopupMenuItem(
                     key: Key('archive_menu_unify'),
                     value: 'unify',
-                    child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('توحيد اسم المجلد'), subtitle: Text('يصير «$archiveFolderName»'))),
+                    child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('توحيد اسم المجلد'), subtitle: Text('يصبح «$archiveFolderName»'))),
               const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
             ],
           ),
@@ -940,12 +940,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _yearPicker(s, year),
         const SizedBox(height: 12),
         if (year == null)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.')))
+          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، ثم الأقسام والأضابير.')))
         else ...[
           FilledButton.tonalIcon(
             key: const Key('archive_manual_doc'),
             icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('وثيقة بالكتابة (بدون صورة)'),
+            label: const Text('وثيقة مكتوبة (بدون صورة)'),
             onPressed: () async {
               await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
               if (mounted) setState(() {});
@@ -954,7 +954,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           const SizedBox(height: 8),
           TextField(
             key: const Key('archive_search'),
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم الاضبارة أو القسم، أو رقم الكتاب', isDense: true),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم الإضبارة أو رقمها، أو القسم، أو رقم الكتاب', isDense: true),
             onChanged: (v) => setState(() => _query = arabicKey(v)),
           ),
           const SizedBox(height: 8),
@@ -979,7 +979,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             color: Theme.of(context).colorScheme.secondaryContainer,
             child: ListTile(
               leading: const Icon(Icons.move_to_inbox_rounded),
-              title: const Text('وصل أرشيف من جهاز ثاني'),
+              title: const Text('وصل أرشيف من جهاز آخر'),
               subtitle: Text(f.uri.pathSegments.last),
               trailing: FilledButton(
                 onPressed: () async {
@@ -1009,14 +1009,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _yearSummary(s, year),
         TextField(
           key: const Key('archive_search'),
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث: اضبارة، قسم، أو رقم كتاب', isDense: true),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث: إضبارة، قسم، أو رقم كتاب', isDense: true),
           onChanged: (v) => setState(() => _query = arabicKey(v)),
         ),
         const SizedBox(height: 10),
         FilledButton.tonalIcon(
           key: const Key('archive_manual_doc'),
           icon: const Icon(Icons.edit_note_rounded),
-          label: const Text('وثيقة بالكتابة (بدون صورة)'),
+          label: const Text('وثيقة مكتوبة (بدون صورة)'),
           onPressed: () async {
             await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
             if (mounted) setState(() {});
@@ -1041,7 +1041,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     ]);
     Widget main;
     if (year == null) {
-      main = const Center(child: Text('ابدأ بإضافة سنة الأرشفة، بعدها الأقسام والاضبارات.'));
+      main = const Center(child: Text('ابدأ بإضافة سنة الأرشفة، ثم الأقسام والأضابير.'));
     } else if (_query.isNotEmpty) {
       // البحث: الكتب بالرقم، والأضابير المطابقة من كل الأقسام
       main = ListView(padding: const EdgeInsets.all(16), children: [
@@ -1053,7 +1053,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.apartment_rounded, size: 48, color: cs.primary),
           const SizedBox(height: 10),
-          const Text('ضيف أول قسم لهاي السنة'),
+          const Text('أضف أول قسم لهذه السنة'),
           const SizedBox(height: 10),
           FilledButton.icon(icon: const Icon(Icons.add_business_rounded), label: const Text('إضافة قسم/وحدة'), onPressed: _addSection),
         ]),
@@ -1094,7 +1094,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           selected: selected,
           leading: Icon(Icons.apartment_rounded, color: selected ? cs.onPrimaryContainer : cs.primary),
           title: Text(sec.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
+          subtitle: Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
           onTap: () => setState(() {
             _secId = sec.id;
             _query = '';
@@ -1127,12 +1127,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(sec.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-          Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: cs.onSurfaceVariant)),
           if (header) ...[
             FilledButton.tonalIcon(
               key: Key('archive_add_folder_${sec.name}'),
               icon: const Icon(Icons.create_new_folder_rounded),
-              label: const Text('إضافة اضبارة'),
+              label: const Text('إضافة إضبارة'),
               onPressed: () => _addFolder(sec),
             ),
             OutlinedButton.icon(
@@ -1163,7 +1163,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         return Wrap(spacing: gap, runSpacing: gap, children: [
           for (final f in folders) SizedBox(width: w, child: _folderCard(s, f)),
           if (header && folders.isEmpty)
-            SizedBox(width: box.maxWidth, child: const Padding(padding: EdgeInsets.all(24), child: Text('ماكو أضابير بهذا القسم بعد', textAlign: TextAlign.center))),
+            SizedBox(width: box.maxWidth, child: const Padding(padding: EdgeInsets.all(24), child: Text('لا توجد أضابير في هذا القسم بعد', textAlign: TextAlign.center))),
         ]);
       }),
       const SizedBox(height: 20),
@@ -1215,7 +1215,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final hits = s.docs.where((d) => !d.isDeleted && ids.contains(d.folderId) && numberKey(d.number).replaceAll(RegExp(r'[^0-9]'), '').contains(q)).toList()
       ..sort((a, b) => numberKey(a.number).length.compareTo(numberKey(b.number).length));
     return [
-      Text(hits.isEmpty ? 'ماكو كتاب بهالرقم' : 'الكتب بهالرقم (${hits.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+      Text(hits.isEmpty ? 'لا يوجد كتاب بهذا الرقم' : 'الكتب بهذا الرقم (${hits.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
       for (final d in hits.take(50))
         Card(
           child: ListTile(
@@ -1298,7 +1298,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             Icon(Icons.calendar_month_rounded, color: cs.onPrimaryContainer),
             const SizedBox(width: 10),
             Expanded(child: Text('سنة الأرشفة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer))),
-            Text(year == null ? 'اختار' : '${year.year}',
+            Text(year == null ? 'اختر' : '${year.year}',
                 key: Key('archive_year_${year?.year ?? ''}'),
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onPrimaryContainer)),
             const SizedBox(width: 4),
@@ -1345,7 +1345,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       child: Wrap(spacing: 6, runSpacing: 6, children: [
         for (final (icon, text) in [
           (Icons.apartment_rounded, '${s.sectionsOf(year.id).length} قسم'),
-          (Icons.folder_copy_rounded, '${fs.length} اضبارة'),
+          (Icons.folder_copy_rounded, '${fs.length} إضبارة'),
           (Icons.verified_rounded, '$done كتاب مرحّل'),
           if (wait > 0) (Icons.pending_actions_rounded, '$wait تنتظر المراجعة'),
         ])
@@ -1386,7 +1386,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         backgroundColor: cs.surfaceContainerLow,
         leading: CircleAvatar(backgroundColor: cs.primaryContainer, child: Icon(Icons.apartment_rounded, color: cs.onPrimaryContainer)),
         title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text('${all.length} اضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
+        subtitle: Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
         childrenPadding: const EdgeInsets.only(bottom: 6),
         children: [
           const Divider(height: 1),
@@ -1412,7 +1412,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ListTile(
             key: Key('archive_add_folder_${sec.name}'),
             leading: const Icon(Icons.create_new_folder_rounded),
-            title: const Text('إضافة اضبارة'),
+            title: const Text('إضافة إضبارة'),
             onTap: () => _addFolder(sec),
           ),
           _refsTile(s, sec),
@@ -1430,7 +1430,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       leading: const Icon(Icons.playlist_add_check_rounded),
       title: Text(refs.isEmpty ? 'أضابير القسم من ملف (مرجع)' : 'إضافة الأضابير من المرجع'),
       subtitle: Text(refs.isEmpty
-          ? 'وورد أو إكسل أو صورة أو PDF بي أسماء الأضابير وأرقامها'
+          ? 'ملف وورد أو إكسل أو صورة أو PDF فيه أسماء الأضابير وأرقامها'
           : missing == 0
               ? 'كل أضابير المرجع (${refs.length}) موجودة'
               : '$missing ناقصة من ${refs.length} بالمرجع'),
@@ -1458,26 +1458,26 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 const SizedBox(height: 12),
                 const Text('أرشفة الوثائق الرسمية وترحيلها لنماذج الإكسل أو الوورد', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
-                const Text('السنة ← القسم ← الاضبارة ← الوثائق الصادرة والواردة.\nيشتغل بدون إنترنت.', textAlign: TextAlign.center),
+                const Text('السنة ← القسم ← الإضبارة ← الوثائق الصادرة والواردة.\nيعمل بدون إنترنت.', textAlign: TextAlign.center),
                 const SizedBox(height: 20),
                 FilledButton.icon(
                   key: const Key('archive_choose_root'),
                   icon: const Icon(Icons.folder_rounded),
-                  label: const Text('اختار مكان الأرشيف'),
+                  label: const Text('اختر مكان الأرشيف'),
                   onPressed: _chooseRoot,
                 ),
                 const SizedBox(height: 8),
                 FilledButton.tonalIcon(
                   key: const Key('archive_move_in'),
                   icon: const Icon(Icons.move_down_rounded),
-                  label: const Text('نقل أرشيفي من جهاز ثاني'),
+                  label: const Text('نقل أرشيفي من جهاز آخر'),
                   onPressed: _moveIn,
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   key: const Key('archive_find_old'),
                   icon: const Icon(Icons.manage_search_rounded),
-                  label: const Text('عندي أرشيف سابق (بعد إعادة التنصيب)'),
+                  label: const Text('لديّ أرشيف سابق (بعد إعادة التثبيت)'),
                   onPressed: _openOld,
                 ),
               ]),

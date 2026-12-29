@@ -166,7 +166,7 @@ void main() {
     await s.save();
     expect(d.pages.single, '${s.folderPath(b)}${Platform.pathSeparator}كتب مصورة واردة صنف ج${Platform.pathSeparator}١٥.jpg');
     expect(await s.pageBytes(d.pages.first), [1, 2, 3]);
-    expect(s.log.lastWhere((l) => l.action == 'تعديل وثيقة').details, contains('الاضبارة'));
+    expect(s.log.lastWhere((l) => l.action == 'تعديل وثيقة').details, contains('الإضبارة'));
   });
 
   test('التكرار: نفس الرقم والنوع بنفس السنة تنبيه، وسنة ثانية مو تكرار', () async {
