@@ -124,7 +124,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
     if (!mounted) return;
     setState(() => _autoBusy = false);
     if (lay == null || lay.zones.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما لكيت «العدد/التاريخ/الموضوع» بوضوح: حددها باللمس')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يُعثر على «العدد/التاريخ/الموضوع» بوضوح: حدّدها باللمس')));
       return;
     }
     final found = lay;
@@ -139,7 +139,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('حددت ${found.zones.length} مواضع من الكلمات بالكتاب: شوف «انقرى» لكل حقل، وصحح الي يحتاج، وبعدين احفظ')));
+          content: Text('حُدّدت ${found.zones.length} مواضع من كلمات الكتاب: راجع «المقروء» لكل حقل، وصحّح ما يلزم، ثم احفظ')));
     }
   }
 
@@ -147,12 +147,12 @@ class _ZoneEditorState extends State<ZoneEditor> {
   void _tapAt(Offset n) {
     final m = _inkMap;
     if (m == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لحظة… يجهز الصفحة')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لحظة… جارٍ تجهيز الصفحة')));
       return;
     }
     final f = m.fitAt(n.dx, n.dy);
     if (f == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما بيه كتابة هنا: اضغط على الكلمة أو الرقم نفسه')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد كتابة هنا: اضغط على الكلمة أو الرقم نفسه')));
       return;
     }
     var rect = Rect.fromLTRB(f.l, f.t, f.r, f.b);
@@ -179,14 +179,14 @@ class _ZoneEditorState extends State<ZoneEditor> {
   Future<void> _done(String field, Rect r) async {
     final p = widget.preview;
     if (p == null) return;
-    setState(() => _read[field] = '…يقرا');
+    setState(() => _read[field] = '…جارٍ القراءة');
     String t;
     try {
       t = await p(Zone(field, r.left, r.top, r.right, r.bottom));
     } catch (_) {
       t = '';
     }
-    if (mounted) setState(() => _read[field] = t.isEmpty ? '(ما انقرى شي: كبّر وارسم المربع على المكان بالضبط)' : t);
+    if (mounted) setState(() => _read[field] = t.isEmpty ? '(لم يُقرأ شيء: كبّر الصفحة وارسم المربع على المكان بدقة)' : t);
   }
 
   @override
@@ -202,14 +202,14 @@ class _ZoneEditorState extends State<ZoneEditor> {
       : zoneFields[f]!;
 
   String _hint(String f) => switch (f) {
-        'issue' => 'ارسم على الأرقام بعد «العدد/» (رقم الاضبارة والرقم المكتوب باليد) بدون كلمة العدد',
-        'date' => 'ارسم على أرقام التاريخ بس',
-        'subject' => 'ارسم على سطر الموضوع (ممكن يشمل كلمة «الموضوع»)',
-        'grade' => 'ارسم على كلمة الختم فوق (محدود، سري…)',
-        'fileHand' => 'ارسم على رقم الاضبارة المكتوب باليد فوق الكتاب (جنبه رقم الوارد)',
+        'issue' => 'ارسم على الأرقام بعد «العدد/» (رقم الإضبارة والرقم المكتوب باليد) دون كلمة العدد',
+        'date' => 'ارسم على أرقام التاريخ فقط',
+        'subject' => 'ارسم على سطر الموضوع (يمكن أن يشمل كلمة «الموضوع»)',
+        'grade' => 'ارسم على كلمة الختم في الأعلى (محدود، سري…)',
+        'fileHand' => 'ارسم على رقم الإضبارة المكتوب باليد أعلى الكتاب (وبجانبه رقم الوارد)',
         _ => widget.kind == DocKind.outgoing
-            ? 'ارسم على اسم وحدتك بالترويسة (فوق اليمين)'
-            : 'ارسم على اسم الجهة المرسلة بالترويسة (فوق اليمين)',
+            ? 'ارسم على اسم وحدتك في الترويسة (أعلى اليمين)'
+            : 'ارسم على اسم الجهة المرسلة في الترويسة (أعلى اليمين)',
       };
 
   @override
@@ -260,10 +260,10 @@ class _ZoneEditorState extends State<ZoneEditor> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Text(
               switch (_mode) {
-                'zoom' => '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، وبعدين ارجع لـ«لمس»',
-                'draw' => '① ${_label(_field)}: ${_hint(_field)}\n② اسحب مائل من زاوية لزاوية فوق المكان.',
-                _ => '① اختار الحقل فوق  ② ${_hint(_field).replaceFirst('ارسم على', 'اضغط على')}، ويحدد السطر وحده'
-                    '${_field == 'unit' ? ' (لكل سطر من الاسم لمسة)' : ''}. تعديل؟ اسحب المربع أو دوائر زواياه.',
+                'zoom' => '🔍 وضع التكبير: كبّر بإصبعين وحرّك الصفحة، ثم عُد إلى «لمس»',
+                'draw' => '① ${_label(_field)}: ${_hint(_field)}\n② اسحب قطرياً من زاوية إلى زاوية فوق المكان.',
+                _ => '① اختر الحقل في الأعلى  ② ${_hint(_field).replaceFirst('ارسم على', 'اضغط على')}، فيُحدَّد السطر تلقائياً'
+                    '${_field == 'unit' ? ' (لمسة لكل سطر من الاسم)' : ''}. للتعديل: اسحب المربع أو دوائر زواياه.',
               },
               style: Theme.of(context).textTheme.bodySmall),
         ),
@@ -333,12 +333,12 @@ class _ZoneEditorState extends State<ZoneEditor> {
               border: Border.all(color: _colors[_field] ?? Colors.orange),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text('${_label(_field)} ← انقرى: ${_read[_field]}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('${_label(_field)} ← المقروء: ${_read[_field]}', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
         if (widget.kind == DocKind.incoming)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الشكل (مثلاً اسم الجهة المرسلة)', isDense: true)),
+            child: TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الشكل (مثل اسم الجهة المرسلة)', isDense: true)),
           ),
         Expanded(
           child: isz == null
@@ -419,7 +419,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                 if (r == null || r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
                                   if (!editing) {
                                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                        content: Text('ما انرسم: اسحب مائل من زاوية لزاوية فوق المكان (عرض أكثر من الطول)')));
+                                        content: Text('لم يُرسم: اسحب قطرياً من زاوية إلى زاوية فوق المكان (العرض أكبر من الطول)')));
                                   }
                                   return;
                                 }

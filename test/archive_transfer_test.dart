@@ -111,7 +111,7 @@ void main() {
     expect(n46.notes.join(), contains('اسمها هنا «الإجازات»'));
     final n47 = find(diff, 'الدورات')!;
     expect(n47.status, DiffStatus.keep);
-    expect(n47.notes.join(), contains('هنا بقسم «التدريب»'));
+    expect(n47.notes.join(), contains('هنا في قسم «التدريب»'));
     // الوثائق
     expect(find(diff, '${DocKind.incoming.label} ${rtlNumber('100')}')!.status, DiffStatus.same);
     final up = find(diff, rtlNumber('101'))!;
@@ -126,7 +126,7 @@ void main() {
     expect(find(diff, rtlNumber('200'))!.status, DiffStatus.add);
     final twin = find(diff, rtlNumber('300'))!;
     expect(twin.status, isNot(DiffStatus.add), reason: 'نفس الكتاب ما ينحسب جديد');
-    expect(twin.notes.join(), contains('نفس الكتاب انكتب بالجهازين'));
+    expect(twin.notes.join(), contains('الكتاب نفسه كُتب في الجهازين'));
     expect(find(diff, rtlNumber('400'))!.status, DiffStatus.localOnly);
     expect(diff.count('doc', DiffStatus.add), 1);
     expect(diff.count('doc', DiffStatus.localOnly), 1);
@@ -240,10 +240,10 @@ void main() {
     final hasDb = cut.files.any((e) => e.name == '.nexa_archive/archive.json');
     final r = await verifyPackage(ZipEncoder().encodeBytes(cut), a);
     expect(r, isNotNull);
-    expect(r, hasDb ? contains('ما كاملة') : contains('مو حزمة'));
+    expect(r, hasDb ? contains('غير مكتملة') : contains('ليس حزمة'));
     expect(() => IncomingArchive.fromZip(utf8.encode('مو zip')), throwsA(isA<FormatException>()));
     final other = Archive()..add(ArchiveFile.string('a.txt', 'x'));
-    expect(() => IncomingArchive.fromZip(ZipEncoder().encodeBytes(other)), throwsA(isA<FormatException>().having((e) => e.message, 'm', contains('مو حزمة'))));
+    expect(() => IncomingArchive.fromZip(ZipEncoder().encodeBytes(other)), throwsA(isA<FormatException>().having((e) => e.message, 'm', contains('ليس حزمة'))));
   });
 
   test('مجلد منسوخ من نظام ثاني (الفواصل مختلفة): الصور والنماذج تنفتح بمسارات هذا الجهاز', () async {

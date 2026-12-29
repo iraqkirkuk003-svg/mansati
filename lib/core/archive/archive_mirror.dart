@@ -84,7 +84,7 @@ class ArchiveMirror {
     await src.copy(tmp.path);
     if (await tmp.length() != n) {
       await tmp.delete();
-      throw FileSystemException('ما انسخ كامل', src.path);
+      throw FileSystemException('لم يُنسخ كاملاً', src.path);
     }
     await ZipBox.replace(tmp, dst.path);
   }
@@ -205,7 +205,7 @@ class ArchiveMirror {
         var left = to - from;
         while (left > 0) {
           final chunk = await r.read(left > 4 << 20 ? 4 << 20 : left);
-          if (chunk.isEmpty) throw const FileSystemException('ما انسخ كامل');
+          if (chunk.isEmpty) throw const FileSystemException('لم يُنسخ كاملاً');
           await w.writeFrom(chunk);
           left -= chunk.length;
         }
@@ -214,7 +214,7 @@ class ArchiveMirror {
         await r.close();
         await w.close();
       }
-      if (await dst.length() != to) throw const FileSystemException('ما انسخ كامل');
+      if (await dst.length() != to) throw const FileSystemException('لم يُنسخ كاملاً');
       // الصور الجديدة (بالزيادة) سليمة ببصمتها، قبل ما تتثبت بالنسخة
       final entries = await ZipBox.listRaw(dst);
       final fresh = entries.where((x) => x.offset >= from).map((x) => x.name).toSet();

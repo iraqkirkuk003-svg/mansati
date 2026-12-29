@@ -218,7 +218,7 @@ class ArchiveCtx {
       final m = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'));
       try {
         if (!had && m.hasData) {
-          openStatus.value = 'مجلد الأرشيف ما موجود: يرجّعه كامل من نسخة نيكسا…';
+          openStatus.value = 'مجلد الأرشيف غير موجود: جارٍ استعادته كاملاً من نسخة نيكسا…';
           restoredAll = await m.restoreAll(Directory(root));
         } else if (had) {
           restored.addAll(await m.repair());
@@ -231,7 +231,7 @@ class ArchiveCtx {
     if (uid != null) {
       final owner = s.extra['ownerUid'];
       if (owner is String && owner.isNotEmpty && owner != uid) {
-        throw StateError('هذا الأرشيف لحساب ثاني (${s.extra['ownerEmail'] ?? ''}): ما ينفتح بحسابك. ادخل بحسابه، أو اختار مجلد ثاني');
+        throw StateError('هذا الأرشيف لحساب آخر (${s.extra['ownerEmail'] ?? ''}): لا يُفتح بحسابك. سجّل الدخول بحسابه، أو اختر مجلداً آخر');
       }
       if (owner != uid) {
         s.extra['ownerUid'] = uid;
@@ -267,7 +267,7 @@ class ArchiveCtx {
     }
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
     if (s.extra['layoutV'] != 6 && s.docs.any((d) => d.pages.isNotEmpty)) {
-      openStatus.value = 'أول فتح بعد التحديث: الكتب المصورة تنتقل لمجلدات باضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تسكّر البرنامج… وإذا انسكر ما يضيع شي ويكمل بالفتح الجاي.';
+      openStatus.value = 'أول فتح بعد التحديث: تُنقل الكتب المصورة إلى مجلدات في أضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تُغلق البرنامج… وإذا أُغلق فلن يضيع شيء وسيُكمل في الفتح القادم.';
     }
     await s.relayoutAll(); // الكتب المصورة: مجلد لكل نوع وصنف بالاضبارة (zip القديم يتحول)
     // مجلدات الكتب المصورة لكل اضبارة (حتى الفارغة: بعد النقل أو الإرجاع من نسخة نيكسا ما تنفقد)
@@ -409,7 +409,7 @@ class ArchiveCtx {
   final formsIssue = ValueNotifier<int>(0);
   final _badSecs = <String>{}, _badYears = <String>{};
 
-  String _why(Object e) => e is FileSystemException ? 'الملف مفتوح ببرنامج ثاني (مثل إكسل) أو المكان ما يسمح: سكّره واضغط «إعادة»' : friendlyError(e);
+  String _why(Object e) => e is FileSystemException ? 'الملف مفتوح في برنامج آخر (مثل إكسل) أو المكان لا يسمح بالكتابة: أغلقه واضغط «إعادة»' : friendlyError(e);
 
   Future<void> _commit(Iterable<ArchiveFolder> registers) async {
     await store.save();
@@ -438,7 +438,7 @@ class ArchiveCtx {
         await writeRegisters(store, f);
         unwritten.remove(f.id);
       } catch (e) {
-        unwritten[f.id] = 'نموذج اضبارة «${f.name}»: ${_why(e)}';
+        unwritten[f.id] = 'نموذج إضبارة «${f.name}»: ${_why(e)}';
       }
     }
     // سجل أرقام الكتب (صادرة/واردة) لكل قسم تغيّر
@@ -473,7 +473,7 @@ class ArchiveCtx {
       }
     }
     if (store.placeIssue != null) {
-      unwritten['photos'] = 'بعض الكتب المصورة ما انتقلت لمجلد الكتب المصورة باضبارتها (صورها سليمة بمكانها): ${store.placeIssue}';
+      unwritten['photos'] = 'بعض الكتب المصورة لم تُنقل إلى مجلد الكتب المصورة في إضبارتها (صورها سليمة في مكانها): ${store.placeIssue}';
     } else {
       unwritten.remove('photos');
     }

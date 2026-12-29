@@ -62,7 +62,7 @@ void main() {
     expect(find.byKey(const Key('archive_forms_issue')), findsNothing);
     expect(c.unwritten, isEmpty);
     expect(File(reg).existsSync(), isTrue);
-    await until(t, () => find.text('انكتبت كل النماذج').evaluate().isNotEmpty, max: 20);
+    await until(t, () => find.text('كُتبت كل النماذج').evaluate().isNotEmpty, max: 20);
     ScaffoldMessenger.of(t.element(find.byType(Scaffold))).clearSnackBars();
     await t.pumpAndSettle();
   });

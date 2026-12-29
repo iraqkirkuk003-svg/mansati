@@ -411,7 +411,7 @@ void main() {
     await tapKey(t, 'archive_add_folder_الأفراد');
     await type(t, 'archive_ask_field', 'السجلات');
     await tapKey(t, 'archive_ask_ok');
-    await until(t, () => has(find.textContaining('رقم الاضبارة «السجلات»')) && find.byKey(const Key('archive_ask_field')).evaluate().length == 1, 'نافذة الرقم');
+    await until(t, () => has(find.textContaining('رقم الإضبارة «السجلات»')) && find.byKey(const Key('archive_ask_field')).evaluate().length == 1, 'نافذة الرقم');
     await type(t, 'archive_ask_field', '50/2');
     await tapKey(t, 'archive_ask_ok');
     await until(t, () => st().folders.any((f) => f.name == 'السجلات') && idle(), 'الاضبارة اليدوية');
@@ -537,7 +537,7 @@ void main() {
     await tapKey(t, 'ref_section_${sec.id}');
     await type(t, 'ref_ask_field', 'الشؤون الإدارية');
     await tapKey(t, 'ref_ask_ok');
-    await until(t, () => has(find.textContaining('تعدّل القسم')) && idle(), 'تغيير اسم القسم');
+    await until(t, () => has(find.textContaining('عُدّل القسم')) && idle(), 'تغيير اسم القسم');
     await back(t);
     expect(sec.name, 'الشؤون الإدارية');
     expect(folderRefsOf(st()).keys.toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'المرجع مشى ويه القسم');

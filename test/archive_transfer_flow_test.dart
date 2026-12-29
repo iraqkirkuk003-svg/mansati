@@ -70,7 +70,7 @@ void main() {
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
     await t.pumpAndSettle(); // القائمة تكمل طلعتها
-    expect(find.textContaining('لگيت'), findsOneWidget);
+    expect(find.textContaining('عُثر على'), findsOneWidget);
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('move_in_go')));
     expect(find.textContaining('سيُنقل: 1 سنة، 1 قسم، 2 إضبارة، 3 وثيقة'), findsOneWidget);

@@ -25,7 +25,7 @@ FolderTarget folderTargetFor(ArchiveStore s, String yearId, String number) {
 ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {required String section, required String name}) {
   final have = s.folderByNumber(yearId, number);
   if (have != null) return have;
-  if (section.trim().isEmpty) throw StateError('اختار قسم الاضبارة');
+  if (section.trim().isEmpty) throw StateError('اختر قسم الإضبارة');
   if (name.trim().isEmpty) throw StateError('اكتب اسم الاضبارة');
   final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(yearId, section.trim());
   return s.addFolder(sec.id, name.trim(), number);
@@ -39,7 +39,7 @@ typedef ManualResult = ({ArchiveDoc doc, bool approved, String why});
 Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind kind,
     {required String number, required String date, required String subject, String unit = '', String inRef = ''}) async {
   final day = normalizeDate(date);
-  if (day.isEmpty) throw StateError('التاريخ «$date» ما ينفهم: اكتبه سنة/شهر/يوم');
+  if (day.isEmpty) throw StateError('التاريخ «$date» غير مفهوم: اكتبه سنة/شهر/يوم');
   var u = unit.trim();
   if (u.isNotEmpty) u = s.matchUnit(u).exact?.name ?? u;
   final d = await s.addDoc(folder, kind, const [], number: number.trim(), fileRef: folder.number, date: day, subject: subject.trim(), unit: u);

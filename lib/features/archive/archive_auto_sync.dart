@@ -29,8 +29,8 @@ class SyncResult {
   String toString() => error != null
       ? 'تعذّرت المزامنة: $error'
       : [
-          if (merged > 0) 'اندمج من $merged جهاز' else 'ماكو جديد من الأجهزة الثانية',
-          if (uploaded > 0) 'انرفع أرشيف هذا الجهاز',
+          if (merged > 0) 'دُمج من $merged جهاز' else 'لا جديد من الأجهزة الأخرى',
+          if (uploaded > 0) 'رُفع أرشيف هذا الجهاز',
           ...notes,
         ].join(' • ');
 }
@@ -104,10 +104,10 @@ class ArchiveAutoSync {
   Future<SyncResult> _sync(bool quiet) async {
     final res = SyncResult();
     final c = ArchiveCtx.current;
-    if (c == null) return res..error = 'الأرشيف مو مفتوح';
-    if (!GoogleAccount.supported) return res..error = 'هذا الجهاز ما يدعم Google Drive';
+    if (c == null) return res..error = 'الأرشيف غير مفتوح';
+    if (!GoogleAccount.supported) return res..error = 'هذا الجهاز لا يدعم Google Drive';
     try {
-      if (await GoogleAccount.instance.email() == null) return res..error = 'سجّل دخول Google (نفس الحساب بالجهازين) من «النسخ الاحتياطي»';
+      if (await GoogleAccount.instance.email() == null) return res..error = 'سجّل الدخول بحساب Google (الحساب نفسه في الجهازين) من «النسخ الاحتياطي»';
       final drive = GoogleAccount.instance.drive(interactive: !quiet);
       final folder = await drive.ensureFolder(syncDriveFolder);
       final me = await deviceId();
@@ -149,7 +149,7 @@ class ArchiveAutoSync {
       final mineOld = files.where((f) => f.name == '$prefix$me.zip').toList();
       final changed = await sigNow() != p.getString('${_upSigKey}_${c.archiveId}') || mineOld.isEmpty || res.merged > 0;
       if (changed && await _archiveBytes(c.store.root) > maxAutoBytes) {
-        res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميگا: ارفعه بالنقل (هارد، فلاش، واي فاي) حتى ما يثقل الجهاز');
+        res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميغابايت: انقله بطريقة أخرى (قرص خارجي، ذاكرة فلاش، واي فاي) حتى لا يُثقل الجهاز');
       } else if (changed) {
         // التصدير بالقفل: صورة كاملة للأرشيف (مو نص ملف ينكتب هسه)
         final (bytes, sig) = await c.store.exclusive(() async {

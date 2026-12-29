@@ -6,7 +6,7 @@ import '../../core/archive/folder_refs.dart';
 import '../common/pick.dart';
 import 'archive_ctx.dart';
 
-/// تعديل اسم ورقم الاضبارة بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
+/// تعديل اسم الإضبارة ورقمها بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
 /// فهرس الأضابير، ومرجع الأضابير. يرجع true إذا تعدّلت.
 Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveFolder f) async {
   final s = c.store;
@@ -18,8 +18,8 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
     builder: (_) => _RenameDialog(
       name: f.name,
       number: rtlNumber(f.number),
-      what: 'يتعدّل بكل مكان: سجل الترحيل، سجل أرقام الكتب، فهرس الأضابير'
-          '${docs > 0 ? '، ورقم الاضبارة بـ $docs وثيقة' : ''}'
+      what: 'يُعدَّل في كل مكان: سجل الترحيل، سجل أرقام الكتب، فهرس الأضابير'
+          '${docs > 0 ? '، ورقم الإضبارة في $docs وثيقة' : ''}'
           '${inRef ? '، ومرجع أضابير قسم «${sec.name}»' : ''}.',
     ),
   );
@@ -31,9 +31,9 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   final n = folderNumberOnly(plainNumber(newNumber));
   final clash = s.foldersOfYear(sec.yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(n)).firstOrNull;
   final problem = newName.isEmpty || numberKey(n).isEmpty
-      ? 'اكتب اسم الاضبارة ورقمها'
+      ? 'اكتب اسم الإضبارة ورقمها'
       : clash != null
-          ? 'الرقم ${rtlNumber(n)} مستخدم لـ «${clash.name}» بقسم «${s.sectionOf(clash).name}»'
+          ? 'الرقم ${rtlNumber(n)} مستخدم لـ «${clash.name}» في قسم «${s.sectionOf(clash).name}»'
           : null;
   if (problem != null) {
     ScaffoldMessenger.of(context)
@@ -41,7 +41,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
       ..showSnackBar(SnackBar(content: Text(problem)));
     return false;
   }
-  final done = await runWithProgress(context, 'جارٍ تعديل الاضبارة بكل النماذج…', () async {
+  final done = await runWithProgress(context, 'جارٍ تعديل الإضبارة في كل النماذج…', () async {
     await s.renameFolder(f, newName, newNumber);
     renameFolderRef(s, sec.name, oldNumber, f.name, f.number);
     await c.commit(registers: [f]);
@@ -51,7 +51,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('انعدلت: «${f.name}» ${rtlNumber(f.number)} بكل النماذج')));
+      ..showSnackBar(SnackBar(content: Text('عُدّلت: «${f.name}» ${rtlNumber(f.number)} في كل النماذج')));
   }
   return true;
 }
@@ -78,16 +78,16 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         icon: const Icon(Icons.drive_file_rename_outline_rounded),
-        title: const Text('تعديل اسم ورقم الاضبارة'),
+        title: const Text('تعديل اسم الإضبارة ورقمها'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            TextField(key: const Key('rename_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الاضبارة')),
+            TextField(key: const Key('rename_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الإضبارة')),
             const SizedBox(height: 10),
             TextField(
               key: const Key('rename_number'),
               controller: _number,
               textAlign: TextAlign.center,
-              decoration: const InputDecoration(labelText: 'رقم الاضبارة', helperText: 'مثل ما مكتوب بالعدد'),
+              decoration: const InputDecoration(labelText: 'رقم الإضبارة', helperText: 'كما هو مكتوب في العدد'),
             ),
             const SizedBox(height: 12),
             Text(widget.what, style: Theme.of(context).textTheme.bodySmall),

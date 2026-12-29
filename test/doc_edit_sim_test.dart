@@ -216,11 +216,11 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('forms_kind_in')));
     await t.pump();
-    expect(find.text('تفريغ: 1 وثيقة (1 بالنماذج)'), findsOneWidget);
+    expect(find.text('إفراغ: 1 وثيقة (1 في النماذج)'), findsOneWidget);
     await t.ensureVisible(find.byKey(const Key('forms_clear')));
     await t.tap(find.byKey(const Key('forms_clear')));
     await t.pumpAndSettle();
-    expect(find.textContaining('(واردة بس)'), findsOneWidget);
+    expect(find.textContaining('(واردة فقط)'), findsOneWidget);
     await t.tap(find.byKey(const Key('forms_delete_ok')));
     await until(t, () => !rowsOf(s, a).any((r) => r.contains('5001')));
     final rows = rowsOf(s, a);

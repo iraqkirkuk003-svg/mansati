@@ -74,7 +74,7 @@ void main() {
     expect(find.byKey(key), findsOneWidget);
     await t.tap(find.byKey(key));
     await until(t, () => find.byKey(const Key('version_restore')).evaluate().isNotEmpty);
-    expect(find.textContaining('1 وحدة بالمرجع'), findsOneWidget);
+    expect(find.textContaining('1 وحدة في المرجع'), findsOneWidget);
     expect(find.textContaining('1 وثيقة'), findsOneWidget);
     await t.tap(find.byKey(const Key('version_restore')));
     await until(t, () => find.textContaining('رجع من نسخة').evaluate().isNotEmpty);

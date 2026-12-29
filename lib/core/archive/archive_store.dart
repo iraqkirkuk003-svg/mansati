@@ -504,10 +504,10 @@ class ArchiveStore {
   ArchiveSection addSection(String yearId, String name) {
     name = name.trim();
     if (name.isEmpty) throw StateError('اكتب اسم القسم');
-    if (sections.any((s) => s.yearId == yearId && arabicKey(s.name) == arabicKey(name))) throw StateError('القسم «$name» موجود بهذي السنة');
+    if (sections.any((s) => s.yearId == yearId && arabicKey(s.name) == arabicKey(name))) throw StateError('القسم «$name» موجود في هذه السنة');
     // اسمين مختلفين بس مجلدهم نفس الاسم بالقرص (مثل نقطة بالآخر): ما يختلطون
     final same = sections.where((s) => s.yearId == yearId && safeName(s.name).toLowerCase() == safeName(name).toLowerCase()).firstOrNull;
-    if (same != null) throw StateError('القسم «$name» يتطابق ويه «${same.name}» بنفس السنة: غيّر الاسم شوية');
+    if (same != null) throw StateError('القسم «$name» يتطابق مع «${same.name}» في السنة نفسها: غيّر الاسم قليلاً');
     final s = ArchiveSection(id: newId(), yearId: yearId, name: name);
     sections.add(s);
     _log('إضافة قسم', '$name (${yearOf(s).year})');
@@ -525,7 +525,7 @@ class ArchiveStore {
     if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${rtlNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
     final dirName = safeName('$name - $number').toLowerCase();
     final twin = foldersOf(sectionId).where((o) => safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
-    if (twin != null) throw StateError('الاضبارة «$name» ${rtlNumber(number)} تتطابق بمجلدها ويه «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
+    if (twin != null) throw StateError('الإضبارة «$name» ${rtlNumber(number)} يتطابق مجلدها مع «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
     final f = ArchiveFolder(id: newId(), sectionId: sectionId, name: name, number: number);
     folders.add(f);
     _log('إضافة اضبارة', '$name - $number (${sec.name}، ${yearOf(sec).year})');
@@ -1298,7 +1298,7 @@ class ArchiveStore {
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
     final dirName = safeName('$name - $number').toLowerCase();
     final twin = foldersOf(f.sectionId).where((o) => o.id != f.id && safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
-    if (twin != null) throw StateError('تتطابق بمجلدها ويه «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
+    if (twin != null) throw StateError('يتطابق مجلدها مع «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
     final oldNumber = f.number;
@@ -1409,7 +1409,7 @@ class ArchiveStore {
     name = name.trim();
     if (name.isEmpty) throw StateError('اكتب اسم القسم');
     if (sections.any((s) => s.id != sec.id && s.yearId == sec.yearId && (arabicKey(s.name) == arabicKey(name) || safeName(s.name).toLowerCase() == safeName(name).toLowerCase()))) {
-      throw StateError('القسم «$name» موجود بهذي السنة');
+      throw StateError('القسم «$name» موجود في هذه السنة');
     }
     final y = '${yearOf(sec).year}';
     final oldPath = _sep(y, safeName(sec.name));
@@ -1662,7 +1662,7 @@ class ArchiveStore {
     if (d.status == DocStatus.approved && d.approvedAt != null) return;
     final miss = missingFields(d);
     if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
-    if (d.doubts.isNotEmpty) throw StateError('صحّح أو أكّد الحقول المشكوك بيها أولاً');
+    if (d.doubts.isNotEmpty) throw StateError('صحّح الحقول المشكوك فيها أو أكّدها أولاً');
     if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);
     learnGrade(d.gradeText, d.grade);
     learnFromCorrections(d);

@@ -84,8 +84,8 @@ void main() {
     expect(find.byKey(const Key('archive_menu_unify')), findsNothing, reason: 'المجلد: ${ArchiveCtx.current!.store.root.path}');
     // النسخ اليومية تنفتح
     await t.tap(find.byKey(const Key('archive_menu_versions')));
-    await until(t, () => has(find.text('النسخ اليومية (آخر 30 يوم)')));
-    expect(find.text('النسخ اليومية (آخر 30 يوم)'), findsOneWidget);
+    await until(t, () => has(find.text('النسخ اليومية (آخر 30 يوماً)')));
+    expect(find.text('النسخ اليومية (آخر 30 يوماً)'), findsOneWidget);
     for (var i = 0; i < 12; i++) {
       await t.pump(const Duration(seconds: 1));
     }

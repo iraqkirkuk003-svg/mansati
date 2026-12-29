@@ -17,8 +17,8 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
       icon: const Icon(Icons.delete_sweep_rounded),
       title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${rtlNumber(docs.first.number)}؟' : 'حذف ${docs.length} وثيقة؟')),
       content: Text([
-        if (inForms > 0) '${docs.length == 1 ? 'تنمسح' : 'تنمسح $inForms مرحّلة'} من كل النماذج: سجل الترحيل وسجل أرقام الكتب والفهرس، والتسلسل يتعاد.',
-        'تروح لسلة المحذوفات وتگدر ترجعها خلال 30 يوم.',
+        if (inForms > 0) '${docs.length == 1 ? 'ستُحذف' : 'ستُحذف $inForms مرحّلة'} من كل النماذج: سجل الترحيل وسجل أرقام الكتب والفهرس، ويُعاد التسلسل.',
+        'تُنقل إلى سلة المحذوفات ويمكنك استرجاعها خلال 30 يوماً.',
       ].join('\n')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -41,7 +41,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),
-      content: Text(docs.length == 1 ? 'انحذفت ${rtlNumber(docs.first.number)} وانمسحت من النماذج' : 'انحذفت ${docs.length} وثيقة وانمسحت من النماذج'),
+      content: Text(docs.length == 1 ? 'حُذفت ${rtlNumber(docs.first.number)} وأُزيلت من النماذج' : 'حُذفت ${docs.length} وثيقة وأُزيلت من النماذج'),
       action: SnackBarAction(
         label: 'تراجع',
         onPressed: () async {
@@ -112,15 +112,15 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
     final y = s.years.firstWhere((x) => x.id == _yearId).year;
     return switch (_scope) {
       'section' => 'قسم «${s.sections.firstWhere((x) => x.id == _sectionId).name}»',
-      'folder' => 'اضبارة «${s.folders.firstWhere((x) => x.id == _folderId).name}»',
+      'folder' => 'إضبارة «${s.folders.firstWhere((x) => x.id == _folderId).name}»',
       _ => 'سنة $y كلها',
     };
   }
 
   List<String> get _filters => [
-        if (_kind != null) '${_kind!.label} بس',
+        if (_kind != null) '${_kind!.label} فقط',
         if (_grade != null) 'صنف $_grade',
-        if (_manualOnly) 'بالكتابة بس',
+        if (_manualOnly) 'المكتوبة فقط',
       ];
 
   Widget _docTile(ArchiveDoc d) {
@@ -130,7 +130,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         key: Key('forms_hit_${d.id}'),
         leading: Icon(d.pages.isEmpty ? Icons.edit_note_rounded : Icons.description_rounded),
         title: Text('${d.kind.label} ${rtlNumber(d.number)} • ${d.date}'),
-        subtitle: Text('${d.subject}\nاضبارة «${f.name}» ${rtlNumber(f.number)} • ${d.status == DocStatus.approved ? 'مرحّلة بالنماذج' : 'جديدة (مو بالنماذج)'}',
+        subtitle: Text('${d.subject}\nإضبارة «${f.name}» ${rtlNumber(f.number)} • ${d.status == DocStatus.approved ? 'مرحّلة في النماذج' : 'جديدة (ليست في النماذج)'}',
             maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
         trailing: IconButton(
@@ -180,24 +180,24 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
           decoration: InputDecoration(
             labelText: 'رقم الوثيقة',
             prefixIcon: const Icon(Icons.search_rounded),
-            helperText: widget.folder == null ? 'تنحذف هي بس، وتنمسح من كل النماذج' : 'باضبارة «${widget.folder!.name}»',
+            helperText: widget.folder == null ? 'تُحذف هي فقط، وتُزال من كل النماذج' : 'في إضبارة «${widget.folder!.name}»',
           ),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 6),
         if (_q.text.trim().isNotEmpty && hits.isEmpty)
-          Padding(padding: const EdgeInsets.all(8), child: Text('ماكو وثيقة بهالرقم', style: TextStyle(color: cs.error))),
+          Padding(padding: const EdgeInsets.all(8), child: Text('لا توجد وثيقة بهذا الرقم', style: TextStyle(color: cs.error))),
         for (final d in hits) _docTile(d),
         const Divider(height: 32),
-        Text('تفريغ النماذج', style: Theme.of(context).textTheme.titleMedium),
-        Text('للتجارب أو الغلط: كل الوثائق بالي تختاره تنحذف وتنمسح من النماذج (ترجع من السلة خلال 30 يوم).',
+        Text('إفراغ النماذج', style: Theme.of(context).textTheme.titleMedium),
+        Text('للتجارب أو لتصحيح الأخطاء: تُحذف كل الوثائق في ما تختاره وتُزال من النماذج (ويمكن استرجاعها من السلة خلال 30 يوماً).',
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
         if (widget.folder == null) ...[
           Wrap(spacing: 6, children: [
             ChoiceChip(key: const Key('forms_scope_year'), label: const Text('السنة كلها'), selected: _scope == 'year', onSelected: (_) => setState(() => _scope = 'year')),
             ChoiceChip(key: const Key('forms_scope_section'), label: const Text('قسم'), selected: _scope == 'section', onSelected: (_) => setState(() => _scope = 'section')),
-            ChoiceChip(key: const Key('forms_scope_folder'), label: const Text('اضبارة'), selected: _scope == 'folder', onSelected: (_) => setState(() => _scope = 'folder')),
+            ChoiceChip(key: const Key('forms_scope_folder'), label: const Text('إضبارة'), selected: _scope == 'folder', onSelected: (_) => setState(() => _scope = 'folder')),
           ]),
           if (_scope == 'section')
             Padding(
@@ -217,7 +217,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
                 key: const Key('forms_folder'),
                 initialValue: _folderId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'الاضبارة'),
+                decoration: const InputDecoration(labelText: 'الإضبارة'),
                 items: [for (final f in folders) DropdownMenuItem(value: f.id, child: Text('${f.name} ${rtlNumber(f.number)}', overflow: TextOverflow.ellipsis))],
                 onChanged: (v) => setState(() => _folderId = v),
               ),
@@ -228,8 +228,8 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [
           ChoiceChip(key: const Key('forms_kind_all'), label: const Text('الصادرة والواردة'), selected: _kind == null, onSelected: (_) => setState(() => _kind = null)),
-          ChoiceChip(key: const Key('forms_kind_out'), label: const Text('الصادرة بس'), selected: _kind == DocKind.outgoing, onSelected: (_) => setState(() => _kind = DocKind.outgoing)),
-          ChoiceChip(key: const Key('forms_kind_in'), label: const Text('الواردة بس'), selected: _kind == DocKind.incoming, onSelected: (_) => setState(() => _kind = DocKind.incoming)),
+          ChoiceChip(key: const Key('forms_kind_out'), label: const Text('الصادرة فقط'), selected: _kind == DocKind.outgoing, onSelected: (_) => setState(() => _kind = DocKind.outgoing)),
+          ChoiceChip(key: const Key('forms_kind_in'), label: const Text('الواردة فقط'), selected: _kind == DocKind.incoming, onSelected: (_) => setState(() => _kind = DocKind.incoming)),
         ]),
         const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [
@@ -240,7 +240,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         SwitchListTile(
           key: const Key('forms_manual_only'),
           contentPadding: EdgeInsets.zero,
-          title: const Text('الي بالكتابة بس (بدون صورة)'),
+          title: const Text('المكتوبة فقط (بدون صورة)'),
           subtitle: const Text('الوثائق المصوّرة تبقى'),
           value: _manualOnly,
           onChanged: (v) => setState(() => _manualOnly = v),
@@ -251,17 +251,17 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
           style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
           icon: const Icon(Icons.delete_sweep_rounded),
           label: Text(!_scopeReady
-              ? 'اختار ${_scope == 'section' ? 'القسم' : 'الاضبارة'}'
+              ? 'اختر ${_scope == 'section' ? 'القسم' : 'الإضبارة'}'
               : scopeDocs.isEmpty
-                  ? 'ماكو وثائق'
-                  : 'تفريغ: ${scopeDocs.length} وثيقة ($inForms بالنماذج)'),
+                  ? 'لا توجد وثائق'
+                  : 'إفراغ: ${scopeDocs.length} وثيقة ($inForms في النماذج)'),
           onPressed: !_scopeReady || scopeDocs.isEmpty
               ? null
               : () async {
                   // نحسبها وقت الضغط (مو من آخر رسم): وثيقة رجعت بـ«تراجع» تنحسب
                   final now = _scopeDocs;
                   await deleteDocsFromForms(context, widget.ctx, now,
-                      what: 'تفريغ النماذج: $_scopeName${_filters.isEmpty ? '' : ' (${_filters.join('، ')})'} — ${now.length} وثيقة؟', onUndo: _refresh);
+                      what: 'إفراغ النماذج: $_scopeName${_filters.isEmpty ? '' : ' (${_filters.join('، ')})'} — ${now.length} وثيقة؟', onUndo: _refresh);
                   _refresh();
                 },
         ),

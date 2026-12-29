@@ -58,10 +58,10 @@ class MergeReport {
       if (sections > 0) '$sections قسم',
       if (folders > 0) '$folders اضبارة',
       if (docs > 0) '$docs وثيقة جديدة',
-      if (updated > 0) '$updated وثيقة تحدّثت',
+      if (updated > 0) '$updated وثيقة حُدّثت',
       if (units > 0) '$units وحدة للمرجع',
     ];
-    return p.isEmpty ? 'ما بيه شي جديد (الأرشيف مطابق)' : 'انضاف: ${p.join('، ')}';
+    return p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}';
   }
 }
 
@@ -69,7 +69,7 @@ class MergeReport {
 Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   final zip = ZipDecoder().decodeBytes(bytes);
   final dbEntry = zip.findFile('.nexa_archive/archive.json');
-  if (dbEntry == null) throw const FormatException('هذا الملف مو حزمة أرشيف من نيكسا');
+  if (dbEntry == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
   final j = jsonDecode(utf8.decode(dbEntry.readBytes()!)) as Map<String, dynamic>;
   // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
   final inners = <String, Uint8List?>{};
@@ -93,7 +93,7 @@ class ForeignArchiveError implements Exception {
   ForeignArchiveError(this.email);
   final String email;
   @override
-  String toString() => 'هذا أرشيف حساب ثاني${email.isEmpty ? '' : ' ($email)'}: ما يندمج بأرشيفك حتى ما يتداخل الشغل والمرجع. ادخل بحسابه إذا تريده';
+  String toString() => 'هذا أرشيف حساب آخر${email.isEmpty ? '' : ' ($email)'}: لا يُدمج بأرشيفك حتى لا يتداخل العمل والمرجع. سجّل الدخول بحسابه إذا أردته';
 }
 
 /// الدمج نفسه: بيانات أرشيف ([j] مثل archive.json) وملفاته من [entry] (مسار نسبي ← البايتات).

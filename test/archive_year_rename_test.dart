@@ -93,7 +93,7 @@ void main() {
     await t.enterText(find.byKey(const Key('archive_year_edit_field')), '٢٠٢٦');
     expect(find.textContaining('تاريخ الوثيقة ثابت'), findsOneWidget);
     await t.tap(find.byKey(const Key('archive_year_edit_ok')));
-    await until(t, () => has(find.textContaining('صارت سنة 2025 ← 2026')), 'التعديل خلص');
+    await until(t, () => has(find.textContaining('أصبحت سنة 2025 ← 2026')), 'التعديل خلص');
     final s = ArchiveCtx.current!.store;
     expect(s.years.map((y) => y.year).toSet(), {2026, 2027});
     expect(has(find.byKey(const Key('archive_year_2026'))), isTrue);

@@ -144,8 +144,8 @@ List<ParsedFolderRef> folderRefsFromRows(List<List<String>> rows) {
     }
     name = stripNumberFromName(name, number);
     if (name.isEmpty && number.isEmpty) continue;
-    if (number.isEmpty && note.isEmpty) note = 'ماكو رقم: اكتبه';
-    if (name.isEmpty) note = 'ماكو اسم: اكتبه';
+    if (number.isEmpty && note.isEmpty) note = 'لا يوجد رقم: اكتبه';
+    if (name.isEmpty) note = 'لا يوجد اسم: اكتبه';
     final k = numberKey(number);
     if (k.isNotEmpty && !seen.add(k)) continue;
     out.add(ParsedFolderRef(section, FolderRef(name, number), note: note));

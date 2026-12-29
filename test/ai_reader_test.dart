@@ -271,7 +271,7 @@ void main() {
       r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', third, calls)))!;
       expect(r.doubts, {'number'});
-      expect(r.notes['number'], contains('قراءتين مختلفتين'));
+      expect(r.notes['number'], contains('قراءتان مختلفتان'));
       r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', null, calls)))!;
       expect(r.doubts, {'number'}, reason: 'الحَكَم ما رد');

@@ -15,7 +15,7 @@ import 'reader.dart';
 /// اسم الحقل بالعربي (بالتعليمات وبالتنبيهات).
 const _fieldAr = {
   'number': 'رقم الوثيقة',
-  'fileRef': 'رقم الاضبارة',
+  'fileRef': 'رقم الإضبارة',
   'inRef': 'رقم الوارد',
   'date': 'التاريخ',
   'subject': 'الموضوع',
@@ -194,9 +194,9 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
   }
   r.number = number;
   if (number.isEmpty) {
-    doubt('number', 'رقم الوثيقة ما انقرى واضح: اكتبه من العدد');
+    doubt('number', 'لم يُقرأ رقم الوثيقة بوضوح: اكتبه من العدد');
   } else if (a.unclear.contains('number')) {
-    doubt('number', 'رقم الوثيقة مو واضح بالصورة (ممكن خط يد): تأكد منه');
+    doubt('number', 'رقم الوثيقة غير واضح في الصورة (قد يكون بخط اليد): تأكد منه');
   }
 
   // رقم الاضبارة
@@ -213,11 +213,11 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
     }
     r.fileRef = m ?? ref;
     if (r.fileRef.isEmpty) {
-      doubt('fileRef', 'رقم الاضبارة ما انقرى من العدد: اكتبه');
+      doubt('fileRef', 'لم يُقرأ رقم الإضبارة من العدد: اكتبه');
     } else if (m == null) {
-      doubt('fileRef', 'رقم الاضبارة المقروء «${rtlNumber(r.fileRef)}» مو من اضابيرك: صحّحه');
+      doubt('fileRef', 'رقم الإضبارة المقروء «${rtlNumber(r.fileRef)}» ليس من أضابيرك: صحّحه');
     } else if (a.unclear.contains('fileRef')) {
-      doubt('fileRef', 'رقم الاضبارة مو واضح بالصورة: تأكد منه');
+      doubt('fileRef', 'رقم الإضبارة غير واضح في الصورة: تأكد منه');
     }
   } else {
     final ref = _ref(a.fileRef);
@@ -226,28 +226,28 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
       r.fileRef = folderNumberOnly(folder.number);
     } else {
       r.fileRef = matchFolderNumber(ref, folders) ?? ref;
-      if (a.unclear.contains('fileRef')) doubt('fileRef', 'رقم الاضبارة بخط اليد مو واضح: تأكد منه');
+      if (a.unclear.contains('fileRef')) doubt('fileRef', 'رقم الإضبارة المكتوب بخط اليد غير واضح: تأكد منه');
     }
     final inRef = _ref(a.inRef);
     r.inRef = inRef;
-    if (inRef.isNotEmpty && a.unclear.contains('inRef')) doubt('inRef', 'رقم الوارد بخط اليد مو واضح: تأكد منه');
+    if (inRef.isNotEmpty && a.unclear.contains('inRef')) doubt('inRef', 'رقم الوارد المكتوب بخط اليد غير واضح: تأكد منه');
   }
 
   // التاريخ
   r.date = normalizeDate(a.date);
   if (r.date.isEmpty) {
-    doubt('date', 'التاريخ ما انقرى كامل (يوم/شهر/سنة): اكتبه');
+    doubt('date', 'لم يُقرأ التاريخ كاملاً (يوم/شهر/سنة): اكتبه');
   } else if (a.unclear.contains('date')) {
-    doubt('date', 'التاريخ مو واضح بالصورة: تأكد منه');
+    doubt('date', 'التاريخ غير واضح في الصورة: تأكد منه');
   }
 
   // الموضوع
   r.subject = cleanSubject(a.subject);
   r.readSubject = r.subject;
   if (r.subject.isEmpty) {
-    doubt('subject', 'الموضوع ما انقرى: اكتبه كامل');
+    doubt('subject', 'لم يُقرأ الموضوع: اكتبه كاملاً');
   } else if (a.unclear.contains('subject')) {
-    doubt('subject', 'بعض كلمات الموضوع مو واضحة: راجعه');
+    doubt('subject', 'بعض كلمات الموضوع غير واضحة: راجعه');
   }
 
   // الجهة
@@ -259,26 +259,26 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
       // الوارد ما يكون من وحدتي نفسها: غالباً انقرى «إلى» بدل الترويسة
       r.unit = '';
       r.unitSuggestions = m.suggestions;
-      doubt('unit', 'انقرى اسم وحدتك بدل الجهة المرسلة: اكتب الجهة الي بالترويسة');
+      doubt('unit', 'قُرئ اسم وحدتك بدل الجهة المرسلة: اكتب الجهة المذكورة في الترويسة');
     } else if (m.exact != null) {
       r.unit = m.exact!.name;
-      if (a.unclear.contains('unit')) doubt('unit', 'اسم الجهة مو واضح بالصورة: تأكد منه');
+      if (a.unclear.contains('unit')) doubt('unit', 'اسم الجهة غير واضح في الصورة: تأكد منه');
     } else {
       r.unit = sender;
       r.unitSuggestions = sender.isEmpty ? const [] : m.suggestions;
       doubt(
           'unit',
           sender.isEmpty
-              ? 'الجهة ما انقرت: اكتبها (أو اختارها من الاقتراحات)'
-              : 'الجهة «$sender» مو موجودة بالمرجع: إذا صحيحة اضغط ✓، والا صحّحها. بعد الاعتماد تنحفظ ويعرفها المرة الجاية');
+              ? 'لم تُقرأ الجهة: اكتبها (أو اخترها من الاقتراحات)'
+              : 'الجهة «$sender» غير موجودة في المرجع: إذا كانت صحيحة فاضغط ✓، وإلا فصحّحها. بعد الاعتماد تُحفظ ويتعرّف عليها البرنامج في المرة القادمة');
     }
   } else {
     r.unit = s.ownUnit;
     if (s.ownUnit.trim().isEmpty) {
       r.unit = sender;
-      doubt('unit', 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابت لكل الصادرة');
+      doubt('unit', 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابتاً لكل الصادرة');
     } else if (sender.isNotEmpty && !s.isOwnUnitText(sender)) {
-      doubt('unit', 'بالترويسة مكتوب «$sender» وما يشبه اسم وحدتك: إذا الكتاب من وحدتك اضغط ✓ (ويتعلم هالشكل)، والا صحّح');
+      doubt('unit', 'مكتوب في الترويسة «$sender» ولا يشبه اسم وحدتك: إذا كان الكتاب من وحدتك فاضغط ✓ (ويتعلم البرنامج هذا الشكل)، وإلا فصحّحه');
     }
   }
 
@@ -290,7 +290,7 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
       r.grade = g;
     } else {
       r.doubts.add('grade');
-      r.notes['grade'] = 'كلمة تصنيف جديدة «${a.gradeWord}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
+      r.notes['grade'] = 'كلمة تصنيف جديدة «${a.gradeWord}»: اختر صنفها (أ/ب/ج) وسيتعلمها البرنامج';
     }
   }
   // الأرقام بخط اليد: حتى لو القراءات اتفقت ممكن تغلط (بالقياس: «٨١٢» انقرى 813 من نموذجين)،
@@ -303,7 +303,7 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
       'date' => r.date,
       _ => '',
     };
-    if (v.isNotEmpty && !r.doubts.contains(f)) doubt(f, '${aiFieldName(f)} مكتوب بخط اليد: تأكد منه بالصورة واضغط ✓ (أو صحّحه والبرنامج يتعلم)');
+    if (v.isNotEmpty && !r.doubts.contains(f)) doubt(f, '${aiFieldName(f)} مكتوب بخط اليد: تأكد منه في الصورة واضغط ✓ (أو صحّحه وسيتعلم البرنامج)');
   }
   r.attachNames = a.attachments;
   r.byAi = true;
@@ -441,12 +441,12 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
   // الصنف المختلف: يسأل (ما يختار)
   if (unsure.contains('grade') && r.gradeText.isNotEmpty) {
     r.doubts.add('grade');
-    r.notes['grade'] = 'كلمة التصنيف مو واضحة: اختار الصنف';
+    r.notes['grade'] = 'كلمة التصنيف غير واضحة: اختر الصنف';
   }
   // حقل مختلف بين القراءتين وما انحسم: تنبيه واضح حتى لو القيمة فارغة
   for (final f in unsure.where(aiFields.contains)) {
     r.doubts.add(f);
-    r.notes[f] = 'قراءتين مختلفتين لـ«${aiFieldName(f)}» وما انحسمت: تأكد منها بالصورة';
+    r.notes[f] = 'توجد قراءتان مختلفتان لـ«${aiFieldName(f)}» ولم يُحسم الأمر: تأكد منها في الصورة';
   }
   r.verified = other != null || unsure.isEmpty;
   return r;

@@ -96,9 +96,9 @@ void main() {
     expect(find.byKey(Key('forms_hit_${d2.id}')), findsOneWidget);
     await t.tap(find.byKey(Key('forms_delete_${d2.id}')));
     await t.pumpAndSettle();
-    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('تنمسح من كل النماذج')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('تُزال من كل النماذج')), findsOneWidget);
     await t.tap(find.byKey(const Key('forms_delete_ok')));
-    await until(t, () => find.textContaining('انمسحت من النماذج').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('أُزيلت من النماذج').evaluate().isNotEmpty);
     expect(d2.isDeleted, isTrue);
     final after = (await t.runAsync(() async => allFormsText(root)))!;
     expect(after, isNot(contains('موضوع ثاني تجريبي')), reason: 'انمسحت من كل ملفات النماذج');
@@ -122,7 +122,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('forms_clear')));
     await t.pumpAndSettle();
-    expect(find.textContaining('تفريغ النماذج: سنة 2026 كلها — 3 وثيقة؟'), findsOneWidget);
+    expect(find.textContaining('إفراغ النماذج: سنة 2026 كلها — 3 وثيقة؟'), findsOneWidget);
     await t.tap(find.byKey(const Key('forms_delete_ok')));
     await until(t, () => s.approvedOf(f).isEmpty && !allFormsText(root).contains('موضوع اول تجريبي'));
     final empty = (await t.runAsync(() async => allFormsText(root)))!;

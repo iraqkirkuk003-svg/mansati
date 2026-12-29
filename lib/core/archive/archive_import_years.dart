@@ -43,10 +43,10 @@ class ImportYearsReport {
   @override
   String toString() => [
         '$years سنة',
-        '$folders اضبارة جديدة',
+        '$folders إضبارة جديدة',
         '$docs كتاب',
-        if (dupes > 0) '$dupes موجود من قبل (ما تكرر)',
-        if (indexes > 0) '$indexes فهرس صار نموذج سنته',
+        if (dupes > 0) '$dupes موجود مسبقاً (لم يتكرر)',
+        if (indexes > 0) '$indexes فهرس أصبح نموذج سنته',
         ...notes,
       ].join(' • ');
 }
@@ -126,7 +126,7 @@ Future<List<OldYear>> scanOldYears(Directory root, ArchiveStore s) async {
           if (p == null) {
             oy.skipped.add(name);
           } else {
-            oy.registers.add(OldRegisterFile(f, p.$1, p.$2, sec)..problem = 'وورد قديم (.doc): احفظه .docx');
+            oy.registers.add(OldRegisterFile(f, p.$1, p.$2, sec)..problem = 'بصيغة وورد قديمة (.doc): احفظه بصيغة .docx');
           }
         }
         continue;
@@ -231,7 +231,7 @@ String seriesOfNote(String note) {
 
 List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<String>? own, DocKind? fallback}) {
   final m = detectTemplate(name, bytes, learned: learnedHeaders(s));
-  if (m == null) throw StateError('ما لكينا جدول بعناوين');
+  if (m == null) throw StateError('لم يُعثر على جدول بعناوين');
   final t = loadTableFile(name, bytes);
   final sh = t.sheets.firstWhere((x) => x.index == m.sheet, orElse: () => t.sheets.first);
   String cell(List<String> row, String f) {

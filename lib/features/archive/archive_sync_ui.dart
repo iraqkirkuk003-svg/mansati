@@ -40,7 +40,7 @@ Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
 }
 
 Future<String?> mergeArchiveFile(ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة أرشيف من جهاز ثاني (.zip)');
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة أرشيف من جهاز آخر (.zip)');
   final p = picked.firstOrNull;
   if (p == null) return null;
   try {
@@ -94,21 +94,21 @@ Future<String> uploadArchiveDrive(ArchiveCtx c) async {
       await drive.delete(o.id);
     } catch (_) {}
   }
-  return 'انرفع الأرشيف للدرايف ✅ (${formatSize(f.size ?? bytes.length)})';
+  return 'رُفع الأرشيف إلى Drive ✅ (${formatSize(f.size ?? bytes.length)})';
 }
 
 Future<String?> mergeFromDrive(BuildContext context, ArchiveCtx c) async {
   final drive = GoogleAccount.instance.drive();
   final folder = await drive.ensureFolder(archiveDriveFolder);
   final files = (await drive.list(folder)).where((x) => x.name.startsWith(archiveZipPrefix)).toList();
-  if (files.isEmpty) return 'ما بيه أرشيف مرفوع بالدرايف بعد';
+  if (files.isEmpty) return 'لا يوجد أرشيف مرفوع على Drive بعد';
   if (!context.mounted) return null;
   final pick = await showModalBottomSheet<DriveFile>(
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختار النسخة الي تندمج', style: TextStyle(fontWeight: FontWeight.w700))),
+        const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('اختر النسخة التي تريد دمجها', style: TextStyle(fontWeight: FontWeight.w700))),
         for (final f in files)
           ListTile(
             leading: const Icon(Icons.inventory_2_rounded),
@@ -158,19 +158,19 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
       child: ListView(shrinkWrap: true, children: [
         const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('المزامنة والنسخ: الدمج يضيف الناقص بس، وما يحذف شي', style: TextStyle(fontWeight: FontWeight.w700))),
-        ListTile(key: const Key('sync_lan_send'), leading: const Icon(Icons.wifi_rounded), title: const Text('إرسال الأرشيف للجهاز الثاني (واي فاي)'),
-            subtitle: const Text('بالجهاز الثاني افتح «النقل عبر الواي فاي ← استقبال»'), onTap: () => Navigator.pop(ctx, 'lan')),
+            child: Text('المزامنة والنسخ: الدمج يضيف الناقص فقط، ولا يحذف شيئاً', style: TextStyle(fontWeight: FontWeight.w700))),
+        ListTile(key: const Key('sync_lan_send'), leading: const Icon(Icons.wifi_rounded), title: const Text('إرسال الأرشيف إلى الجهاز الآخر (واي فاي)'),
+            subtitle: const Text('في الجهاز الآخر افتح «النقل عبر الواي فاي ← استقبال»'), onTap: () => Navigator.pop(ctx, 'lan')),
         ListTile(key: const Key('sync_file_merge'), leading: const Icon(Icons.merge_rounded), title: const Text('دمج حزمة أرشيف (ملف zip)'),
             onTap: () => Navigator.pop(ctx, 'file')),
         if (drive) ...[
           _AutoSyncTile(onNow: () => Navigator.pop(ctx, 'now')),
-          ListTile(leading: const Icon(Icons.cloud_upload_rounded), title: const Text('رفع نسخة الأرشيف لـ Google Drive'),
+          ListTile(leading: const Icon(Icons.cloud_upload_rounded), title: const Text('رفع نسخة الأرشيف إلى Google Drive'),
               subtitle: const Text('يحتفظ بآخر 10 نسخ'), onTap: () => Navigator.pop(ctx, 'up')),
           ListTile(leading: const Icon(Icons.cloud_download_rounded), title: const Text('دمج من Google Drive'), onTap: () => Navigator.pop(ctx, 'down')),
         ] else
-          const ListTile(leading: Icon(Icons.cloud_off_rounded), title: Text('Google Drive'), subtitle: Text('سجّل دخول من «النسخ الاحتياطي» حتى تستخدمه هنا')),
-        ListTile(leading: const Icon(Icons.save_alt_rounded), title: const Text('حفظ نسخة الأرشيف (هارد خارجي، MEGA…)'), onTap: () => Navigator.pop(ctx, 'save')),
+          const ListTile(leading: Icon(Icons.cloud_off_rounded), title: Text('Google Drive'), subtitle: Text('سجّل الدخول من «النسخ الاحتياطي» لتستخدمه هنا')),
+        ListTile(leading: const Icon(Icons.save_alt_rounded), title: const Text('حفظ نسخة الأرشيف (قرص خارجي، MEGA…)'), onTap: () => Navigator.pop(ctx, 'save')),
       ]),
     ),
   );
@@ -190,8 +190,8 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
         return await mergeFromDrive(context, c);
       case 'save':
         final f = await _exportToTemp(c);
-        final uri = await FilePicker.saveFile(fileName: f.uri.pathSegments.last, bytes: await f.readAsBytes(), dialogTitle: 'وين تحفظ نسخة الأرشيف؟');
-        return uri == null ? null : 'انحفظت نسخة الأرشيف ✅';
+        final uri = await FilePicker.saveFile(fileName: f.uri.pathSegments.last, bytes: await f.readAsBytes(), dialogTitle: 'أين تريد حفظ نسخة الأرشيف؟');
+        return uri == null ? null : 'حُفظت نسخة الأرشيف ✅';
     }
   } catch (e) {
     return friendlyError(e);
@@ -234,8 +234,8 @@ class _AutoSyncTileState extends State<_AutoSyncTile> {
       SwitchListTile(
         key: const Key('sync_auto'),
         secondary: const Icon(Icons.sync_rounded),
-        title: const Text('مزامنة تلقائية بين الهاتف والحاسبة'),
-        subtitle: const Text('نفس حساب Google بالجهازين: عند الفتح، كل ١٠ دقايق، وعند الخروج'),
+        title: const Text('مزامنة تلقائية بين الهاتف والحاسوب'),
+        subtitle: const Text('حساب Google نفسه في الجهازين: عند الفتح، وكل ١٠ دقائق، وعند الخروج'),
         value: _on ?? false,
         onChanged: _on == null
             ? null
@@ -252,9 +252,9 @@ class _AutoSyncTileState extends State<_AutoSyncTile> {
       ListTile(
         key: const Key('sync_now'),
         leading: const Icon(Icons.sync_alt_rounded),
-        title: const Text('زامن هسه (يدوي)'),
+        title: const Text('زامن الآن (يدوياً)'),
         subtitle: Text(l == null
-            ? 'ما صارت مزامنة بعد'
+            ? 'لم تتم أي مزامنة بعد'
             : 'آخر مزامنة: ${l.year}/${l.month.toString().padLeft(2, '0')}/${l.day.toString().padLeft(2, '0')} ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}'),
         onTap: widget.onNow,
       ),

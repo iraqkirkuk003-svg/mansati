@@ -75,14 +75,14 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       if (_date.text.trim().isEmpty) 'التاريخ',
       if (_kind == DocKind.incoming && _unit.text.trim().isEmpty) 'الوحدة الوارد منها',
       if (_subject.text.trim().isEmpty) 'الموضوع',
-      if (numberKey(fileRef).isEmpty) 'رقم الاضبارة',
+      if (numberKey(fileRef).isEmpty) 'رقم الإضبارة',
     ];
     if (miss.isNotEmpty) {
       _snack('اكتب: ${miss.join('، ')}');
       return;
     }
     if (normalizeDate(_date.text).isEmpty) {
-      _snack('التاريخ ما ينفهم: اكتبه سنة/شهر/يوم (مثل 2026/12/27) أو اختاره من التقويم');
+      _snack('التاريخ غير مفهوم: اكتبه سنة/شهر/يوم (مثل 2026/12/27) أو اختره من التقويم');
       return;
     }
     final t = _target;
@@ -95,7 +95,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
         section = (_section == _newKey ? _newSection.text : _section ?? '').trim();
         name = _folderName.text.trim();
         if (name.isEmpty || section.isEmpty) {
-          _snack(name.isEmpty ? 'الاضبارة ${rtlNumber(fileRef)} مو موجودة: اكتب اسمها' : 'اختار قسم الاضبارة أو اكتب قسم جديد');
+          _snack(name.isEmpty ? 'الإضبارة ${rtlNumber(fileRef)} غير موجودة: اكتب اسمها' : 'اختر قسم الإضبارة أو اكتب قسماً جديداً');
           return;
         }
       }
@@ -109,13 +109,13 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       await s.ensureFolders();
       await widget.ctx.commit(registers: [folder]);
       if (!mounted) return;
-      final where = '${created ? 'اضبارة جديدة ' : 'اضبارة '}«${folder.name}» ${rtlNumber(folder.number)} بقسم «${s.sectionOf(folder).name}»';
+      final where = '${created ? 'إضبارة جديدة ' : 'إضبارة '}«${folder.name}» ${rtlNumber(folder.number)} في قسم «${s.sectionOf(folder).name}»';
       setState(() {
         _last = r.doc;
         _doneOk = r.approved;
         _done = r.approved
-            ? '✅ الوثيقة ${rtlNumber(r.doc.number)} انحفظت بـ$where وترحّلت للنماذج (التسلسل ${s.seqOf(r.doc)})'
-            : '⚠ الوثيقة ${rtlNumber(r.doc.number)} انحفظت بـ$where بس ما ترحّلت: ${r.why}';
+            ? '✅ الوثيقة ${rtlNumber(r.doc.number)} حُفظت في $where ورُحّلت إلى النماذج (التسلسل ${s.seqOf(r.doc)})'
+            : '⚠ الوثيقة ${rtlNumber(r.doc.number)} حُفظت في $where لكنها لم تُرحَّل: ${r.why}';
         // للوثيقة الجاية: النوع والتاريخ والوحدة والاضبارة يبقون، والرقم والموضوع يتصفّرون
         _number.clear();
         _subject.clear();
@@ -141,7 +141,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
     final fk = numberKey(westernDigits(_fileRef.text));
     final unitNames = [for (final u in s.units) u.name];
     return Scaffold(
-      appBar: AppBar(title: const Text('وثيقة بالكتابة')),
+      appBar: AppBar(title: const Text('وثيقة مكتوبة')),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -154,7 +154,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
         ),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
-        Text('بدون صورة: الوثيقة تنحفظ بحقولها وتترحّل للنماذج. تگدر تضيف صورتها بعدين من الوثيقة نفسها.',
+        Text('بدون صورة: تُحفظ الوثيقة بحقولها وتُرحَّل إلى النماذج. ويمكنك إضافة صورتها لاحقاً من الوثيقة نفسها.',
             style: Theme.of(context).textTheme.bodySmall),
         if (_done.isNotEmpty)
           Card(
@@ -170,7 +170,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
                     child: TextButton.icon(
                       key: const Key('manual_delete_last'),
                       icon: Icon(Icons.delete_outline_rounded, color: cs.error),
-                      label: Text('غلط؟ حذفها من النماذج', style: TextStyle(color: cs.error)),
+                      label: Text('خطأ؟ احذفها من النماذج', style: TextStyle(color: cs.error)),
                       onPressed: _busy
                           ? null
                           : () async {
@@ -179,14 +179,14 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
                                     if (mounted) {
                                       setState(() {
                                         _doneOk = true;
-                                        _done = 'رجعت الوثيقة ${rtlNumber(d.number)} للنماذج (تراجع).';
+                                        _done = 'أُعيدت الوثيقة ${rtlNumber(d.number)} إلى النماذج (تراجع).';
                                       });
                                     }
                                   }) &&
                                   mounted) {
                                 setState(() {
                                   _doneOk = false;
-                                  _done = 'انحذفت الوثيقة ${rtlNumber(d.number)} وانمسحت من النماذج (بالسلة).';
+                                  _done = 'حُذفت الوثيقة ${rtlNumber(d.number)} وأُزيلت من النماذج (في السلة).';
                                 });
                               }
                             },
@@ -273,7 +273,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           key: const Key('manual_fileref'),
           controller: _fileRef,
           textAlign: TextAlign.center,
-          decoration: const InputDecoration(labelText: 'رقم الاضبارة', prefixIcon: Icon(Icons.folder_copy_rounded)),
+          decoration: const InputDecoration(labelText: 'رقم الإضبارة', prefixIcon: Icon(Icons.folder_copy_rounded)),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 6),
@@ -284,21 +284,21 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
 
   Widget _targetInfo(FolderTarget t, ColorScheme cs) {
     if (t.folder != null) {
-      return Text('✓ اضبارة «${t.folder!.name}» بقسم «${s.sectionOf(t.folder!).name}»',
+      return Text('✓ إضبارة «${t.folder!.name}» في قسم «${s.sectionOf(t.folder!).name}»',
           key: const Key('manual_target_found'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600));
     }
     if (t.refSection != null) {
-      return Text('مو موجودة بهالسنة: تنعمل من المرجع «${t.refName}» بقسم «${t.refSection}»',
+      return Text('غير موجودة في هذه السنة: ستُنشأ من المرجع «${t.refName}» في قسم «${t.refSection}»',
           key: const Key('manual_target_ref'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600));
     }
     final secs = s.sectionsOf(_yearId).toList();
     return Column(key: const Key('manual_target_new'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('⚠ ماكو اضبارة بهالرقم لا بالأرشيف ولا بالمرجع: اكتب اسمها واختار قسمها', style: TextStyle(color: cs.error)),
+      Text('⚠ لا توجد إضبارة بهذا الرقم في الأرشيف ولا في المرجع: اكتب اسمها واختر قسمها', style: TextStyle(color: cs.error)),
       const SizedBox(height: 8),
       TextField(
         key: const Key('manual_folder_name'),
         controller: _folderName,
-        decoration: const InputDecoration(labelText: 'اسم الاضبارة الجديدة'),
+        decoration: const InputDecoration(labelText: 'اسم الإضبارة الجديدة'),
       ),
       const SizedBox(height: 8),
       Wrap(spacing: 6, runSpacing: 4, children: [

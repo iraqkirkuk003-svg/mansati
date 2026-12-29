@@ -67,7 +67,7 @@ void main() {
     ));
     await t.tap(find.byKey(const Key('open')));
     await t.pumpAndSettle();
-    expect(find.text('⚠ ماكو رقم: اكتبه'), findsOneWidget);
+    expect(find.text('⚠ لا يوجد رقم: اكتبه'), findsOneWidget);
     expect(find.text('حفظ المرجع (3 إضبارة)'), findsOneWidget);
 
     // بلا قسم: ما ينحفظ

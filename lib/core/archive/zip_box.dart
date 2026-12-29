@@ -61,7 +61,7 @@ class ZipBox {
         break;
       }
     }
-    if (e < 0) throw const FormatException('ملف zip تالف (ماكو نهاية)');
+    if (e < 0) throw const FormatException('ملف zip تالف (لا توجد نهاية)');
     final count = _u16(tail, e + 10);
     final cdSize = _u32(tail, e + 12);
     final cdOff = _u32(tail, e + 16);
@@ -381,7 +381,7 @@ class ZipBox {
         }
         final cdBytes = cd.takeBytes();
         final count = old.length + add.length;
-        if (pos + cdBytes.length > _maxU32 || count > 0xFFFF) throw StateError('ملف الكتب المصورة صار كبير أكثر من 4 GB');
+        if (pos + cdBytes.length > _maxU32 || count > 0xFFFF) throw StateError('أصبح ملف الكتب المصورة أكبر من 4 GB');
         buf
           ..add(cdBytes)
           ..add(_eocd(count, cdBytes.length, pos, gen));
@@ -485,7 +485,7 @@ class ZipBox {
       }
       final cdBytes = cd.takeBytes();
       if (pos > _maxU32 || pos + cdBytes.length > _maxU32 || count > 0xFFFF) {
-        throw StateError('ملف الكتب المصورة صار كبير أكثر من 4 GB');
+        throw StateError('أصبح ملف الكتب المصورة أكبر من 4 GB');
       }
       await out.writeFrom(buf.takeBytes());
       await out.writeFrom(cdBytes);
@@ -617,7 +617,7 @@ Map<String, dynamic> readArchiveJson(String text) {
   final j = jsonDecode(text) as Map<String, dynamic>;
   final c = j.remove('check');
   if (c != null && '$c' != ZipBox.crc32(utf8.encode(archiveJsonEncoder.convert(j))).toRadixString(16)) {
-    throw const FormatException('بيانات الأرشيف تغيّرت (بصمتها ما تطابق)');
+    throw const FormatException('تغيّرت بيانات الأرشيف (بصمتها غير مطابقة)');
   }
   return j;
 }

@@ -359,12 +359,12 @@ int _otsu(List<int> hist, int total) {
 
 /// الحقول الي ممكن تتعلّم مواضعها.
 const zoneFields = {
-  'issue': 'العدد (رقم الاضبارة ورقم الوثيقة)',
+  'issue': 'العدد (رقم الإضبارة ورقم الوثيقة)',
   'date': 'التاريخ',
   'subject': 'الموضوع',
-  'unit': 'اسم الجهة بالترويسة',
+  'unit': 'اسم الجهة في الترويسة',
   'grade': 'التصنيف (الختم: محدود، سري...)',
-  'fileHand': 'رقم الاضبارة بخط اليد (الواردة، فوق الكتاب)',
+  'fileHand': 'رقم الإضبارة بخط اليد (الواردة، أعلى الكتاب)',
 };
 
 /// مكان معلومة بالصفحة الأولى (نسب من 0 لـ 1 حتى ما تتأثر بحجم الصورة).
@@ -467,8 +467,8 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
     if (d.unknown > 0 || d.confidence < digitConfidence || r.number.isEmpty) {
       r.doubts.add('number');
       r.notes['number'] = digits.learnedCount == 0
-          ? 'أول مرة: اكتب العدد بنفسك والبرنامج يتعلم شكل الأرقام'
-          : 'ما متأكد من ${d.unknown > 0 ? '${d.unknown} رقم' : 'القراءة'} (خصوصاً المكتوب باليد)';
+          ? 'المرة الأولى: اكتب العدد بنفسك وسيتعلم البرنامج شكل الأرقام'
+          : 'غير متأكد من ${d.unknown > 0 ? '${d.unknown} رقم' : 'القراءة'} (خصوصاً المكتوب باليد)';
     }
     if (r.fileRef.isEmpty || d.unknown > 0) r.doubts.add('fileRef');
   }
@@ -478,7 +478,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
     r.date = normalizeDate(d.text);
     if (r.date.isEmpty || d.unknown > 0 || d.confidence < digitConfidence) {
       r.doubts.add('date');
-      r.notes['date'] = r.date.isEmpty ? 'ما انقرى تاريخ كامل' : 'ما متأكد من كل الأرقام';
+      r.notes['date'] = r.date.isEmpty ? 'لم يُقرأ تاريخ كامل' : 'غير متأكد من كل الأرقام';
     }
   }
   final subj = layout.zone('subject');
@@ -502,16 +502,16 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       r.readUnit = text;
       if (r.unit.isEmpty && text.isNotEmpty) {
         r.unit = text;
-        r.notes['unit'] = 'هذا الي انقرى من الترويسة: صححه واضغط «ثبّته اسم وحدتي» (أو يتثبت وحده وقت الاعتماد)';
+        r.notes['unit'] = 'هذا ما قُرئ من الترويسة: صحّحه واضغط «ثبّته اسم وحدتي» (أو يُثبَّت تلقائياً عند الاعتماد)';
       } else if (r.unit.isNotEmpty && text.isNotEmpty && !store.isOwnUnitText(text)) {
         // الترويسة ما تشبه اسم وحدتي المثبّت: تنبيه (يمكن كتاب مو من وحدتك، أو قراءة غلط)
         r.doubts.add('unit');
-        r.notes['unit'] = 'بالترويسة انقرى «$text» وما يشبه اسم وحدتك: إذا الكتاب من وحدتك اضغط ✓ (ويتعلم هالشكل)، والا صحّح';
+        r.notes['unit'] = 'قُرئ في الترويسة «$text» ولا يشبه اسم وحدتك: إذا كان الكتاب من وحدتك فاضغط ✓ (ويتعلم البرنامج هذا الشكل)، وإلا فصحّحه';
       }
     }
     if (store.ownUnit.isEmpty) {
       r.doubts.add('unit');
-      r.notes['unit'] ??= 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابت لكل الصادرة';
+      r.notes['unit'] ??= 'اكتب اسم وحدتك واضغط «ثبّته اسم وحدتي»: يبقى ثابتاً لكل الصادرة';
     }
   } else {
     final u = layout.zone('unit');
@@ -527,8 +527,8 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
         r.unitSuggestions = m.suggestions;
         r.doubts.add('unit');
         r.notes['unit'] = m.suggestions.isEmpty
-            ? 'الاسم ما موجود بالمرجع: عدّله أو أضفه للمرجع'
-            : 'الاسم ناقص أو مختلف عن المرجع: اختار الصحيح';
+            ? 'الاسم غير موجود في المرجع: عدّله أو أضفه إلى المرجع'
+            : 'الاسم ناقص أو مختلف عن المرجع: اختر الصحيح';
       }
     } else {
       r.doubts.add('unit');
@@ -555,7 +555,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
     }
     if (fileRef.isNotEmpty) {
       if (r.fileRef.isNotEmpty && numberKey(r.fileRef) != numberKey(fileRef)) {
-        r.notes['fileRef'] = 'رقم الاضبارة بخط اليد (${rtlNumber(fileRef)}) يختلف عن العدد (${rtlNumber(r.fileRef)}): اعتمدنا خط اليد';
+        r.notes['fileRef'] = 'رقم الإضبارة بخط اليد (${rtlNumber(fileRef)}) يختلف عن العدد (${rtlNumber(r.fileRef)}): اعتُمد خط اليد';
       }
       r.fileRef = fileRef;
       r.inRef = rest;
@@ -566,7 +566,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       }
     } else {
       r.doubts.add('fileRef');
-      r.notes['fileRef'] = 'ما انقرى رقم الاضبارة بخط اليد: اكتبه وصار يتعلم خطه';
+      r.notes['fileRef'] = 'لم يُقرأ رقم الإضبارة المكتوب بخط اليد: اكتبه وسيتعلم البرنامج خطه';
     }
   }
   // الصنف: من مكانه بالكتاب (إذا متعلّم). كلمة جديدة = شك حتى تختار الصنف ويتعلمها.
@@ -579,7 +579,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
       r.grade = known;
     } else if (r.gradeText.isNotEmpty) {
       r.doubts.add('grade');
-      r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
+      r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختر صنفها (أ/ب/ج) وسيتعلمها البرنامج';
     }
   }
   return r;
@@ -715,7 +715,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
         r.date = d;
       } else {
         r.doubts.add('date');
-        r.notes['date'] = 'التاريخ ما انقرى واضح (ممكن بخط اليد): اكتبه';
+        r.notes['date'] = 'لم يُقرأ التاريخ بوضوح (قد يكون بخط اليد): اكتبه';
       }
     } else if (issueLine != null) {
       if (headerEnd > i) headerEnd = i;
@@ -745,7 +745,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       // رقم الوثيقة غالباً بخط اليد: إذا ما انقرى رقم واضح، أو القراءة مو قوية = شك
       if (r.number.isEmpty || !RegExp(r'^[0-9٠-٩]+$').hasMatch(r.number) || conf < 80) {
         r.doubts.add('number');
-        r.notes['number'] = 'رقم الوثيقة (بخط اليد) ما انقرى واضح: اكتبه، والبرنامج يتعلم خطك من تعلّم مكانه';
+        r.notes['number'] = 'لم يُقرأ رقم الوثيقة (بخط اليد) بوضوح: اكتبه، وسيتعلم البرنامج خطك عندما تعلّم مكانه';
       }
       if (r.fileRef.isEmpty || matchFolderNumber(r.fileRef, folders) == null) r.doubts.add('fileRef');
     } else if (RegExp(r'^(الي|الى)\s*[/:]').hasMatch(k) && headerEnd > i) {
@@ -759,7 +759,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
         r.grade = g;
       } else {
         r.doubts.add('grade');
-        r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختار صنفها (أ/ب/ج) والبرنامج يتعلمها';
+        r.notes['grade'] = 'كلمة تصنيف جديدة «${r.gradeText}»: اختر صنفها (أ/ب/ج) وسيتعلمها البرنامج';
       }
     }
   }
@@ -792,17 +792,17 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       if (head.isNotEmpty) r.readUnit = cleanUnit(head.last);
       r.doubts.add('unit');
       r.unitSuggestions = head.isEmpty ? const [] : store.matchUnit(head.last).suggestions;
-      r.notes['unit'] = 'اكتب اسم الجهة (أو اختاره من الاقتراحات): بعد الاعتماد يتعلم شكلها بالكتاب ويعرفها المرة الجاية';
+      r.notes['unit'] = 'اكتب اسم الجهة (أو اختره من الاقتراحات): بعد الاعتماد يتعلم البرنامج شكلها في الكتاب ويتعرّف عليها في المرة القادمة';
     }
   } else {
     if (head.isNotEmpty) r.readUnit = cleanUnit(head.last);
     if (store.ownUnit.trim().isEmpty) {
       r.doubts.add('unit');
-      r.notes['unit'] = 'اكتب اسم وحدتك مرة وحدة: بعد الاعتماد يتثبت بالمرجع وينكتب وحده بكل صادرة';
+      r.notes['unit'] = 'اكتب اسم وحدتك مرة واحدة: بعد الاعتماد يُثبَّت في المرجع ويُكتب تلقائياً في كل صادرة';
     }
   }
   if (r.doubts.any(const {'number', 'date', 'fileRef'}.contains)) {
-    r.notes['teach'] = 'الأرقام الصغيرة وخط اليد ما تنقرى زين من الصفحة كاملة: «علّم المواضع» مرة وحدة لهذا الشكل حتى يقراها ويتعلمها';
+    r.notes['teach'] = 'الأرقام الصغيرة وخط اليد لا تُقرأ جيداً من الصفحة كاملة: استخدم «علّم المواضع» مرة واحدة لهذا الشكل ليقرأها البرنامج ويتعلمها';
   }
   return r;
 }
@@ -867,7 +867,7 @@ Future<String> readZoneText(img.Image page, Zone z, OcrEngine? engine, DigitRead
     final d = digits.read(_prep(crop));
     final t = d.text.replaceAll('?', '؟').trim();
     if (t.isEmpty) return '';
-    return d.unknown == 0 ? t : '$t   (؟ = رقم ما يعرفه بعد: اكتب الرقم الصحيح بالحقل واعتمد، ويتعلمه)';
+    return d.unknown == 0 ? t : '$t   (؟ = رقم لم يتعلمه البرنامج بعد: اكتب الرقم الصحيح في الحقل واعتمد، وسيتعلمه)';
   }
   if (engine == null) return '';
   final o = await engine.recognize(_png(crop), psm: z.field == 'subject' ? 6 : 7);

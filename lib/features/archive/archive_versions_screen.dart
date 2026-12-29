@@ -56,7 +56,7 @@ Uint8List? versionEntry(ArchiveStore s, ArchiveMirror m, String rel) {
 }
 
 /// النسخ اليومية لبيانات الأرشيف (آخر 30 يوم داخل نيكسا): المرجع، الأقسام، الاضابير، الوثائق، ربط النماذج.
-/// الاسترجاع يرجّع الناقص بس (ما يمسح ولا يرجّع شي أقدم فوق الأحدث).
+/// الاسترجاع ياسترجع الناقص بس (ما يمسح ولا يرجّع شي أقدم فوق الأحدث).
 class ArchiveVersionsScreen extends StatefulWidget {
   const ArchiveVersionsScreen({super.key, required this.ctx});
   final ArchiveCtx ctx;
@@ -84,7 +84,7 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
     try {
       j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
     } catch (e) {
-      _snack('النسخة ما تنقرا: ${friendlyError(e)}');
+      _snack('تعذّرت قراءة النسخة: ${friendlyError(e)}');
       return;
     }
     final miss = missingIn(s, j);
@@ -95,16 +95,16 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
       builder: (ctx) => AlertDialog(
         title: Text('نسخة ${_day(day)}'),
         content: Text(none
-            ? 'ماكو شي ناقص: كل الي بهالنسخة موجود هسه بالأرشيف.'
-            : 'بهالنسخة وماكو هسه:\n'
-                '${miss.units > 0 ? '• ${miss.units} وحدة بالمرجع\n' : ''}'
+            ? 'لا يوجد شيء ناقص: كل ما في هذه النسخة موجود الآن في الأرشيف.'
+            : 'موجود في هذه النسخة وغير موجود الآن:\n'
+                '${miss.units > 0 ? '• ${miss.units} وحدة في المرجع\n' : ''}'
                 '${miss.sections > 0 ? '• ${miss.sections} قسم\n' : ''}'
-                '${miss.folders > 0 ? '• ${miss.folders} اضبارة\n' : ''}'
-                '${miss.docs > 0 ? '• ${miss.docs} وثيقة (ويه صورها إذا موجودة)\n' : ''}'
-                '\nالاسترجاع يرجّع الناقص بس، وما يغيّر ولا يمسح أي شي موجود.'),
+                '${miss.folders > 0 ? '• ${miss.folders} إضبارة\n' : ''}'
+                '${miss.docs > 0 ? '• ${miss.docs} وثيقة (مع صورها إن وُجدت)\n' : ''}'
+                '\nالاسترجاع يعيد الناقص فقط، ولا يغيّر أو يحذف أي شيء موجود.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          if (!none) FilledButton(key: const Key('version_restore'), onPressed: () => Navigator.pop(ctx, true), child: const Text('رجّع الناقص')),
+          if (!none) FilledButton(key: const Key('version_restore'), onPressed: () => Navigator.pop(ctx, true), child: const Text('استرجع الناقص')),
         ],
       ),
     );
@@ -119,7 +119,7 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
         } catch (_) {}
       }
       await s.save();
-      _snack('رجع من نسخة ${_day(day)}: $rep');
+      _snack('استُرجع من نسخة ${_day(day)}: $rep');
     } catch (e) {
       _snack('تعذّر الاسترجاع: ${friendlyError(e)}');
     } finally {
@@ -134,14 +134,14 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('النسخ اليومية (آخر 30 يوم)')),
+      appBar: AppBar(title: const Text('النسخ اليومية (آخر 30 يوماً)')),
       body: AbsorbPointer(
         absorbing: _busy,
         child: _list.isEmpty
-            ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('ماكو نسخ بعد. تنسوي نسخة كل يوم تشتغل بيه.', textAlign: TextAlign.center)))
+            ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('لا توجد نسخ بعد. تُنشأ نسخة في كل يوم تعمل فيه.', textAlign: TextAlign.center)))
             : ListView(padding: const EdgeInsets.all(12), children: [
-                const Text('كل يوم تشتغل بيه تنحفظ نسخة من بيانات الأرشيف داخل نيكسا (المرجع، الأقسام، الاضابير، الوثائق، ربط النماذج). '
-                    'اختار يوم حتى تشوف شنو بيه وماكو هسه، وترجّعه.'),
+                const Text('في كل يوم تعمل فيه تُحفظ نسخة من بيانات الأرشيف داخل نيكسا (المرجع، الأقسام، الأضابير، الوثائق، ربط النماذج). '
+                    'اختر يوماً لترى ما فيه وغير موجود الآن، واسترجعه.'),
                 const SizedBox(height: 8),
                 for (final (day, f) in _list)
                   Card(

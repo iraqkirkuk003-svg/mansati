@@ -162,10 +162,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('السكنر — ${widget.kind.label}'),
+        title: Text('الماسح الضوئي — ${widget.kind.label}'),
         actions: [
           if (widget.onChangeDir != null)
-            IconButton(key: const Key('scanner_change_dir'), tooltip: 'تغيير مجلد السكنر', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir),
+            IconButton(key: const Key('scanner_change_dir'), tooltip: 'تغيير مجلد الماسح الضوئي', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir),
         ],
       ),
       body: SafeArea(
@@ -176,23 +176,23 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('اضبارة «${widget.folderName}» • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('إضبارة «${widget.folderName}» • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
                       _marking
-                          ? 'علّم على أصل الكتاب الأول، بعدين على مرفقاته، بعدين «أصل جديد» وعلّم على الكتاب الثاني ومرفقاته… كل أصل ينقرا ويملي النموذج، ومرفقاته وياه بمجلد باسم رقمه.'
-                          : 'كل ورقة توصل هنا وحدها. كتاب واحد: علّم ☆ على الأصل. عدة كتب ويه مرفقاتها: «تحديد عدة كتب».',
+                          ? 'حدّد أصل الكتاب الأول، ثم مرفقاته، ثم اضغط «أصل جديد» وحدّد الكتاب الثاني ومرفقاته… يُقرأ كل أصل ويملأ النموذج، وتُحفظ مرفقاته معه في مجلد باسم رقمه.'
+                          : 'تصل كل ورقة إلى هنا تلقائياً. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».',
                       style: theme.textTheme.bodySmall),
-                  Text('مجلد السكنر: $_dir', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall, textDirection: TextDirection.ltr),
-                  if (_missing) Text('المجلد ما موجود: تأكد إن السكنر مربوط واختار مجلده', style: TextStyle(color: theme.colorScheme.error)),
+                  Text('مجلد الماسح الضوئي: $_dir', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall, textDirection: TextDirection.ltr),
+                  if (_missing) Text('المجلد غير موجود: تأكد من توصيل الماسح الضوئي واختر مجلده', style: TextStyle(color: theme.colorScheme.error)),
                   if (_w.oldCount > 0)
                     TextButton.icon(
                       key: const Key('scanner_take_old'),
                       icon: const Icon(Icons.history_rounded),
-                      label: Text('بالمجلد ${_w.oldCount} ورقة من قبل: أضفها هم'),
+                      label: Text('في المجلد ${_w.oldCount} ورقة سابقة: أضفها أيضاً'),
                       onPressed: () => setState(_w.includeOld),
                     ),
-                  if (_added > 0) Text('انضافت $_added وثيقة', key: const Key('scanner_added'), style: TextStyle(color: theme.colorScheme.primary)),
+                  if (_added > 0) Text('أُضيفت $_added وثيقة', key: const Key('scanner_added'), style: TextStyle(color: theme.colorScheme.primary)),
                 ]),
               ),
             ),
@@ -231,7 +231,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
                         SizedBox(height: 12),
-                        Text('بانتظار السكنر…'),
+                        Text('بانتظار الماسح الضوئي…'),
                       ]),
                     )
                   : GridView.builder(
@@ -301,7 +301,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                               end: 0,
                               child: IconButton(
                                 key: Key('scanner_remove_$i'),
-                                tooltip: 'شيلها (تبقى بمجلد السكنر)',
+                                tooltip: 'أزلها (تبقى في مجلد الماسح الضوئي)',
                                 icon: const Icon(Icons.close_rounded),
                                 onPressed: _busy
                                     ? null
@@ -328,14 +328,14 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
               FilledButton.icon(
                 key: const Key('scanner_one_doc'),
                 icon: const Icon(Icons.description_rounded),
-                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد ويه مرفقاته ($n ورقة)'),
+                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته ($n ورقة)'),
                 onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
               ),
               const SizedBox(height: 6),
               OutlinedButton(
                 key: const Key('scanner_each'),
                 onPressed: n < 2 || _busy ? null : () => _add([for (final p in _pages) [p]], true),
-                child: const Text('كل ورقة كتاب لحاله (بدون مرفقات)'),
+                child: const Text('كل ورقة كتاب مستقل (بدون مرفقات)'),
               ),
             ],
           ]),

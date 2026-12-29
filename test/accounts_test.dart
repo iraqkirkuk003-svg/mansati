@@ -139,7 +139,7 @@ void main() {
     ArchiveCtx.accountEmail = 'b@x.com';
     expect(await ArchiveCtx.savedRoot(), isNull);
     expect(await ArchiveCtx.mineOrFree(root), isFalse);
-    await expectLater(ArchiveCtx.open(root), throwsA(isA<StateError>().having((e) => e.message, 'm', contains('لحساب ثاني'))));
+    await expectLater(ArchiveCtx.open(root), throwsA(isA<StateError>().having((e) => e.message, 'm', contains('لحساب آخر'))));
     // أرشيفه الخاص، وحزمة الأول ما تندمج بيه
     final rootB = '$root - b';
     final cb = await ArchiveCtx.open(rootB);

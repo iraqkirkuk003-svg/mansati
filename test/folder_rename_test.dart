@@ -96,7 +96,7 @@ void main() {
     // رقم مستخدم: يرفض وما يتغير شي
     await t.tap(find.byKey(const Key('go')));
     await t.pumpAndSettle();
-    expect(find.textContaining('ورقم الاضبارة بـ 1 وثيقة'), findsOneWidget);
+    expect(find.textContaining('ورقم الإضبارة في 1 وثيقة'), findsOneWidget);
     await t.enterText(find.byKey(const Key('rename_number')), '45/3');
     await t.tap(find.byKey(const Key('rename_ok')));
     await t.pumpAndSettle();
@@ -110,8 +110,8 @@ void main() {
     await t.enterText(find.byKey(const Key('rename_name')), 'التعاميم والأوامر');
     await t.enterText(find.byKey(const Key('rename_number')), '47/1');
     await t.tap(find.byKey(const Key('rename_ok')));
-    await until(t, () => find.textContaining('انعدلت:').evaluate().isNotEmpty);
-    expect(find.textContaining('انعدلت:'), findsOneWidget);
+    await until(t, () => find.textContaining('عُدّلت:').evaluate().isNotEmpty);
+    expect(find.textContaining('عُدّلت:'), findsOneWidget);
     expect((f.name, westernDigits(f.number)), ('التعاميم والأوامر', '47/1'));
     expect(westernDigits(s.docs.single.fileRef), '47/1');
     final after = (await t.runAsync(() async => formsText(s.root)))!;

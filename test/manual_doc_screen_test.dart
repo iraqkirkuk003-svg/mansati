@@ -59,7 +59,7 @@ void main() {
     await t.enterText(find.byKey(const Key('manual_fileref')), '٨/١');
     await t.pump();
     expect(find.byKey(const Key('manual_target_ref')), findsOneWidget);
-    expect(find.textContaining('«الدورات» بقسم «التدريب»'), findsOneWidget);
+    expect(find.textContaining('«الدورات» في قسم «التدريب»'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('manual_save')));
     await until(t, () => find.byKey(const Key('manual_result')).evaluate().isNotEmpty);
@@ -80,19 +80,19 @@ void main() {
     expect(find.byKey(const Key('manual_target_new')), findsOneWidget);
     await t.tap(find.byKey(const Key('manual_save')));
     await t.pump();
-    expect(find.textContaining('مو موجودة: اكتب اسمها'), findsOneWidget, reason: 'التنبيه');
+    expect(find.textContaining('غير موجودة: اكتب اسمها'), findsOneWidget, reason: 'التنبيه');
     expect(s.docs.length, 1, reason: 'ما انحفظت بلا اسم');
     await t.enterText(find.byKey(const Key('manual_folder_name')), 'المخازن');
     await t.tap(find.byKey(const Key('manual_sec_new')));
     await t.pump();
     await t.enterText(find.byKey(const Key('manual_new_section')), 'التجهيز');
     await t.tap(find.byKey(const Key('manual_save')));
-    await until(t, () => find.textContaining('اضبارة جديدة «المخازن»').evaluate().isNotEmpty);
+    await until(t, () => find.textContaining('إضبارة جديدة «المخازن»').evaluate().isNotEmpty);
     final d2 = s.docs.firstWhere((x) => x.number == '124');
     final f2 = s.folderOf(d2);
     expect((f2.name, numberKey(f2.number), s.sectionOf(f2).name), ('المخازن', numberKey('99/3'), 'التجهيز'));
     expect(d2.status, DocStatus.approved);
-    expect(find.textContaining('اضبارة جديدة «المخازن»'), findsOneWidget);
+    expect(find.textContaining('إضبارة جديدة «المخازن»'), findsOneWidget);
     for (var i = 0; i < 10; i++) {
       await t.pump(const Duration(seconds: 1));
     }

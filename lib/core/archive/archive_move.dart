@@ -23,8 +23,8 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
   if (src == dst) return 0;
-  if (dst.startsWith('$src$sep')) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختار مكان ثاني');
-  if (await dirHasFiles(to)) throw StateError('المجلد الجديد بيه ملفات: اختار مجلد فارغ أو اسم ثاني');
+  if (dst.startsWith('$src$sep')) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختر مكاناً آخر');
+  if (await dirHasFiles(to)) throw StateError('المجلد الجديد يحتوي على ملفات: اختر مجلداً فارغاً أو اسماً آخر');
   final files = <File>[];
   if (await from.exists()) {
     await for (final e in from.list(recursive: true, followLinks: false)) {
@@ -41,7 +41,7 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
       await t.parent.create(recursive: true);
       await f.copy(t.path);
       copied.add(t);
-      if (await t.length() != await f.length()) throw StateError('ملف ما انسخ كامل: $rel');
+      if (await t.length() != await f.length()) throw StateError('ملف لم يُنسخ كاملاً: $rel');
       progress?.call(i + 1, files.length);
     }
   } catch (_) {

@@ -22,7 +22,7 @@ class _FormsIssueBannerState extends State<FormsIssueBanner> {
     final m = ScaffoldMessenger.of(context);
     try {
       await widget.ctx.commit();
-      m.showSnackBar(SnackBar(content: Text(widget.ctx.unwritten.isEmpty ? 'انكتبت كل النماذج' : 'لساته بعض النماذج ما انكتبت')));
+      m.showSnackBar(SnackBar(content: Text(widget.ctx.unwritten.isEmpty ? 'كُتبت كل النماذج' : 'ما زالت بعض النماذج غير مكتوبة')));
     } catch (e) {
       m.showSnackBar(SnackBar(content: Text('تعذّر: ${friendlyError(e)}')));
     } finally {
@@ -44,9 +44,9 @@ class _FormsIssueBannerState extends State<FormsIssueBanner> {
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('بعض النماذج ما انكتبت (البيانات محفوظة)', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onErrorContainer)),
+              Text('بعض النماذج لم تُكتب (البيانات محفوظة)', style: TextStyle(fontWeight: FontWeight.w700, color: cs.onErrorContainer)),
               const SizedBox(height: 4),
-              Text([...u.values.take(3), if (u.length > 3) '… و${u.length - 3} ثانية'].join('\n'), style: TextStyle(color: cs.onErrorContainer)),
+              Text([...u.values.take(3), if (u.length > 3) '… و${u.length - 3} أخرى'].join('\n'), style: TextStyle(color: cs.onErrorContainer)),
               const SizedBox(height: 8),
               Align(
                 alignment: AlignmentDirectional.centerEnd,

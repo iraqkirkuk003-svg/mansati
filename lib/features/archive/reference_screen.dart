@@ -43,14 +43,14 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(u == null ? 'وحدة جديدة بالمرجع' : 'تعديل وحدة'),
+        title: Text(u == null ? 'وحدة جديدة في المرجع' : 'تعديل وحدة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(key: const Key('archive_unit_name'), controller: name, decoration: const InputDecoration(labelText: 'الاسم الرسمي الكامل')),
           const SizedBox(height: 12),
           TextField(
             key: const Key('archive_unit_codes'),
             controller: codes,
-            decoration: const InputDecoration(labelText: 'الرموز والاختصارات (افصل بفارزة)'),
+            decoration: const InputDecoration(labelText: 'الرموز والاختصارات (افصل بينها بفاصلة)'),
           ),
         ]),
         actions: [
@@ -61,7 +61,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                   context: ctx,
                   builder: (c2) => AlertDialog(
                     title: Text('حذف «${u.name}» من المرجع؟'),
-                    content: const Text('الوثائق ما تتأثر، بس المرة الجاية ما يعرف هذي الجهة تلقائياً.'),
+                    content: const Text('لن تتأثر الوثائق، لكن البرنامج لن يتعرّف على هذه الجهة تلقائياً في المرة القادمة.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('إلغاء')),
                       FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('حذف')),
@@ -108,14 +108,14 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         await writeIndex(s, y);
       } catch (_) {}
     }
-    _snack(n > 0 ? 'انحفظ • تحدّثت $n وثيقة صادرة وكل السجلات والفهارس' : 'انحفظ • انكتبت السجلات والفهارس من جديد');
+    _snack(n > 0 ? 'حُفظ • حُدّثت $n وثيقة صادرة وكل السجلات والفهارس' : 'حُفظ • أُعيدت كتابة السجلات والفهارس');
   }
 
   /// أسماء وحدتي الثانية تنحفظ فوراً (إضافة، تعديل، حذف).
   Future<void> _keepCodes() async {
     s.ownCodes = _codes;
     await s.save();
-    _snack('انحفظت أسماء وحدتي');
+    _snack('حُفظت أسماء وحدتي');
   }
 
   Future<String?> _ask(String title, String label, String initial) async {
@@ -148,7 +148,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       final fs = await s.renameSection(sec, name);
       renameSectionRefs(s, old, sec.name);
       await widget.ctx.commit(registers: fs);
-      _snack('تعدّل القسم ومجلده');
+      _snack('عُدّل القسم ومجلده');
     } on StateError catch (e) {
       _snack(e.message);
     }
@@ -166,7 +166,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         FormGroup(
           title: 'وحدتي',
           icon: Icons.shield_rounded,
-          subtitle: 'تنكتب بالوثائق الصادرة وبعنوان الفهرس، وتتغير بأي وقت.',
+          subtitle: 'تُكتب في الوثائق الصادرة وفي عنوان الفهرس، ويمكن تغييرها في أي وقت.',
           children: [
             LabeledField(
               fieldKey: const Key('archive_own_unit'),
@@ -179,13 +179,13 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             LabeledField(
               fieldKey: const Key('archive_formation'),
               label: 'التشكيل',
-              help: 'يطلع بعنوان فهرس الأضابير.',
+              help: 'يظهر في عنوان فهرس الأضابير.',
               controller: _formation,
               minLines: 1,
               maxLines: 3,
             ),
-            Text('أسماء ثانية لوحدتي (مختصرة أو قديمة)', style: Theme.of(context).textTheme.titleSmall),
-            Text('مثل «ف مش٢ ل مش٣٧». منها يعرف الصادرة والكتاب الأصلي من «إلى/»، ويتعلم وحده أشكال جديدة. اضغط على الاسم حتى تعدّله.',
+            Text('أسماء أخرى لوحدتي (مختصرة أو قديمة)', style: Theme.of(context).textTheme.titleSmall),
+            Text('مثل «ف مش٢ ل مش٣٧». يتعرّف البرنامج منها على الصادرة والكتاب الأصلي من «إلى/»، ويتعلم أشكالاً جديدة تلقائياً. اضغط على الاسم لتعديله.',
                 style: Theme.of(context).textTheme.bodySmall),
             Wrap(key: const Key('archive_own_codes'), spacing: 6, runSpacing: 6, children: [
               for (var i = 0; i < _codes.length; i++)
@@ -209,7 +209,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 avatar: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('إضافة اسم'),
                 onPressed: () async {
-                  final v = await _ask('اسم ثاني لوحدتي', 'الاسم', '');
+                  final v = await _ask('اسم آخر لوحدتي', 'الاسم', '');
                   if (v == null || v.isEmpty || !mounted) return;
                   if (_codes.any((c) => arabicKey(c) == arabicKey(v))) return;
                   setState(() => _codes.add(v));
@@ -220,7 +220,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             if (s.yearUnits.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text('اسم الوحدة لكل سنة', style: Theme.of(context).textTheme.titleSmall),
-              Text('السنين القديمة إلها اسم وحدتها الثابت (من سجلاتها): الصادر الجديد بيها يمشي عليه. اضغط حتى تعدّله.',
+              Text('للسنوات القديمة اسم وحدتها الثابت (من سجلاتها)، ويُعتمد في الصادر الجديد فيها. اضغط لتعديله.',
                   style: Theme.of(context).textTheme.bodySmall),
               for (final e in (s.yearUnits.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
                 ListTile(
@@ -252,12 +252,12 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         ),
         TemplatesPanel(ctx: widget.ctx),
         FormGroup(
-          title: 'رقم الاضبارة بالعدد',
+          title: 'رقم الإضبارة في العدد',
           icon: Icons.pin_rounded,
           children: [
             SettingRow(
-              title: 'عدد أجزاء رقم الاضبارة',
-              subtitle: 'مثل ٤٥/٢ = جزئين',
+              title: 'عدد أجزاء رقم الإضبارة',
+              subtitle: 'مثل ٤٥/٢ = جزآن',
               control: DropdownButton<int>(
                 value: s.fileRefParts,
                 items: [for (final n in [1, 2, 3]) DropdownMenuItem(value: n, child: Text('$n'))],
@@ -274,12 +274,12 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         FormGroup(
           title: 'الوحدات ورموزها',
           icon: Icons.account_tree_rounded,
-          subtitle: 'الجهات الي تجيك منها الكتب، واختصاراتها. وحدتك ما تنضاف هنا (مكانها فوك).',
+          subtitle: 'الجهات التي تصلك منها الكتب، واختصاراتها. لا تُضاف وحدتك هنا (مكانها في الأعلى).',
           trailing: FilledButton.tonalIcon(key: const Key('archive_add_unit'), icon: const Icon(Icons.add_rounded), label: const Text('إضافة'), onPressed: _editUnit),
           children: [
             TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رمز'), onChanged: (v) => setState(() => _q = arabicKey(v))),
             if (units.isEmpty)
-              Text(s.units.isEmpty ? 'ما اكو وحدات بعد.' : 'ما لگيت شي بهذا البحث.', style: Theme.of(context).textTheme.bodySmall),
+              Text(s.units.isEmpty ? 'لا توجد وحدات بعد.' : 'لا توجد نتائج لهذا البحث.', style: Theme.of(context).textTheme.bodySmall),
             for (final u in units)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -292,9 +292,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         ),
         FolderRefsPanel(ctx: widget.ctx, yearId: _year),
         FormGroup(
-          title: 'الأقسام والاضبارات',
+          title: 'الأقسام والأضابير',
           icon: Icons.folder_copy_rounded,
-          subtitle: 'اضغط على اسم القسم أو الاضبارة حتى تعدّله. العدد يتحدث وحده.',
+          subtitle: 'اضغط على اسم القسم أو الإضبارة لتعديله. يُحدَّث العدد تلقائياً.',
           children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (final y in s.years) ChoiceChip(label: Text('${y.year}'), selected: y.id == _year, onSelected: (_) => setState(() => _year = y.id)),
@@ -364,7 +364,7 @@ class _TrashScreenState extends State<TrashScreen> {
               for (final d in list)
                 ListTile(
                   title: Text('${d.kind.label} رقم ${d.number.isEmpty ? '؟' : rtlNumber(d.number)} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${s.describe(s.folderOf(d))}\nينحذف نهائياً بعد ${ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays} يوم'),
+                  subtitle: Text('${s.describe(s.folderOf(d))}\nيُحذف نهائياً بعد ${ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays} يوم'),
                   isThreeLine: true,
                   trailing: Wrap(children: [
                     IconButton(
@@ -388,7 +388,7 @@ class _TrashScreenState extends State<TrashScreen> {
                           context: context,
                           builder: (ctx) => AlertDialog(
                             title: const Text('حذف نهائي؟'),
-                            content: const Text('الوثيقة وصورها تنحذف ولا ترجع.'),
+                            content: const Text('ستُحذف الوثيقة وصورها ولا يمكن استرجاعها.'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                               FilledButton(key: const Key('trash_purge_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),

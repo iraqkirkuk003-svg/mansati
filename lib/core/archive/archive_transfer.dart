@@ -27,17 +27,17 @@ class IncomingArchive {
     try {
       z = ZipDecoder().decodeBytes(bytes);
     } catch (_) {
-      throw const FormatException('الملف مو حزمة أرشيف (ملف zip تالف أو ناقص)');
+      throw const FormatException('الملف ليس حزمة أرشيف (ملف zip تالف أو ناقص)');
     }
     final e = z.findFile('.nexa_archive/archive.json');
-    if (e == null) throw const FormatException('هذا الملف مو حزمة أرشيف من نيكسا');
+    if (e == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
     return IncomingArchive._(_decode(e.readBytes()!), zip: bytes);
   }
 
   /// مجلد أرشيف منسوخ (بيه .nexa_archive/archive.json).
   static Future<IncomingArchive> fromFolder(Directory d) async {
     final f = File('${d.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
-    if (!await f.exists()) throw const FormatException('هذا المجلد مو أرشيف نيكسا (ماكو بيه بيانات الأرشيف)');
+    if (!await f.exists()) throw const FormatException('هذا المجلد ليس أرشيف نيكسا (لا يحتوي على بيانات الأرشيف)');
     return IncomingArchive._(_decode(await f.readAsBytes()), folder: d);
   }
 
@@ -75,9 +75,9 @@ Future<String?> verifyPackage(Uint8List zip, ArchiveStore s) async {
   final z = ZipDecoder().decodeBytes(zip);
   final files = z.files.where((f) => f.isFile).length;
   final want = await archiveFileCount(s.root);
-  if (files != want) return 'الحزمة بيها $files ملف والأرشيف $want: ما كاملة';
+  if (files != want) return 'في الحزمة $files ملف والأرشيف $want: غير مكتملة';
   final docs = s.docs.where((d) => !d.isDeleted).length;
-  if (inc.docs != docs) return 'الحزمة بيها ${inc.docs} وثيقة والأرشيف $docs: ما كاملة';
+  if (inc.docs != docs) return 'في الحزمة ${inc.docs} وثيقة والأرشيف $docs: غير مكتملة';
   return null;
 }
 
@@ -106,9 +106,9 @@ Future<int> copyArchiveTree(Directory from, Directory to, {void Function(int don
   final sep = Platform.pathSeparator;
   String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
-  if (src == dst) throw StateError('نفس المجلد');
+  if (src == dst) throw StateError('المجلد نفسه');
   if (dst.startsWith('$src$sep')) throw StateError('المكان الجديد داخل المجلد المنسوخ');
-  if (await to.exists() && !(await to.list().isEmpty)) throw StateError('مكان الأرشيف بهذا الجهاز بيه ملفات');
+  if (await to.exists() && !(await to.list().isEmpty)) throw StateError('مكان الأرشيف في هذا الجهاز يحتوي على ملفات');
   final files = <File>[];
   final dirs = <Directory>[];
   await for (final e in from.list(recursive: true, followLinks: false)) {
@@ -127,7 +127,7 @@ Future<int> copyArchiveTree(Directory from, Directory to, {void Function(int don
       final t = File('$dst$sep$rel');
       await t.parent.create(recursive: true);
       await f.copy(t.path);
-      if (await t.length() != await f.length()) throw StateError('ملف ما انسخ كامل: $rel');
+      if (await t.length() != await f.length()) throw StateError('ملف لم يُنسخ كاملاً: $rel');
       progress?.call(i + 1, files.length);
     }
   } catch (_) {

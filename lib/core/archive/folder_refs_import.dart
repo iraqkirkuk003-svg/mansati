@@ -42,7 +42,7 @@ Future<List<ParsedFolderRef>> folderRefsFromFile(String name, Uint8List bytes,
         tables.add(t.rows);
       }
     default:
-      throw FormatException('«$name»: اختار وورد أو إكسل أو صورة أو PDF');
+      throw FormatException('«$name»: اختر ملف وورد أو إكسل أو صورة أو PDF');
   }
   // كل الجداول (صفحات أو أوراق)، والرقم المكرر ياخذ أول مرة
   final out = <ParsedFolderRef>[];

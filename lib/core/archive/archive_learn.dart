@@ -47,7 +47,7 @@ LearnReport learnFromFilledRegister(ArchiveStore s, String name, Uint8List bytes
   final r = LearnReport();
   final m = detectTemplate(name, bytes, learned: learnedHeaders(s));
   if (m == null) {
-    r.notes.add('ما لكينا جدول بعناوين');
+    r.notes.add('لم يُعثر على جدول بعناوين');
     return r;
   }
   final t = loadTableFile(name, bytes);
@@ -89,7 +89,7 @@ LearnReport learnFromFilledIndex(ArchiveStore s, Uint8List bytes, {String sectio
   final doc = OoxmlPackage(bytes).xml('word/document.xml');
   final tbl = doc == null ? null : descendantsNamed(doc, 'tbl').firstOrNull;
   if (doc == null || tbl == null) {
-    r.notes.add('ما بيه جدول');
+    r.notes.add('لا يحتوي على جدول');
     return r;
   }
   if (year == null) {
@@ -105,7 +105,7 @@ LearnReport learnFromFilledIndex(ArchiveStore s, Uint8List bytes, {String sectio
   }
   final lay = detectIndexLayout(tbl);
   if (!lay.usable) {
-    r.notes.add('ما فهمت أعمدة الفهرس');
+    r.notes.add('تعذّر فهم أعمدة الفهرس');
     return r;
   }
   final trs = childrenNamed(tbl, 'tr').toList();
