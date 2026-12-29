@@ -20,6 +20,8 @@ import '../features/ids/scanner_screen.dart';
 import '../features/pdf_tools/pdf_tools_screen.dart';
 import '../features/reader/reader_screen.dart';
 import '../sections.dart';
+import '../core/file_kind.dart';
+import '../core/file_store.dart';
 import 'settings_screen.dart';
 import '../theme.dart';
 
@@ -51,6 +53,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    // الحاسبة: شريط جانبي ثابت (مثل برامج سطح المكتب) بدل الشريط العلوي والأوراق السفلية
+    if (MediaQuery.sizeOf(context).width >= 1000) {
+      return Scaffold(
+        body: Row(children: [
+          _SideBar(current: _sheet, onTap: _go),
+          VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
+          Expanded(child: _sheets(context, desk: true)),
+        ]),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 64,
@@ -86,7 +98,12 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: LayoutBuilder(
+      body: _sheets(context),
+      bottomNavigationBar: _SheetTabs(current: _sheet, onTap: _go),
+    );
+  }
+
+  Widget _sheets(BuildContext context, {bool desk = false}) => LayoutBuilder(
         builder: (context, c) {
           // عدد الأعمدة حسب عرض الشاشة: هاتف 2، تابلت 3، لابتوب 4-5
           final raw = (c.maxWidth / 230).floor();
@@ -122,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 [for (final s in sectionGroups[gi].sections) _SectionCard(section: s, wide: wide)]),
                           ),
                         ),
+                        if (desk && gi == 0) const SliverToBoxAdapter(child: _RecentFiles()),
                         const SliverToBoxAdapter(child: SizedBox(height: 28)),
                       ],
                     ),
@@ -130,8 +148,187 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           );
         },
+      );
+}
+
+/// الشريط الجانبي بالحاسبة: الشعار والإصدار، الأقسام الثلاثة، والبحث والإعدادات والمظهر والحساب.
+class _SideBar extends StatelessWidget {
+  const _SideBar({required this.current, required this.onTap});
+  final int current;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final t = Theme.of(context);
+    final cs = t.colorScheme;
+    final dark = t.brightness == Brightness.dark;
+    final acc = state.accounts?.active;
+    Widget item({Key? key, required IconData icon, required String label, String? hint, bool selected = false, required VoidCallback onTap}) {
+      final tile = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Material(
+          color: selected ? cs.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(children: [
+                Icon(icon, size: 22, color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                          color: selected ? cs.onPrimaryContainer : cs.onSurface)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+      return hint == null ? tile : Tooltip(message: hint, child: tile);
+    }
+
+    return Container(
+      width: 250,
+      color: cs.surfaceContainerLow,
+      child: SafeArea(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+            child: Row(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.asset('assets/brand/icon.png', width: 40, height: 40)),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('NEXA نيكسا', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  Text('الإصدار $appVersion', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+            ]),
+          ),
+          for (var i = 0; i < sectionGroups.length; i++)
+            item(
+              key: Key('sheet_$i'),
+              icon: _SheetTabs._icons[i % _SheetTabs._icons.length],
+              label: sectionGroups[i].title,
+              hint: [for (final s in sectionGroups[i].sections) s.title].join('، '),
+              selected: i == current,
+              onTap: () => onTap(i),
+            ),
+          const SizedBox(height: 8),
+          item(
+            icon: Icons.search_rounded,
+            label: 'البحث في الملفات',
+            hint: 'ابحث باسم أو رقم إحصائي داخل كل ملفاتك',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
+          ),
+          const Spacer(),
+          const Divider(indent: 16, endIndent: 16),
+          if (state.lockEnabled) item(icon: Icons.lock_outline_rounded, label: 'اقفل الآن', hint: 'يقفل البرنامج حتى تُدخل الرمز السري', onTap: state.lock),
+          item(
+            icon: dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            label: dark ? 'الوضع الفاتح' : 'الوضع الداكن',
+            hint: 'تبديل ألوان البرنامج بين الفاتح والداكن',
+            onTap: () => state.setThemeMode(dark ? ThemeMode.light : ThemeMode.dark),
+          ),
+          item(
+            icon: Icons.settings_rounded,
+            label: 'الإعدادات',
+            hint: 'الإعدادات',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+          ),
+          if (state.accounts != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
+              child: Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(children: [
+                      CircleAvatar(
+                        radius: 18,
+                        backgroundColor: acc == null ? cs.surfaceContainerHighest : cs.primary,
+                        child: acc == null
+                            ? Icon(Icons.person_outline_rounded, color: cs.onSurfaceVariant)
+                            : Text(acc.label.trim().isEmpty ? '?' : acc.label.trim().characters.first.toUpperCase(),
+                                style: TextStyle(color: cs.onPrimary, fontWeight: FontWeight.w700)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(acc?.label ?? 'غير مسجّل الدخول', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          Text(acc == null ? 'اضغط لتسجيل الدخول' : acc.email,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
       ),
-      bottomNavigationBar: _SheetTabs(current: _sheet, onTap: _go),
+    );
+  }
+}
+
+/// آخر الملفات (بالحاسبة تحت أقسام الملفات): فتح سريع بضغطة.
+class _RecentFiles extends StatefulWidget {
+  const _RecentFiles();
+  @override
+  State<_RecentFiles> createState() => _RecentFilesState();
+}
+
+class _RecentFilesState extends State<_RecentFiles> {
+  List<StoredFile> _files = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    FileStore.instance().then((s) {
+      if (mounted) setState(() => _files = s.files.take(8).toList());
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_files.isEmpty) return const SizedBox.shrink();
+    final t = Theme.of(context);
+    final cs = t.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 26, 16, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('آخر الملفات', style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        Card(
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55))),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            for (var i = 0; i < _files.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.35)),
+              ListTile(
+                leading: Icon(_files[i].kind.icon, color: _files[i].kind.color),
+                title: Text(_files[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text('${_files[i].kind.label} • ${formatSize(_files[i].size)}'),
+                trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
+                onTap: () => openStoredFile(context, _files[i]),
+              ),
+            ],
+          ]),
+        ),
+      ]),
     );
   }
 }

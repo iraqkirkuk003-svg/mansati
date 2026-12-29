@@ -435,20 +435,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
           ),
           const _Header('حول', Icons.info_rounded),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Image.asset('assets/brand/banner.jpg', fit: BoxFit.cover),
-              ),
+          // شعار صغير بدل الصورة الكبيرة (كانت تملأ الشاشة بالحاسبة)
+          ListTile(
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset('assets/brand/icon.png', width: 40, height: 40),
             ),
-          ),
-          const ListTile(
-            leading: Icon(Icons.info_outline_rounded),
-            title: Text('NEXA نيكسا'),
-            subtitle: Text('الإصدار $appVersion'),
+            title: const Text('NEXA نيكسا', style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: const Text('الإصدار $appVersion'),
           ),
           ListTile(
             key: const Key('check_update'),
