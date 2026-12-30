@@ -69,6 +69,10 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   static const rowH = 30.0, headW = 44.0;
 
+  // الأعمدة الظاهرة فقط تُبنى (الجداول العريضة تبقى سلسة)
+  final _hScroll = ScrollController();
+  double _hOff = 0, _hView = 1600;
+
   int get r1 => ar < br ? ar : br;
   int get r2 => ar < br ? br : ar;
   int get c1 => ac < bc ? ac : bc;
@@ -97,6 +101,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   @override
   void dispose() {
+    _hScroll.dispose();
     _formula.dispose();
     _formulaFocus.dispose();
     _find.dispose();
@@ -635,71 +640,107 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     final cols = (sheet.maxCol + 3).clamp(8, 16384);
     final rows = (sheet.maxRow + 15).clamp(30, 1048576);
     final visibleRows = [for (var r = 0; r < rows; r++) if (!rowHidden(sheet, r)) r];
-    final totalW = headW + [for (var c = 0; c < cols; c++) _colW(c, widths)].fold<double>(0, (a, b) => a + b);
+    final colW = [for (var c = 0; c < cols; c++) _colW(c, widths)];
+    final starts = <double>[];
+    var acc = 0.0;
+    for (final w in colW) {
+      starts.add(acc);
+      acc += w;
+    }
+    final totalW = headW + acc;
+    // نطاق الأعمدة الظاهرة مع هامش
+    final from = (_hOff - headW - 400).clamp(0.0, acc), to = _hOff + _hView + 400;
+    var cA = 0;
+    while (cA < cols - 1 && starts[cA] + colW[cA] < from) {
+      cA++;
+    }
+    var cB = cA;
+    while (cB < cols - 1 && starts[cB + 1] < to) {
+      cB++;
+    }
+    final before = starts[cA], after = acc - (starts[cB] + colW[cB]);
     final cs = Theme.of(context).colorScheme;
     final merges = [for (final m in sheet.merges) parseRange(m)].whereType<(int, int, int, int)>().toList();
     bool hiddenByMerge(int r, int c) => merges.any((m) => r >= m.$1 && r <= m.$3 && c >= m.$2 && c <= m.$4 && (r != m.$1 || c != m.$2));
     final filtered = visibleRows.length < rows;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scrollbar(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: totalW,
-            child: Column(children: [
-              // رؤوس الأعمدة
-              Row(children: [
-                SizedBox(width: headW, height: rowH, child: filtered ? const Icon(Icons.filter_alt_rounded, size: 16) : null),
-                for (var c = 0; c < cols; c++)
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      ar = dataRows(sheet).isEmpty ? 0 : headerRow(sheet);
-                      br = sheet.maxRow.clamp(0, 1048575);
-                      ac = bc = c;
-                      _syncFormula();
-                    }),
-                    child: Container(
-                      key: Key('xcol_$c'),
-                      width: _colW(c, widths),
-                      height: rowH,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c >= c1 && c <= c2 ? cs.primaryContainer : cs.surfaceContainerHighest, border: Border.all(color: cs.outlineVariant, width: 0.5)),
-                      child: Text(colLetters(c), style: const TextStyle(fontSize: 12)),
-                    ),
-                  ),
-              ]),
-              Expanded(
-                child: ListView.builder(
-                  itemExtent: rowH,
-                  itemCount: visibleRows.length,
-                  itemBuilder: (context, i) {
-                    final r = visibleRows[i];
-                    return Row(children: [
+      child: LayoutBuilder(builder: (context, box) {
+        _hView = box.maxWidth;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis == Axis.horizontal) {
+              final o = n.metrics.pixels;
+              // نعيد البناء فقط إذا تحرك أكثر من عمود تقريباً
+              if ((o - _hOff).abs() > 120) setState(() => _hOff = o);
+            }
+            return false;
+          },
+          child: Scrollbar(
+            controller: _hScroll,
+            child: SingleChildScrollView(
+              controller: _hScroll,
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: totalW,
+                child: Column(children: [
+                  Row(children: [
+                    SizedBox(width: headW, height: rowH, child: filtered ? const Icon(Icons.filter_alt_rounded, size: 16) : null),
+                    SizedBox(width: before),
+                    for (var c = cA; c <= cB; c++)
                       GestureDetector(
                         onTap: () => setState(() {
-                          ar = br = r;
-                          ac = 0;
-                          bc = (sheet.maxCol).clamp(0, 16383);
+                          ar = dataRows(sheet).isEmpty ? 0 : headerRow(sheet);
+                          br = sheet.maxRow.clamp(0, 1048575);
+                          ac = bc = c;
                           _syncFormula();
                         }),
                         child: Container(
-                          width: headW,
+                          key: Key('xcol_$c'),
+                          width: colW[c],
                           height: rowH,
                           alignment: Alignment.center,
-                          decoration: BoxDecoration(color: r >= r1 && r <= r2 ? cs.primaryContainer : cs.surfaceContainerHighest, border: Border.all(color: cs.outlineVariant, width: 0.5)),
-                          child: Text(showNumber('${r + 1}'), style: const TextStyle(fontSize: 11)),
+                          decoration: BoxDecoration(color: c >= c1 && c <= c2 ? cs.primaryContainer : cs.surfaceContainerHighest, border: Border.all(color: cs.outlineVariant, width: 0.5)),
+                          child: Text(colLetters(c), style: const TextStyle(fontSize: 12)),
                         ),
                       ),
-                      for (var c = 0; c < cols; c++) _cellView(r, c, _colW(c, widths), hiddenByMerge(r, c)),
-                    ]);
-                  },
-                ),
+                    SizedBox(width: after),
+                  ]),
+                  Expanded(
+                    child: ListView.builder(
+                      itemExtent: rowH,
+                      itemCount: visibleRows.length,
+                      itemBuilder: (context, i) {
+                        final r = visibleRows[i];
+                        return Row(children: [
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              ar = br = r;
+                              ac = 0;
+                              bc = (sheet.maxCol).clamp(0, 16383);
+                              _syncFormula();
+                            }),
+                            child: Container(
+                              width: headW,
+                              height: rowH,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: r >= r1 && r <= r2 ? cs.primaryContainer : cs.surfaceContainerHighest, border: Border.all(color: cs.outlineVariant, width: 0.5)),
+                              child: Text(showNumber('${r + 1}'), style: const TextStyle(fontSize: 11)),
+                            ),
+                          ),
+                          SizedBox(width: before),
+                          for (var c = cA; c <= cB; c++) _cellView(r, c, colW[c], merges.isNotEmpty && hiddenByMerge(r, c)),
+                          SizedBox(width: after),
+                        ]);
+                      },
+                    ),
+                  ),
+                ]),
               ),
-            ]),
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 
@@ -720,12 +761,15 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     };
     return GestureDetector(
       key: Key('xcell_${r}_$c'),
-      onTap: () => select(r, c),
-      onLongPress: () => select(r, c, extend: true),
-      onDoubleTap: () {
-        select(r, c);
-        _formulaFocus.requestFocus();
+      // لمسة واحدة تحدد فوراً (بدون انتظار لمسة ثانية)، ولمس الخلية المحددة يفتح تعديلها
+      onTap: () {
+        if (active && !_extend) {
+          _formulaFocus.requestFocus();
+        } else {
+          select(r, c);
+        }
       },
+      onLongPress: () => select(r, c, extend: true),
       child: Container(
         width: w,
         height: rowH,
