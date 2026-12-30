@@ -339,12 +339,16 @@ void keepOnlySheets(XlsxPkg pkg, Set<int> keep) {
 }
 
 /// يحوّل المعادلات إلى قيمها (للبيانات المستخرجة التي لم تعد مراجعها موجودة).
-void formulasToValues(XSheet s) {
+/// يرجع عدد المعادلات المحوّلة.
+int formulasToValues(XSheet s) {
+  var n = 0;
   for (final r in s.rows.values) {
     for (final c in r.cells.values) {
+      if (c.formula != null) n++;
       c.formula = null;
     }
   }
+  return n;
 }
 
 /// ملف جديد فيه العناوين والصفوف المطابقة للشروط فقط، والأعمدة [columns] (null = كلها)، بتنسيقها.
