@@ -11,6 +11,7 @@ import '../draw/pdf_text.dart';
 import '../excel/sheet_objects.dart' show chartOf;
 import '../excel/sheet_pdf.dart' show PdfPad;
 import '../output_style.dart';
+import 'docx_model.dart' show highlightHex;
 import 'docx_pkg.dart';
 
 /// وورد ← PDF بصفحاته الحقيقية: حجم الورق والهوامش والأقسام والأعمدة، الأنماط وما ترثه، المحاذاة والضبط والمسافات،
@@ -273,7 +274,7 @@ typedef _Paint = void Function(_Ctx c, double x, double y);
 
 /// ما يُوضع عمودياً: سطر، صف جدول، أو مسافة.
 class _Box {
-  _Box(this.h, this.paint, {this.keep = false, this.gap = false, this.notes = const [], this.split, this.breakAfter, this.block = -1, this.marks = const []});
+  _Box(this.h, this.paint, {this.keep = false, this.gap = false, this.notes = const [], this.split, this.breakAfter, this.marks = const []});
   final double h;
   final _Paint? paint;
 
@@ -286,7 +287,7 @@ class _Box {
 
   /// 'page' أو 'column' بعد هذا العنصر.
   final String? breakAfter;
-  int block;
+  int block = -1;
   final List<String> marks;
 }
 
@@ -874,7 +875,7 @@ class _Engine {
   }
 
   /// أسطر الفقرة كصناديق.
-  List<_Box> _paragraph(XmlElement p, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR, bool first = false, String? prevStyle, bool cell = false}) {
+  List<_Box> _paragraph(XmlElement p, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR, String? prevStyle}) {
     final was = _part;
     _part = part;
     final (pp, base) = _paraProps(p, tableP: tableP, tableR: tableR);
@@ -885,8 +886,8 @@ class _Engine {
     _part = was;
     final out = <_Box>[];
     final mark = _marker(pp, _markRun(p, base));
-    final align = switch (pp.jc) { 'center' => 0, 'both' || 'distribute' || 'lowKashida' || 'mediumKashida' || 'highKashida' || 'thaiDistribute' => 2, 'end' || 'right' => pp.jc == 'right' && rtl ? -1 : 1, 'left' => rtl ? 1 : -1, _ => -1 };
-    // align: -1 بداية السطر، 0 وسط، 1 نهايته، 2 ضبط
+    final align = switch (pp.jc) { 'center' => 0, 'both' || 'distribute' || 'lowKashida' || 'mediumKashida' || 'highKashida' || 'thaiDistribute' => 2, 'end' || 'right' => 1, _ => -1 };
+    // -1 بداية السطر، 0 وسط، 1 نهايته، 2 ضبط. و left/right بفقرة من اليمين معناهما البداية والنهاية كما في وورد
     final lines = _break(items, inner, pp);
     final same = pp.contextual && prevStyle == pp.styleId;
     final before = same ? 0.0 : pp.before;
@@ -1236,22 +1237,22 @@ class _Engine {
 
   // ───────────── الجداول ─────────────
 
-  List<_Box> _blocks(Iterable<XmlElement> els, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR, bool cell = false}) {
+  List<_Box> _blocks(Iterable<XmlElement> els, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR}) {
     final out = <_Box>[];
     String? prev;
     for (final e in els) {
       switch (e.localName) {
         case 'p':
-          out.addAll(_paragraph(e, width, part: part, tableP: tableP, tableR: tableR, prevStyle: prev, cell: cell));
+          out.addAll(_paragraph(e, width, part: part, tableP: tableP, tableR: tableR, prevStyle: prev));
           final ps = elems(e, 'pStyle').firstOrNull;
           prev = (ps == null ? null : wAttr(ps, 'val')) ?? _normal;
         case 'tbl':
           out.addAll(_table(e, width, part));
           prev = null;
         case 'sdt':
-          out.addAll(_blocks(child(e, 'sdtContent')?.childElements ?? const <XmlElement>[], width, part: part, tableP: tableP, tableR: tableR, cell: cell));
+          out.addAll(_blocks(child(e, 'sdtContent')?.childElements ?? const <XmlElement>[], width, part: part, tableP: tableP, tableR: tableR));
         case 'customXml' || 'ins' || 'moveTo':
-          out.addAll(_blocks(e.childElements, width, part: part, tableP: tableP, tableR: tableR, cell: cell));
+          out.addAll(_blocks(e.childElements, width, part: part, tableP: tableP, tableR: tableR));
       }
     }
     return out;
@@ -1381,7 +1382,7 @@ class _Engine {
         final va = p == null ? null : child(p, 'vAlign'), td = p == null ? null : child(p, 'textDirection');
         final vertical = td != null && const {'btLr', 'tbRl'}.contains(wAttr(td, 'val'));
         final trH = trPr == null ? null : child(trPr, 'trHeight'), rh = trH == null ? 0.0 : _tw(wAttr(trH, 'val'));
-        final boxes = merge == 'continue' ? <_Box>[] : _blocks(tc.childElements, vertical ? math.max(30, rh - 6) : math.max(8, w - m['left']! - m['right']!), part: part, tableP: cp, tableR: cr, cell: true);
+        final boxes = merge == 'continue' ? <_Box>[] : _blocks(tc.childElements, vertical ? math.max(30, rh - 6) : math.max(8, w - m['left']! - m['right']!), part: part, tableP: cp, tableR: cr);
         list.add(_Cell(g, sp, w, boxes, fill, cb, m, merge, va == null ? 'top' : wAttr(va, 'val') ?? 'top', vertical ? wAttr(td, 'val') : null));
         g += sp;
       }

@@ -617,9 +617,9 @@ class WordDoc {
       'both' || 'distribute' => PAlign.justify,
       'start' => PAlign.start,
       'end' => PAlign.end,
-      // left/right بالفقرات من اليمين لليسار معكوسة
-      'left' => bidi ? PAlign.end : PAlign.start,
-      'right' => bidi ? PAlign.start : PAlign.end,
+      // left/right في وورد = بداية السطر ونهايته، فبالفقرة العربية left معناها اليمين
+      'left' => PAlign.start,
+      'right' => PAlign.end,
       _ => null,
     };
     final ind = child(pPr, 'ind');

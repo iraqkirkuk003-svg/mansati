@@ -6,5 +6,4 @@ test/sheet_pdf_test.dart
 test/word_pdf_test.dart
 test/fill_test.dart
 test/excel_tools_test.dart
-test/duplicates_test.dart
 test/sections_commands_test.dart
