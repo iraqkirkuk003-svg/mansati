@@ -33,6 +33,8 @@ import 'package:nexa/core/pdf/pdf_crypt.dart';
 import 'package:nexa/core/word/word_compare.dart';
 import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/core/word/word_tools.dart';
+import 'package:nexa/core/print/print_layout.dart';
+import 'package:nexa/features/print/print_options_screen.dart';
 import 'package:nexa/core/excel/excel_analyze.dart' as xa;
 import 'package:nexa/core/excel/excel_build.dart' as xb;
 import 'package:nexa/core/excel/excel_chart.dart' as xc;
@@ -1076,5 +1078,42 @@ void main() {
     final cmp = xa.compareWorkbooks(src, d);
     expect(cmp.diffs, isNotEmpty);
     step('excel: all tools ok on ${Platform.operatingSystem}');
+  });
+
+  testWidgets('الطباعة على الجهاز: صفحات مختارة على A4 بهوامش ونسختين، أبيض وأسود، وشاشة الخيارات', (tester) async {
+    final d = pw.Document();
+    for (final f in [PdfPageFormat.a4, PdfPageFormat.a4.landscape, PdfPageFormat.a5]) {
+      d.addPage(pw.Page(pageFormat: f, build: (_) => pw.Center(child: pw.Text('PRINT TEST', style: const pw.TextStyle(fontSize: 28)))));
+    }
+    final src = await d.save();
+    step('print: impose');
+    final a4 = await layoutForPrint(src, const PrintSpec(pages: [0, 2], paper: PaperSize.a4, margin: PrintMargin.normal, copies: 2));
+    final doc = await PdfDocument.openData(a4, sourceName: 'print-chk');
+    expect(doc.pages.length, 4);
+    expect(doc.pages.every((p) => (p.width - 595.3).abs() < 1 && (p.height - 841.9).abs() < 1), isTrue);
+    expect((await loadTextBlocks(doc, 1)).blocks.map((b) => b.text).join(' '), contains('PRINT TEST'));
+    await doc.dispose();
+    step('print: gray');
+    final g = await layoutForPrint(src, const PrintSpec(pages: [1], gray: true), grayDpi: 72);
+    final gd = await PdfDocument.openData(g, sourceName: 'print-gray');
+    expect(gd.pages.length, 1);
+    expect(gd.pages.first.width > gd.pages.first.height, isTrue);
+    await gd.dispose();
+    step('print: options screen');
+    await tester.pumpWidget(MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: PrintOptionsScreen(bytes: src, kind: FileKind.pdf, name: 'اختبار.pdf', current: 1))));
+    for (var i = 0; i < 60 && find.byKey(const Key('print_all')).evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byKey(const Key('print_current')), findsOneWidget);
+    expect(find.byKey(const Key('print_pick')), findsOneWidget);
+    expect(find.byKey(const Key('print_range')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('print_pick')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('print_thumb_0')));
+    await tester.tap(find.byKey(const Key('print_thumb_2')));
+    await tester.pump();
+    expect(find.text('المختار: ٢ من ٣').evaluate().isNotEmpty || find.text('المختار: 2 من 3').evaluate().isNotEmpty, isTrue);
+    expect(tester.takeException(), isNull);
+    step('print: all ok on ${Platform.operatingSystem}');
   });
 }

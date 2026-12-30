@@ -22,6 +22,9 @@ enum FileKind {
   final String label;
   final IconData icon;
   final Color color;
+
+  /// يُطبع من شاشة الطباعة.
+  bool get printable => !const {FileKind.video, FileKind.audio, FileKind.legacyOffice, FileKind.unknown}.contains(this);
 }
 
 const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff'};

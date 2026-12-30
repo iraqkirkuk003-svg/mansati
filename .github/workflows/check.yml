@@ -82,7 +82,7 @@ jobs:
       - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
         run: |
           sudo apt-get update -qq >/dev/null || true
-          sudo apt-get install -y -qq qpdf libreoffice-writer-nogui >/dev/null || true
+          sudo apt-get install -y -qq qpdf libreoffice-writer-nogui libreoffice-calc-nogui >/dev/null || true
           which soffice qpdf || true
           pip install -q openpyxl python-docx python-pptx xlrd pypdf pdfplumber
           pip install -q -U cryptography pycryptodome

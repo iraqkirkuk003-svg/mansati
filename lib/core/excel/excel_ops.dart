@@ -1015,3 +1015,40 @@ class _SimpleEval {
     ];
   }
 }
+
+/// بعد تعديل قيم خلايا (المحرر، تعديل للمقارنة): يحدّث القيم المحفوظة للمعادلات البسيطة التي تعتمد عليها،
+/// مباشرة داخل XML الورقة بدون إعادة كتابتها (يبقى كل شيء آخر كما هو). يرجع الملف كما هو إذا لا شيء تغيّر.
+Uint8List refreshWorkbookValues(Uint8List bytes) {
+  final pkg = XlsxPkg(bytes);
+  var any = false;
+  for (var i = 0; i < pkg.sheets.length; i++) {
+    final s = pkg.sheet(i);
+    final before = <(int, int), String>{
+      for (final r in s.rows.entries)
+        for (final c in r.value.cells.entries)
+          if (c.value.formula != null) (r.key, c.key): c.value.text,
+    };
+    if (before.isEmpty || refreshCachedValues(s) == 0) continue;
+    final els = <String, XmlElement>{
+      for (final e in s.doc.rootElement.descendants.whereType<XmlElement>())
+        if (e.localName == 'c' && e.getAttribute('r') != null) e.getAttribute('r')!: e,
+    };
+    for (final k in before.keys) {
+      final x = s.cell(k.$1, k.$2)!;
+      if (x.text == before[k]) continue;
+      final e = els[a1(k.$1, k.$2)];
+      if (e == null) continue;
+      e.removeAttribute('t');
+      final v = e.childElements.where((c) => c.localName == 'v').firstOrNull;
+      if (v != null) {
+        v.innerText = x.text;
+      } else {
+        e.children.add(XmlElement(XmlName.fromString(e.name.prefix == null ? 'v' : '${e.name.prefix}:v'), const [], [XmlText(x.text)]));
+      }
+      any = true;
+    }
+  }
+  if (!any) return bytes;
+  pkg.invalidateCalc();
+  return pkg.save();
+}

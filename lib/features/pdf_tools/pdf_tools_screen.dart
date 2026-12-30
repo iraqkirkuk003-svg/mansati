@@ -11,6 +11,7 @@ import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../print/print_options_screen.dart' show printFile;
 import '../pdf_edit/pdf_edit_screen.dart';
 import '../ai/ai_screen.dart';
 import '../converter/converter_screen.dart';
@@ -50,6 +51,10 @@ final pdfToolGroups = <(String, List<PdfTool>)>[
     }),
     PdfTool('pages', Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج', 'تعرض الصفحات فتختار، وترتّب، وتدوّر، وتحذف، أو تستخرج صفحات محددة.',
         (c) => _open(c, (f) => _PagesScreen(file: f))),
+    PdfTool('print', Icons.print_rounded, 'طباعة', 'كل الصفحات أو التحديد من المصغّرات أو صفحات بالأرقام، وحجم الورق والاتجاه والهوامش والألوان والنسخ.', (c) async {
+      final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF للطباعة');
+      if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
+    }),
     PdfTool('compress', Icons.compress_rounded, 'ضغط (تصغير الحجم)', 'يحوّل الصفحات إلى صور بجودة أقل. يصغّر الحجم كثيراً، لكن النص لا يبقى قابلاً للنسخ.', (c) async {
       final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
       if (f.isNotEmpty && c.mounted) await _compress(c, f.first);

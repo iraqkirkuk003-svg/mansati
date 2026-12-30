@@ -5,14 +5,14 @@ import 'package:nexa/features/word_tools/word_tools_screen.dart';
 
 void main() {
   testWidgets('قسم وورد: كل الأدوات بمجموعاتها مع شرح لكل أداة', (t) async {
-    t.view.physicalSize = const Size(1300, 4200);
+    t.view.physicalSize = const Size(1300, 4700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: WordToolsScreen())));
     await t.pump();
     expect(t.takeException(), isNull);
     final all = [for (final (_, tools) in wordToolGroups) ...tools];
-    expect(all.length, 18);
+    expect(all.length, 19);
     expect(all.map((x) => x.id).toSet().length, all.length);
     for (final x in all) {
       expect(find.byKey(Key('wordtool_${x.id}')), findsOneWidget, reason: x.title);

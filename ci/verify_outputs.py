@@ -609,4 +609,29 @@ if xd.exists():
         good = got == want or (isinstance(got, (int, float)) and isinstance(want, (int, float)) and abs(got - want) < 1e-9)
         print('excel value', name, sheet, a, got, 'OK' if good else f'FAIL want {want}')
         ok &= good
+# الطباعة: مقاسات الأوراق وعددها، والنص (يبقى نصاً) بالترتيب، وكل الكلمات داخل الهوامش
+pr = out / 'print'
+if (pr / 'expected.json').exists():
+    import pdfplumber as _plb
+    for name, e in _js.load(open(pr / 'expected.json', encoding='utf-8')).items():
+        bad = []
+        f = pr / name
+        r = _pp.PdfReader(str(f))
+        if len(r.pages) != e['pages']: bad.append(('pages', len(r.pages)))
+        for i, pg in enumerate(r.pages):
+            w, h = float(pg.mediabox.width), float(pg.mediabox.height)
+            ew, eh = e['sizes'][i]
+            if abs(w - ew) > 1 or abs(h - eh) > 1: bad.append(('size', i, w, h))
+            t = (pg.extract_text() or '').strip()
+            if e['texts'][i] not in t: bad.append(('text', i, t[:40]))
+        with _plb.open(str(f)) as pd:
+            m = e['margin']
+            for i, pg in enumerate(pd.pages):
+                for wd in pg.extract_words():
+                    if wd['x0'] < m - 1 or wd['x1'] > pg.width - m + 1 or wd['top'] < m - 1 or wd['bottom'] > pg.height - m + 1:
+                        bad.append(('outside margin', i, wd['text']))
+        q = _sp.run(['qpdf', '--check', str(f)], capture_output=True, text=True)
+        if q.returncode not in (0, 3): bad.append(('qpdf', q.stdout[-200:]))
+        print('print', name, 'OK' if not bad else 'FAIL', bad[:5])
+        ok &= not bad
 sys.exit(0 if ok else 1)

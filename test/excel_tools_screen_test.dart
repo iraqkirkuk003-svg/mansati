@@ -6,14 +6,14 @@ import 'package:nexa/features/excel_tools/excel_tools_screen.dart';
 
 void main() {
   testWidgets('قسم إكسل: كل الأدوات بمجموعاتها مع شرح لكل أداة', (t) async {
-    t.view.physicalSize = const Size(1300, 5200);
+    t.view.physicalSize = const Size(1300, 5700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     await t.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ExcelToolsScreen())));
     await t.pump();
     expect(t.takeException(), isNull);
     final all = [for (final (_, tools) in excelToolGroups) ...tools];
-    expect(all.length, 21);
+    expect(all.length, 22);
     expect(excelToolGroups.length, 5);
     expect(all.map((x) => x.id).toSet().length, all.length);
     for (final x in all) {

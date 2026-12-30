@@ -8,6 +8,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../common/selection.dart';
 import 'viewers.dart';
+import '../print/print_options_screen.dart' show printFile;
 import '../../core/errors.dart';
 
 /// قسم القارئ: فتح الملفات + قائمة الملفات الأخيرة.
@@ -292,20 +293,34 @@ Future<void> openStoredFile(BuildContext context, StoredFile f) async {
 }
 
 /// شاشة عرض ملف واحد حسب نوعه.
-class ViewerScreen extends StatelessWidget {
+class ViewerScreen extends StatefulWidget {
   const ViewerScreen({super.key, required this.file});
   final StoredFile file;
 
   @override
+  State<ViewerScreen> createState() => _ViewerScreenState();
+}
+
+class _ViewerScreenState extends State<ViewerScreen> {
+  final _print = ViewerPrintState();
+
+  @override
+  void dispose() {
+    _print.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final file = widget.file;
     final body = switch (file.kind) {
       FileKind.pdf => PdfFileView(path: file.path, name: file.name),
-      FileKind.word => WordFileView(path: file.path),
-      FileKind.excel => ExcelFileView(path: file.path),
-      FileKind.powerpoint => PowerPointFileView(path: file.path),
+      FileKind.word => WordFileView(path: file.path, print: _print),
+      FileKind.excel => ExcelFileView(path: file.path, print: _print),
+      FileKind.powerpoint => PowerPointFileView(path: file.path, print: _print),
       FileKind.csv => CsvFileView(path: file.path),
       FileKind.image => ImageFileView(path: file.path),
-      FileKind.text => TextFileView(path: file.path),
+      FileKind.text => TextFileView(path: file.path, print: _print),
       FileKind.legacyOffice => const _Message(
           icon: Icons.history_rounded,
           text: 'هذا ملف وورد أو بوربوينت بالصيغة القديمة (97-2003: doc / ppt).\n'
@@ -326,6 +341,14 @@ class ViewerScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(prettyName(file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          // ملف PDF له زر طباعة بالصفحة الحالية داخل العارض
+          if (file.kind.printable && file.kind != FileKind.pdf)
+            IconButton(
+              key: const Key('viewer_print'),
+              tooltip: 'طباعة',
+              icon: const Icon(Icons.print_rounded),
+              onPressed: () => printFile(context, file, current: _print.current.value, selection: _print.selection.value, sheet: _print.sheet.value),
+            ),
           Builder(
             builder: (ctx) => IconButton(
               tooltip: 'مشاركة',

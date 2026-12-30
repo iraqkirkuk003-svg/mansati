@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import '../excel/excel_ops.dart' show refreshWorkbookValues;
+
 import '../checker/checker.dart' show CellEdit;
 import '../ole/xls_writer.dart';
 import '../output_style.dart';
@@ -236,7 +238,13 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
       replaced['[Content_Types].xml'] = Uint8List.fromList(utf8.encode(ct.toXmlString()));
     }
   }
-  return _rezip(archive, replaced, drop);
+  final out = _rezip(archive, replaced, drop);
+  // المعادلات المعتمدة على الخلايا المعدّلة تُحدَّث قيمها المحفوظة
+  try {
+    return refreshWorkbookValues(out);
+  } catch (_) {
+    return out;
+  }
 }
 
 XmlElement _findOrCreateRow(XmlElement sheetData, int r) {

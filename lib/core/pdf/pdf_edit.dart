@@ -894,6 +894,78 @@ void _closeIn(({int doc, List<({int buf, int doc})> arg}) m) {
   }
 }
 
+/// ملف جديد لكل عنصر في [plan] صفحة بمقاس ورقته (بالنقاط)، فيها صفحة الأصل [page] مُدارة كما تُعرض،
+/// ومصغّرة أو مكبّرة لتملأ المساحة داخل الهامش وبالوسط. المحتوى يبقى نصاً حقيقياً (ليس صورة).
+/// الصفحة نفسها ممكن تتكرر (لعدد النسخ).
+Future<Uint8List> imposePages(Uint8List source, List<({int page, double width, double height, double margin})> plan) async {
+  if (plan.isEmpty) throw ArgumentError('لا توجد صفحات');
+  final blank = pw.Document();
+  for (final p in plan) {
+    blank.addPage(pw.Page(pageFormat: PdfPageFormat(p.width, p.height, marginAll: 0), margin: pw.EdgeInsets.zero, build: (_) => pw.SizedBox()));
+  }
+  final target = await PdfDocument.openData(await blank.save(), sourceName: 'nexa-impose');
+  try {
+    final keep = await _inWorker(target, _imposeIn, (source: source, plan: [for (final p in plan) (p.page, p.width, p.height, p.margin)]));
+    try {
+      await target.reloadPages(pageNumbersToReload: [for (var i = 0; i < plan.length; i++) i + 1]);
+      return await target.encodePdf();
+    } finally {
+      await _inWorker(target, _closeIn, [keep]);
+    }
+  } finally {
+    await target.dispose();
+  }
+}
+
+({int buf, int doc}) _imposeIn(({int doc, ({Uint8List source, List<(int, double, double, double)> plan}) arg}) m) {
+  final p = _p;
+  final dest = pb.FPDF_DOCUMENT.fromAddress(m.doc);
+  final data = m.arg.source;
+  final buf = malloc<ffi.Uint8>(data.length);
+  buf.asTypedList(data.length).setAll(0, data);
+  final src = p.FPDF_LoadMemDocument64(buf.cast(), data.length, ffi.nullptr);
+  if (src == ffi.nullptr) {
+    malloc.free(buf);
+    throw StateError('تعذّر فتح الملف للطباعة');
+  }
+  try {
+    final count = p.FPDF_GetPageCount(src);
+    final geoms = <int, PageGeom>{};
+    for (var i = 0; i < m.arg.plan.length; i++) {
+      final (sp, w, h, margin) = m.arg.plan[i];
+      if (sp < 0 || sp >= count) throw RangeError('الصفحة ${sp + 1} غير موجودة');
+      final g = geoms[sp] ??= () {
+        final pg = p.FPDF_LoadPage(src, sp);
+        if (pg == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${sp + 1}');
+        try {
+          return _geom(p, pg);
+        } finally {
+          p.FPDF_ClosePage(pg);
+        }
+      }();
+      final mt = fitPageMatrix(g, w, h, margin);
+      final page = p.FPDF_LoadPage(dest, i);
+      if (page == ffi.nullptr) throw StateError('تعذّر تجهيز الورقة ${i + 1}');
+      try {
+        final xo = p.FPDF_NewXObjectFromPage(dest, src, sp);
+        if (xo == ffi.nullptr) throw StateError('تعذّر نسخ الصفحة ${sp + 1}');
+        final form = p.FPDF_NewFormObjectFromXObject(xo);
+        p.FPDFPageObj_Transform(form, mt[0], mt[1], mt[2], mt[3], mt[4], mt[5]);
+        p.FPDFPage_InsertObject(page, form);
+        p.FPDF_CloseXObject(xo);
+        if (p.FPDFPage_GenerateContent(page) == 0) throw StateError('تعذّر حفظ الورقة ${i + 1}');
+      } finally {
+        p.FPDF_ClosePage(page);
+      }
+    }
+  } catch (_) {
+    p.FPDF_CloseDocument(src);
+    malloc.free(buf);
+    rethrow;
+  }
+  return (buf: buf.address, doc: src.address);
+}
+
 /// طبقة كاملة فوق صفحات الملف (علامة مائية، ترقيم، رأس وتذييل، توقيع وختم).
 /// [build] يأخذ رقم الصفحة (من 0) وعددها وأبعادها كما تُعرض، ويرجع ويدجت بحجم الصفحة، أو null لتركها.
 /// المحتوى الأصلي يبقى كما هو (نص حقيقي قابل للبحث)، والطبقة تُضاف ككائن واحد فوقه.

@@ -85,3 +85,30 @@ class PageGeom {
         _ => [1, 0, 0, 1, left, bottom],
       };
 }
+
+/// تركيب مصفوفتين PDF: تطبيق [a] أولاً ثم [b].
+List<double> mulMatrix(List<double> a, List<double> b) => [
+      a[0] * b[0] + a[1] * b[2],
+      a[0] * b[1] + a[1] * b[3],
+      a[2] * b[0] + a[3] * b[2],
+      a[2] * b[1] + a[3] * b[3],
+      a[4] * b[0] + a[5] * b[2] + b[4],
+      a[4] * b[1] + a[5] * b[3] + b[5],
+    ];
+
+/// معكوس مصفوفة PDF.
+List<double> invertMatrix(List<double> m) {
+  final det = m[0] * m[3] - m[1] * m[2];
+  if (det == 0) throw ArgumentError('مصفوفة غير قابلة للعكس');
+  final a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det;
+  return [a, b, c, d, -(m[4] * a + m[5] * c), -(m[4] * b + m[5] * d)];
+}
+
+/// مصفوفة تضع صفحة [g] (بمحتواها بإحداثيات الصفحة الأصلية) على ورقة [paperW]×[paperH]:
+/// تُدار كما تُعرض، وتُصغَّر أو تُكبَّر لتملأ المساحة داخل [margin] مع حفظ النسبة، وبالوسط.
+List<double> fitPageMatrix(PageGeom g, double paperW, double paperH, double margin) {
+  final dw = g.displayWidth, dh = g.displayHeight;
+  final aw = math.max(1.0, paperW - 2 * margin), ah = math.max(1.0, paperH - 2 * margin);
+  final s = math.min(aw / dw, ah / dh);
+  return mulMatrix(invertMatrix(g.overlayMatrix()), [s, 0, 0, s, (paperW - dw * s) / 2, (paperH - dh * s) / 2]);
+}

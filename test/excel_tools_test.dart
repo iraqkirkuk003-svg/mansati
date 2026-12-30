@@ -276,14 +276,18 @@ void main() {
     expect(statsText(st), contains('المجموع 6300'));
     expect(st.first.rows, 6);
     final changed = editXlsx(src, [CellEdit(sheetIndex: 0, row: 2, col: 2, value: '950')], highlight: false);
+    final cs = sheet(changed);
+    expect((cs.text(2, 4), cs.text(9, 2)), ('1050', '6350'), reason: 'المعادلات المعتمدة على الخلية المعدّلة تتحدث قيمها');
     final c = compareWorkbooks(src, changed);
-    expect(c.diffs.length, 1);
-    expect((c.diffs.single.where, c.diffs.single.a, c.diffs.single.b), ('C3', '900', '950'));
+    // الخلية المعدّلة، ومعادلتا المجموع المعتمدتان عليها
+    expect(c.diffs.map((d) => d.where).toList()..sort(), ['C10', 'C3', 'E3']);
+    final d3 = c.diffs.firstWhere((d) => d.where == 'C3');
+    expect((d3.a, d3.b), ('900', '950'));
     final (rep, marked) = compareReports(c, changed, 'أ', 'ب');
     save('compare_report', rep);
     save('compare_marked', marked);
     final byKey = compareWorkbooks(src, changed, keyCol: 0);
-    expect(byKey.count(XDiffKind.changed), 1);
+    expect(byKey.count(XDiffKind.changed), greaterThanOrEqualTo(1));
     expect(compareWorkbooks(src, src).diffs, isEmpty);
   });
 

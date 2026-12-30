@@ -19,6 +19,7 @@ import '../../core/tables/docx_builder.dart' show buildDocx;
 import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../print/print_options_screen.dart' show printFile;
 import '../common/ui.dart';
 import '../converter/converter_screen.dart';
 import '../editor/editor_screen.dart';
@@ -63,6 +64,10 @@ final excelToolGroups = <(String, List<ExcelTool>)>[
     ExcelTool('merge_files', Icons.merge_rounded, 'دمج عدة ملفات إكسل', 'كل الأوراق في ملف واحد بتنسيقها، أو كل الصفوف في ورقة واحدة حسب العناوين.', _mergeFiles),
     ExcelTool('stack', Icons.layers_rounded, 'دمج أوراق العمل', 'صفوف أوراق الملف تحت بعضها في ورقة جديدة، والأعمدة تُطابق بالعناوين.', _stackSheets),
     ExcelTool('batch', Icons.dynamic_feed_rounded, 'معالجة عدة ملفات دفعة واحدة', 'تختار الخطوات (حذف الفارغ، المكرر، فك الدمج، المعادلات إلى قيم، التنسيق) وتُطبَّق على كل الملفات بالترتيب.', _batchSteps, batch: true),
+    ExcelTool('print', Icons.print_rounded, 'طباعة الجداول', 'أوراق محددة أو نطاق خلايا مثل A1:D20، والصفحات، وحجم الورق والاتجاه والهوامش والألوان والنسخ.', (c) async {
+      final f = await _pickExcel(c, multiple: false, title: 'اختر ملف الإكسل للطباعة');
+      if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
+    }),
     ExcelTool('split', Icons.call_split_rounded, 'تقسيم أوراق العمل', 'كل ورقة في ملف، أو ورقة لكل قيمة في عمود (مثلاً لكل قسم).', _split),
   ]),
   ('التحليل والمقارنة', [

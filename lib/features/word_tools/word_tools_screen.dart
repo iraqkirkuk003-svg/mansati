@@ -21,6 +21,7 @@ import '../ai/ai_screen.dart';
 import '../archive/archive_ctx.dart' show localOcrEngine;
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../print/print_options_screen.dart' show printFile;
 import '../common/ui.dart';
 import '../converter/converter_screen.dart';
 import '../editor/editor_screen.dart';
@@ -59,6 +60,10 @@ final wordToolGroups = <(String, List<WordTool>)>[
     WordTool('merge', Icons.merge_rounded, 'دمج ملفات وورد', 'عدة مستندات في ملف واحد بالترتيب، مع صورها وقوائمها.', _merge),
     WordTool('split', Icons.call_split_rounded, 'تقسيم ملف وورد', 'كل صفحة أو كل عدد من الصفحات أو كل عنوان رئيسي في ملف.', _split),
     WordTool('pages', Icons.filter_none_rounded, 'استخراج صفحات محددة', 'ملف جديد فيه الصفحات التي تختارها فقط، بتنسيقها.', _extractPages),
+    WordTool('print', Icons.print_rounded, 'طباعة المستند', 'الصفحة الحالية أو الكل أو التحديد أو صفحات بالأرقام، والنص المحدد، وحجم الورق والهوامش والألوان والنسخ.', (c) async {
+      final f = await _pickWord(c, multiple: false, title: 'اختر المستند للطباعة');
+      if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
+    }),
     WordTool('compress', Icons.compress_rounded, 'ضغط الصور داخل المستند', 'يصغّر الصور الكبيرة ويعيد ضغطها، فيصغر حجم الملف.', _compress, batch: true),
   ]),
   ('المراجعة والذكاء', [

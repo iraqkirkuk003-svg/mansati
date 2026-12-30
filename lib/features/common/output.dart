@@ -4,11 +4,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 
-import 'package:pdfrx/pdfrx.dart' show PdfDocument, pdfrxFlutterInitialize;
-import '../../core/convert/pdf_builder.dart' show imagesToPdf;
-import '../../core/pdf/pdf_edit.dart' show pickPages, parsePageRange;
+import '../print/print_options_screen.dart' show printBytes, printFile;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../history/history_screen.dart';
@@ -135,7 +132,7 @@ class _OutputTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canPrint = file.kind == FileKind.pdf || file.kind == FileKind.image;
+    final canPrint = file.kind.printable;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(8),
@@ -198,123 +195,16 @@ Future<void> saveToDevice(BuildContext context, String name, String path) async 
   }
 }
 
-/// طباعة PDF أو صورة: نافذة الطباعة بالجهاز تخليك تختار الطابعة والصفحات وعدد النسخ والوجهين.
-Future<void> printStoredFile(BuildContext context, StoredFile f) async {
-  try {
-    final bytes = await File(f.path).readAsBytes();
-    Uint8List pdf;
-    if (f.kind == FileKind.pdf) {
-      pdf = bytes;
-    } else {
-      pdf = await imagesToPdf([bytes]);
-    }
-    if (!context.mounted) return;
-    await printPdfWithChoice(context, pdf, f.name);
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
-    }
-  }
-}
+/// طباعة أي ملف: شاشة الطباعة (الصفحات، الورق، الهوامش، الألوان، النسخ).
+Future<void> printStoredFile(BuildContext context, StoredFile f) => printFile(context, f);
 
-/// طباعة PDF مع اختيار ما يُطبع: الصفحة الحالية، أو كل الصفحات، أو صفحات محددة (مثل 1-3، 5).
-/// ملف من صفحة واحدة يُطبع مباشرة.
+/// طباعة PDF مفتوح مع الصفحة الحالية.
 Future<void> printPdfWithChoice(BuildContext context, Uint8List pdf, String name, {int current = 0}) async {
   try {
-    await pdfrxFlutterInitialize();
-    final doc = await PdfDocument.openData(pdf, sourceName: 'nexa-print');
-    final count = doc.pages.length;
-    await doc.dispose();
-    if (count <= 1) return await printPdfBytes(pdf, name);
-    if (!context.mounted) return;
-    final cur = current.clamp(0, count - 1);
-    final pages = await showDialog<List<int>>(
-      context: context,
-      builder: (ctx) {
-        var mode = 'current';
-        final range = TextEditingController();
-        String? err;
-        return StatefulBuilder(
-          builder: (ctx, set) => AlertDialog(
-            title: const Text('ماذا تريد أن تطبع؟'),
-            content: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                RadioListTile<String>(
-                  key: const Key('print_current'),
-                  value: 'current',
-                  groupValue: mode,
-                  onChanged: (v) => set(() => mode = v!),
-                  title: Text('الصفحة الحالية (${cur + 1})'),
-                ),
-                RadioListTile<String>(
-                  key: const Key('print_all'),
-                  value: 'all',
-                  groupValue: mode,
-                  onChanged: (v) => set(() => mode = v!),
-                  title: Text('كل الصفحات ($count)'),
-                ),
-                RadioListTile<String>(
-                  key: const Key('print_range'),
-                  value: 'range',
-                  groupValue: mode,
-                  onChanged: (v) => set(() => mode = v!),
-                  title: const Text('صفحات محددة'),
-                ),
-                if (mode == 'range')
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: TextField(
-                      key: const Key('print_range_field'),
-                      controller: range,
-                      autofocus: true,
-                      keyboardType: TextInputType.text,
-                      decoration: InputDecoration(
-                        hintText: 'مثل: 1-3، 5',
-                        helperText: 'من 1 إلى $count. افصل بفاصلة، واستخدم - للمدى.',
-                        errorText: err,
-                      ),
-                    ),
-                  ),
-              ]),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-              FilledButton.icon(
-                key: const Key('print_go'),
-                icon: const Icon(Icons.print_rounded),
-                label: const Text('طباعة'),
-                onPressed: () {
-                  switch (mode) {
-                    case 'current':
-                      Navigator.pop(ctx, [cur]);
-                    case 'all':
-                      Navigator.pop(ctx, <int>[]);
-                    default:
-                      final r = parsePageRange(range.text, count);
-                      if (r == null) {
-                        set(() => err = 'اكتب أرقام صفحات صحيحة بين 1 و$count');
-                      } else {
-                        Navigator.pop(ctx, r);
-                      }
-                  }
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    if (pages == null) return;
-    if (pages.isEmpty) return await printPdfBytes(pdf, name); // كل الصفحات
-    final part = await pickPages(pdf, pages);
-    final label = pages.length == 1 ? 'صفحة ${pages.first + 1}' : '${pages.length} صفحات';
-    await printPdfBytes(part, '$name - $label');
+    await printBytes(context, pdf, FileKind.pdf, name, current: current);
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
     }
   }
 }
-
-Future<void> printPdfBytes(Uint8List pdf, String name) =>
-    Printing.layoutPdf(onLayout: (_) async => pdf, name: name, usePrinterSettings: true);

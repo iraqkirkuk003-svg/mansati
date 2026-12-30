@@ -174,9 +174,22 @@ class _LoaderState<T> extends State<_Loader<T>> {
 }
 
 // ---------------- نص ----------------
+/// ما يحتاجه زر الطباعة من العارض: الصفحة أو الشريحة الحالية، النص المحدد، والورقة المفتوحة.
+class ViewerPrintState {
+  final current = ValueNotifier<int?>(null);
+  final selection = ValueNotifier<String>('');
+  final sheet = ValueNotifier<int>(0);
+  void dispose() {
+    current.dispose();
+    selection.dispose();
+    sheet.dispose();
+  }
+}
+
 class TextFileView extends StatelessWidget {
-  const TextFileView({super.key, required this.path});
+  const TextFileView({super.key, required this.path, this.print});
   final String path;
+  final ViewerPrintState? print;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +199,7 @@ class TextFileView extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: SelectableText(
           text,
+          onSelectionChanged: (sel, _) => print?.selection.value = sel.isValid && !sel.isCollapsed ? sel.textInside(text) : '',
           textDirection: startsRtl(text) ? TextDirection.rtl : TextDirection.ltr,
           style: const TextStyle(fontSize: 15, height: 1.6),
         ),
@@ -212,8 +226,9 @@ class CsvFileView extends StatelessWidget {
 
 // ---------------- إكسل ----------------
 class ExcelFileView extends StatefulWidget {
-  const ExcelFileView({super.key, required this.path});
+  const ExcelFileView({super.key, required this.path, this.print});
   final String path;
+  final ViewerPrintState? print;
 
   @override
   State<ExcelFileView> createState() => _ExcelFileViewState();
@@ -246,7 +261,10 @@ class _ExcelFileViewState extends State<ExcelFileView> {
                               ? '${wb.sheets[i].name} (مخفية)'
                               : wb.sheets[i].name),
                           selected: i == _sheet,
-                          onSelected: (_) => setState(() => _sheet = i),
+                          onSelected: (_) {
+                            setState(() => _sheet = i);
+                            widget.print?.sheet.value = i;
+                          },
                         ),
                       ),
                   ],
@@ -268,8 +286,9 @@ class _ExcelFileViewState extends State<ExcelFileView> {
 
 // ---------------- وورد ----------------
 class WordFileView extends StatelessWidget {
-  const WordFileView({super.key, required this.path});
+  const WordFileView({super.key, required this.path, this.print});
   final String path;
+  final ViewerPrintState? print;
 
   @override
   Widget build(BuildContext context) {
@@ -278,6 +297,7 @@ class WordFileView extends StatelessWidget {
       builder: (context, doc) {
         if (doc.blocks.isEmpty) return const Center(child: Text('المستند فارغ'));
         return SelectionArea(
+          onSelectionChanged: (c) => print?.selection.value = c?.plainText ?? '',
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
             itemCount: doc.blocks.length,
@@ -436,8 +456,9 @@ Widget _table(BuildContext context, DocTable t) {
 
 // ---------------- بوربوينت ----------------
 class PowerPointFileView extends StatefulWidget {
-  const PowerPointFileView({super.key, required this.path});
+  const PowerPointFileView({super.key, required this.path, this.print});
   final String path;
+  final ViewerPrintState? print;
 
   @override
   State<PowerPointFileView> createState() => _PowerPointFileViewState();
@@ -446,6 +467,12 @@ class PowerPointFileView extends StatefulWidget {
 class _PowerPointFileViewState extends State<PowerPointFileView> {
   final _pages = PageController();
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.print?.current.value = 0;
+  }
 
   @override
   void dispose() {
@@ -470,7 +497,10 @@ class _PowerPointFileViewState extends State<PowerPointFileView> {
               child: PageView.builder(
                 controller: _pages,
                 itemCount: pres.slides.length,
-                onPageChanged: (i) => setState(() => _index = i),
+                onPageChanged: (i) {
+                  setState(() => _index = i);
+                  widget.print?.current.value = i;
+                },
                 itemBuilder: (context, i) => _SlideCard(slide: pres.slides[i], number: i + 1),
               ),
             ),
