@@ -11,6 +11,7 @@ import 'package:nexa/core/excel/formula_refs.dart';
 import 'package:nexa/core/excel/xlsx_pkg.dart';
 import 'package:nexa/core/ooxml/spreadsheet.dart';
 import 'package:nexa/core/tables/table_writer.dart' show editXlsx;
+import 'package:nexa/features/excel_tools/excel_tools_screen.dart' show batchStepsOp;
 import 'package:xml/xml.dart';
 
 /// أدوات إكسل على ملف بشكل ملفات إكسل الحقيقية (نصوص مشتركة، معادلة مشتركة، دمج، تنسيق شرطي، تحقق، صف إجمالي).
@@ -42,7 +43,7 @@ void main() {
       expect(shiftFormula(r'$C$3+C3', 1, 0), r'$C$3+C4');
       expect(shiftFormula('SUM(A1:A3)*Sheet2!B2', 1, 1), 'SUM(B2:B4)*Sheet2!C3');
       expect(shiftFormula('"A1"&A1', 1, 0), '"A1"&A2');
-      expect(shiftFormula('LOG10(A1)+TAX2023', 1, 0), 'LOG10(A2)+TAX2023');
+      expect(shiftFormula('LOG10(A1)+ZZZ2023', 1, 0), 'LOG10(A2)+ZZZ2023', reason: 'ZZZ بعد آخر عمود (XFD) فهو اسم لا مرجع');
       expect(shiftFormula('A1', -1, 0), '#REF!');
     });
 
@@ -284,6 +285,17 @@ void main() {
     final byKey = compareWorkbooks(src, changed, keyCol: 0);
     expect(byKey.count(XDiffKind.changed), 1);
     expect(compareWorkbooks(src, src).diffs, isEmpty);
+  });
+
+  test('المعالجة الجماعية: الخطوات بالترتيب على الورقة', () {
+    final (b, n) = onSheets(src, const [0], batchStepsOp(const ['format', 'empty', 'dupes']));
+    save('batch', b);
+    stylesValid(b, 'batch');
+    expect(n, greaterThan(3));
+    final s = sheet(b);
+    expect(s.cell(7, 2)!.formula, 'SUM(C3:C7)');
+    expect(s.cell(7, 2)!.text, '5400');
+    expect(s.doc.toXmlString(), contains('state="frozen"'));
   });
 
   test('إنشاء جدول: الأرقام أرقام، والطويلة نص، والمعادلات معادلات', () {

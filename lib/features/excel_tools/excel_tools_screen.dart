@@ -62,6 +62,7 @@ final excelToolGroups = <(String, List<ExcelTool>)>[
   ('الملفات والأوراق', [
     ExcelTool('merge_files', Icons.merge_rounded, 'دمج عدة ملفات إكسل', 'كل الأوراق في ملف واحد بتنسيقها، أو كل الصفوف في ورقة واحدة حسب العناوين.', _mergeFiles),
     ExcelTool('stack', Icons.layers_rounded, 'دمج أوراق العمل', 'صفوف أوراق الملف تحت بعضها في ورقة جديدة، والأعمدة تُطابق بالعناوين.', _stackSheets),
+    ExcelTool('batch', Icons.dynamic_feed_rounded, 'معالجة عدة ملفات دفعة واحدة', 'تختار الخطوات (حذف الفارغ، المكرر، فك الدمج، المعادلات إلى قيم، التنسيق) وتُطبَّق على كل الملفات بالترتيب.', _batchSteps, batch: true),
     ExcelTool('split', Icons.call_split_rounded, 'تقسيم أوراق العمل', 'كل ورقة في ملف، أو ورقة لكل قيمة في عمود (مثلاً لكل قسم).', _split),
   ]),
   ('التحليل والمقارنة', [
@@ -266,6 +267,59 @@ Future<void> _format(BuildContext context) async {
 }
 
 int _formatOp(XSheet s) => formatTable(s);
+
+/// خطوات المعالجة الجماعية بالترتيب الثابت.
+const batchStepLabels = {
+  'empty': 'حذف الصفوف والأعمدة الفارغة',
+  'dupes': 'إزالة الصفوف المكررة',
+  'unmerge': 'فك دمج الخلايا (تعبئة القيمة)',
+  'values': 'تحويل المعادلات إلى قيم',
+  'format': 'تنسيق الجدول',
+};
+
+int Function(XSheet) batchStepsOp(List<String> steps) => (s) {
+      var n = 0;
+      for (final k in batchStepLabels.keys) {
+        if (!steps.contains(k)) continue;
+        n += switch (k) {
+          'empty' => removeEmpty(s),
+          'dupes' => removeDuplicates(s),
+          'unmerge' => unmergeAll(s, fill: true),
+          'values' => formulasToValues(s),
+          _ => formatTable(s),
+        };
+      }
+      return n;
+    };
+
+Future<void> _batchSteps(BuildContext context) async {
+  final files = await _pickExcel(context, title: 'اختر ملفات الإكسل للمعالجة');
+  if (files.isEmpty || !context.mounted) return;
+  final chosen = <String>{'empty', 'dupes'};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        title: Text('خطوات المعالجة (${showNumber('${files.length}')} ملف)'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final e in batchStepLabels.entries)
+            CheckboxListTile(
+              key: Key('bstep_${e.key}'),
+              value: chosen.contains(e.key),
+              title: Text(e.value),
+              onChanged: (v) => set(() => v! ? chosen.add(e.key) : chosen.remove(e.key)),
+            ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(key: const Key('bstep_go'), onPressed: chosen.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('تنفيذ')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await _batch(context, files, 'معالجة دفعة واحدة', 'معالج', batchStepsOp(chosen.toList()), unit: 'تعديل');
+}
 
 Future<void> _totals(BuildContext context) async {
   final files = await _pickExcel(context);

@@ -355,9 +355,11 @@ void formulasToValues(XSheet s) {
   formulasToValues(s);
   final drop = <int>{};
   var kept = 0;
+  // صف الإجمالي وما بعد الجدول لا يدخلان بالاستخراج
+  final data = dataRows(s).toSet();
   for (final r in s.rows.keys) {
     if (r <= h) continue;
-    final ok = conds.isEmpty || (all ? conds.every((c) => c.test(s.cell(r, c.col))) : conds.any((c) => c.test(s.cell(r, c.col))));
+    final ok = data.contains(r) && (conds.isEmpty || (all ? conds.every((c) => c.test(s.cell(r, c.col))) : conds.any((c) => c.test(s.cell(r, c.col)))));
     if (ok && s.rows[r]!.cells.values.any((c) => !c.isBlank)) {
       kept++;
     } else {
