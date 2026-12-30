@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -216,15 +215,15 @@ class DriveClient {
           if (got > 0 && res.statusCode != 206) got = 0; // الخادم أعاد الملف من أوله
           final len = res.contentLength;
           if (len != null) total = got + len;
-          final sink = part.openWrite(mode: got > 0 ? FileMode.append : FileMode.write);
+          final out = await part.open(mode: got > 0 ? FileMode.append : FileMode.write);
           try {
-            await sink.addStream(res.stream.timeout(const Duration(seconds: 60)).map((b) {
+            await for (final b in res.stream.timeout(const Duration(seconds: 60))) {
+              await out.writeFrom(b);
               got += b.length;
               progress?.call(got);
-              return b;
-            }));
+            }
           } finally {
-            await sink.close();
+            await out.close();
           }
           if (total != null && got < total) throw const SocketException('انقطع التنزيل');
           break;

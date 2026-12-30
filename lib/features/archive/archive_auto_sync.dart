@@ -135,7 +135,7 @@ class ArchiveAutoSync {
         if (c != ArchiveCtx.current) break;
         // الدمج والحفظ بقفل الأرشيف: ما يتداخل ويّه إضافة أو اعتماد أو نقل شغّال هسه
         r = await c.store.exclusive(() async {
-          final r = await mergeArchiveFile(c.store, zip);
+          final r = await mergeArchivePackage(c.store, zip);
           // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
           if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files > 0 || r.changedFolders.isNotEmpty) {
             await c.commit(registers: r.changedFolders);

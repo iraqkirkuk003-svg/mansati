@@ -1,3 +1,4 @@
+test/sections_commands_test.dart
 test/zip_stream_test.dart
 test/backup_restore_test.dart
 test/cloud_test.dart

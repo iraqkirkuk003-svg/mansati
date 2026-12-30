@@ -205,7 +205,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       final s = here!;
       final zip = incoming.file ?? await exportArchiveFile(await ArchiveStore.open(incoming.folder!), save: false);
       try {
-        await mergeArchiveFile(s, zip);
+        await mergeArchivePackage(s, zip);
         await s.save();
       } finally {
         if (incoming.file == null) await dropSendFile(zip);
@@ -218,7 +218,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         await copyArchiveTree(incoming.folder!, target);
       } else {
         final s = await ArchiveStore.open(target);
-        await mergeArchiveFile(s, incoming.file!);
+        await mergeArchivePackage(s, incoming.file!);
         await s.save();
       }
     }

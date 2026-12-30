@@ -146,7 +146,7 @@ void main() {
   });
 
   test('قنبلة ضغط: تُرفض قبل الفك', () {
-    final z = ZLibEncoder(raw: true, level: 9).convert(Uint8List(8 << 20));
+    final z = ZLibCodec(raw: true, level: 9).encode(Uint8List(8 << 20));
     final w = BytesBuilder();
     // حجم معلن 2 غيغابايت داخل ملف صغير
     final name = utf8.encode('bomb.bin');

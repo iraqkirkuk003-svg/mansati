@@ -28,7 +28,7 @@ Future<File> _export(ArchiveCtx c) => c.store.exclusive(() => exportArchiveFile(
 
 /// يدمج حزمة ويحدّث السجلات والفهارس للاضابير الي تغيّرت.
 Future<String> mergePackage(ArchiveCtx c, File zip) => c.store.exclusive(() async {
-      final r = await mergeArchiveFile(c.store, zip);
+      final r = await mergeArchivePackage(c.store, zip);
       await c.commit(registers: r.changedFolders);
       return r.toString();
     });

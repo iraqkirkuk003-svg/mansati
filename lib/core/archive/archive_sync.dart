@@ -98,14 +98,14 @@ class MergeReport {
 Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   final f = await writeSendFile('merge.zip', bytes);
   try {
-    return await mergeArchiveFile(s, f);
+    return await mergeArchivePackage(s, f);
   } finally {
     await dropSendFile(f);
   }
 }
 
 /// مثل [mergeArchiveZip] من ملف على القرص: كل صورة تُقرأ وحدها وقت الحاجة، والتالفة تُتجاوز.
-Future<MergeReport> mergeArchiveFile(ArchiveStore s, File file) async {
+Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file) async {
   final zip = ZipFileReader.open(file);
   // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
   final inners = <String, ZipFileReader?>{};
