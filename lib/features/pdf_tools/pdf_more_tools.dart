@@ -296,7 +296,7 @@ class _WatermarkSheetState extends State<_WatermarkSheet> {
           _slider('الزاوية', _angle, -90, 90, (v) => setState(() => _angle = v.roundToDouble()), '${_angle.round()}°', div: 36),
           _slider('الحجم', _size, 4, 30, (v) => setState(() => _size = v.roundToDouble()), '${_size.round()}٪'),
           SwitchListTile(contentPadding: EdgeInsets.zero, value: _tiled, onChanged: (v) => setState(() => _tiled = v), title: const Text('تكرار على كامل الصفحة')),
-          _PagesPick(mode: _pages, onMode: (v) => setState(() => _pages = v), range: _range),
+          _PagesPick(mode: _pages, onMode: (v) => setState(() => _pages = v), range: _range, allowSkipFirst: true),
           _note(context, 'تُضاف العلامة طبقة فوق الصفحة ويبقى نص الملف قابلاً للبحث والنسخ.'),
         ],
         error: _err,
@@ -639,7 +639,7 @@ Future<void> notePdf(BuildContext context) async {
   final (page, anchor, text, visible) = r;
   final fonts = await loadPdfFonts();
   if (!context.mounted) return;
-  await _each(context, [f], 'إضافة ملاحظة', 'ملاحظة', (b, _, _) async {
+  await _each(context, [f], 'إضافة ملاحظة', 'ملاحظة', (b, f0, t0) async {
     final (w, h) = sizes[page];
     const box = 170.0, m = 30.0;
     final al = anchor.alignment;

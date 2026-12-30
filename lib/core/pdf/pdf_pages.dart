@@ -8,7 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'pdf_crypt.dart' show PdfCryptError, isPdfEncrypted;
-import 'pdf_edit.dart' show PdfRawImage;
+import 'pdf_edit.dart' show EmbeddedImage;
 
 /// أدوات صفحات PDF على الجهاز: إزالة كلمة المرور، صور الصفحات، استخراج الصور، البحث، تحسين الممسوح.
 
@@ -75,7 +75,7 @@ Future<List<(double, double)>> pdfPageSizes(Uint8List data) async {
 }
 
 /// صورة خام من PDFium ← صورة عادية.
-img.Image rawToImage(PdfRawImage r) {
+img.Image rawToImage(EmbeddedImage r) {
   final out = img.Image(width: r.width, height: r.height, numChannels: r.format == 4 ? 4 : 3);
   final px = r.pixels;
   for (var y = 0; y < r.height; y++) {
@@ -101,9 +101,9 @@ img.Image rawToImage(PdfRawImage r) {
 }
 
 /// الصور المكررة (نفس الشعار بكل صفحة) تُحفظ مرة واحدة.
-List<PdfRawImage> uniqueImages(List<PdfRawImage> all) {
+List<EmbeddedImage> uniqueImages(List<EmbeddedImage> all) {
   final seen = <String>{};
-  final out = <PdfRawImage>[];
+  final out = <EmbeddedImage>[];
   for (final r in all) {
     var h = 0;
     final step = math.max(1, r.pixels.length ~/ 4096);

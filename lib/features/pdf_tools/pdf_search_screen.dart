@@ -98,7 +98,7 @@ class _PdfSearchScreenState extends State<PdfSearchScreen> {
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
                           itemCount: _hits.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          separatorBuilder: (_, i) => const Divider(height: 1),
                           itemBuilder: (_, i) {
                             final h = _hits[i];
                             return ListTile(

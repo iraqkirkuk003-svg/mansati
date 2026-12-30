@@ -945,8 +945,8 @@ PageGeom _geomIn(({int doc, int arg}) m) {
 }
 
 /// صورة مضمّنة في الملف بدقتها الأصلية (بكسلات خام من PDFium).
-class PdfRawImage {
-  const PdfRawImage(this.page, this.width, this.height, this.stride, this.format, this.pixels);
+class EmbeddedImage {
+  const EmbeddedImage(this.page, this.width, this.height, this.stride, this.format, this.pixels);
   final int page, width, height, stride;
 
   /// 1 رمادي، 2 BGR، 3 BGRx، 4 BGRA.
@@ -956,10 +956,10 @@ class PdfRawImage {
 
 /// كل الصور المضمّنة بصفحات [pages] (null = الكل)، ومنها الي داخل النماذج المتداخلة.
 /// الصور الأصغر من [minSide] بكسل تُترك (أيقونات وخطوط).
-Future<List<PdfRawImage>> pdfEmbeddedImages(Uint8List source, {List<int>? pages, int minSide = 24}) async {
+Future<List<EmbeddedImage>> pdfEmbeddedImages(Uint8List source, {List<int>? pages, int minSide = 24}) async {
   final doc = await PdfDocument.openData(source, sourceName: 'nexa-images');
   try {
-    final out = <PdfRawImage>[];
+    final out = <EmbeddedImage>[];
     for (final i in pages ?? List.generate(doc.pages.length, (i) => i)) {
       out.addAll(await _inWorker(doc, _imagesIn, (page: i, minSide: minSide)));
     }
@@ -969,11 +969,11 @@ Future<List<PdfRawImage>> pdfEmbeddedImages(Uint8List source, {List<int>? pages,
   }
 }
 
-List<PdfRawImage> _imagesIn(({int doc, ({int page, int minSide}) arg}) m) {
+List<EmbeddedImage> _imagesIn(({int doc, ({int page, int minSide}) arg}) m) {
   final p = _p;
   final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(m.doc), m.arg.page);
   if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${m.arg.page + 1}');
-  final out = <PdfRawImage>[];
+  final out = <EmbeddedImage>[];
   void visit(pb.FPDF_PAGEOBJECT o, int depth) {
     final t = p.FPDFPageObj_GetType(o);
     if (t == 5 && depth < 6) {
@@ -993,7 +993,7 @@ List<PdfRawImage> _imagesIn(({int doc, ({int page, int minSide}) arg}) m) {
       final fmt = p.FPDFBitmap_GetFormat(bmp);
       final buf = p.FPDFBitmap_GetBuffer(bmp);
       if (w < m.arg.minSide || h < m.arg.minSide || fmt < 1 || fmt > 4 || buf == ffi.nullptr || stride <= 0) return;
-      out.add(PdfRawImage(m.arg.page, w, h, stride, fmt, Uint8List.fromList(buf.cast<ffi.Uint8>().asTypedList(stride * h))));
+      out.add(EmbeddedImage(m.arg.page, w, h, stride, fmt, Uint8List.fromList(buf.cast<ffi.Uint8>().asTypedList(stride * h))));
     } finally {
       p.FPDFBitmap_Destroy(bmp);
     }
