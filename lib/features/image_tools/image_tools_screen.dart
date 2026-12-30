@@ -11,7 +11,7 @@ import '../../core/image/image_tools.dart';
 import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
-import '../common/ui.dart';
+import '../common/tools_page.dart';
 import '../converter/converter_screen.dart';
 import '../image_edit/image_edit_screen.dart';
 import 'watermark.dart';
@@ -43,59 +43,31 @@ const imageTools = <ImageTool>[
   ImageTool('info', Icons.info_outline_rounded, 'معلومات الصورة', 'الصيغة والأبعاد والدقة (ميغابكسل) والحجم والنسبة والكاميرا وتاريخ التصوير.', batch: false),
 ];
 
+/// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
+const imageToolGroups = <(String, List<String>)>[
+  ('الصيغة والحجم', ['convert', 'compress', 'resize', 'pdf', 'info']),
+  ('التعديل والتحسين', ['edit', 'adjust', 'enhance', 'transform', 'background', 'erase']),
+  ('الدمج والكتابة', ['merge', 'mark', 'ocr']),
+];
+
 /// أدوات الصور: كل أداة تعمل على صورة واحدة أو مجموعة صور دفعة واحدة، والأصل لا يتغير أبداً.
 class ImageToolsScreen extends StatelessWidget {
   const ImageToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات الصور')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('كل أداة تعمل على صورة واحدة أو عدة صور دفعة واحدة، وتُحفظ النتيجة ملفاً جديداً ويبقى الأصل كما هو.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-        const SizedBox(height: 14),
-        TileGrid(minWidth: 280, children: [
-          for (final t in imageTools)
-            Card(
-              key: Key('imgtool_${t.id}'),
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => runImageTool(context, t),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
-                      child: Icon(t.icon, color: cs.onPrimaryContainer),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(t.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                        const SizedBox(height: 3),
-                        Text(t.help, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45)),
-                        if (t.batch) ...[
-                          const SizedBox(height: 6),
-                          Row(children: [
-                            Icon(Icons.done_all_rounded, size: 15, color: cs.primary),
-                            const SizedBox(width: 4),
-                            Text('صورة أو عدة صور', style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w600)),
-                          ]),
-                        ],
-                      ]),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-        ]),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'الصور',
+        title: 'أدوات الصور',
+        kinds: const {FileKind.image},
+        sets: [
+          for (final (name, ids) in imageToolGroups)
+            ToolSet(name, [
+              for (final id in ids)
+                if (imageTools.where((t) => t.id == id).firstOrNull case final t?)
+                  ToolItem(key: Key('imgtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, online: t.id == 'ocr', onTap: (c) => runImageTool(c, t)),
+            ]),
+        ],
+      );
 }
 
 void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));

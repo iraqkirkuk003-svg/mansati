@@ -17,6 +17,7 @@ import '../../core/tables/table_writer.dart';
 import '../../core/text_decode.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/recent_files.dart';
 import '../reader/table_view.dart';
 
 /// المحرر: وورد، إكسل، CSV، نص. حفظ نسخة، تراجع، إعادة، نسخ ولصق.
@@ -27,7 +28,10 @@ class EditorScreen extends StatelessWidget {
     final f = await pickStoredFiles(context,
         kinds: {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text}, multiple: false, title: 'اختر ملفاً للتعديل');
     if (f.isEmpty || !context.mounted) return;
-    final file = f.first;
+    openInEditor(context, f.first);
+  }
+
+  static void openInEditor(BuildContext context, StoredFile file) {
     final Widget page = switch (file.kind) {
       FileKind.word => WordEditorScreen(bytes: File(file.path).readAsBytesSync(), name: file.name),
       FileKind.excel => ExcelEditorScreen(bytes: ensureXlsx(File(file.path).readAsBytesSync()), name: file.name),
@@ -38,28 +42,24 @@ class EditorScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('المحرر')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.edit_note_rounded, size: 64),
-            const SizedBox(height: 12),
-            const Text(
-              'عدّل ملفات الوورد والإكسل وCSV والنصوص.\n'
-              'يُحفظ التعديل في نسخة جديدة، ويبقى الأصل. يتوفر تراجع وإعادة، والنسخ واللصق من لوحة المفاتيح.',
-              textAlign: TextAlign.center,
-              style: TextStyle(height: 1.8),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(icon: const Icon(Icons.folder_open_rounded), label: const Text('اختر ملفاً'), onPressed: () => _open(context)),
-          ]),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('المحرر')),
+        body: StartPanel(
+          icon: Icons.edit_note_rounded,
+          title: 'عدّل ملفاتك',
+          text: 'وورد وإكسل وCSV والنصوص. يُحفظ التعديل في نسخة جديدة ويبقى الأصل كما هو.',
+          action: 'اختر ملفاً',
+          onAction: () => _open(context),
+          kinds: const {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text},
+          onFile: (f) => openInEditor(context, f),
+          points: const [
+            (Icons.undo_rounded, 'تراجع وإعادة'),
+            (Icons.format_paint_rounded, 'خطوط وألوان وحدود'),
+            (Icons.table_chart_rounded, 'جداول ورسم وصور'),
+            (Icons.find_replace_rounded, 'بحث واستبدال'),
+          ],
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// سجل تراجع/إعادة عام.

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'fill_layout.dart';
+
 /// قطع الواجهة الموحّدة بكل التطبيق: مجموعة خانات بعنوان، وخانة عنوانها فوكها وشرحها تحتها
 /// (النص الطويل ينزل لسطر ثاني وما ينكص)، ومسافات ثابتة.
 
@@ -186,10 +188,13 @@ class WideSplit extends StatelessWidget {
 
 /// بطاقات بعرض متساوي تملي السطر (عدد الأعمدة حسب العرض)؛ بالشاشة الضيقة وحدة تحت الثانية.
 class TileGrid extends StatelessWidget {
-  const TileGrid({super.key, required this.children, this.minWidth = 300, this.gap = 12});
+  const TileGrid({super.key, required this.children, this.minWidth = 300, this.gap = 12, this.even = false});
   final List<Widget> children;
   final double minWidth;
   final double gap;
+
+  /// بطاقات السطر بارتفاع واحد، والأسطر كلها ممتلئة (لبطاقات الشرح والأدوات البسيطة).
+  final bool even;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -198,6 +203,20 @@ class TileGrid extends StatelessWidget {
         if (cols == 1) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: gap / 2), children[i]],
+          ]);
+        }
+        if (even) {
+          final rows = balancedRows(children.length, cols);
+          var i = 0;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (var r = 0; r < rows.length; r++) ...[
+              if (r > 0) SizedBox(height: gap),
+              IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var k = 0; k < rows[r]; k++) ...[if (k > 0) SizedBox(width: gap), Expanded(child: children[i++])],
+                ]),
+              ),
+            ],
           ]);
         }
         final w = (box.maxWidth - gap * (cols - 1)) / cols;
@@ -233,12 +252,33 @@ class EmptyPanel extends StatelessWidget {
         Text(subtitle!, textAlign: TextAlign.center, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.6)),
       ],
       if (action != null) ...[const SizedBox(height: 14), Center(child: action!)],
-      if (cards.isNotEmpty) ...[const SizedBox(height: 22), TileGrid(minWidth: 260, children: cards)],
+      if (cards.isNotEmpty) ...[const SizedBox(height: 22), TileGrid(minWidth: 230, even: true, children: cards)],
     ];
     // داخل قائمة (الهاتف) عمود عادي؛ بمساحة محدودة (الحاسبة) قائمة تنزل لحالها
     return LayoutBuilder(
       builder: (context, box) => box.hasBoundedHeight
-          ? ListView(padding: const EdgeInsets.fromLTRB(24, 28, 24, 24), children: items)
+          // لوحة واحدة بحافة تملأ المساحة، ومحتواها في الوسط
+          ? Padding(
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.28)),
+                  gradient: LinearGradient(
+                      begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [cs.primary.withValues(alpha: 0.08), cs.primary.withValues(alpha: 0.015)]),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, b) => SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: b.maxHeight > 48 ? b.maxHeight - 48 : 0),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: items),
+                    ),
+                  ),
+                ),
+              ),
+            )
           : Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items)),
     );
   }

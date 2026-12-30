@@ -1,0 +1,35 @@
+name: فحص سريع
+# للتجربة السريعة أثناء العمل: تحليل + اختبارات محددة (ci/probe.txt) + صور الشاشات. يعمل على فرع probe فقط.
+on:
+  push:
+    branches: [probe]
+concurrency:
+  group: probe
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: تحليل الكود
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: الاختبارات المحددة
+        if: always()
+        run: flutter test $(grep -v '^#' ci/probe.txt | tr '\n' ' ')
+      - name: نشر الصور
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf /tmp/shots && mkdir /tmp/shots
+          [ -d build/test_out/responsive ] && cp -r build/test_out/responsive /tmp/shots/ || exit 0
+          cd /tmp/shots && git init -q && git checkout -q -b shots
+          git -c user.name=ci -c user.email=ci@nexa add -A && git -c user.name=ci -c user.email=ci@nexa commit -qm "probe ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots

@@ -16,8 +16,7 @@ import '../../core/media/media_commands.dart';
 import '../../core/media/media_runner.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
-import '../common/ui.dart';
-import '../video_tools/video_tools_screen.dart' show MediaToolCard;
+import '../common/tools_page.dart';
 
 class AudioTool {
   const AudioTool(this.id, this.icon, this.title, this.help, {this.batch = true, this.online = false});
@@ -46,25 +45,31 @@ const audioTools = <AudioTool>[
 
 void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
+/// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
+const audioToolGroups = <(String, List<String>)>[
+  ('القص والصيغة', ['convert', 'trim', 'merge', 'compress', 'extract']),
+  ('تحسين الصوت', ['volume', 'denoise', 'silence', 'speed', 'pitch', 'vocals']),
+  ('التسجيل والنص', ['record', 'stt', 'tts']),
+];
+
+/// أدوات الصوت: كل المعالجة على الجهاز، عدا «الصوت إلى نص» و«النص إلى صوت»، والأصل لا يتغير أبداً.
 class AudioToolsScreen extends StatelessWidget {
   const AudioToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات الصوت')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('كل الأدوات تعمل على الجهاز بدون إنترنت، عدا «الصوت إلى نص» و«النص إلى صوت». ويبقى الأصل كما هو.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-        const SizedBox(height: 14),
-        TileGrid(minWidth: 280, children: [
-          for (final t in audioTools)
-            MediaToolCard(key: Key('audtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => runAudioTool(context, t)),
-        ]),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'الصوت',
+        title: 'أدوات الصوت',
+        kinds: const {FileKind.audio},
+        sets: [
+          for (final (name, ids) in audioToolGroups)
+            ToolSet(name, [
+              for (final id in ids)
+                if (audioTools.where((t) => t.id == id).firstOrNull case final t?)
+                  ToolItem(key: Key('audtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, online: t.online, onTap: (c) => runAudioTool(c, t)),
+            ]),
+        ],
+      );
 }
 
 String _base(String name) {

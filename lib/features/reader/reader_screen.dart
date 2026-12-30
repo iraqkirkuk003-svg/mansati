@@ -48,7 +48,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
       }
       setState(_sel.clear);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'انتقلت $n ملفات للمجلد ✅' : 'انحفظت $n ملفات بالمجلد ✅')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'نُقلت $n ملفات إلى المجلد ✅' : 'حُفظت $n ملفات في المجلد ✅')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
     }
@@ -70,8 +70,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
       final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملفاً أو أكثر');
       final added = <StoredFile>[];
       for (final pf in picked) {
-        final bytes = await pf.readAsBytes();
-        added.add(await store.add(pf.name, bytes));
+        // الفيديو والصوت كبيرة: تُنسخ من مسارها دون تحميلها في الذاكرة
+        final ext = pf.name.contains('.') ? pf.name.split('.').last.toLowerCase() : '';
+        final path = pf.path ?? '';
+        added.add((videoExts.contains(ext) || audioExts.contains(ext)) && path.isNotEmpty
+            ? await store.addFile(pf.name, path)
+            : await store.add(pf.name, await pf.readAsBytes()));
       }
       if (!mounted) return;
       setState(() {});
@@ -140,7 +144,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   key: const Key('sel_more'),
                   onSelected: (v) => _saveSelected(move: v == 'move'),
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'save', child: ListTile(leading: Icon(Icons.save_alt_rounded), title: Text('حفظ بمجلد بالجهاز'))),
+                    PopupMenuItem(value: 'save', child: ListTile(leading: Icon(Icons.save_alt_rounded), title: Text('حفظ في مجلد في الجهاز'))),
                     PopupMenuItem(
                         value: 'move', child: ListTile(leading: Icon(Icons.drive_file_move_rounded), title: Text('نقل إلى مجلد في الجهاز (وتُزال من نيكسا)'))),
                   ],
@@ -148,7 +152,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               ],
             )
           : AppBar(title: const Text('القارئ')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: all.isEmpty ? null : FloatingActionButton.extended(
         onPressed: (store == null || _busy) ? null : _pick,
         icon: _busy
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
@@ -158,7 +162,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
       body: store == null
           ? const Center(child: CircularProgressIndicator())
           : all.isEmpty
-              ? const _Empty()
+              ? StartPanel(
+                  icon: Icons.menu_book_rounded,
+                  title: 'لم تفتح أي ملف بعد',
+                  text: 'افتح أي ملف فيُحفظ هنا، وترجع إليه متى شئت حتى بدون إنترنت.',
+                  action: 'افتح ملف',
+                  onAction: _busy ? null : _pick,
+                  points: const [
+                    (Icons.picture_as_pdf_rounded, 'PDF'),
+                    (Icons.description_rounded, 'وورد'),
+                    (Icons.grid_on_rounded, 'إكسل وCSV'),
+                    (Icons.slideshow_rounded, 'بوربوينت'),
+                    (Icons.image_rounded, 'صور ونصوص'),
+                  ],
+                )
               : Column(
                   children: [
                     if (kindsPresent.length > 1)
@@ -241,33 +258,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
 String _date(DateTime d) {
   String two(int x) => x.toString().padLeft(2, '0');
   return '${d.year}/${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.menu_book_rounded, size: 64, color: theme.colorScheme.primary),
-            const SizedBox(height: 16),
-            Text('لم تفتح أي ملف بعد', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text(
-              'اضغط "افتح ملف" واختر PDF أو وورد أو إكسل أو بوربوينت أو صورة أو نص أو CSV.',
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 Future<void> shareStoredFile(BuildContext context, StoredFile f) async {

@@ -315,7 +315,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           // بالحاسبة: الخطوتين جنب بعض
-          TileGrid(minWidth: 420, children: [
+          TileGrid(minWidth: 420, even: true, children: [
           list('١. المراجع (الصحيحة)', _refs, [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded),
@@ -371,7 +371,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
             onPressed: (_refs.isEmpty || _targets.isEmpty) ? null : _run,
           ),
           const SizedBox(height: 16),
-          const TileGrid(minWidth: 260, children: [
+          const TileGrid(minWidth: 260, even: true, children: [
             InfoTile(icon: Icons.palette_rounded, title: 'الألوان', text: '🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك'),
             InfoTile(icon: Icons.spellcheck_rounded, title: 'يفهم الكتابات المختلفة', text: 'حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123'),
             InfoTile(icon: Icons.content_copy_rounded, title: 'لا يتغير الأصل', text: 'التصحيح ينشئ نسخ جديدة مظللة بالأصفر'),

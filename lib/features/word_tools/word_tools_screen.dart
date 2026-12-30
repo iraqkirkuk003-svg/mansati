@@ -21,11 +21,10 @@ import '../ai/ai_screen.dart';
 import '../archive/archive_ctx.dart' show localOcrEngine;
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/tools_page.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../word_editor/word_editor_screen.dart' show openWordEditor;
-import '../common/ui.dart';
 import '../converter/converter_screen.dart';
-import '../video_tools/video_tools_screen.dart' show MediaToolCard;
 import 'word_compose_screen.dart';
 
 /// قسم وورد: إنشاء، تحويل، تعديل وتنسيق، صفحات، مراجعة بالذكاء، ومقارنة.
@@ -49,7 +48,7 @@ final wordToolGroups = <(String, List<WordTool>)>[
     WordTool('convert', Icons.transform_rounded, 'النص إلى وورد ووورد إلى PDF', 'تحويل ملفات النص إلى وورد، والوورد إلى PDF أو إكسل أو بوربوينت.', (c) => _push(c, const ConverterScreen())),
   ]),
   ('التعديل والتنسيق', [
-    WordTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والأحجام والألوان والتظليل، الفقرات والتعداد والمسطرة، الجداول ومربع النص والرسم والممحاة والصور، حدود الصفحة، البحث والاستبدال، والأنماط.', (c) async {
+    WordTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والألوان والفقرات، الجداول ومربع النص والرسم والصور، حدود الصفحة، والبحث.', (c) async {
       final f = await _pickWord(c, multiple: false, title: 'اختر المستند للتحرير');
       if (f.isNotEmpty && c.mounted) await openWordEditor(c, file: f.first);
     }),
@@ -64,7 +63,7 @@ final wordToolGroups = <(String, List<WordTool>)>[
     WordTool('merge', Icons.merge_rounded, 'دمج ملفات وورد', 'عدة مستندات في ملف واحد بالترتيب، مع صورها وقوائمها.', _merge),
     WordTool('split', Icons.call_split_rounded, 'تقسيم ملف وورد', 'كل صفحة أو كل عدد من الصفحات أو كل عنوان رئيسي في ملف.', _split),
     WordTool('pages', Icons.filter_none_rounded, 'استخراج صفحات محددة', 'ملف جديد فيه الصفحات التي تختارها فقط، بتنسيقها.', _extractPages),
-    WordTool('print', Icons.print_rounded, 'طباعة المستند', 'الصفحة الحالية أو الكل أو التحديد أو صفحات بالأرقام، والنص المحدد، وحجم الورق والهوامش والألوان والنسخ.', (c) async {
+    WordTool('print', Icons.print_rounded, 'طباعة المستند', 'الصفحة الحالية أو الكل أو صفحات تختارها، مع حجم الورق والهوامش والألوان والنسخ.', (c) async {
       final f = await _pickWord(c, multiple: false, title: 'اختر المستند للطباعة');
       if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
     }),
@@ -82,24 +81,19 @@ class WordToolsScreen extends StatelessWidget {
   const WordToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات وورد')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        for (final (group, tools) in wordToolGroups) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, top: 8, bottom: 10),
-            child: Text(group, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
-          ),
-          TileGrid(minWidth: 300, children: [
-            for (final t in tools) MediaToolCard(key: Key('wordtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => t.run(context)),
-          ]),
-          const SizedBox(height: 10),
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'وورد',
+        title: 'أدوات وورد',
+        filesTitle: 'آخر ملفات وورد',
+        kinds: const {FileKind.word},
+        sets: [
+          for (final (name, tools) in wordToolGroups)
+            ToolSet(name, [
+              for (final t in tools)
+                ToolItem(key: Key('wordtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, online: onlineTools.contains(t.id), onTap: (c) => t.run(c)),
+            ]),
         ],
-      ]),
-    );
-  }
+      );
 }
 
 // ---------------- أدوات مشتركة ----------------

@@ -8,9 +8,10 @@ import 'package:image/image.dart' as img;
 
 import '../../core/edit/inpaint.dart';
 import '../../core/file_kind.dart';
-import '../common/hint.dart';
+import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/recent_files.dart';
 import '../ids/scan_editor.dart';
 import 'rotate_editor.dart';
 import '../../core/errors.dart';
@@ -119,7 +120,11 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
   Future<void> _pick() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر صورة');
     if (f.isEmpty) return;
-    final raw = await File(f.first.path).readAsBytes();
+    await _openFile(f.first);
+  }
+
+  Future<void> _openFile(StoredFile file) async {
+    final raw = await File(file.path).readAsBytes();
     if (!mounted) return;
     setState(() => _busy = true);
     Uint8List b;
@@ -255,14 +260,20 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
               },
             )
           : im == null
-          ? EmptyState(
+          ? StartPanel(
               icon: Icons.auto_fix_high_rounded,
               title: 'امسح أي كتابة أو شيء من الصورة',
-              hint: 'اختر صورة، ثم لوّن بالفرشاة على ما تريد إزالته واضغط "امسح". '
-                  'يمتلئ المكان بلون الخلفية، وخطوط الجداول تبقى متصلة.\n'
-                  'وفيها أيضاً: قص وتعديل الميلان، تدوير، إضاءة وتباين.',
+              text: 'لوّن بالفرشاة على ما تريد إزالته واضغط «امسح»: يمتلئ المكان بلون الخلفية، وخطوط الجداول تبقى متصلة.',
               action: 'اختر صورة',
-              onAction: _pick,
+              onAction: _busy ? null : _pick,
+              kinds: const {FileKind.image},
+              onFile: _busy ? null : _openFile,
+              points: const [
+                (Icons.crop_rounded, 'قص وتعديل الميلان'),
+                (Icons.rotate_90_degrees_cw_rounded, 'تدوير'),
+                (Icons.tune_rounded, 'إضاءة وتباين'),
+                (Icons.undo_rounded, 'تراجع خطوة خطوة'),
+              ],
             )
           : Column(children: [
               Padding(

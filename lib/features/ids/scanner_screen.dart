@@ -135,28 +135,16 @@ class _ScannerScreenState extends State<ScannerScreen> {
       body: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= wideLayoutWidth;
         final content = !has
-              ? (wide
-                  ? const EmptyPanel(
+              ? const EmptyPanel(
                       icon: Icons.document_scanner_rounded,
-                      title: 'الماسح',
-                      subtitle: 'صوّر الورقة أو البطاقة، أو ضيف صور من الجهاز.',
+                      title: 'امسح وثيقة أو بطاقة',
+                      subtitle: 'صوّر الورقة أو البطاقة، أو أضف صوراً من الجهاز.',
                       cards: [
                         InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف والميلان', text: 'يكتشف الحواف ويصحح الميلان تلقائياً'),
                         InfoTile(icon: Icons.contrast_rounded, title: 'وضوح الكتابة', text: 'يوضح الكتابة، وتعدّل الوضوح والإطار لكل صفحة'),
                         InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF أو صور', text: 'عدة صفحات بـ PDF واحد، أو مشاركتها مباشرة'),
                       ],
                     )
-                  : const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'صوّر الورقة أو البطاقة: يكتشف الماسح الحواف تلقائياً، ويصحح الميلان، ويوضح الكتابة.\n'
-                      'يمكنك مسح عدة صفحات أو إضافة صور من المعرض، وإخراجها PDF واحداً أو مشاركتها مباشرة.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(height: 1.8),
-                    ),
-                  ),
-                ))
               : ReorderableListView.builder(
                   padding: const EdgeInsets.all(8),
                   itemCount: _pages.length,

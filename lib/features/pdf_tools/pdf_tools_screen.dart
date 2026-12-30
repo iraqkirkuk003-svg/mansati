@@ -11,11 +11,11 @@ import '../../core/file_store.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../common/tools_page.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../pdf_edit/pdf_edit_screen.dart';
 import '../ai/ai_screen.dart';
 import '../converter/converter_screen.dart';
-import '../video_tools/video_tools_screen.dart' show MediaToolCard;
 import 'pdf_more_tools.dart';
 import '../../core/errors.dart';
 
@@ -51,7 +51,7 @@ final pdfToolGroups = <(String, List<PdfTool>)>[
     }),
     PdfTool('pages', Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج', 'تعرض الصفحات فتختار، وترتّب، وتدوّر، وتحذف، أو تستخرج صفحات محددة.',
         (c) => _open(c, (f) => _PagesScreen(file: f))),
-    PdfTool('print', Icons.print_rounded, 'طباعة', 'كل الصفحات أو التحديد من المصغّرات أو صفحات بالأرقام، وحجم الورق والاتجاه والهوامش والألوان والنسخ.', (c) async {
+    PdfTool('print', Icons.print_rounded, 'طباعة', 'كل الصفحات أو ما تختاره من المصغّرات، مع حجم الورق والاتجاه والهوامش والنسخ.', (c) async {
       final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF للطباعة');
       if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
     }),
@@ -94,28 +94,19 @@ class PdfToolsScreen extends StatelessWidget {
   const PdfToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات PDF')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final (group, tools) in pdfToolGroups) ...[
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4, top: 8, bottom: 10),
-              child: Text(group, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
-            ),
-            TileGrid(minWidth: 300, children: [
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'أدوات PDF',
+        title: 'أدوات PDF',
+        filesTitle: 'آخر ملفات PDF',
+        kinds: const {FileKind.pdf},
+        sets: [
+          for (final (name, tools) in pdfToolGroups)
+            ToolSet(name, [
               for (final t in tools)
-                MediaToolCard(key: Key('pdftool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => t.run(context)),
+                ToolItem(key: Key('pdftool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, online: onlineTools.contains(t.id), onTap: (c) => t.run(c)),
             ]),
-            const SizedBox(height: 10),
-          ],
         ],
-      ),
-    );
-  }
+      );
 }
 
 /// يفك نص مثل "1-3, 5, 8-9" إلى أرقام صفحات (من 0).

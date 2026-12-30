@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/file_store.dart';
 import '../../core/normalize.dart';
 import '../common/pick.dart';
+import '../common/recent_files.dart';
 import '../reader/reader_screen.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
@@ -142,12 +143,24 @@ class _PersonsScreenState extends State<PersonsScreen> {
               ],
             )
           : AppBar(title: const Text('ملفات الأشخاص')),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: _all.isEmpty ? null : FloatingActionButton.extended(
         icon: const Icon(Icons.person_add_rounded),
         label: const Text('شخص جديد'),
         onPressed: () => _edit(null),
       ),
-      body: Column(children: [
+      body: _all.isEmpty ? StartPanel(
+        icon: Icons.people_alt_rounded,
+        title: 'لا يوجد أشخاص بعد',
+        text: 'أضف شخصاً لتجمع ملفاته ومستمسكاته في مكان واحد. هذا القسم اختياري.',
+        action: 'شخص جديد',
+        actionIcon: Icons.person_add_rounded,
+        onAction: () => _edit(null),
+        points: const [
+          (Icons.search_rounded, 'بحث بالاسم أو الرقم الإحصائي'),
+          (Icons.folder_shared_rounded, 'كل ملفات الشخص معاً'),
+          (Icons.badge_rounded, 'ومستمسكاته'),
+        ],
+      ) : Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
           child: TextField(
@@ -159,8 +172,8 @@ class _PersonsScreenState extends State<PersonsScreen> {
           child: shown.isEmpty
               ? EmptyState(
                   icon: Icons.people_alt_rounded,
-                  title: q.isEmpty ? 'لا يوجد أشخاص بعد' : 'لا نتائج لهذا البحث',
-                  hint: q.isEmpty ? 'أضف شخصاً لتجمع ملفاته ومستمسكاته في مكان واحد. هذا القسم اختياري.' : 'جرّب جزءاً من الاسم أو الرقم الإحصائي.',
+                  title: 'لا نتائج لهذا البحث',
+                  hint: 'جرّب جزءاً من الاسم أو الرقم الإحصائي.',
                 )
               : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 90), children: [
                   // بالحاسبة: بطاقات بأعمدة تملي العرض

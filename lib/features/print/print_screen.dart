@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/file_kind.dart';
 import '../common/pick.dart';
+import '../common/recent_files.dart';
 import 'print_options_screen.dart';
 
 /// الطباعة: أي ملف (PDF، وورد، إكسل، بوربوينت، صورة، نص) مع اختيار الصفحات والورق والهوامش والألوان والنسخ.
@@ -14,28 +16,23 @@ class PrintScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('الطباعة')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.print_rounded, size: 64),
-            const SizedBox(height: 12),
-            const Text(
-              'اختر أي ملف (PDF، وورد، إكسل، بوربوينت، صورة، نص).\n'
-              'تختار: الصفحة الحالية أو كل الصفحات أو التحديد من المصغّرات أو صفحات بالأرقام، '
-              'والنص المحدد في وورد، والأوراق ونطاق الخلايا في إكسل، وحجم الورق والاتجاه والهوامش، '
-              'والألوان أو الأبيض والأسود، وعدد النسخ.',
-              textAlign: TextAlign.center,
-              style: TextStyle(height: 1.8),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(key: const Key('print_pick_file'), icon: const Icon(Icons.folder_open_rounded), label: const Text('اختر ملفاً'), onPressed: () => _go(context)),
-          ]),
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('الطباعة')),
+        body: StartPanel(
+          icon: Icons.print_rounded,
+          title: 'اطبع أي ملف',
+          text: 'PDF، وورد، إكسل، بوربوينت، صورة، أو نص، ومعاينة قبل الطباعة.',
+          action: 'اختر ملفاً',
+          actionKey: const Key('print_pick_file'),
+          onAction: () => _go(context),
+          kinds: {for (final k in FileKind.values) if (k.printable) k},
+          onFile: (f) => printFile(context, f),
+          points: const [
+            (Icons.checklist_rounded, 'صفحات تختارها أو كلها'),
+            (Icons.table_view_rounded, 'أوراق ونطاق خلايا من إكسل'),
+            (Icons.straighten_rounded, 'حجم الورق والهوامش والاتجاه'),
+            (Icons.contrast_rounded, 'ألوان أو أبيض وأسود'),
+          ],
         ),
-      ),
-    );
-  }
+      );
 }

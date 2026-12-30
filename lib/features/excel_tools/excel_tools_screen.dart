@@ -19,11 +19,10 @@ import '../../core/tables/docx_builder.dart' show buildDocx;
 import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../common/tools_page.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../excel_editor/excel_editor_screen.dart' show openExcelEditor;
-import '../common/ui.dart';
 import '../converter/converter_screen.dart';
-import '../video_tools/video_tools_screen.dart' show MediaToolCard;
 import 'excel_new_screen.dart';
 
 /// قسم إكسل: إنشاء وتحويل، تعديل وتنسيق، تنظيف البيانات، الملفات والأوراق، والتحليل والمقارنة.
@@ -46,7 +45,7 @@ final excelToolGroups = <(String, List<ExcelTool>)>[
     ExcelTool('images', Icons.photo_camera_rounded, 'الجداول المصوّرة إلى إكسل', 'صورة كشف أو جدول تصير ملف إكسل قابلاً للتعديل (يحتاج إنترنت).', (c) => _push(c, const AiScreen(tools: AiScreen.tableTools, title: 'جداول الصور'))),
   ]),
   ('التعديل والتنسيق', [
-    ExcelTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والأحجام والألوان وتظليل الخلايا والحدود والمحاذاة وتنسيق الأرقام، الدمج، الفرز والتصفية، تمييز المكرر، البحث والاستبدال، إدراج وحذف صفوف وأعمدة، والمعادلات.', (c) async {
+    ExcelTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والألوان والحدود والدمج، الفرز والتصفية، البحث، الصفوف والأعمدة، والمعادلات.', (c) async {
       final f = await _pickExcel(c, multiple: false, title: 'اختر الجدول للتحرير');
       if (f.isNotEmpty && c.mounted) await openExcelEditor(c, file: f.first);
     }),
@@ -66,8 +65,8 @@ final excelToolGroups = <(String, List<ExcelTool>)>[
   ('الملفات والأوراق', [
     ExcelTool('merge_files', Icons.merge_rounded, 'دمج عدة ملفات إكسل', 'كل الأوراق في ملف واحد بتنسيقها، أو كل الصفوف في ورقة واحدة حسب العناوين.', _mergeFiles),
     ExcelTool('stack', Icons.layers_rounded, 'دمج أوراق العمل', 'صفوف أوراق الملف تحت بعضها في ورقة جديدة، والأعمدة تُطابق بالعناوين.', _stackSheets),
-    ExcelTool('batch', Icons.dynamic_feed_rounded, 'معالجة عدة ملفات دفعة واحدة', 'تختار الخطوات (حذف الفارغ، المكرر، فك الدمج، المعادلات إلى قيم، التنسيق) وتُطبَّق على كل الملفات بالترتيب.', _batchSteps, batch: true),
-    ExcelTool('print', Icons.print_rounded, 'طباعة الجداول', 'أوراق محددة أو نطاق خلايا مثل A1:D20، والصفحات، وحجم الورق والاتجاه والهوامش والألوان والنسخ.', (c) async {
+    ExcelTool('batch', Icons.dynamic_feed_rounded, 'معالجة عدة ملفات دفعة واحدة', 'تختار الخطوات (الفارغ، المكرر، فك الدمج، القيم، التنسيق) فتُطبَّق على كل الملفات.', _batchSteps, batch: true),
+    ExcelTool('print', Icons.print_rounded, 'طباعة الجداول', 'أوراق محددة أو نطاق خلايا مثل A1:D20، مع حجم الورق والاتجاه والهوامش والنسخ.', (c) async {
       final f = await _pickExcel(c, multiple: false, title: 'اختر ملف الإكسل للطباعة');
       if (f.isNotEmpty && c.mounted) await printFile(c, f.first);
     }),
@@ -84,24 +83,19 @@ class ExcelToolsScreen extends StatelessWidget {
   const ExcelToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات إكسل')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        for (final (group, tools) in excelToolGroups) ...[
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 4, top: 8, bottom: 10),
-            child: Text(group, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
-          ),
-          TileGrid(minWidth: 300, children: [
-            for (final t in tools) MediaToolCard(key: Key('exceltool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => t.run(context)),
-          ]),
-          const SizedBox(height: 10),
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'إكسل',
+        title: 'أدوات إكسل',
+        filesTitle: 'آخر ملفات إكسل',
+        kinds: const {FileKind.excel, FileKind.csv},
+        sets: [
+          for (final (name, tools) in excelToolGroups)
+            ToolSet(name, [
+              for (final t in tools)
+                ToolItem(key: Key('exceltool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, online: t.id == 'images' || onlineTools.contains(t.id), onTap: (c) => t.run(c)),
+            ]),
         ],
-      ]),
-    );
-  }
+      );
 }
 
 // ---------------- أدوات مشتركة ----------------

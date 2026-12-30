@@ -14,7 +14,7 @@ import '../../core/media/media_commands.dart';
 import '../../core/media/media_runner.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
-import '../common/ui.dart';
+import '../common/tools_page.dart';
 import '../image_tools/watermark.dart';
 
 /// أداة فيديو: اسمها وشرحها، وهل تعمل على عدة مقاطع مرة واحدة.
@@ -46,73 +46,31 @@ const videoTools = <VideoTool>[
 
 void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
+/// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
+const videoToolGroups = <(String, List<String>)>[
+  ('القص والدمج', ['trim', 'split', 'merge', 'speed', 'rotate']),
+  ('الصيغة والحجم', ['convert', 'compress', 'resize']),
+  ('الصوت والصورة', ['audio', 'mute', 'mark', 'color', 'frames', 'gif']),
+];
+
 /// أدوات الفيديو: كل المعالجة على الجهاز بدون إنترنت، والأصل لا يتغير أبداً.
 class VideoToolsScreen extends StatelessWidget {
   const VideoToolsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: const Text('أدوات الفيديو')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('كل أداة تعمل على الجهاز بدون إنترنت، وتُحفظ النتيجة ملفاً جديداً ويبقى الأصل كما هو.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-        const SizedBox(height: 14),
-        TileGrid(minWidth: 280, children: [
-          for (final t in videoTools)
-            MediaToolCard(key: Key('vidtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => runVideoTool(context, t)),
-        ]),
-      ]),
-    );
-  }
-}
-
-/// بطاقة أداة (أيقونة، اسم، شرح، وإشارة «ملف أو عدة ملفات»).
-class MediaToolCard extends StatelessWidget {
-  const MediaToolCard({super.key, required this.icon, required this.title, required this.help, required this.onTap, this.batch = false, this.batchLabel = 'ملف أو عدة ملفات'});
-  final IconData icon;
-  final String title, help, batchLabel;
-  final bool batch;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(14)),
-              child: Icon(icon, color: cs.onPrimaryContainer),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                const SizedBox(height: 3),
-                Text(help, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45)),
-                if (batch) ...[
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    Icon(Icons.done_all_rounded, size: 15, color: cs.primary),
-                    const SizedBox(width: 4),
-                    Flexible(child: Text(batchLabel, style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w600))),
-                  ]),
-                ],
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ToolsPage(
+        section: 'الفيديو',
+        title: 'أدوات الفيديو',
+        kinds: const {FileKind.video},
+        sets: [
+          for (final (name, ids) in videoToolGroups)
+            ToolSet(name, [
+              for (final id in ids)
+                if (videoTools.where((t) => t.id == id).firstOrNull case final t?)
+                  ToolItem(key: Key('vidtool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: (c) => runVideoTool(c, t)),
+            ]),
+        ],
+      );
 }
 
 Future<Directory> _work() async {

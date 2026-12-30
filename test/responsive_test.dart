@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,9 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/checker/checker.dart';
+import 'package:nexa/core/file_store.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/features/checker/checker_screen.dart';
 import 'package:nexa/features/checker/preview_screen.dart';
+import 'package:nexa/features/common/fill_layout.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
 import 'package:nexa/sections.dart';
@@ -48,12 +51,38 @@ String _safe(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>| ]'), '_');
 
 void main() {
   late Directory tmp;
+
+  // بلا فراغات: توزيع البطاقات على الأسطر يبقى ممتلئاً مع أي عدد (إضافة أداة أو قسم جديد)
+  test('توزيع البطاقات: كل الأسطر ممتلئة ومتقاربة لأي عدد', () {
+    expect(balancedRows(9, 2), [2, 2, 2, 2, 1]);
+    expect(balancedRows(7, 4), [4, 3]);
+    expect(balancedRows(5, 4), [3, 2]);
+    expect(balancedRows(0, 3), isEmpty);
+    for (var n = 1; n <= 40; n++) {
+      for (var c = 1; c <= 6; c++) {
+        final r = balancedRows(n, c);
+        expect(r.fold<int>(0, (a, b) => a + b), n);
+        expect(r.every((x) => x >= 1 && x <= c), isTrue);
+        expect(r.first - r.last <= 1, isTrue, reason: '$n على $c');
+      }
+    }
+  });
+
   setUpAll(() async {
     await loadFonts();
     tmp = Directory.systemTemp.createTempSync('nexa_resp');
     for (final ch in ['plugins.flutter.io/path_provider', 'plugins.flutter.io/path_provider_windows']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(MethodChannel(ch), (call) async => tmp.path);
+    }
+    // ملفات تجريبية حتى تظهر لوحات «آخر الملفات» كما يراها المستخدم
+    final store = await FileStore.instance();
+    final empty = Uint8List.fromList([1, 2, 3]);
+    for (final n in const [
+      'كشف المخازن.xlsx', 'كتاب رسمي.docx', 'تقرير الجرد.pdf', 'صورة الوصل.jpg', 'مقطع الاجتماع.mp4', 'تسجيل المحاضرة.mp3', //
+      'جدول المناوبات.xlsx', 'عقد الصيانة.pdf', 'سيرة ذاتية.docx', 'شعار.png',
+    ]) {
+      await store.add(n, empty);
     }
   });
 
@@ -102,6 +131,25 @@ void main() {
             await _settle(tester);
             tester.takeException();
           }
+        }
+      }
+
+      // الأشكال الفاتحة والذهبية لنفس الشاشات (للمراجعة بالعين)
+      if (tag == 'phone' || tag == 'laptop') {
+        for (final name in const ['light', 'gold', 'goldLight']) {
+          final st = AppScope.read(tester.element(find.byType(HomeScreen)));
+          await st.setAppearance(name);
+          await _settle(tester);
+          await tester.tap(find.byKey(const Key('sheet_0')).first, warnIfMissed: false);
+          await _settle(tester);
+          await _shot(tester, '${tag}_${name}_home');
+          final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+          nav.push(MaterialPageRoute<void>(builder: (_) => pageFor('وورد')));
+          await _settle(tester);
+          await _shot(tester, '${tag}_${name}_word');
+          nav.pop();
+          await _settle(tester);
+          tester.takeException();
         }
       }
 

@@ -9,6 +9,7 @@ class Section {
     required this.color,
     required this.phase,
     this.tabs = const [],
+    this.points = const [],
   });
 
   final String title;
@@ -21,6 +22,9 @@ class Section {
 
   /// الأقسام القديمة المدموجة بهذا القسم (تنفتح كتبويبات تحت).
   final List<String> tabs;
+
+  /// أبرز ما في القسم: تظهر على البطاقة الكبيرة عندما تكون أقسام الورقة قليلة.
+  final List<(IconData, String)> points;
 }
 
 class SectionGroup {
@@ -49,28 +53,28 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'أدوات PDF',
-      subtitle: 'تحويل، دمج، تقسيم، ضغط، تعديل، علامة مائية، ترقيم، توقيع، حماية، بحث، OCR، وتلخيص',
+      subtitle: 'دمج، تقسيم، تعديل، توقيع، حماية، وتلخيص',
       icon: Icons.picture_as_pdf_rounded,
       color: Color(0xFFEF4444),
       phase: 6,
     ),
     Section(
       title: 'وورد',
-      subtitle: 'إنشاء، تنسيق، بحث واستبدال، ترقيم، دمج، تقسيم، ضغط الصور، تدقيق، تلخيص، ومقارنة',
+      subtitle: 'محرر متكامل، تنسيق، دمج، تدقيق، ومقارنة',
       icon: Icons.description_rounded,
       color: Color(0xFF2563EB),
       phase: 9,
     ),
     Section(
       title: 'إكسل',
-      subtitle: 'إنشاء، تنسيق، معادلات، رسوم بيانية، تنظيف، فرز، تصفية، دمج، تقسيم، تحليل، ومقارنة',
+      subtitle: 'محرر متكامل، معادلات، رسوم، فرز، وتحليل',
       icon: Icons.table_chart_rounded,
       color: Color(0xFF16A34A),
       phase: 9,
     ),
     Section(
       title: 'الصور',
-      subtitle: 'تحويل، حجم، ضغط، ألوان، خلفية، دمج، علامة مائية، وتعديل',
+      subtitle: 'تحويل، ضغط، ألوان، خلفية، وتعديل',
       icon: Icons.auto_fix_normal_rounded,
       color: Color(0xFFE11D48),
       phase: 6,
@@ -78,14 +82,14 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'الفيديو',
-      subtitle: 'تحويل، قص، دمج، ضغط، صوت، سرعة، صور، علامة مائية، وGIF',
+      subtitle: 'تحويل، قص، دمج، ضغط، وعلامة مائية',
       icon: Icons.movie_rounded,
       color: Color(0xFF7C3AED),
       phase: 9,
     ),
     Section(
       title: 'الصوت',
-      subtitle: 'تحويل، قص، دمج، ضغط، تسجيل، ضوضاء، سرعة، نبرة، وتحويل بين الصوت والنص',
+      subtitle: 'تحويل، قص، تسجيل، تنقية، وصوت إلى نص',
       icon: Icons.graphic_eq_rounded,
       color: Color(0xFF0891B2),
       phase: 9,
@@ -106,6 +110,12 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.fact_check_rounded,
       color: Color(0xFF4F46E5),
       phase: 5,
+      points: [
+        (Icons.library_books_rounded, 'عدة مراجع معاً'),
+        (Icons.photo_camera_rounded, 'مرجع من الصور'),
+        (Icons.format_color_fill_rounded, 'تظليل الفروق'),
+        (Icons.spellcheck_rounded, 'تصحيح في نسخة جديدة'),
+      ],
     ),
     Section(
       title: 'العمليات الجماعية',
@@ -114,6 +124,11 @@ const sectionGroups = <SectionGroup>[
       color: Color(0xFF2563EB),
       phase: 5,
       tabs: ['التعديل الجماعي', 'التعبئة'],
+      points: [
+        (Icons.find_replace_rounded, 'قيمة ← قيمة في كل الملفات'),
+        (Icons.description_rounded, 'قالب وورد لكل صف في الجدول'),
+        (Icons.picture_as_pdf_rounded, 'PDF واحد جاهز للطباعة'),
+      ],
     ),
     Section(
       title: 'الذكاء والترجمة',
@@ -121,6 +136,11 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.auto_awesome_rounded,
       color: Color(0xFFD946EF),
       phase: 6,
+      points: [
+        (Icons.text_snippet_rounded, 'نص من صورة'),
+        (Icons.translate_rounded, 'عربي ↔ إنجليزي'),
+        (Icons.dashboard_customize_rounded, 'بالشكل والتنسيق نفسه'),
+      ],
     ),
   ]),
   SectionGroup('الأرشفة', [
@@ -130,6 +150,14 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.inventory_2_rounded,
       color: Color(0xFF0F766E),
       phase: 8,
+      points: [
+        (Icons.account_tree_rounded, 'السنوات والأقسام والأضابير'),
+        (Icons.swap_vert_rounded, 'كتب صادرة وواردة'),
+        (Icons.document_scanner_rounded, 'مسح الكتاب وقراءة رقمه وتاريخه'),
+        (Icons.table_view_rounded, 'ترحيل إلى نموذج الإكسل'),
+        (Icons.manage_search_rounded, 'بحث برقم الكتاب والإضبارة'),
+        (Icons.cloud_sync_rounded, 'مزامنة ونسخ يومية'),
+      ],
     ),
   ]),
 ];

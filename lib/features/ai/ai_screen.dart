@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../common/ui.dart';
+import '../common/fill_layout.dart';
 
 import '../../core/ai/ai_features.dart';
 import '../../core/ai/groq_client.dart';
@@ -39,44 +39,84 @@ class AiScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ai = GroqClient();
-    Widget tile(String id, IconData i, String t, String s, Future<void> Function(BuildContext) f) => ToolCard(
-          key: Key('ai_tool_$id'),
-          icon: i,
-          title: t,
-          subtitle: s,
-          onTap: ai.hasKey ? () => f(context) : null,
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final all = <(String, IconData, Color, String, String, List<String>, Future<void> Function(BuildContext))>[
+      ('table', Icons.table_chart_rounded, const Color(0xFF16A34A), 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل.',
+          ['صورة أو كشف ورقي', 'مراجعة قبل الحفظ', 'إكسل ووورد'], _table),
+      ('copy', Icons.auto_awesome_rounded, const Color(0xFFD946EF), 'إنشاء مماثل', 'صورة نموذج أو جدول، فينشئ ملفاً بالشكل والأعمدة نفسها.',
+          ['العنوان والأعمدة نفسها', 'مراجعة قبل الحفظ', 'إكسل ووورد'], _copy),
+      ('ocr', Icons.text_snippet_rounded, const Color(0xFF0891B2), 'نص من صورة', 'يقرأ كل الكتابة في الصورة لتنسخها أو تحفظها.',
+          ['عربي وإنجليزي', 'نسخ بضغطة', 'حفظ وورد أو نص'], _ocr),
+      ('translate', Icons.translate_rounded, const Color(0xFF4F46E5), 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور، بالشكل نفسه.',
+          ['عربي ↔ إنجليزي', 'التنسيق كما هو', 'كل الصفحات'], _translate),
+    ];
+    final shown = [for (final id in tools) all.firstWhere((t) => t.$1 == id)];
+    Widget tile((String, IconData, Color, String, String, List<String>, Future<void> Function(BuildContext)) t) => Card(
+          key: Key('ai_tool_${t.$1}'),
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: ai.hasKey ? () => t.$7(context) : null,
+            hoverColor: t.$3.withValues(alpha: 0.07),
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [t.$3.withValues(alpha: 0.13), Colors.transparent], stops: const [0, 0.8]),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const Spacer(),
+                  Center(child: AccentIcon(t.$2, t.$3, size: 38, solid: true)),
+                  const SizedBox(height: 14),
+                  Text(t.$4, textAlign: TextAlign.center, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(t.$5, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, height: 1.6)),
+                  const SizedBox(height: 12),
+                  Wrap(alignment: WrapAlignment.center, spacing: 14, runSpacing: 6, children: [
+                    for (final p in t.$6)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.check_circle_rounded, size: 16, color: accentOn(context, t.$3)),
+                        const SizedBox(width: 5),
+                        Text(p, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ]),
+                  ]),
+                  const Spacer(),
+                ]),
+              ),
+            ),
+          ),
         );
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (!ai.hasKey)
+      body: LayoutBuilder(
+        builder: (context, box) => FillPage(children: [
+          if (!ai.hasKey) ...[
             const Card(
+              margin: EdgeInsets.zero,
               child: Padding(
                 padding: EdgeInsets.all(12),
                 child: Text('مفتاح الذكاء (Gemini أو Groq) غير موجود في هذه النسخة، لذا أدوات الذكاء معطّلة.'),
               ),
             ),
-          const SizedBox(height: 4),
-          TileGrid(minWidth: 340, children: [
-          if (tools.contains('table'))
-            tile('table', Icons.table_chart_rounded, 'جدول من صورة', 'صوّر كشفاً أو جدولاً، فتحصل على ملف إكسل ووورد قابل للتعديل', _table),
-          if (tools.contains('copy'))
-            tile('copy', Icons.auto_awesome_rounded, 'إنشاء مماثل', 'صورة نموذج أو جدول، وينشئ ملفاً بالشكل والأعمدة نفسها', _copy),
-          if (tools.contains('ocr'))
-            tile('ocr', Icons.text_snippet_rounded, 'نص من صورة', 'يقرأ كل الكتابة في الصورة (عربي وإنجليزي)', _ocr),
-          if (tools.contains('translate'))
-            tile('translate', Icons.translate_rounded, 'ترجمة', 'ملفات وورد وإكسل وبوربوينت وPDF وصور: عربي ↔ إنجليزي بالشكل نفسه', _translate),
-          ]),
-          const SizedBox(height: 8),
-          const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text('⚠️ هذه الأدوات ترسل الصورة/النص إلى خدمة الذكاء الاصطناعي (Gemini أو Groq) لقراءتها. لا تستخدمها للمستمسكات.\n'
-                'بدون إنترنت: استخدم الماسح والمحوّل، فهما يعملان على الجهاز.',
-                style: TextStyle(height: 1.7)),
+            const SizedBox(height: 12),
+          ],
+          ...fillRows(count: shown.length, cols: box.maxWidth >= 700 ? 2 : 1, builder: (i, _) => tile(shown[i])),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(14)),
+            child: Row(children: [
+              Icon(Icons.privacy_tip_rounded, size: 20, color: cs.primary),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('تُرسل الصورة أو النص إلى خدمة الذكاء الاصطناعي (Gemini أو Groq) لقراءتها، فلا تستخدمها للمستمسكات. بدون إنترنت: استخدم الماسح والمحوّل.',
+                    style: TextStyle(height: 1.6, fontSize: 13)),
+              ),
+            ]),
           ),
-        ],
+        ]),
       ),
     );
   }

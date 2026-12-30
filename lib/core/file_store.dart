@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'file_kind.dart';
@@ -56,6 +57,9 @@ class StoredFile {
 class FileStore {
   FileStore._(this._base);
 
+  /// يزيد بعد كل إضافة أو حذف أو فتح، فتتحدث لوحات «آخر الملفات» وحدها.
+  static final changes = ValueNotifier<int>(0);
+
   static FileStore? _instance;
   final String _base;
   final List<StoredFile> _files = [];
@@ -90,6 +94,7 @@ class FileStore {
     final tmp = File('${_index.path}.tmp');
     await tmp.writeAsString(jsonEncode([for (final f in _files) f.toJson(_base)]));
     await tmp.rename(_index.path);
+    changes.value++;
   }
 
   /// الملفات مرتبة: آخر مفتوح أولاً.
