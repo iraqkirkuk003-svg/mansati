@@ -33,7 +33,7 @@ import '../sections.dart';
 import 'settings_screen.dart';
 import '../theme.dart';
 
-/// الرئيسية مثل ملف إكسل: كل مجموعة أقسام بورقة، وأسماء الأوراق تحت (تسحب أو تضغط).
+/// الرئيسية: شريط جانبي بالمجموعات (الحاسبة والهاتف بالتقسيمات نفسها)، وكل مجموعة أقسام بورقة (تُسحب أو تُضغط).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -59,8 +59,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     // الحاسبة: شريط جانبي ثابت (مثل برامج سطح المكتب) بدل الشريط العلوي والأوراق السفلية
     if (MediaQuery.sizeOf(context).width >= 1000) {
       return Scaffold(
@@ -71,65 +69,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       );
     }
-    // الزجاجي: المحتوى يمر خلف الشريط السفلي الضبابي
-    final glass = GlassLook.of(context) != null;
+    // الهاتف: الشريط الجانبي نفسه وبالتقسيمات نفسها، نحيف بأيقونات وأسماء
     return Scaffold(
-      extendBody: glass,
-      appBar: AppBar(
-        toolbarHeight: 64,
-        title: Row(mainAxisSize: MainAxisSize.min, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset('assets/brand/icon.png', width: 36, height: 36),
-          ),
-          const SizedBox(width: 10),
-          const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('NEXA نيكسا'),
-            Text('الإصدار $appVersion', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)),
-          ]),
-        ]),
-        leading: IconButton(
-          tooltip: isDark ? 'الوضع الفاتح' : 'الوضع الداكن',
-          icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
-          onPressed: () => state.setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
-        ),
-        actions: [
-          if (state.lockEnabled)
-            IconButton(
-              tooltip: 'اقفل الآن',
-              icon: const Icon(Icons.lock_outline_rounded),
-              onPressed: state.lock,
-            ),
-          IconButton(
-            tooltip: 'الإعدادات',
-            icon: const Icon(Icons.settings_rounded),
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-          ),
-          if (state.accounts != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: IconButton(
-                key: const Key('home_profile'),
-                tooltip: 'الملف الشخصي',
-                padding: const EdgeInsets.all(4),
-                icon: AccountAvatar(account: state.accounts!.active, radius: 17),
-                onPressed: () => openProfile(context),
-              ),
-            )
-          else
-            const SizedBox(width: 4),
-        ],
-      ),
-      body: _sheets(context),
-      bottomNavigationBar: _SheetTabs(current: _sheet, onTap: _go),
+      body: Row(children: [
+        _SideRail(current: _sheet, onTap: _go),
+        VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
+        Expanded(child: SafeArea(bottom: false, child: _sheets(context))),
+      ]),
     );
   }
 
   Widget _sheets(BuildContext context, {bool desk = false}) => PageView(
         controller: _pages,
         onPageChanged: (i) => setState(() => _sheet = _lastSheet = i),
-        children: [for (var gi = 0; gi < sectionGroups.length; gi++) _Sheet(group: sectionGroups[gi], icon: _SheetTabs._icons[gi % _SheetTabs._icons.length], desk: desk)],
+        children: [for (var gi = 0; gi < sectionGroups.length; gi++) _Sheet(group: sectionGroups[gi], icon: _groupIcons[gi % _groupIcons.length], desk: desk)],
       );
 }
 
@@ -146,14 +99,14 @@ class _Sheet extends StatelessWidget {
         final secs = group.sections;
         // الأرشفة والتدقيق لهما ملفاتهما داخل القسم، فلوحة آخر الملفات مع قسم الملفات والتدقيق على الحاسبة
         final side = desk && box.maxWidth >= 820 && secs.length > 1 ? (box.maxWidth >= 1200 ? 340.0 : 290.0) : 0.0;
-        final pad = desk ? 20.0 : 14.0;
+        final pad = desk ? 20.0 : (box.maxWidth < 420 ? 10.0 : 16.0);
         final width = box.maxWidth - side - pad * 2;
         final big = secs.length <= 4;
-        final cols = big ? (width >= 640 ? columnsFor(width, 210, max: secs.length) : 1) : columnsFor(width, desk ? 215 : 215, min: 2, max: 5);
+        final cols = big ? (width >= 640 ? columnsFor(width, 210, max: secs.length) : 1) : columnsFor(width, 215, min: width < 235 ? 1 : 2, max: 5);
         final gap = desk ? 14.0 : 12.0;
         final page = FillPage(
           scrollKey: PageStorageKey('sheet_${group.title}'),
-          padding: EdgeInsets.fromLTRB(pad, desk ? 18 : 8, pad, (desk ? 18 : 14) + MediaQuery.paddingOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(pad, desk ? 18 : 12, pad, (desk ? 18 : 14) + MediaQuery.paddingOf(context).bottom),
           children: [
             _Hero(group: group, icon: icon, wide: width >= 640),
             SizedBox(height: gap),
@@ -238,7 +191,7 @@ class _SideBar extends StatelessWidget {
           for (var i = 0; i < sectionGroups.length; i++)
             item(
               key: Key('sheet_$i'),
-              icon: _SheetTabs._icons[i % _SheetTabs._icons.length],
+              icon: _groupIcons[i % _groupIcons.length],
               label: sectionGroups[i].title,
               hint: [for (final s in sectionGroups[i].sections) s.title].join('، '),
               selected: i == current,
@@ -299,82 +252,112 @@ class _SideBar extends StatelessWidget {
   }
 }
 
-/// أوراق تحت مثل الإكسل، بشكل حديث: الورقة المفتوحة بحبّة ملونة خلف أيقونتها.
-class _SheetTabs extends StatelessWidget {
-  const _SheetTabs({required this.current, required this.onTap});
+const _groupIcons = [
+  Icons.folder_copy_rounded,
+  Icons.perm_media_rounded,
+  Icons.fact_check_rounded,
+  Icons.inventory_2_rounded,
+];
+
+/// الشريط الجانبي في الهاتف والجهاز اللوحي: تقسيمات شريط الحاسبة نفسها وترتيبها، بأيقونات تحتها أسماؤها.
+class _SideRail extends StatelessWidget {
+  const _SideRail({required this.current, required this.onTap});
   final int current;
   final ValueChanged<int> onTap;
 
-  static const _icons = [
-    Icons.folder_copy_rounded,
-    Icons.perm_media_rounded,
-    Icons.fact_check_rounded,
-    Icons.inventory_2_rounded,
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final state = AppScope.of(context);
     final cs = Theme.of(context).colorScheme;
-    final glass = GlassLook.of(context) != null;
-    final bar = Container(
-      decoration: glass
-          ? null
-          : BoxDecoration(
-              color: cs.surfaceContainer,
-              border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35))),
-            ),
-      child: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-          // بالحاسبة الأوراق بالنص بعرض مريح (مو متفرقة على عرض الشاشة كله)
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: SizedBox(
-          height: 70,
-          // كل الأوراق تبين بعرض الشاشة (حتى بالهاتف ما تختفي ورقة)
-          child: Row(children: [
-            for (var i = 0; i < sectionGroups.length; i++)
-              Expanded(
-                child: InkWell(
-                  key: Key('sheet_$i'),
-                  onTap: () => onTap(i),
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOut,
-                      padding: EdgeInsets.symmetric(horizontal: i == current ? 20 : 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: i == current ? cs.primaryContainer : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Icon(_icons[i % _icons.length],
-                          size: 22, color: i == current ? cs.onPrimaryContainer : cs.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        sectionGroups[i].title,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: i == current ? FontWeight.w800 : FontWeight.w500,
-                          color: i == current ? cs.onSurface : cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ]),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final screen = MediaQuery.sizeOf(context);
+    final wide = screen.width >= 600;
+    final width = wide ? 96.0 : (screen.width < 350 ? 64.0 : 74.0);
+    void open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+    Widget item({Key? key, required IconData icon, required String label, required String hint, bool selected = false, required VoidCallback onTap}) => Tooltip(
+          message: hint,
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  width: wide ? 60 : 50,
+                  height: 34,
+                  decoration: BoxDecoration(color: selected ? cs.primaryContainer : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+                  child: Icon(icon, size: 22, color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant),
                 ),
-              ),
-          ]),
-        ),
-        ),
-        ),
+                const SizedBox(height: 3),
+                Text(label,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: wide ? 12.5 : 11,
+                        height: 1.3,
+                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        color: selected ? cs.onSurface : cs.onSurfaceVariant)),
+              ]),
+            ),
+          ),
+        );
+    Widget small({Key? key, required Widget icon, required String hint, required VoidCallback onTap}) =>
+        IconButton(key: key, tooltip: hint, icon: icon, iconSize: 22, visualDensity: VisualDensity.compact, onPressed: onTap);
+
+    return Container(
+      width: width + MediaQuery.paddingOf(context).right,
+      color: glassColor(context, cs.surfaceContainerLow),
+      child: SafeArea(
+        left: false,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+            child: Tooltip(
+              message: 'NEXA نيكسا • الإصدار $appVersion',
+              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/brand/icon.png', width: 42, height: 42)),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var i = 0; i < sectionGroups.length; i++)
+                  item(
+                    key: Key('sheet_$i'),
+                    icon: _groupIcons[i % _groupIcons.length],
+                    label: sectionGroups[i].title,
+                    hint: [for (final s in sectionGroups[i].sections) s.title].join('، '),
+                    selected: i == current,
+                    onTap: () => onTap(i),
+                  ),
+                item(icon: Icons.search_rounded, label: 'البحث', hint: 'ابحث باسم أو رقم إحصائي داخل كل ملفاتك', onTap: () => open(const SearchScreen())),
+              ]),
+            ),
+          ),
+          const Divider(indent: 12, endIndent: 12, height: 8),
+          if (state.lockEnabled) small(icon: const Icon(Icons.lock_outline_rounded), hint: 'اقفل الآن', onTap: state.lock),
+          small(
+            icon: Icon(dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded),
+            hint: dark ? 'الوضع الفاتح' : 'الوضع الداكن',
+            onTap: () => state.setThemeMode(dark ? ThemeMode.light : ThemeMode.dark),
+          ),
+          small(icon: const Icon(Icons.settings_rounded), hint: 'الإعدادات', onTap: () => open(const SettingsScreen())),
+          if (state.accounts != null)
+            small(
+              key: const Key('home_profile'),
+              icon: AccountAvatar(account: state.accounts!.active, radius: 17),
+              hint: 'الملف الشخصي',
+              onTap: () => openProfile(context),
+            ),
+          const SizedBox(height: 8),
+        ]),
       ),
     );
-    if (!glass) return bar;
-    return Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 10), child: GlassBar(child: bar));
   }
 }
 
