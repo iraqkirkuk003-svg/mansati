@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -113,9 +115,13 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       case FileKind.word:
         return docxToPdf(await compute(parseDocx, b), fonts);
       case FileKind.excel || FileKind.csv:
-        final wb = _wb ??= widget.kind == FileKind.excel
-            ? await compute(parseSpreadsheet, b)
-            : XlsxWorkbook([XlsxSheet(name: _base, rows: parseCsv(decodeText(b)))]);
+        final XlsxWorkbook wb;
+        if (_wb != null) {
+          wb = _wb!;
+        } else {
+          wb = widget.kind == FileKind.excel ? await compute(parseSpreadsheet, b) : XlsxWorkbook([XlsxSheet(name: _base, rows: parseCsv(decodeText(b)))]);
+          _wb = wb;
+        }
         if (_sheets.isEmpty) {
           final s = widget.sheet;
           if (s != null && s >= 0 && s < wb.sheets.length) {
@@ -141,6 +147,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       _err = null;
     });
     try {
+      await pdfrxFlutterInitialize();
       final pdf = await _source();
       final doc = await PdfDocument.openData(pdf, sourceName: 'nexa-print-count');
       final n = doc.pages.length;
@@ -372,7 +379,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
 }
 
 /// مصغّرات الصفحات: لمسة تختار الصفحة أو تلغيها.
-class _ThumbGrid extends StatelessWidget {
+class _ThumbGrid extends StatefulWidget {
   const _ThumbGrid({required this.pdf, required this.count, required this.picked, required this.onToggle});
   final Uint8List pdf;
   final int count;
@@ -380,39 +387,92 @@ class _ThumbGrid extends StatelessWidget {
   final void Function(int) onToggle;
 
   @override
+  State<_ThumbGrid> createState() => _ThumbGridState();
+}
+
+class _ThumbGridState extends State<_ThumbGrid> {
+  late Future<PdfDocument> _doc = PdfDocument.openData(widget.pdf, sourceName: 'nexa-print-thumbs');
+  final _cache = <int, Future<ui.Image?>>{};
+
+  @override
+  void didUpdateWidget(_ThumbGrid old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.pdf, widget.pdf)) {
+      _close();
+      _cache.clear();
+      _doc = PdfDocument.openData(widget.pdf, sourceName: 'nexa-print-thumbs');
+    }
+  }
+
+  void _close() {
+    final d = _doc;
+    d.then((x) => x.dispose()).ignore();
+  }
+
+  @override
+  void dispose() {
+    _close();
+    for (final f in _cache.values) {
+      f.then((im) => im?.dispose()).ignore();
+    }
+    super.dispose();
+  }
+
+  Future<ui.Image?> _thumb(int i) => _cache[i] ??= () async {
+        final doc = await _doc;
+        if (i >= doc.pages.length) return null;
+        final page = doc.pages[i];
+        final k = 220 / (page.width > page.height ? page.width : page.height);
+        final w = (page.width * k).round(), h = (page.height * k).round();
+        final r = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), width: w, height: h, backgroundColor: 0xFFFFFFFF);
+        if (r == null) return null;
+        try {
+          final c = Completer<ui.Image>();
+          ui.decodeImageFromPixels(Uint8List.fromList(r.pixels), r.width, r.height, ui.PixelFormat.bgra8888, c.complete);
+          return await c.future;
+        } finally {
+          r.dispose();
+        }
+      }();
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SizedBox(
       height: 420,
-      child: PdfDocumentViewBuilder.data(
-        pdf,
-        sourceName: 'nexa-print-thumbs-${pdf.length}',
-        builder: (context, document) => GridView.builder(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: 0.72, mainAxisSpacing: 8, crossAxisSpacing: 8),
-          itemCount: count,
-          itemBuilder: (context, i) {
-            final on = picked.contains(i);
-            return InkWell(
-              key: Key('print_thumb_$i'),
-              onTap: () => onToggle(i),
-              child: Container(
-                decoration: BoxDecoration(border: Border.all(color: on ? cs.primary : cs.outlineVariant, width: on ? 3 : 1), borderRadius: BorderRadius.circular(6)),
-                child: Stack(children: [
-                  Positioned.fill(child: Padding(padding: const EdgeInsets.all(3), child: PdfPageView(document: document, pageNumber: i + 1))),
-                  Positioned(
-                    left: 4,
-                    top: 4,
-                    child: CircleAvatar(
-                      radius: 12,
-                      backgroundColor: on ? cs.primary : cs.surfaceContainerHighest,
-                      child: on ? Icon(Icons.check_rounded, size: 16, color: cs.onPrimary) : Text(showNumber('${i + 1}'), style: const TextStyle(fontSize: 11)),
+      child: GridView.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 130, childAspectRatio: 0.72, mainAxisSpacing: 8, crossAxisSpacing: 8),
+        itemCount: widget.count,
+        itemBuilder: (context, i) {
+          final on = widget.picked.contains(i);
+          return InkWell(
+            key: Key('print_thumb_$i'),
+            onTap: () => widget.onToggle(i),
+            child: Container(
+              decoration: BoxDecoration(border: Border.all(color: on ? cs.primary : cs.outlineVariant, width: on ? 3 : 1), borderRadius: BorderRadius.circular(6)),
+              child: Stack(children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: FutureBuilder<ui.Image?>(
+                      future: _thumb(i),
+                      builder: (context, snap) => snap.data == null ? const Center(child: Icon(Icons.description_outlined)) : RawImage(image: snap.data, fit: BoxFit.contain),
                     ),
                   ),
-                ]),
-              ),
-            );
-          },
-        ),
+                ),
+                Positioned(
+                  left: 4,
+                  top: 4,
+                  child: CircleAvatar(
+                    radius: 12,
+                    backgroundColor: on ? cs.primary : cs.surfaceContainerHighest,
+                    child: on ? Icon(Icons.check_rounded, size: 16, color: cs.onPrimary) : Text(showNumber('${i + 1}'), style: const TextStyle(fontSize: 11)),
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
       ),
     );
   }
