@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/excel/excel_build.dart';
@@ -28,7 +29,12 @@ Future<void> _shot(WidgetTester t, String name) async {
 }
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() async {
+    await loadFonts();
+    // Arial غير موجود في بيئة الاختبار (يظهر مربعات للأرقام): مكانه خط الواجهة حتى تُراجع الصور
+    final a = FontLoader('Arial')..addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-Regular.ttf').readAsBytesSync())));
+    await a.load();
+  });
   final photo = () {
     final im = img.Image(width: 300, height: 160);
     for (final p in im) {

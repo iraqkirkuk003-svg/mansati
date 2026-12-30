@@ -8,6 +8,31 @@ import pptx
 import xlrd
 
 out = pathlib.Path('build/test_out')
+# ليبر أوفيس: كل الملفات بتشغيل واحد (تشغيله لكل ملف كان يأخذ أغلب وقت الفحص). اسم كل نسخة رقمها حتى لا تتشابه.
+_lo_dir = None
+_lo_map = {}
+def _lo_pdf(f):
+    """PDF الملف كما حوّله ليبر أوفيس، أو None إذا لم ينفتح."""
+    global _lo_dir
+    import tempfile, shutil, subprocess
+    lo = shutil.which('soffice') or shutil.which('libreoffice')
+    if _lo_dir is None:
+        _lo_dir = pathlib.Path(tempfile.mkdtemp())
+        files = [x for d in ('word', 'excel', 'word_editor', 'excel_editor') for x in sorted((out / d).glob('*.*')) if x.suffix in ('.docx', '.xlsx')]
+        for i, x in enumerate(files):
+            _lo_map[x] = _lo_dir / f'{i}{x.suffix}'
+            shutil.copy(x, _lo_map[x])
+        for ext in ('.docx', '.xlsx'):
+            batch = [str(v) for v in _lo_map.values() if v.suffix == ext]
+            if batch:
+                subprocess.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', str(_lo_dir)] + batch, capture_output=True, text=True, timeout=900)
+    src = _lo_map[f]
+    pdf = src.with_suffix('.pdf')
+    if not pdf.exists():
+        # محاولة لوحده قبل الحكم عليه
+        subprocess.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', str(_lo_dir), str(src)], capture_output=True, text=True, timeout=180)
+    return pdf if pdf.exists() else None
+
 ok = True
 for f in sorted(out.glob('*.xlsx')):
     try:
@@ -519,14 +544,12 @@ if wd.exists():
         except Exception as e:  # noqa
             bad.append(repr(e))
         if lo and not bad:
-            with _tf.TemporaryDirectory() as td:
-                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
-                pdfs = list(pathlib.Path(td).glob('*.pdf'))
-                if not pdfs: bad.append(('libreoffice', q.stdout[-200:], q.stderr[-200:]))
-                else:
-                    pages = len(_pp.PdfReader(str(pdfs[0])).pages)
-                    if pages < 1: bad.append('no pages')
-                    print('  libreoffice', f.name, pages, 'pages')
+            pdf = _lo_pdf(f)
+            if pdf is None: bad.append('libreoffice')
+            else:
+                pages = len(_pp.PdfReader(str(pdf)).pages)
+                if pages < 1: bad.append('no pages')
+                print('  libreoffice', f.name, pages, 'pages')
         print('word', f.name, 'OK' if not bad else 'FAIL', bad)
         ok &= not bad
 # أدوات إكسل: كل ملف ينفتح بـ openpyxl، وأجزاؤه وعلاقاته سليمة، والقيم المحفوظة للمعادلات البسيطة تطابق حسابها من جديد،
@@ -588,11 +611,9 @@ if xd.exists():
         except Exception as e:  # noqa
             bad.append(repr(e))
         if lo and not bad:
-            with _tf.TemporaryDirectory() as td:
-                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
-                pdfs = list(pathlib.Path(td).glob('*.pdf'))
-                if not pdfs: bad.append(('libreoffice', q.stdout[-200:], q.stderr[-200:]))
-                elif len(_pp.PdfReader(str(pdfs[0])).pages) < 1: bad.append('no pages')
+            pdf = _lo_pdf(f)
+            if pdf is None: bad.append('libreoffice')
+            elif len(_pp.PdfReader(str(pdf)).pages) < 1: bad.append('no pages')
         print('excel', f.name, f'{checked} formulas', 'OK' if not bad else 'FAIL', bad[:5])
         ok &= not bad
     # قيم معروفة من ملف الاختبار
@@ -701,14 +722,12 @@ if (we / 'expected.json').exists():
         except Exception as ex:  # noqa
             bad.append(repr(ex))
         if lo and not bad:
-            with _tf3.TemporaryDirectory() as td:
-                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
-                pdfs = list(pathlib.Path(td).glob('*.pdf'))
-                if not pdfs: bad.append(('libreoffice', q.stderr[-200:]))
-                else:
-                    pages = len(_pp.PdfReader(str(pdfs[0])).pages)
-                    if pages < e.get('minPages', 1): bad.append(('pages', pages))
-                    print('  libreoffice', name, pages, 'pages')
+            pdf = _lo_pdf(f)
+            if pdf is None: bad.append('libreoffice')
+            else:
+                pages = len(_pp.PdfReader(str(pdf)).pages)
+                if pages < e.get('minPages', 1): bad.append(('pages', pages))
+                print('  libreoffice', name, pages, 'pages')
         print('word_editor', name, 'OK' if not bad else 'FAIL', bad[:6])
         ok &= not bad
 # محرر إكسل: openpyxl يقرأ التنسيقات والمعادلات والصفوف المخفية والتصفية والتنسيق الشرطي كما كُتبت، وليبر أوفيس يفتحه
@@ -747,9 +766,7 @@ if (xe / 'expected.json').exists():
         except Exception as ex:  # noqa
             bad.append(repr(ex))
         if lo and not bad:
-            with _tf.TemporaryDirectory() as td:
-                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
-                if not list(pathlib.Path(td).glob('*.pdf')): bad.append(('libreoffice', q.stderr[-200:]))
+            if _lo_pdf(f) is None: bad.append('libreoffice')
         print('excel_editor', name, 'OK' if not bad else 'FAIL', bad[:6])
         ok &= not bad
 sys.exit(0 if ok else 1)
