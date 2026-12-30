@@ -1001,7 +1001,7 @@ void main() {
         final p = docxParaTexts(await bytesOf(o[0])).join(' ');
         must(RegExp('[A-Za-z]{4,}').hasMatch(p), p);
       });
-      await tool('أدوات الصور', 'imgtool_ocr', 'نص من صورة', count: 2, seconds: 180, options: () async {
+      await tool('أدوات الصور', 'imgtool_ocr', 'نص من صورة', count: 2, seconds: 260, options: () async {
         await tap(k('ai_tool_ocr'));
         await pick([pic]);
       }, check: (o) async => must(utf8.decode(await bytesOf(o[0])).contains('المخازن'), utf8.decode(await bytesOf(o[0]))));

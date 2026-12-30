@@ -78,6 +78,12 @@ class GeminiClient {
   /// أطول وقت ننتظر رد نموذج واحد (صفحة مصوّرة كثيفة تاخذ دقيقة أو أكثر).
   static Duration requestTimeout = const Duration(seconds: 180);
 
+  /// إذا النموذج ما ردّ بهالمدة نسأل الذي بعده بالتوازي (الأول يبقى ينتظر جوابه).
+  static Duration hedgeAfter = const Duration(seconds: 60);
+
+  /// أطول انتظار للكل سوة، وبعده [GroqClient] ينتقل إلى Groq.
+  static Duration totalTimeout = const Duration(seconds: 180);
+
   /// النموذج الي ما ردّ بالوقت يتجنّب هالمدة (الطلبات الجاية تروح للي بعده مباشرة).
   static Duration avoidSlowFor = const Duration(minutes: 10);
   static final _avoidUntil = <String, DateTime>{};
@@ -124,26 +130,9 @@ class GeminiClient {
           },
         };
 
-    var r = await _post(model, body(thinking: true));
-    // النموذج ما يقبل درجة التفكير: نعيد بدونها
-    if (r.statusCode == 400 && r.body.toLowerCase().contains('think')) {
-      r = await _post(model, body(thinking: false));
-    }
-    // النموذج انشال، أو مو متاح للمفتاح، أو مزحوم (503/429 حتى بعد الإعادة): الي بعده بالقائمة
-    final busy = r.statusCode == 429 || r.statusCode == 503 || r.statusCode == 500 || r.statusCode == 504;
-    if (r.statusCode == 404 || (r.statusCode == 400 && r.body.contains('model')) || busy) {
-      final tried = model;
-      for (final alt in order.where((m) => m != tried && !_avoided(m) && (_available == null || _available!.contains(m)))) {
-        final r2 = await _post(alt, body(thinking: false));
-        if (r2.statusCode == 200) {
-          r = r2;
-          // المزحوم يرجع للأول بالطلب الجاي؛ المنشال ما يرجعله
-          if (!busy) _model = alt;
-          break;
-        }
-        if (r2.statusCode != 404) r = r2;
-      }
-    }
+    // المتاح بعد الأول بالترتيب (إذا انشال الأول، أو انزحم، أو تأخر)
+    final chain = [model, ...order.where((m) => m != model && !_avoided(m) && (_available == null || _available!.contains(m)))];
+    final r = await _firstAnswer(chain, body);
     if (r.statusCode != 200) {
       final msg = switch (r.statusCode) {
         400 when r.body.contains('API_KEY') => 'مفتاح Gemini غير صالح',
@@ -156,6 +145,80 @@ class GeminiClient {
       throw GroqException(msg, status: r.statusCode);
     }
     return textOf(jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  static bool _busy(int code) => code == 429 || code == 503 || code == 500 || code == 504;
+
+  /// يسأل الأول، وإذا فشل ينتقل للذي بعده فوراً. وإذا تأخر ولم يفشل ([hedgeAfter]) يسأل الذي بعده بالتوازي
+  /// ويأخذ أول جواب: الأول يبقى يعمل وله الأسبقية بالوقت، فلا يعلق المستخدم على خدمة بطيئة.
+  /// إذا لم يصل شيء خلال [totalTimeout] يرجع 504.
+  Future<http.Response> _firstAnswer(List<String> chain, Map<String, dynamic> Function({required bool thinking}) body) {
+    final done = Completer<http.Response>();
+    var next = 0, pending = 0;
+    var firstGone = false; // الأول انشال (مو مزحوم): البديل يصير الأساس
+    http.Response? bad;
+    Object? error;
+    Timer? hedge, limit;
+
+    void finish(http.Response r) {
+      if (!done.isCompleted) done.complete(r);
+    }
+
+    late void Function() start;
+    void settle() {
+      if (done.isCompleted || pending > 0) return;
+      if (error != null) {
+        done.completeError(error!);
+      } else {
+        finish(bad!);
+      }
+    }
+
+    Future<void> run(int i) async {
+      final m = chain[i];
+      try {
+        var r = await _post(m, body(thinking: i == 0));
+        // النموذج ما يقبل درجة التفكير: نعيد بدونها
+        if (i == 0 && r.statusCode == 400 && r.body.toLowerCase().contains('think')) r = await _post(m, body(thinking: false));
+        pending--;
+        if (done.isCompleted) return;
+        if (r.statusCode == 200) {
+          // المزحوم يرجع للأول بالطلب الجاي؛ المنشال ما يرجعله؛ والي سبقه البديل يتجنّبه شوية
+          if (i > 0 && firstGone) _model = m;
+          if (i > 0 && pending > 0) _avoidUntil[chain.first] = DateTime.now().add(avoidSlowFor);
+          return finish(r);
+        }
+        if (i == 0) {
+          bad = r;
+          firstGone = r.statusCode == 404 || (r.statusCode == 400 && r.body.contains('model'));
+          // خطأ من الطلب نفسه (مفتاح، صورة كبيرة): البديل ما يفيد
+          if (!firstGone && !_busy(r.statusCode)) return finish(r);
+        } else if (r.statusCode != 404 || bad == null) {
+          bad = r;
+        }
+        start();
+      } catch (e) {
+        pending--;
+        error = e; // النت انقطع: البديل ما يفيد
+      }
+      settle();
+    }
+
+    start = () {
+      if (done.isCompleted || next >= chain.length) return;
+      final i = next++;
+      pending++;
+      hedge?.cancel();
+      if (next < chain.length) hedge = Timer(i == 0 ? hedgeAfter : hedgeAfter ~/ 2, start);
+      unawaited(run(i));
+    };
+
+    limit = Timer(totalTimeout, () => finish(http.Response('timeout', 504)));
+    start();
+    return done.future.whenComplete(() {
+      hedge?.cancel();
+      limit?.cancel();
+    });
   }
 
   /// نص الجواب من رد Gemini (بدون أجزاء التفكير). إذا انحجب الرد أو فارغ: خطأ.

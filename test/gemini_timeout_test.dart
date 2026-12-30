@@ -61,6 +61,45 @@ void main() {
     expect(calls, {'a': 1, 'b': 1, 'c': 1});
   });
 
+  test('الأول متأخر (ولم يفشل): البديل يُسأل بالتوازي بعد مدة قصيرة وأول جواب يُؤخذ', () async {
+    GeminiClient.requestTimeout = const Duration(seconds: 10);
+    GeminiClient.hedgeAfter = const Duration(milliseconds: 150);
+    addTearDown(() => GeminiClient.hedgeAfter = const Duration(seconds: 60));
+    final calls = <String, int>{};
+    final g = GeminiClient(apiKey: 'k', client: mock({'a'}, calls), models: const ['a', 'b', 'c']);
+    final sw = Stopwatch()..start();
+    expect(await g.ask('سؤال'), 'جواب من b');
+    expect(sw.elapsed, lessThan(const Duration(milliseconds: 1500)), reason: 'لا ينتظر البطيء');
+    expect(calls, {'a': 1, 'b': 1});
+    expect(await g.ask('سؤال ثاني'), 'جواب من b');
+    expect(calls, {'a': 1, 'b': 2}, reason: 'الذي سبقه البديل يُتجنّب');
+  });
+
+  test('الأول أبطأ قليلاً من البديل لكنه يسبقه: جوابه هو المأخوذ، ولا يُتجنّب', () async {
+    GeminiClient.requestTimeout = const Duration(seconds: 10);
+    GeminiClient.hedgeAfter = const Duration(milliseconds: 1500);
+    addTearDown(() => GeminiClient.hedgeAfter = const Duration(seconds: 60));
+    final calls = <String, int>{};
+    final g = GeminiClient(apiKey: 'k', client: mock({'a', 'b', 'c'}, calls), models: const ['a', 'b', 'c']);
+    expect(await g.ask('سؤال'), 'جواب من a');
+    expect(calls, {'a': 1, 'b': 1});
+  });
+
+  test('الخدمة كلها متأخرة: تتوقف عند الحد الكلي حتى ينتقل البرنامج إلى Groq', () async {
+    GeminiClient.requestTimeout = const Duration(seconds: 10);
+    GeminiClient.hedgeAfter = const Duration(milliseconds: 100);
+    GeminiClient.totalTimeout = const Duration(milliseconds: 500);
+    addTearDown(() {
+      GeminiClient.hedgeAfter = const Duration(seconds: 60);
+      GeminiClient.totalTimeout = const Duration(seconds: 180);
+    });
+    final calls = <String, int>{};
+    final g = GeminiClient(apiKey: 'k', client: mock({'a', 'b', 'c'}, calls), models: const ['a', 'b', 'c']);
+    final sw = Stopwatch()..start();
+    await expectLater(g.ask('سؤال'), throwsA(isA<GroqException>().having((e) => e.status, 'status', 504)));
+    expect(sw.elapsed, lessThan(const Duration(milliseconds: 1500)));
+  });
+
   test('بعد مدة التجنّب البطيء يرجع الأول', () async {
     GeminiClient.avoidSlowFor = const Duration(milliseconds: 100);
     addTearDown(() => GeminiClient.avoidSlowFor = const Duration(minutes: 10));
