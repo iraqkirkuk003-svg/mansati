@@ -132,7 +132,9 @@ void main() {
       r.add(ECell([EPara.empty()]));
     }
     t.rows[0][2].shade = 'FFC000';
-    t.dirty = true;
+    t
+      ..structural = true
+      ..dirty = true;
     final nt = ETable([
       for (var r = 0; r < 3; r++) [for (var c = 0; c < 4; c++) ECell([EPara([RSeg('خ$r$c', const RStyle())], const PStyle(rtl: true))..dirty = true], shade: r == 0 ? 'D9E2F3' : null)],
     ])

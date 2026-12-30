@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:xml/xml.dart' show XmlElement;
+
 import '../../core/word/docx_model.dart';
+import '../../core/word/docx_pkg.dart' show elems;
 
 /// علامة مخفية أول كل فقرة: حذفها (مسح للخلف من أول الفقرة) يعني دمج الفقرة بالي قبلها،
 /// وهذا يشتغل حتى بلوحة مفاتيح الهاتف التي لا ترسل زر المسح عند أول السطر.
@@ -13,29 +16,78 @@ String colorHex(Color c) => (c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(
 /// مقاس العرض: حجم الخط بالنقاط ← بكسل الشاشة.
 const ptScale = 1.33;
 
-TextStyle runTextStyle(RStyle s, PStyle p, TextStyle base) {
-  final def = builtinStyles.where((x) => x.$1 == p.styleId).firstOrNull;
-  final size = s.size ?? (def != null && def.$1 != null ? def.$3 : null);
+/// شكل جزء فوق شكل نمط فقرته [look].
+TextStyle runTextStyle(RStyle s, RStyle look, TextStyle base) {
+  final size = s.size ?? look.size;
+  final color = s.color ?? look.color;
+  final hi = s.highlight ?? look.highlight;
   return base.copyWith(
-    fontWeight: s.bold || (def?.$4 ?? false) ? FontWeight.w700 : null,
-    fontStyle: s.italic || p.styleId == 'Quote' ? FontStyle.italic : null,
-    decoration: TextDecoration.combine([if (s.underline) TextDecoration.underline, if (s.strike) TextDecoration.lineThrough]),
-    color: s.color == null ? (def != null && def.$1 != null && p.styleId != 'Quote' ? const Color(0xFF1F3864) : null) : hexColor(s.color!),
-    backgroundColor: s.highlight == null ? null : hexColor(s.highlight!),
-    fontFamily: s.font,
+    fontWeight: s.bold || look.bold ? FontWeight.w700 : null,
+    fontStyle: s.italic || look.italic ? FontStyle.italic : null,
+    decoration: TextDecoration.combine([if (s.underline || look.underline) TextDecoration.underline, if (s.strike || look.strike) TextDecoration.lineThrough]),
+    color: color == null ? null : hexColor(color),
+    backgroundColor: hi == null ? null : hexColor(hi),
+    fontFamily: s.font ?? look.font,
+    fontFamilyFallback: const ['NotoNaskh'],
     fontSize: size == null ? null : size * ptScale,
   );
 }
 
+/// أجزاء الفقرة للعرض (للكتابة وللعرض الثابت): النص بتنسيقه، والصور والحقول والأشكال كما هي بمكانها.
+List<InlineSpan> paraSpans(EPara p, WordDoc doc, TextStyle base) {
+  final look = doc.styleLook(p.p.styleId);
+  return [
+    for (final s in p.segs)
+      if (s.obj != null)
+        WidgetSpan(alignment: PlaceholderAlignment.middle, child: _ObjView(doc: doc, obj: s.obj!, style: runTextStyle(s.style, look, base)))
+      else if (s.text.isNotEmpty)
+        TextSpan(text: s.text, style: runTextStyle(s.style, look, base)),
+  ];
+}
+
+class _ObjView extends StatelessWidget {
+  const _ObjView({required this.doc, required this.obj, required this.style});
+  final WordDoc doc;
+  final XmlElement obj;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final im = doc.imageOf(obj);
+    final label = im == null ? WordDoc.objLabel(obj) : '';
+    if (im != null) {
+      final w = (im.$2 * 37.8).clamp(8.0, 2000.0);
+      return Image.memory(
+        im.$1,
+        width: w,
+        gaplessPlayback: true,
+        cacheWidth: (w * MediaQuery.devicePixelRatioOf(context)).round(),
+        errorBuilder: (_, __, ___) => const Icon(Icons.image_outlined, color: Colors.black54),
+      );
+    }
+    if (label.isEmpty) return const SizedBox(width: 1);
+    final box = label.contains('\n') || elems(obj, 'txbxContent').isNotEmpty;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: box ? 8 : 2, vertical: box ? 6 : 0),
+      decoration: BoxDecoration(color: const Color(0x14000000), borderRadius: BorderRadius.circular(3), border: box ? Border.all(color: Colors.black38) : null),
+      child: Text(label, style: style),
+    );
+  }
+}
+
 /// متحكم نص فقرة منسّقة: يعرض كل جزء بتنسيقه، ويحدّث أجزاء الفقرة مع كل كتابة.
 class RichParaController extends TextEditingController {
-  RichParaController(this.para, {required this.onEnter, required this.onJoinPrev, required this.onEdited, this.onSelect}) : super(text: sentinel + para.text) {
+  RichParaController(this.para, {required this.doc, required this.onBefore, required this.onEnter, required this.onJoinPrev, required this.onEdited, this.onSelect}) : super(text: sentinel + para.text) {
     _last = text;
     addListener(_changed);
   }
 
   EPara para;
-  final void Function(RichParaController c, int offset) onEnter;
+  final WordDoc doc;
+
+  /// قبل أن يتغير النص (لحفظ خطوة التراجع بالحالة السابقة).
+  final void Function(RichParaController c) onBefore;
+  final void Function(RichParaController c, List<int> cuts) onEnter;
   final void Function(RichParaController c) onJoinPrev;
   final void Function(RichParaController c) onEdited;
   final void Function(RichParaController c)? onSelect;
@@ -101,16 +153,23 @@ class RichParaController extends TextEditingController {
     final nl = clean.indexOf('\n');
     if (nl >= 0) {
       // Enter: فقرة جديدة (ما قبل السطر يبقى، والباقي ينقل)
-      final beforeText = clean.replaceFirst('\n', '');
+      // مواضع القطع بعد حذف علامات السطر (اللصق بعدة أسطر = عدة فقرات)
+      final cuts = <int>[];
+      for (var i = nl; i >= 0; i = clean.indexOf('\n', i + 1)) {
+        cuts.add(i - cuts.length);
+      }
+      final beforeText = clean.replaceAll('\n', '');
+      onBefore(this);
       applyTextChange(para, para.text, beforeText, typing: typing);
       typing = null;
       _muted = true;
       value = TextEditingValue(text: sentinel + para.text, selection: TextSelection.collapsed(offset: nl + 1));
       _last = text;
       _muted = false;
-      onEnter(this, nl);
+      onEnter(this, cuts);
       return;
     }
+    onBefore(this);
     applyTextChange(para, para.text, clean, typing: typing);
     if (!now.startsWith(sentinel)) {
       _muted = true;
@@ -125,18 +184,9 @@ class RichParaController extends TextEditingController {
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final base = style ?? const TextStyle();
-    final children = <InlineSpan>[TextSpan(text: sentinel, style: base)];
-    for (final s in para.segs) {
-      if (s.obj != null) {
-        children.add(TextSpan(text: s.text, style: base.copyWith(backgroundColor: const Color(0x334A90E2), color: const Color(0xFF4A90E2))));
-      } else if (s.text.isNotEmpty) {
-        children.add(TextSpan(text: s.text, style: runTextStyle(s.style, para.p, base)));
-      }
-    }
-    // النص المعروض لازم يطابق نص الحقل (أثناء الكتابة قبل التحديث)
-    final shown = children.map((c) => (c as TextSpan).text ?? '').join();
-    if (shown != text) return TextSpan(text: text, style: runTextStyle(styleAt(para, para.text.length), para.p, base));
-    return TextSpan(style: base, children: children);
+    // النص المعروض لازم يطابق نص الحقل
+    if (sentinel + para.text != text) return TextSpan(text: text, style: base);
+    return TextSpan(style: base, children: [const TextSpan(text: sentinel), ...paraSpans(para, doc, base)]);
   }
 
   @override

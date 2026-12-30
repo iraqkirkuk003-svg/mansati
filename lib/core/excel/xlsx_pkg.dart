@@ -120,6 +120,12 @@ class XlsxPkg {
         for (final si in d.rootElement.childElements.where((e) => e.localName == 'si'))
           si.descendants.whereType<XmlElement>().where((e) => e.localName == 't' && !e.ancestors.whereType<XmlElement>().any((a) => a.localName == 'rPh')).map((e) => e.innerText).join(),
       ];
+      var k = 0;
+      for (final si in d.rootElement.childElements.where((e) => e.localName == 'si')) {
+        final x = _richXml(si);
+        if (x != null) sharedRich[k] = x;
+        k++;
+      }
     }
   }
 
@@ -161,6 +167,17 @@ class XlsxPkg {
   }
 
   List<String> get sharedStrings => _shared;
+
+  /// النصوص المشتركة المنسّقة الأجزاء: رقمها ← XML.
+  final sharedRich = <int, String>{};
+}
+
+/// أجزاء نص منسّق (r) كـ XML، أو null إذا النص عادي.
+String? _richXml(XmlElement? si) {
+  if (si == null) return null;
+  final rs = si.childElements.where((e) => e.localName == 'r').toList();
+  if (rs.isEmpty || rs.any((e) => e.name.prefix != null)) return null;
+  return rs.map((e) => e.toXmlString()).join();
 }
 
 class XSheetRef {
@@ -173,13 +190,19 @@ enum XKind { num, str, bool, err, empty }
 
 /// خلية: نوعها ونصها (الرقم كنص كما هو مخزن) ومعادلتها (بدون =) ورقم تنسيقها.
 class XCell {
-  XCell(this.kind, this.text, {this.formula, this.style});
+  XCell(this.kind, this.text, {this.formula, this.style, this.rich, this.array});
   XKind kind;
   String text;
   String? formula;
   int? style;
 
-  XCell copy() => XCell(kind, text, formula: formula, style: style);
+  /// نص منسّق الأجزاء (كلمة عريضة داخل الخلية…): XML الأصلي ونصه. يُكتب كما هو ما دام النص لم يتغير.
+  final (String, String)? rich;
+
+  /// معادلة صفيف: المعادلة الأصلية وامتدادها (صفوف، أعمدة). تبقى صفيفاً ما دامت لم تُحذف.
+  final (int, int)? array;
+
+  XCell copy() => XCell(kind, text, formula: formula, style: style, rich: rich, array: array);
   num? get number => kind == XKind.num ? num.tryParse(text) : null;
   bool get isBlank => kind == XKind.empty || (kind == XKind.str && text.trim().isEmpty && formula == null);
 
@@ -266,10 +289,13 @@ class XSheet {
         switch (t) {
           case 's':
             final k = int.tryParse(v ?? '');
-            cell = XCell(XKind.str, k != null && k < pkg.sharedStrings.length ? pkg.sharedStrings[k] : '', style: s);
+            final ok = k != null && k < pkg.sharedStrings.length;
+            final rx = ok ? pkg.sharedRich[k] : null;
+            cell = XCell(XKind.str, ok ? pkg.sharedStrings[k] : '', style: s, rich: rx == null ? null : (rx, pkg.sharedStrings[k]));
           case 'inlineStr':
             final txt = c.descendants.whereType<XmlElement>().where((e) => e.localName == 't' && !e.ancestors.whereType<XmlElement>().any((a) => a.localName == 'rPh')).map((e) => e.innerText).join();
-            cell = XCell(XKind.str, txt, style: s);
+            final rx = _richXml(c.childElements.where((e) => e.localName == 'is').firstOrNull);
+            cell = XCell(XKind.str, txt, style: s, rich: rx == null ? null : (rx, txt));
           case 'str':
             cell = XCell(XKind.str, v ?? '', formula: f, style: s);
           case 'b':
@@ -279,7 +305,8 @@ class XSheet {
           default:
             cell = v == null && f == null ? XCell(XKind.empty, '', style: s) : XCell(XKind.num, v ?? '0', formula: f, style: s);
         }
-        cells[col] = cell;
+        final ar = fEl != null && f != null && fEl.getAttribute('t') == 'array' ? parseRange(fEl.getAttribute('ref') ?? '') : null;
+        cells[col] = ar == null ? cell : XCell(cell.kind, cell.text, formula: f, style: s, array: (ar.$3 - ar.$1 + 1, ar.$4 - ar.$2 + 1));
       }
       final attrs = [for (final a in r.attributes) if (a.name.local != 'r' && a.name.local != 'spans') a.copy()];
       rows[rn] = XRow(attrs, cells);
@@ -305,12 +332,17 @@ class XSheet {
         final x = row.cells[c]!;
         final ref = '${colLetters(c)}${rn + 1}';
         final s = x.style == null || x.style == 0 ? '' : ' s="${x.style}"';
-        final f = x.formula == null ? '' : '<f>${_esc(x.formula!)}</f>';
+        final f = x.formula == null
+            ? ''
+            : (x.array == null
+                ? '<f>${_esc(x.formula!)}</f>'
+                : '<f t="array" ref="${rangeRef(rn, c, rn + x.array!.$1 - 1, c + x.array!.$2 - 1)}">${_esc(x.formula!)}</f>');
         switch (x.kind) {
           case XKind.empty:
             out.write('<c r="$ref"$s/>');
           case XKind.num:
-            out.write('<c r="$ref"$s>$f<v>${_esc(x.text)}</v></c>');
+            // معادلة لم تُحسب بعد: بلا قيمة (يحسبها إكسل عند الفتح)
+            out.write(x.text.isEmpty ? '<c r="$ref"$s>$f</c>' : '<c r="$ref"$s>$f<v>${_esc(x.text)}</v></c>');
           case XKind.bool:
             out.write('<c r="$ref"$s t="b">$f<v>${x.text}</v></c>');
           case XKind.err:
@@ -318,7 +350,9 @@ class XSheet {
           case XKind.str:
             out.write(x.formula != null
                 ? '<c r="$ref"$s t="str">$f<v>${_esc(x.text)}</v></c>'
-                : '<c r="$ref"$s t="inlineStr"><is><t xml:space="preserve">${_esc(x.text)}</t></is></c>');
+                : (x.rich != null && x.rich!.$2 == x.text
+                    ? '<c r="$ref"$s t="inlineStr"><is>${x.rich!.$1}</is></c>'
+                    : '<c r="$ref"$s t="inlineStr"><is><t xml:space="preserve">${_esc(x.text)}</t></is></c>'));
         }
       }
       out.write('</row>');

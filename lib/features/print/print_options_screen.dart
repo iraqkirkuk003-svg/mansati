@@ -37,12 +37,12 @@ Future<void> printFile(BuildContext context, StoredFile f, {int? current, String
   }
 }
 
-Future<void> printBytes(BuildContext context, Uint8List bytes, FileKind kind, String name, {int? current, String? selection, int? sheet}) {
+Future<void> printBytes(BuildContext context, Uint8List bytes, FileKind kind, String name, {int? current, String? selection, int? sheet, String? cells}) {
   if (kind == FileKind.video || kind == FileKind.audio) throw 'ملفات الفيديو والصوت لا تُطبع';
   if (kind == FileKind.legacyOffice || kind == FileKind.unknown) throw 'لا يمكن طباعة هذا النوع (احفظه بصيغة حديثة أو PDF)';
   return Navigator.push(
     context,
-    MaterialPageRoute(builder: (_) => PrintOptionsScreen(bytes: bytes, kind: kind, name: name, current: current, selection: selection, sheet: sheet)),
+    MaterialPageRoute(builder: (_) => PrintOptionsScreen(bytes: bytes, kind: kind, name: name, current: current, selection: selection, sheet: sheet, cells: cells)),
   );
 }
 
@@ -51,13 +51,16 @@ Future<void> printPdfBytes(Uint8List pdf, String name) => Printing.layoutPdf(onL
 enum PrintPages { current, all, pick, range }
 
 class PrintOptionsScreen extends StatefulWidget {
-  const PrintOptionsScreen({super.key, required this.bytes, required this.kind, required this.name, this.current, this.selection, this.sheet});
+  const PrintOptionsScreen({super.key, required this.bytes, required this.kind, required this.name, this.current, this.selection, this.sheet, this.cells});
   final Uint8List bytes;
   final FileKind kind;
   final String name;
   final int? current;
   final String? selection;
   final int? sheet;
+
+  /// نطاق خلايا محدد مسبقاً (من محرر إكسل).
+  final String? cells;
 
   @override
   State<PrintOptionsScreen> createState() => _PrintOptionsScreenState();
@@ -66,7 +69,7 @@ class PrintOptionsScreen extends StatefulWidget {
 class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   XlsxWorkbook? _wb;
   final _sheets = <int>{};
-  final _cellRange = TextEditingController();
+  late final _cellRange = TextEditingController(text: widget.cells ?? '');
   late bool _onlySelection = (widget.selection ?? '').trim().isNotEmpty;
 
   Uint8List? _pdf;
