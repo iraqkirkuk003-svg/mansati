@@ -318,12 +318,17 @@ class _SideRail extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
             child: Tooltip(
-              message: 'NEXA نيكسا • الإصدار $appVersion',
-              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/brand/icon.png', width: 42, height: 42)),
+              message: 'NEXA نيكسا',
+              child: Column(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/brand/icon.png', width: 42, height: 42)),
+                const SizedBox(height: 4),
+                Text('الإصدار $appVersion', maxLines: 2, textAlign: TextAlign.center, style: TextStyle(fontSize: 9.5, height: 1.25, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+              ]),
             ),
           ),
           Expanded(
             child: SingleChildScrollView(
+              primary: false,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (var i = 0; i < sectionGroups.length; i++)

@@ -143,7 +143,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         // الورقة الأولى ممكن تبقى نازلة لتحت بعد فتح أقسامها: نرجع لفوك لحد ما يبين شريط البحث
         final hero = find.byKey(const Key('hero_search'));
-        final up = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+        final up = find.descendant(of: find.byType(PageView), matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)).hitTestable();
         for (var k = 0; k < 40 && hero.hitTestable().evaluate().isEmpty && up.evaluate().isNotEmpty; k++) {
           await tester.drag(up.first, const Offset(0, 300));
           await tester.pump(const Duration(milliseconds: 100));
