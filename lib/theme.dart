@@ -6,7 +6,9 @@ const brandViolet = Color(0xFF8B5CF6); // بنفسجي
 const brandCyan = Color(0xFF22B5E8); // لمسة سماوية
 
 /// تدرّج الواجهة (اللوحة العلوية وغيرها).
-List<Color> brandGradient(bool dark, {bool warm = false}) => dark
+List<Color> brandGradient(bool dark, {bool warm = false, bool gold = false}) => gold
+    ? const [Color(0xFF1F2024), Color(0xFF4A3B17)]
+    : dark
     ? const [Color(0xFF3730A3), Color(0xFF6D28D9)]
     : warm
         ? const [Color(0xFF7A5518), Color(0xFFB0843A)]
@@ -21,13 +23,63 @@ const _warmBg = Color(0xFFFAF4E8);
 /// خط الواجهة بكل التطبيق.
 const uiFont = 'IBMPlexArabic';
 
+/// شكل «فحمي وذهبي» (اختيار عباس 30 ديسمبر 2026): ليلي فحمي بلمسات ذهبية، ونهاري رمادي فاتح
+/// بشريط علوي فحمي وأزرار فحمية بكتابة ذهبية. التباين متفحوص (٤.٥:١ وأكثر).
+const goldAccent = Color(0xFFE8B547);
+const _goldDeep = Color(0xFF8A5E0B);
+const _charcoal = Color(0xFF1C1D21);
+
+ColorScheme _goldScheme(bool dark) => dark
+    ? ColorScheme.fromSeed(seedColor: goldAccent, brightness: Brightness.dark).copyWith(
+        primary: goldAccent,
+        onPrimary: const Color(0xFF241A02),
+        primaryContainer: const Color(0xFF3A2F12),
+        onPrimaryContainer: const Color(0xFFFFE3A1),
+        secondary: const Color(0xFFD6B36A),
+        tertiary: const Color(0xFF9DB8D6),
+        surface: const Color(0xFF121316),
+        onSurface: const Color(0xFFF2F2F3),
+        onSurfaceVariant: const Color(0xFFB9BAC0),
+        surfaceContainerLowest: const Color(0xFF0B0C0E),
+        surfaceContainerLow: const Color(0xFF17181C),
+        surfaceContainer: const Color(0xFF1D1F23),
+        surfaceContainerHigh: const Color(0xFF26282D),
+        surfaceContainerHighest: const Color(0xFF303237),
+        outline: const Color(0xFF7D6A42),
+        outlineVariant: const Color(0xFF3B3D43),
+        inverseSurface: const Color(0xFFEDEDEF),
+        onInverseSurface: const Color(0xFF1C1D21),
+        inversePrimary: _goldDeep,
+      )
+    : ColorScheme.fromSeed(seedColor: goldAccent, brightness: Brightness.light).copyWith(
+        primary: _goldDeep,
+        onPrimary: Colors.white,
+        primaryContainer: const Color(0xFFF3E2B6),
+        onPrimaryContainer: const Color(0xFF3A2804),
+        secondary: const Color(0xFF6B5A33),
+        tertiary: const Color(0xFF2F5878),
+        surface: const Color(0xFFE6E7EA),
+        onSurface: const Color(0xFF17181B),
+        onSurfaceVariant: const Color(0xFF4A4C52),
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: const Color(0xFFF4F4F6),
+        surfaceContainer: const Color(0xFFF7F7F8),
+        surfaceContainerHigh: const Color(0xFFECEDEF),
+        surfaceContainerHighest: const Color(0xFFDFE0E4),
+        outline: const Color(0xFF8C7A52),
+        outlineVariant: const Color(0xFFC9CBD1),
+        inverseSurface: _charcoal,
+        onInverseSurface: const Color(0xFFF2F2F3),
+        inversePrimary: goldAccent,
+      );
+
 const _darkBg = Color(0xFF0B0F1E); // كحلي عميق
 const _darkCard = Color(0xFF141A2E);
 const _lightBg = Color(0xFFF5F6FB);
 
-ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
+ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = false}) {
   final dark = brightness == Brightness.dark;
-  final w = warm && !dark;
+  final w = warm && !dark && !gold;
   final indigo = ColorScheme.fromSeed(seedColor: brand, brightness: brightness).copyWith(
     // اللون الأساسي للكتابة والأيقونات: فاتح وواضح على الخلفية الغامقة
     primary: dark ? const Color(0xFFA5A3FF) : const Color(0xFF4F46E5),
@@ -44,7 +96,9 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     surfaceContainerHighest: dark ? const Color(0xFF242C46) : const Color(0xFFE5E7F3),
     outlineVariant: dark ? const Color(0xFF2E3654) : const Color(0xFFD9DCEC),
   );
-  final scheme = !w
+  final scheme = gold
+      ? _goldScheme(dark)
+      : !w
       ? indigo
       : ColorScheme.fromSeed(seedColor: warmPrimary, brightness: Brightness.light).copyWith(
           primary: warmPrimary,
@@ -67,7 +121,9 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
           errorContainer: const Color(0xFFF9DAD5),
         );
   // لون التحديد والأزرار المعبّأة والكتابة فوقه بيضة (نيلي، أو بني بالشكل الدافي)
-  final vivid = w ? _warmVivid : const Color(0xFF5850EC);
+  final vivid = gold ? (dark ? goldAccent : _charcoal) : (w ? _warmVivid : const Color(0xFF5850EC));
+  // الكتابة فوق لون التحديد: بالذهبي الليلي غامقة، وبالنهاري ذهبية فوق الفحمي، وبالباقي بيضاء
+  final onVivid = gold ? (dark ? const Color(0xFF241A02) : goldAccent) : Colors.white;
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -79,7 +135,9 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
   final radius = BorderRadius.circular(16);
   final border = BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.35 : 0.6));
   final selectedLabel = WidgetStateColor.resolveWith(
-      (s) => s.contains(WidgetState.selected) ? Colors.white : scheme.onSurface);
+      (s) => s.contains(WidgetState.selected) ? onVivid : scheme.onSurface);
+  // النهاري الذهبي: شريط علوي فحمي بكتابة بيضاء وأيقونات ذهبية (مثل التصميم المختار)
+  final goldBar = gold && !dark;
 
   return base.copyWith(
     scaffoldBackgroundColor: scheme.surface,
@@ -91,7 +149,11 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     ),
     appBarTheme: AppBarTheme(
       centerTitle: true,
-      backgroundColor: scheme.surface,
+      backgroundColor: goldBar ? _charcoal : scheme.surface,
+      foregroundColor: goldBar ? Colors.white : null,
+      iconTheme: goldBar ? const IconThemeData(color: goldAccent) : null,
+      actionsIconTheme: goldBar ? const IconThemeData(color: goldAccent) : null,
+      shape: gold ? const Border(bottom: BorderSide(color: goldAccent, width: 1.2)) : null,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
@@ -99,18 +161,18 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
         fontFamily: uiFont,
         fontWeight: FontWeight.w800,
         fontSize: 20,
-        color: scheme.onSurface,
+        color: goldBar ? Colors.white : scheme.onSurface,
       ),
     ),
     // الخيارات المختارة تبين بوضوح (لون أساسي + علامة ✓ + كتابة غامقة فوق الفاتح والعكس)
     chipTheme: base.chipTheme.copyWith(
       selectedColor: vivid,
-      checkmarkColor: Colors.white,
+      checkmarkColor: onVivid,
       showCheckmark: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       side: border,
       labelStyle: TextStyle(fontFamily: uiFont, color: selectedLabel, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      secondaryLabelStyle: TextStyle(color: onVivid, fontWeight: FontWeight.w700),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
@@ -122,7 +184,8 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: vivid,
-        foregroundColor: Colors.white,
+        foregroundColor: onVivid,
+        side: gold && !dark ? const BorderSide(color: goldAccent, width: 1.4) : null,
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: radius),
@@ -147,7 +210,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
         selectedBackgroundColor: vivid,
-        selectedForegroundColor: Colors.white,
+        selectedForegroundColor: onVivid,
         side: BorderSide(color: scheme.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w600),
@@ -200,12 +263,12 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false}) {
     ),
     switchTheme: SwitchThemeData(
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? vivid : null),
-      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : null),
+      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? onVivid : null),
     ),
     radioTheme: RadioThemeData(
       fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : null),
     ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: vivid, foregroundColor: Colors.white),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: vivid, foregroundColor: onVivid),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: scheme.primary,
       linearTrackColor: scheme.primary.withValues(alpha: 0.15),

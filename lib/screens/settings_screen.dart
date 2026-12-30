@@ -424,6 +424,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ('dark', 'ليلي', Icons.dark_mode_rounded),
                 ('light', 'نيلي فاتح', Icons.light_mode_rounded),
                 ('khaki', 'خاكي (بيج وبني)', Icons.palette_rounded),
+                ('gold', 'فحمي وذهبي ليلي', Icons.nightlight_round),
+                ('goldLight', 'فحمي وذهبي نهاري', Icons.wb_sunny_rounded),
               ])
                 ChoiceChip(
                   key: Key('appearance_$v'),

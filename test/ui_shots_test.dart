@@ -46,7 +46,7 @@ File _page(Directory dir, String t) {
   return File('${dir.path}/page_$t.jpg')..writeAsBytesSync(Uint8List.fromList(img.encodeJpg(im)));
 }
 
-const _themes = [('dark', Brightness.dark, false), ('light', Brightness.light, false), ('khaki', Brightness.light, true)];
+const _themes = [('dark', Brightness.dark, false, false), ('light', Brightness.light, false, false), ('khaki', Brightness.light, true, false), ('gold', Brightness.dark, false, true), ('goldLight', Brightness.light, false, true)];
 
 void main() {
   late Directory tmp;
@@ -96,7 +96,7 @@ void main() {
     final rep = runCheck([ref], [target]);
 
     final prefs = await SharedPreferences.getInstance();
-    for (final (tag, b, warm) in _themes) {
+    for (final (tag, b, warm, gold) in _themes) {
       Future<void> page(String name, Widget w) async {
         where = '$tag / $name';
         await tester.pumpWidget(RepaintBoundary(
@@ -105,7 +105,7 @@ void main() {
             state: AppState(prefs),
             child: MaterialApp(
               debugShowCheckedModeBanner: false,
-              theme: buildTheme(b, warm: warm),
+              theme: buildTheme(b, warm: warm, gold: gold),
               locale: const Locale('ar'),
               builder: (c, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
               home: w,

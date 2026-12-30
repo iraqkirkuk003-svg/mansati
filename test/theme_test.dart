@@ -62,4 +62,33 @@ void main() {
     expect(buildTheme(Brightness.dark, warm: true).colorScheme.surface, buildTheme(Brightness.dark).colorScheme.surface);
     expect(buildTheme(Brightness.light).colorScheme.surface, isNot(s.surface));
   });
+
+  test('الفحمي والذهبي (ليلي ونهاري): الكتابة والأزرار والرسائل تنقرا (تباين ٤.٥ وأكثر)', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final x = lum(a), y = lum(b);
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    for (final b in Brightness.values) {
+      final g = buildTheme(b, gold: true);
+      final s = g.colorScheme;
+      final tag = b.name;
+      expect(ratio(s.onSurface, s.surface), greaterThanOrEqualTo(7), reason: tag);
+      expect(ratio(s.onSurfaceVariant, s.surface), greaterThanOrEqualTo(4.5), reason: tag);
+      expect(ratio(s.onSurface, s.surfaceContainer), greaterThanOrEqualTo(7), reason: '$tag البطاقات');
+      expect(ratio(s.primary, s.surface), greaterThanOrEqualTo(3), reason: '$tag الأيقونات');
+      expect(ratio(s.onPrimary, s.primary), greaterThanOrEqualTo(4.5), reason: tag);
+      final btn = g.filledButtonTheme.style!;
+      expect(ratio(btn.foregroundColor!.resolve({})!, btn.backgroundColor!.resolve({})!), greaterThanOrEqualTo(4.5), reason: '$tag الأزرار');
+      expect(ratio(s.onInverseSurface, s.inverseSurface), greaterThanOrEqualTo(4.5), reason: '$tag الرسائل');
+      expect(ratio(s.error, s.surface), greaterThanOrEqualTo(3), reason: tag);
+    }
+    final light = buildTheme(Brightness.light, gold: true);
+    expect(light.appBarTheme.backgroundColor, isNot(light.colorScheme.surface), reason: 'الشريط العلوي فحمي بالنهاري');
+  });
 }

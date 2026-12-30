@@ -17,6 +17,7 @@ class AppState extends ChangeNotifier {
   AppState(this._prefs) {
     _themeMode = ThemeMode.values[_prefs.getInt(_kTheme) ?? ThemeMode.system.index];
     _warm = _prefs.getBool(_kWarm) ?? false;
+    _gold = _prefs.getBool(_kGold) ?? false;
     _pinHash = _prefs.getString(_kPin);
     _biometricEnabled = _prefs.getBool(_kBio) ?? false;
     _onboarded = _prefs.getBool(_kOnboarded) ?? false;
@@ -24,6 +25,7 @@ class AppState extends ChangeNotifier {
 
   static const _kTheme = 'theme_mode';
   static const _kWarm = 'theme_warm';
+  static const _kGold = 'theme_gold';
   static const _kPin = 'pin_hash';
   static const _kBio = 'biometric_enabled';
   static const _kOnboarded = 'onboarded';
@@ -33,6 +35,7 @@ class AppState extends ChangeNotifier {
 
   late ThemeMode _themeMode;
   late bool _warm;
+  late bool _gold;
   String? _pinHash;
   late bool _biometricEnabled;
   late bool _onboarded;
@@ -122,15 +125,24 @@ class AppState extends ChangeNotifier {
   }
 
   /// الشكل الخاكي (بيج وبني) للوضع الفاتح.
-  bool get warmTheme => _warm;
+  bool get warmTheme => _warm && !_gold;
 
-  /// الألوان الثلاثة: 'dark' ليلي، 'light' الحالي، 'khaki' خاكي.
-  String get appearance => _themeMode == ThemeMode.dark ? 'dark' : (_warm ? 'khaki' : 'light');
+  /// الفحمي والذهبي (ليلي ونهاري).
+  bool get goldTheme => _gold;
+
+  /// الألوان الخمسة: 'dark' ليلي، 'light' نيلي فاتح، 'khaki' خاكي، 'gold' فحمي ليلي، 'goldLight' فحمي نهاري.
+  String get appearance {
+    final dark = _themeMode == ThemeMode.dark;
+    if (_gold) return dark ? 'gold' : 'goldLight';
+    return dark ? 'dark' : (_warm ? 'khaki' : 'light');
+  }
 
   Future<void> setAppearance(String v) async {
     _warm = v == 'khaki';
+    _gold = v == 'gold' || v == 'goldLight';
     await _prefs.setBool(_kWarm, _warm);
-    await setThemeMode(v == 'dark' ? ThemeMode.dark : ThemeMode.light);
+    await _prefs.setBool(_kGold, _gold);
+    await setThemeMode(v == 'dark' || v == 'gold' ? ThemeMode.dark : ThemeMode.light);
   }
 
   static String _hash(String pin) =>
