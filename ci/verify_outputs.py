@@ -459,7 +459,7 @@ for name in ['multi_jard.xlsx', 'multi_mawqi.xlsx', 'multi_wajbat.xlsx']:
     print('checker_multi', name, 'OK' if not bad else 'FAIL', bad)
     ok &= not bad
 # أدوات PDF: الملفات المحمية تنفتح بكلمة المرور ببرنامج مستقل (pypdf) ونصها مطابق للأصل، وبكلمة خاطئة ما تنفتح
-import json as _js, shutil as _sh, subprocess as _sp
+import json as _js, os as _os, shutil as _sh, subprocess as _sp
 import pypdf as _pp
 pt = out / 'pdf_tools'
 if (pt / 'passwords.json').exists():
@@ -493,4 +493,40 @@ if (pt / 'passwords.json').exists():
         good = any('ملاحظة تجريبية' in t for t in texts)
         print('pdf_notes', 'OK' if good else 'FAIL', texts)
         ok &= good
+# أدوات وورد: كل ملف ينفتح بـ python-docx، وأجزاؤه وعلاقاته سليمة، وليبر أوفيس يحوّله PDF
+import zipfile as _zf, tempfile as _tf
+wd = out / 'word'
+if wd.exists():
+    lo = _sh.which('soffice') or _sh.which('libreoffice')
+    for f in sorted(wd.glob('*.docx')):
+        bad = []
+        try:
+            d = docx.Document(str(f))
+            n = len(d.paragraphs)
+            z = _zf.ZipFile(f)
+            names = set(z.namelist())
+            ct = z.read('[Content_Types].xml').decode('utf-8')
+            import re as _re
+            for pn in _re.findall(r'PartName="/([^"]+)"', ct):
+                if pn not in names: bad.append(('override without part', pn))
+            for rel in [x for x in names if x.endswith('.rels')]:
+                base = rel.replace('_rels/', '').rsplit('.rels', 1)[0]
+                bdir = base.rsplit('/', 1)[0] if '/' in base else ''
+                for tgt, mode in _re.findall(r'Target="([^"]+)"(?: TargetMode="([^"]+)")?', z.read(rel).decode('utf-8')):
+                    if mode == 'External': continue
+                    full = tgt[1:] if tgt.startswith('/') else _os.path.normpath(_os.path.join(bdir, tgt)).replace('\\', '/')
+                    if full not in names: bad.append(('missing target', rel, tgt))
+        except Exception as e:  # noqa
+            bad.append(repr(e))
+        if lo and not bad:
+            with _tf.TemporaryDirectory() as td:
+                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
+                pdfs = list(pathlib.Path(td).glob('*.pdf'))
+                if not pdfs: bad.append(('libreoffice', q.stdout[-200:], q.stderr[-200:]))
+                else:
+                    pages = len(_pp.PdfReader(str(pdfs[0])).pages)
+                    if pages < 1: bad.append('no pages')
+                    print('  libreoffice', f.name, pages, 'pages')
+        print('word', f.name, 'OK' if not bad else 'FAIL', bad)
+        ok &= not bad
 sys.exit(0 if ok else 1)

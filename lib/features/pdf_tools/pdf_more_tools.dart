@@ -15,7 +15,7 @@ import '../../core/convert/pdf_tools.dart' show pdfToText;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/pdf/pdf_crypt.dart';
-import '../../core/pdf/pdf_edit.dart' show PdfNote, addPdfNotes, parsePageRange, pdfEmbeddedImages, overlayPages;
+import '../../core/pdf/pdf_edit.dart' show EmbeddedImage, PdfNote, addPdfNotes, parsePageRange, pdfEmbeddedImages, overlayPages;
 import '../../core/pdf/pdf_pages.dart';
 import '../../core/pdf/pdf_stamp.dart';
 import '../../core/tables/docx_builder.dart' show buildDocx;
@@ -31,6 +31,12 @@ import 'package:pdf/widgets.dart' as pw;
 
 /// أدوات PDF الإضافية: الحماية، العلامة المائية، الترقيم، الرأس والتذييل، التوقيع والختم، الملاحظات،
 /// استخراج الصور، الصور JPG/PNG، البحث، القراءة الصوتية، التلخيص، التعرف الضوئي، وتحسين الممسوح.
+
+// العمل الثقيل بعامل منفصل: دوال عامة حتى لا يُنقل معها شيء من الواجهة.
+Future<Uint8List> _encryptIso(Uint8List b, String pass, int perms) => Isolate.run(() => encryptPdf(b, pass, permissions: perms));
+Future<Uint8List> _clearIso(Uint8List b) => Isolate.run(() => whiteToTransparent(b));
+Future<Uint8List> _rawPngIso(EmbeddedImage r) => Isolate.run(() => img.encodePng(rawToImage(r)));
+Future<Uint8List> _encodeIso(img.Image im, bool jpg) => Isolate.run(() => jpg ? img.encodeJpg(im, quality: 90) : img.encodePng(im));
 
 void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
@@ -135,7 +141,7 @@ Future<void> protectPdf(BuildContext context) async {
   final (password, perms) = opts;
   await _each(context, files, 'حماية بكلمة مرور', 'محمي', (b, f, task) async {
     if (isPdfEncrypted(b)) throw PdfCryptError('«${prettyName(f.name)}» محمي مسبقاً: أزل الحماية أولاً');
-    return Isolate.run(() => encryptPdf(b, password, permissions: perms));
+    return _encryptIso(b, password, perms);
   }, changes: ['تشفير AES-256']);
 }
 
@@ -548,7 +554,7 @@ class _StampSheetState extends State<_StampSheet> {
     if (raw == null) return;
     try {
       final clear = _clearWhite;
-      final out = clear ? await Isolate.run(() => whiteToTransparent(raw)) : raw;
+      final out = clear ? await _clearIso(raw) : raw;
       if (mounted) setState(() => _image = out);
     } catch (e) {
       if (mounted) setState(() => _err = 'تعذّرت قراءة الصورة');
@@ -738,7 +744,7 @@ Future<void> extractPdfImages(BuildContext context) async {
       final raws = uniqueImages(await pdfEmbeddedImages(await File(f.path).readAsBytes()));
       for (var k = 0; k < raws.length; k++) {
         final r = raws[k];
-        final png = await Isolate.run(() => img.encodePng(rawToImage(r)));
+        final png = await _rawPngIso(r);
         res.add(('${baseName(f.name)} - صورة ${k + 1} (صفحة ${r.page + 1}).png', png));
       }
     }
@@ -766,7 +772,7 @@ Future<void> pdfToImages(BuildContext context) async {
         task.check();
         task.update(k, pages.length, '${prettyName(f.name)}: صفحة ${showNumber('${pages[k] + 1}')}');
         final im = (await renderPdfPages(bytes, pages: [pages[k]], dpi: dpi)).first;
-        final enc = await Isolate.run(() => jpg ? img.encodeJpg(im, quality: 90) : img.encodePng(im));
+        final enc = await _encodeIso(im, jpg);
         res.add(('${baseName(f.name)} - صفحة ${pages[k] + 1}.${jpg ? 'jpg' : 'png'}', enc));
       }
     }

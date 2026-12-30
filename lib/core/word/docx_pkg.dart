@@ -1,0 +1,276 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:xml/xml.dart';
+
+/// حزمة وورد قابلة للتعديل: الأجزاء (ملفات داخل zip) تُقرأ وتُكتب، والعلاقات وأنواع المحتوى تُحدَّث.
+class DocxPkg {
+  DocxPkg(Uint8List bytes) {
+    final a = ZipDecoder().decodeBytes(bytes);
+    for (final f in a.files) {
+      if (f.isFile) parts[f.name] = f.readBytes() ?? Uint8List(0);
+    }
+    if (!parts.containsKey('word/document.xml')) throw const FormatException('هذا ليس ملف وورد صالحاً (.docx)');
+  }
+
+  final parts = <String, Uint8List>{};
+  final _xml = <String, XmlDocument>{};
+
+  static const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  static const nsR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  static const relImage = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  static const relHeader = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
+  static const relFooter = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
+  static const relNumbering = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
+  static const relStyles = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+
+  bool has(String p) => parts.containsKey(p);
+
+  XmlDocument? xml(String p) {
+    final cached = _xml[p];
+    if (cached != null) return cached;
+    final b = parts[p];
+    if (b == null) return null;
+    var s = utf8.decode(b, allowMalformed: true);
+    if (s.isNotEmpty && s.codeUnitAt(0) == 0xFEFF) s = s.substring(1);
+    return _xml[p] = XmlDocument.parse(s);
+  }
+
+  void setXml(String p, XmlDocument d) => _xml[p] = d;
+
+  XmlDocument get document => xml('word/document.xml')!;
+
+  XmlElement get body => document.rootElement.childElements.firstWhere((e) => e.localName == 'body');
+
+  /// أجزاء النص: المستند والرؤوس والتذييلات والحواشي.
+  List<String> get textParts => [
+        'word/document.xml',
+        for (final p in parts.keys)
+          if (RegExp(r'^word/(header|footer|footnotes|endnotes)\d*\.xml$').hasMatch(p)) p,
+      ];
+
+  static String relsOf(String part) {
+    final i = part.lastIndexOf('/');
+    return i < 0 ? '_rels/$part.rels' : '${part.substring(0, i)}/_rels/${part.substring(i + 1)}.rels';
+  }
+
+  XmlDocument rels(String part) {
+    final p = relsOf(part);
+    final d = xml(p);
+    if (d != null) return d;
+    final n = XmlDocument.parse('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
+    parts[p] = Uint8List(0);
+    return _xml[p] = n;
+  }
+
+  /// العلاقات: id ← (النوع، الهدف، خارجي؟)
+  Map<String, (String, String, bool)> relMap(String part) => {
+        for (final r in rels(part).rootElement.childElements)
+          if (r.getAttribute('Id') != null)
+            r.getAttribute('Id')!: (r.getAttribute('Type') ?? '', r.getAttribute('Target') ?? '', r.getAttribute('TargetMode') == 'External'),
+      };
+
+  String addRel(String part, String type, String target, {bool external = false}) {
+    final root = rels(part).rootElement;
+    final used = {for (final r in root.childElements) r.getAttribute('Id')};
+    var n = used.length + 1;
+    while (used.contains('rIdNx$n')) {
+      n++;
+    }
+    final id = 'rIdNx$n';
+    root.children.add(XmlElement(XmlName('Relationship'), [
+      XmlAttribute(XmlName('Id'), id),
+      XmlAttribute(XmlName('Type'), type),
+      XmlAttribute(XmlName('Target'), target),
+      if (external) XmlAttribute(XmlName('TargetMode'), 'External'),
+    ]));
+    return id;
+  }
+
+  XmlDocument get _types => xml('[Content_Types].xml')!;
+
+  void ensureDefault(String ext, String contentType) {
+    final root = _types.rootElement;
+    final e = ext.toLowerCase();
+    if (root.childElements.any((x) => x.localName == 'Default' && (x.getAttribute('Extension') ?? '').toLowerCase() == e)) return;
+    root.children.insert(0, XmlElement(XmlName('Default'), [XmlAttribute(XmlName('Extension'), e), XmlAttribute(XmlName('ContentType'), contentType)]));
+  }
+
+  void ensureOverride(String partName, String contentType) {
+    final root = _types.rootElement;
+    final pn = partName.startsWith('/') ? partName : '/$partName';
+    if (root.childElements.any((x) => x.localName == 'Override' && x.getAttribute('PartName') == pn)) return;
+    root.children.add(XmlElement(XmlName('Override'), [XmlAttribute(XmlName('PartName'), pn), XmlAttribute(XmlName('ContentType'), contentType)]));
+  }
+
+  void removeOverride(String partName) {
+    final pn = partName.startsWith('/') ? partName : '/$partName';
+    _types.rootElement.children.removeWhere((x) => x is XmlElement && x.localName == 'Override' && x.getAttribute('PartName') == pn);
+  }
+
+  /// اسم جزء غير مستخدم: word/media/image7.png ...
+  String freeName(String dir, String stem, String ext) {
+    var n = 1;
+    while (parts.containsKey('$dir/$stem$n.$ext')) {
+      n++;
+    }
+    return '$dir/$stem$n.$ext';
+  }
+
+  Uint8List save() {
+    for (final e in _xml.entries) {
+      parts[e.key] = Uint8List.fromList(utf8.encode(e.value.toXmlString()));
+    }
+    final a = Archive();
+    // أنواع المحتوى أولاً (بعض البرامج تتوقعه أول ملف)
+    final names = [...parts.keys]..sort((x, y) => x == '[Content_Types].xml' ? -1 : (y == '[Content_Types].xml' ? 1 : 0));
+    for (final n in names) {
+      a.add(ArchiveFile.bytes(n, parts[n]!));
+    }
+    return ZipEncoder().encodeBytes(a);
+  }
+}
+
+// ---------------- أدوات XML ----------------
+
+String wPrefix(XmlElement anyInDoc) {
+  final root = anyInDoc.root is XmlDocument ? (anyInDoc.root as XmlDocument).rootElement : anyInDoc;
+  return root.name.prefix ?? 'w';
+}
+
+XmlName wn(String local, [String prefix = 'w']) => XmlName(local, prefix);
+
+Iterable<XmlElement> elems(XmlNode n, String local) => n.descendants.whereType<XmlElement>().where((e) => e.localName == local);
+
+XmlElement? child(XmlElement e, String local) {
+  for (final c in e.childElements) {
+    if (c.localName == local) return c;
+  }
+  return null;
+}
+
+String? wAttr(XmlElement e, String local) {
+  for (final a in e.attributes) {
+    if (a.name.local == local) return a.value;
+  }
+  return null;
+}
+
+void setWAttr(XmlElement e, String local, String value, [String prefix = 'w']) {
+  for (final a in e.attributes) {
+    if (a.name.local == local) {
+      a.value = value;
+      return;
+    }
+  }
+  e.attributes.add(XmlAttribute(XmlName(local, prefix), value));
+}
+
+/// ترتيب العناصر حسب مخطط وورد (البرنامج يرفض الملف إذا الترتيب غلط).
+const rPrOrder = [
+  'rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow', 'emboss', 'imprint', 'noProof', //
+  'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs', 'highlight', 'u', 'effect', 'bdr', 'shd', //
+  'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath',
+];
+const pPrOrder = [
+  'pStyle', 'keepNext', 'keepLines', 'pageBreakBefore', 'framePr', 'widowControl', 'numPr', 'suppressLineNumbers', 'pBdr', 'shd', 'tabs', //
+  'suppressAutoHyphens', 'kinsoku', 'wordWrap', 'overflowPunct', 'topLinePunct', 'autoSpaceDE', 'autoSpaceDN', 'bidi', 'adjustRightInd', //
+  'snapToGrid', 'spacing', 'ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', //
+  'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange',
+];
+const sectPrOrder = [
+  'headerReference', 'footerReference', 'footnotePr', 'endnotePr', 'type', 'pgSz', 'pgMar', 'paperSrc', 'pgBorders', 'lnNumType', 'pgNumType', //
+  'cols', 'formProt', 'vAlign', 'noEndnote', 'titlePg', 'textDirection', 'bidi', 'rtlGutter', 'docGrid', 'printerSettings', 'sectPrChange',
+];
+
+/// يضع [e] مكان عنصر بنفس الاسم إن وُجد، وإلا بمكانه الصحيح حسب [order].
+XmlElement putOrdered(XmlElement parent, XmlElement e, List<String> order) {
+  final name = e.localName;
+  final old = child(parent, name);
+  if (old != null) {
+    final i = parent.children.indexOf(old);
+    parent.children[i] = e;
+    return e;
+  }
+  final rank = order.indexOf(name);
+  var at = parent.children.length;
+  if (rank >= 0) {
+    for (var i = 0; i < parent.children.length; i++) {
+      final c = parent.children[i];
+      if (c is XmlElement) {
+        final r = order.indexOf(c.localName);
+        if (r > rank) {
+          at = i;
+          break;
+        }
+      }
+    }
+  }
+  parent.children.insert(at, e);
+  return e;
+}
+
+/// خصائص الفقرة أو التشغيل (pPr / rPr)، تُنشأ أول الأب إن لم توجد.
+XmlElement props(XmlElement owner, String local) {
+  final p = wPrefix(owner);
+  final have = child(owner, local);
+  if (have != null) return have;
+  final e = XmlElement(wn(local, p));
+  owner.children.insert(0, e);
+  return e;
+}
+
+XmlElement wEl(String local, String prefix, [Map<String, String> attrs = const {}]) =>
+    XmlElement(wn(local, prefix), [for (final a in attrs.entries) XmlAttribute(wn(a.key, prefix), a.value)]);
+
+/// عناصر XML من نص (مع تعريف البادئات المعتادة).
+List<XmlNode> fragment(String xml) {
+  final d = XmlDocument.parse('<root xmlns:w="${DocxPkg.nsW}" xmlns:r="${DocxPkg.nsR}" '
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">$xml</root>');
+  return [for (final c in d.rootElement.children) c.copy()];
+}
+
+String xmlEsc(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+
+bool isRtlText(String s) {
+  for (final r in s.runes) {
+    if (r >= 0x0590 && r <= 0x08FF) return true;
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return false;
+  }
+  return true;
+}
+
+/// نص فقرة (بدون مربعات النص المتداخلة).
+String paraText(XmlElement p) {
+  final sb = StringBuffer();
+  void walk(XmlElement e) {
+    for (final c in e.childElements) {
+      switch (c.localName) {
+        case 'p' || 'txbxContent' || 'Fallback':
+          continue;
+        case 't':
+          sb.write(c.innerText);
+        case 'tab':
+          sb.write('\t');
+        case 'br' || 'cr':
+          sb.write('\n');
+        case 'delText':
+          break;
+        default:
+          walk(c);
+      }
+    }
+  }
+
+  walk(p);
+  return sb.toString();
+}

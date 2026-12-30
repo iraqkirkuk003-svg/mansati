@@ -81,7 +81,7 @@ jobs:
           echo "== ara via default dir"; sudo apt-get install -y -q tesseract-ocr-ara > /dev/null; tesseract /tmp/g.png stdout -l ara --psm 6 2>&1 | head -2
       - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
         run: |
-          sudo apt-get install -y -qq qpdf >/dev/null || true
+          sudo apt-get install -y -qq qpdf libreoffice-writer-nogui >/dev/null || true
           pip install -q openpyxl python-docx python-pptx xlrd pypdf pdfplumber
           pip install -q -U cryptography pycryptodome
           python3 -c "import cryptography, Crypto; print('crypto', cryptography.__version__, Crypto.__version__)" || true

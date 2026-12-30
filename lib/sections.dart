@@ -55,6 +55,13 @@ const sectionGroups = <SectionGroup>[
       phase: 6,
     ),
     Section(
+      title: 'وورد',
+      subtitle: 'إنشاء، تنسيق، بحث واستبدال، ترقيم، دمج، تقسيم، ضغط الصور، تدقيق، تلخيص، ومقارنة',
+      icon: Icons.description_rounded,
+      color: Color(0xFF2563EB),
+      phase: 9,
+    ),
+    Section(
       title: 'الصور',
       subtitle: 'تحويل، حجم، ضغط، ألوان، خلفية، دمج، علامة مائية، وتعديل',
       icon: Icons.auto_fix_normal_rounded,

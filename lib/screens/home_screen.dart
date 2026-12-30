@@ -17,6 +17,7 @@ import '../features/image_edit/image_edit_screen.dart';
 import '../features/image_tools/image_tools_screen.dart';
 import '../features/audio_tools/audio_tools_screen.dart';
 import '../features/video_tools/video_tools_screen.dart';
+import '../features/word_tools/word_tools_screen.dart';
 import '../features/persons/persons_screen.dart';
 import '../features/ids/ids_screen.dart';
 import '../features/ids/scanner_screen.dart';
@@ -600,6 +601,7 @@ Widget _page(String title) => switch (title) {
       'القارئ' => const ReaderScreen(),
       'المحوّل' => const ConverterScreen(),
       'أدوات PDF' => const PdfToolsScreen(),
+      'وورد' => const WordToolsScreen(),
       'المدقق الذكي' => const CheckerScreen(),
       'المستمسكات' => const IdsScreen(),
       'الماسح' => const ScannerScreen(),

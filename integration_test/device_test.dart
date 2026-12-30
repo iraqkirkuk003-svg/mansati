@@ -30,6 +30,9 @@ import 'package:nexa/core/media/media_runner.dart';
 import 'package:nexa/features/image_tools/watermark.dart';
 import 'package:nexa/features/video_tools/video_tools_screen.dart' show blankOverlay;
 import 'package:nexa/core/pdf/pdf_crypt.dart';
+import 'package:nexa/core/word/word_compare.dart';
+import 'package:nexa/core/word/word_compose.dart';
+import 'package:nexa/core/word/word_tools.dart';
 import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/pdf/pdf_pages.dart';
 import 'package:nexa/core/pdf/pdf_stamp.dart';
@@ -990,5 +993,42 @@ void main() {
     final built = await pagesFromImages([bytes], [(PdfPageFormat.a4.width, PdfPageFormat.a4.height)]);
     expect((await pdfPageSizes(built)).length, 1);
     step('pdf: all tools ok on ${Platform.operatingSystem}');
+  });
+
+  testWidgets('أدوات وورد على الجهاز: إنشاء، استبدال، تنسيق، رأس وتذييل، ضغط، دمج، صفحات، مقارنة', (tester) async {
+    final logo = img.encodePng(img.Image(width: 1800, height: 1200)..clear(img.ColorRgb8(30, 120, 200)));
+    final doc = buildComposedDocx(WDocSpec(blocks: [
+      const WHeading('تقرير المخازن'),
+      const WPara('الرقم 94512 في الصفحة الأولى'),
+      // ignore: prefer_const_constructors
+      WPageBreak(),
+      const WPara('الصفحة الثانية'),
+      WImage(logo),
+      const WTable([
+        ['الاسم', 'العدد'],
+        ['أحمد', '3'],
+      ]),
+    ]));
+    step('word: replace');
+    final (rep, n) = docxFindReplace(doc, '94512', '77');
+    expect(n, 1);
+    expect(docxParaTexts(rep), contains('الرقم 77 في الصفحة الأولى'));
+    step('word: format + page + header');
+    var r = docxApplyFormat(rep, const DocxFormat(font: 'Arial', sizePt: 14));
+    r = docxPageSetup(r, landscape: true);
+    r = docxHeaderFooter(r, const DocxHeaderFooter(footer: 'صفحة {n} من {total}'));
+    step('word: compress');
+    final c = docxCompressImages(r, maxSide: 800);
+    expect(c.images, 1);
+    expect(c.bytes.length, lessThan(r.length));
+    step('word: merge + pages');
+    final m = docxMerge([c.bytes, doc]);
+    expect(docxPageCount(m, PageMode.manual), 4);
+    final p = docxPickPages(m, [1], PageMode.manual);
+    expect(docxParaTexts(p), contains('الصفحة الثانية'));
+    step('word: compare');
+    final cmp = compareParagraphs(docxParaTexts(doc), docxParaTexts(rep));
+    expect(cmp.count(DiffKind.changed), 1);
+    step('word: all tools ok on ${Platform.operatingSystem}');
   });
 }
