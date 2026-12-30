@@ -318,15 +318,17 @@ class AiReaders {
 
   /// المبنية بالتطبيق (المفتاح من سر GitHub). الاختيار بالقياس على كتب تجريبية (24 ديسمبر 2026).
   static AiReaders? builtIn() => GeminiClient.hasBuiltInKey
-      ? AiReaders(GeminiClient(models: firstModels, thinkingLevel: null),
-          second: GeminiClient(models: secondModels, thinkingLevel: null),
-          judge: GeminiClient(models: judgeModels, thinkingLevel: 'minimal'))
+      ? AiReaders(reader(firstModels), second: reader(secondModels), judge: reader(judgeModels, thinking: 'minimal'))
       : null;
+
+  /// قارئ من نماذج [models]: إذا تأخر الأول (زحمة) يُسأل الذي بعده بالتوازي، فتبقى القراءتان ولا يصير الكتاب «مشكوكاً» بلا داعٍ.
+  static GeminiClient reader(List<String> models, {String? thinking, String? apiKey}) =>
+      GeminiClient(apiKey: apiKey, models: models, thinkingLevel: thinking, hedge: Duration(seconds: thinking == null ? 10 : 20));
 
   // بالقياس: 3.5-lite و flash-lite-latest نفس النموذج (نفس الأجوبة)، وقروا رقم خط يد «٨١٢» = 813،
   // و3.1-lite قراه صح؛ فالاثنين المختلفين يكشفون الغلط والحَكَم يحسم (والا يبقى «مشكوك»).
   static const firstModels = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
-  static const secondModels = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+  static const secondModels = ['gemini-3.1-flash-lite', 'gemini-3.8-flash']; // البديل غير نموذج الحَكَم حتى يبقى الحسم مستقلاً
   static const judgeModels = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-flash-latest'];
 }
 

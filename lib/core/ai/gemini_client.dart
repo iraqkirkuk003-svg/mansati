@@ -14,7 +14,7 @@ const _builtInKey = String.fromEnvironment('GEMINI_API_KEY');
 /// اتصال بـ Gemini من Google. بتجربة بودرة الرواتب (18 ديسمبر 2026) قرا كل الخلايا صح،
 /// حتى الأسماء الملفوفة على 3 أسطر الي Groq غلط بيها، فصار هو الأساس لقراءة الصور.
 class GeminiClient {
-  GeminiClient({String? apiKey, http.Client? client, this.thinkingLevel = defaultThinking, List<String>? models})
+  GeminiClient({String? apiKey, http.Client? client, this.thinkingLevel = defaultThinking, List<String>? models, this.hedge})
       : _key = (apiKey == null || apiKey.isEmpty) ? _builtInKey : apiKey,
         _http = client ?? NexaHttpClient(),
         order = models ?? GeminiClient.models;
@@ -22,9 +22,12 @@ class GeminiClient {
   /// قارئ ثاني سريع (نموذج خفيف) للتحقق: إذا اختلف عن القراءة الأولى بخلية، الخلية «مشكوك بيها».
   /// بالتجربة: الخفيف ثانيتين للصورة وأحياناً يغلط باسم، والأساسي أدق بس أبطأ.
   factory GeminiClient.lite({String? apiKey, http.Client? client}) =>
-      GeminiClient(apiKey: apiKey, client: client, thinkingLevel: null, models: liteModels);
+      GeminiClient(apiKey: apiKey, client: client, thinkingLevel: null, models: liteModels, hedge: const Duration(seconds: 20));
 
   final List<String> order;
+
+  /// متى نسأل البديل بالتوازي لهذا القارئ (النماذج الخفيفة ترد بثانيتين، فتأخرها زحمة). null = [hedgeAfter].
+  final Duration? hedge;
 
   final String _key;
   final http.Client _http;
@@ -158,7 +161,8 @@ class GeminiClient {
     var firstGone = false; // الأول انشال (مو مزحوم): البديل يصير الأساس
     http.Response? bad;
     Object? error;
-    Timer? hedge, limit;
+    Timer? timer, limit;
+    final after = hedge ?? hedgeAfter;
 
     void finish(http.Response r) {
       if (!done.isCompleted) done.complete(r);
@@ -208,15 +212,15 @@ class GeminiClient {
       if (done.isCompleted || next >= chain.length) return;
       final i = next++;
       pending++;
-      hedge?.cancel();
-      if (next < chain.length) hedge = Timer(i == 0 ? hedgeAfter : hedgeAfter ~/ 2, start);
+      timer?.cancel();
+      if (next < chain.length) timer = Timer(i == 0 ? after : after ~/ 2, start);
       unawaited(run(i));
     };
 
     limit = Timer(totalTimeout, () => finish(http.Response('timeout', 504)));
     start();
     return done.future.whenComplete(() {
-      hedge?.cancel();
+      timer?.cancel();
       limit?.cancel();
     });
   }
