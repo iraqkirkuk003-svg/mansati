@@ -45,7 +45,8 @@ void main() {
   Finder k(String key) => find.byKey(Key(key));
   Future<void> press(WidgetTester t, String key) async {
     expect(k(key), findsOneWidget, reason: key);
-    await t.ensureVisible(k(key));
+    // في وسط الشريط: أطرافه تحت سهمي التمرير
+    await Scrollable.ensureVisible(t.element(k(key)), alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(k(key));
     await t.pumpAndSettle();
@@ -328,7 +329,7 @@ void main() {
       await press(t, 'img_edit_draw');
       expect(find.byType(DrawingScreen), findsOneWidget);
       await back(t);
-      expect(WordDoc.parse(s.buildBytes()).blocks.whereType<EPara>().where((p) => p.segs.any((x) => x.obj != null && x.obj!.toXmlString().contains('blip'))), isNotEmpty, reason: 'الرسم داخل الملف');
+      expect(WordDoc.parse(s.buildBytes()).blocks.whereType<EImage>().single.png.length, greaterThan(500), reason: 'الرسم داخل الملف');
     });
 
     testWidgets('البحث: التالي والسابق والعدد، واستبدال واحد ثم الكل، والتراجع', (t) async {

@@ -47,19 +47,13 @@ class _RibbonBarState extends State<RibbonBar> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    Widget arrow(bool end) => Positioned.directional(
-          textDirection: Directionality.of(context),
-          start: end ? null : 0,
-          end: end ? 0 : null,
-          top: 0,
-          bottom: 0,
-          child: Material(
-            color: cs.surfaceContainerHigh,
-            child: InkWell(
-              key: Key(end ? 'ribbon_next' : 'ribbon_prev'),
-              onTap: () => _by((end ? 1 : -1) * _c.position.viewportDimension * 0.7),
-              child: SizedBox(width: 26, child: Icon(end ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, size: 22, color: cs.primary)),
-            ),
+    // بجانب الأوامر لا فوقها: لا يختفي زر تحت السهم
+    Widget arrow(bool end) => Material(
+          color: cs.surfaceContainerHigh,
+          child: InkWell(
+            key: Key(end ? 'ribbon_next' : 'ribbon_prev'),
+            onTap: () => _by((end ? 1 : -1) * _c.position.viewportDimension * 0.7),
+            child: SizedBox(width: 26, height: double.infinity, child: Icon(end ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, size: 22, color: cs.primary)),
           ),
         );
     return NotificationListener<ScrollMetricsNotification>(
@@ -73,8 +67,9 @@ class _RibbonBarState extends State<RibbonBar> {
             GestureBinding.instance.pointerSignalResolver.register(e, (_) => _c.jumpTo((_c.offset + e.scrollDelta.dy + e.scrollDelta.dx).clamp(0, _c.position.maxScrollExtent)));
           }
         },
-        child: Stack(children: [
-          Positioned.fill(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_before) arrow(false),
+          Expanded(
             child: SingleChildScrollView(
               controller: _c,
               scrollDirection: Axis.horizontal,
@@ -82,7 +77,6 @@ class _RibbonBarState extends State<RibbonBar> {
               child: Row(children: widget.items),
             ),
           ),
-          if (_before) arrow(false),
           if (_after) arrow(true),
         ]),
       ),

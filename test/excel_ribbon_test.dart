@@ -73,7 +73,8 @@ void main() {
 
   Future<void> press(WidgetTester t, String key) async {
     expect(k(key), findsOneWidget, reason: key);
-    await t.ensureVisible(k(key));
+    // في وسط الشريط: أطرافه تحت سهمي التمرير
+    await Scrollable.ensureVisible(t.element(k(key)), alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(k(key));
     await t.pumpAndSettle();
@@ -304,6 +305,7 @@ void main() {
     await press(t, 'xcond_clear_all');
     await press(t, 'xdlg_ok');
     expect(condLooks(s.sheet, s.st), isEmpty);
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('إدراج: كل أنواع الرسوم وتحريكها وحذفها، رابط، تعليق، رمز، تاريخ، ملخص محوري', (t) async {
@@ -685,7 +687,7 @@ void main() {
     await press(t, 'xsaveas_ok');
     expect(find.text('اكتب اسم الملف'), findsOneWidget);
     await t.tap(find.text('إلغاء'));
-    await t.pumpAndSettle(const Duration(seconds: 2));
+    await t.pumpAndSettle();
     await t.pump(const Duration(seconds: 2));
   });
 

@@ -1123,12 +1123,12 @@ class _Engine {
           }
         }
       }
-      _paintSegment(c, s, px(at, w), baseY, rtl, extra);
+      _paintSegment(c, s, px(at, w), baseY, rtl, extra, w);
       at += w;
     }
   }
 
-  void _paintSegment(_Ctx c, List<_Item> s, double x, double baseY, bool rtl, double extra) {
+  void _paintSegment(_Ctx c, List<_Item> s, double x, double baseY, bool rtl, double extra, double width) {
     if (s.isEmpty) return;
     // نص المقطع كاملاً لترتيبه، والكائنات بحرف محايد
     final sb = StringBuffer(), owner = <int>[], cuts = <int>{};
@@ -1145,8 +1145,17 @@ class _Engine {
         if (s[i].kind == 't' && s[i - 1].kind == 't' && identical(s[i].run, s[i - 1].run) && s[i].cs == s[i - 1].cs && s[i].url == s[i - 1].url) cuts.remove(owner.indexOf(i));
       }
     }
-    var at = x;
-    for (final r in bidiRuns(text, rtl: rtl, cuts: cuts)) {
+    final runs = bidiRuns(text, rtl: rtl, cuts: cuts);
+    double widthOf(({int start, int end, bool rtl}) r) {
+      final q = s[owner[r.start]];
+      if (q.kind == 'o') return q.w;
+      final t = text.substring(r.start, r.end), w = _runW(t, q.run, r.rtl, q.cs);
+      return extra > 0 && t.trim().isEmpty ? w + extra * t.length : w;
+    }
+
+    // الكلمات المرسومة معاً قد تختلف عن مجموعها منفصلة بجزء من النقطة: السطر العربي يبقى ملتصقاً بهامشه الأيمن
+    var at = rtl ? x + width - runs.fold<double>(0, (a, r) => a + widthOf(r)) : x;
+    for (final r in runs) {
       final q = s[owner[r.start]];
       if (q.kind == 'o') {
         q.paint!(c, at, baseY - q.h);
@@ -1154,8 +1163,7 @@ class _Engine {
         continue;
       }
       final t = text.substring(r.start, r.end);
-      var w = _runW(t, q.run, r.rtl, q.cs);
-      if (extra > 0 && t.trim().isEmpty) w += extra * t.length;
+      final w = widthOf(r);
       _paintText(c, t, q.run, at, baseY, w, r.rtl, q.url, q.cs);
       at += w;
     }
@@ -1501,9 +1509,10 @@ class _Engine {
     late _Page page;
     double headH(_Page p) => _part2(p, true).fold(0.0, (a, b) => a + b.h);
     double footH(_Page p) => _part2(p, false).fold(0.0, (a, b) => a + b.h);
-    var top = 0.0, bottom = 0.0, y = 0.0, col = 0, regionTop = 0.0, fresh = true;
+    var top = 0.0, bottom = 0.0, y = 0.0, col = 0, regionTop = 0.0, fresh = true, firstPage = true;
     void open() {
-      page = _Page(s, number++, pages.isEmpty || !identical(pages.last.s, s));
+      page = _Page(s, number++, firstPage);
+      firstPage = false;
       pages.add(page);
       top = math.max(s.top, s.header + headH(page));
       bottom = s.h - math.max(s.bottom, s.footer + footH(page));
@@ -1521,6 +1530,8 @@ class _Engine {
       bottom = s.h - math.max(s.bottom, s.footer + footH(page));
       y = regionTop = _endY!;
       fresh = false;
+      // القسم بدأ في هذه الصفحة: التالية ليست أول صفحاته
+      firstPage = false;
       if (y > bottom - 20) open();
     } else {
       open();

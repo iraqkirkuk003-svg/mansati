@@ -283,6 +283,20 @@ XmlElement chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> rows, Strin
 XmlElement _chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> cells, String title, double widthCm, double heightCm) {
   final book = addChart(buildXlsx([('بيانات', cells)], boldHeader: true), 0, kind, 0, [for (var c = 1; c < cells.first.length; c++) c], title: title, rows: (0, cells.length - 1));
   final x = XlsxPkg(book), root = x.xml('xl/charts/chart1.xml')!.rootElement.copy();
+  // ألوان صريحة: مستند بلا سمة ألوان يرسم الأعمدة بلا لون في بعض البرامج
+  const colors = ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '264478', '9E480E', '636363', '997300'];
+  const nsA = 'http://schemas.openxmlformats.org/drawingml/2006/main', nsC = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+  XmlElement piece(String xml) => XmlDocument.parse('<x xmlns:a="$nsA" xmlns:c="$nsC">$xml</x>').rootElement.childElements.first.copy();
+  final round = kind == ChartKind.pie || kind == ChartKind.doughnut;
+  for (final (i, ser) in elems(root, 'ser').toList().indexed) {
+    final at = ser.children.indexOf(child(ser, 'tx')!) + 1;
+    String fill(int k) => '<a:solidFill><a:srgbClr val="${colors[k % colors.length]}"/></a:solidFill>';
+    if (round) {
+      ser.children.insertAll(at, [for (var k = 0; k < cells.length - 1; k++) piece('<c:dPt><c:idx val="$k"/><c:bubble3D val="0"/><c:spPr>${fill(k)}<a:ln w="19050"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:dPt>')]);
+    } else {
+      ser.children.insert(at, piece('<c:spPr>${kind == ChartKind.line ? '<a:ln w="28575" cap="rnd">${fill(i)}<a:round/></a:ln>' : fill(i)}</c:spPr>'));
+    }
+  }
   // ملف البيانات بلا الرسم نفسه: يفتحه وورد عند «تعديل البيانات»
   final data = pkg.freeName('word/embeddings', 'nexa_chart', 'xlsx'), path = pkg.freeName('word/charts', 'chart', 'xml');
   pkg.parts[data] = buildXlsx([('بيانات', cells)], boldHeader: true);

@@ -33,11 +33,15 @@ void main() {
     final i = first.text.indexOf('الأول');
     c.selectRange(i, i + 5);
     await t.pump();
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_bold'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_bold')));
     await t.pump();
     expect(first.segs.firstWhere((x) => x.text == 'الأول').style.bold, isTrue);
     // لون الكتابة
     c.selectRange(i, i + 5);
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_color'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_color')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('color_C00000')));
@@ -62,19 +66,29 @@ void main() {
     final s = await open(t);
     await t.tap(find.text('إدراج'));
     await t.pumpAndSettle();
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_ins_table'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_ins_table')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('tbl_ok')));
     await t.pumpAndSettle();
     expect(s.blocks.whereType<ETable>().length, 1);
     expect(find.byKey(const Key('cell_1_0')), findsOneWidget);
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_ins_textbox'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_ins_textbox')));
     await t.pumpAndSettle();
     expect(s.blocks.whereType<ETextBox>().length, 1);
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_ins_break'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_ins_break')));
     await t.pumpAndSettle();
     expect(find.text('  صفحة جديدة  '), findsOneWidget);
+    await t.ensureVisible(find.text('تصميم'));
+    await t.pumpAndSettle();
     await t.tap(find.text('تصميم'));
+    await t.pumpAndSettle();
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_borders'))), alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_borders')));
     await t.pumpAndSettle();
@@ -94,6 +108,8 @@ void main() {
 
   testWidgets('البحث والاستبدال من الشريط', (t) async {
     final s = await open(t);
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('wed_search'))), alignment: 0.5);
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_search')));
     await t.pump();
     await t.enterText(find.byKey(const Key('find_field')), 'السطر');

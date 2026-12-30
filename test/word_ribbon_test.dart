@@ -39,7 +39,7 @@ void main() {
       if (c.method == 'Clipboard.getData') return {'text': clip};
       return null;
     });
-    final base = gold ? darkTheme() : lightTheme();
+    final base = gold ? buildTheme(Brightness.dark, gold: true) : buildTheme(Brightness.light);
     await t.pumpWidget(RepaintBoundary(
       key: shotKey,
       child: MaterialApp(
@@ -65,7 +65,8 @@ void main() {
 
   Future<void> press(WidgetTester t, String key) async {
     expect(k(key), findsOneWidget, reason: key);
-    await t.ensureVisible(k(key));
+    // في وسط الشريط: أطرافه تحت سهمي التمرير
+    await Scrollable.ensureVisible(t.element(k(key)), alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(k(key));
     await t.pumpAndSettle();

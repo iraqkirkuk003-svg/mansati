@@ -136,7 +136,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('بيانات'));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('xed_dups')));
+    await Scrollable.ensureVisible(t.element(find.byKey(const Key('xed_dups'))), alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('xed_dups')));
     await t.pumpAndSettle();

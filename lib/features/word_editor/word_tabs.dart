@@ -431,16 +431,6 @@ extension _Tabs on WordEditorScreenState {
 
   // ───────── الشريط السفلي والتنقل ─────────
 
-  (int, int) get _counts {
-    // مرة لكل تغيير: المستند الطويل لا يُعدّ مع كل حركة مؤشر
-    if (_countAt != _version || _countOf != identityHashCode(doc)) {
-      _countAt = _version;
-      _countOf = identityHashCode(doc);
-      _count = countWords(blocks);
-    }
-    return (_count.words, _count.chars);
-  }
-
   Widget _statusBar() {
     final cs = Theme.of(context).colorScheme, small = TextStyle(fontSize: 12, color: cs.onSurfaceVariant), fresh = _laidOut == _version;
     final page = _pos.block < _blockPages.length ? _blockPages[_pos.block] : 0;
@@ -462,7 +452,7 @@ extension _Tabs on WordEditorScreenState {
                     onTap: fresh ? previewPages : _layoutNow,
                     child: Padding(padding: const EdgeInsets.all(6), child: Text(_pages == 0 ? (_layingOut ? 'الصفحات…' : 'احسب الصفحات') : 'صفحة ${showNumber('${math.max(1, page)}')} من ${showNumber('$_pages')}${fresh ? '' : ' ~'}', style: small)),
                   ),
-                  InkWell(key: const Key('wst_words'), onTap: countDialog, child: Padding(padding: const EdgeInsets.all(6), child: Text('الكلمات: ${showNumber('${_counts.$1}')}', style: small))),
+                  InkWell(key: const Key('wst_words'), onTap: countDialog, child: Padding(padding: const EdgeInsets.all(6), child: Text('الكلمات: ${showNumber('${_count.words}')}', style: small))),
                   if (!narrow) Padding(padding: const EdgeInsets.all(6), child: Text(_rtlNow ? 'العربية (العراق)' : 'English', style: small)),
                   if (_trackBase != null) Padding(padding: const EdgeInsets.all(6), child: Text('التعقّب يعمل', style: small.copyWith(color: cs.primary))),
                 ]),

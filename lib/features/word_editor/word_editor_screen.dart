@@ -147,7 +147,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   /// اسم المعلّق (يبقى لهذه الجلسة)، وعدد الكلمات محسوباً مرة لكل تغيير.
   String? _author;
   ({int words, int chars, int solid, int paras}) _count = (words: 0, chars: 0, solid: 0, paras: 0);
-  int _countAt = -1, _countOf = 0;
+  Timer? _countTimer;
   HeadFoot _head = const HeadFoot(), _foot = const HeadFoot();
   String? _pageColor, _water;
 
@@ -173,6 +173,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     super.initState();
     try {
       doc = WordDoc.parse(widget.bytes);
+      _count = countWords(blocks);
       _readParts();
       if (isTracking(doc!.pkg)) _trackBase = widget.bytes;
       _touch();
@@ -185,6 +186,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   void dispose() {
     _typingSnap?.cancel();
     _layoutTimer?.cancel();
+    _countTimer?.cancel();
     _tabs.dispose();
     for (final c in _ctrls.values) {
       c.dispose();
@@ -205,6 +207,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   void snapshot() => _push(_state());
 
   void _push(_Snap s) {
+    _marksOld = true;
     _typingSnap?.cancel();
     _typingOpen = false;
     _undo.add(s);
@@ -217,6 +220,10 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   /// المستند تغيّر: عدد الصفحات يُحسب من جديد بعد توقف الكتابة.
   void _touch() {
     _version++;
+    _countTimer?.cancel();
+    _countTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted && doc != null) setState(() => _count = countWords(blocks));
+    });
     _layoutTimer?.cancel();
     if (!_slowLayout) _layoutTimer = Timer(const Duration(milliseconds: 1500), _layoutNow);
   }
@@ -307,6 +314,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
 
   void _restore(_Snap s) {
     _clearFields();
+    _marksOld = true;
     setState(() {
       doc = s.$1;
       doc!.blocks = s.$2;
@@ -1100,7 +1108,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
           ),
           body: Column(children: [
             // الضغط على الأدوات لا يُخرج المؤشر من الفقرة (حتى يبقى التحديد)
-            TextFieldTapRegion(child: SizedBox(height: RibbonBar.heightOf(context), child: TabBarView(controller: _tabs, physics: const NeverScrollableScrollPhysics(), children: [_fileBar(), _homeBar(), _insertBar(), _designBar(), _layoutBar(), _refBar(), _mailBar(), _reviewBar(), _viewBar(), _selBar()]))),
+            TextFieldTapRegion(child: SizedBox(height: RibbonBar.heightOf(context), child: TabBarView(controller: _tabs, physics: const NeverScrollableScrollPhysics(), children: [for (final f in [_fileBar, _homeBar, _insertBar, _designBar, _layoutBar, _refBar, _mailBar, _reviewBar, _viewBar, _selBar]) Builder(builder: (_) => f())]))),
             const Divider(height: 1),
             if (_search) _searchBar(),
             Expanded(
@@ -1240,7 +1248,10 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final border = doc!.pageBorder;
     final side = border == null ? BorderSide.none : BorderSide(color: hexColor(border.color), width: border.widthPt.clamp(1, 6));
     final items = _items;
-    _marks = doc!.markers();
+    if (_marksOld) {
+      _marks = doc!.markers();
+      _marksOld = false;
+    }
     final cs = Theme.of(context).colorScheme, paper = _pageColor == null ? Colors.white : hexColor(_pageColor!);
     final view = ColoredBox(
       color: cs.surfaceContainerHigh,
@@ -1309,7 +1320,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     _tabs.animateTo(tabNames.length);
   }
 
+  /// علامات القوائم: تُحسب من جديد بعد أي أمر، لا مع كل حرف يُكتب.
   Map<EPara, ({String text, int start, int hang})> _marks = const {};
+  bool _marksOld = true;
 
   Widget _blockView(int i, EBlock b) => switch (b) {
         EPara() => _paraView(b, EdPos(i)),
