@@ -14,6 +14,11 @@ import 'package:nexa/core/archive/manual_doc.dart';
 /// نقل الأرشيف بين جهازين: المقارنة (شنو ينضاف/مطابق/يتحدّث/يبقى/هنا بس) تطابق الدمج بالضبط،
 /// نفس الكتاب المكتوب بالجهازين ما يتكرر، المرجع والنماذج والتعلم ينتقلون، الحزمة تتفحص،
 /// المسارات من نظام ثاني تتصلح، والنسخ/النسخة القديمة/المسح. كل البيانات وهمية.
+int _n = 0;
+
+/// حزمة على القرص (البرنامج يقرأ الحزم من القرص دائماً).
+File pack(List<int> bytes) => File('${Directory.systemTemp.createTempSync('pack').path}/${_n++}.zip')..writeAsBytesSync(bytes);
+
 void main() {
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('transfer'));
@@ -95,7 +100,7 @@ void main() {
     expect(twinA.id, isNot(twinB.id));
 
     final zip = await exportArchiveZip(b);
-    final inc = IncomingArchive.fromZip(zip);
+    final inc = IncomingArchive.fromZipFile(pack(zip));
     final diff = planMerge(a, inc.db);
 
     // السنوات
@@ -164,7 +169,7 @@ void main() {
     await a.save();
     final b = await store('B');
     await mergeArchiveZip(b, await exportArchiveZip(a));
-    final d = planMerge(a, IncomingArchive.fromZip(await exportArchiveZip(b)).db);
+    final d = planMerge(a, IncomingArchive.fromZipFile(pack(await exportArchiveZip(b))).db);
     expect(d.identical, isTrue);
   });
 
@@ -191,8 +196,8 @@ void main() {
     await a.save();
 
     final zip = await exportArchiveZip(a);
-    expect(await verifyPackage(zip, a), isNull, reason: 'الحزمة كاملة');
-    final inc = IncomingArchive.fromZip(zip);
+    expect(await verifyPackage(pack(zip), a), isNull, reason: 'الحزمة كاملة');
+    final inc = IncomingArchive.fromZipFile(pack(zip));
     expect((inc.years, inc.sections, inc.folders, inc.docs), (1, 1, 1, 2));
 
     final b = await store('new_device');
@@ -230,7 +235,7 @@ void main() {
     await add(a, f, '1', '2026/12/01', 'س');
     await a.save();
     final zip = await exportArchiveZip(a);
-    expect(await verifyPackage(zip, a), isNull);
+    expect(await verifyPackage(pack(zip), a), isNull);
     // ناقصة ملف
     final z = ZipDecoder().decodeBytes(zip);
     final cut = Archive();
@@ -238,12 +243,12 @@ void main() {
       if (e.isFile) cut.add(ArchiveFile.bytes(e.name, e.readBytes()!));
     }
     final hasDb = cut.files.any((e) => e.name == '.nexa_archive/archive.json');
-    final r = await verifyPackage(ZipEncoder().encodeBytes(cut), a);
+    final r = await verifyPackage(pack(ZipEncoder().encodeBytes(cut)), a);
     expect(r, isNotNull);
     expect(r, hasDb ? contains('غير مكتملة') : contains('ليس حزمة'));
-    expect(() => IncomingArchive.fromZip(utf8.encode('مو zip')), throwsA(isA<FormatException>()));
+    expect(() => IncomingArchive.fromZipFile(pack(utf8.encode('مو zip'))), throwsA(isA<FormatException>()));
     final other = Archive()..add(ArchiveFile.string('a.txt', 'x'));
-    expect(() => IncomingArchive.fromZip(ZipEncoder().encodeBytes(other)), throwsA(isA<FormatException>().having((e) => e.message, 'm', contains('ليس حزمة'))));
+    expect(() => IncomingArchive.fromZipFile(pack(ZipEncoder().encodeBytes(other))), throwsA(isA<FormatException>().having((e) => e.message, 'm', contains('ليس حزمة'))));
   });
 
   test('مجلد منسوخ من نظام ثاني (الفواصل مختلفة): الصور والنماذج تنفتح بمسارات هذا الجهاز', () async {

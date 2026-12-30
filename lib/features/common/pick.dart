@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/errors.dart';
+import '../../core/temp_files.dart';
 import '../../core/work/background_work.dart';
 import 'task_hub.dart';
 
@@ -88,12 +89,10 @@ Future<List<StoredFile>> pickStoredFiles(
     final picked = await FilePicker.pickFiles(dialogTitle: title);
     final out = <StoredFile>[];
     for (final pf in picked) {
-      // الفيديو والصوت كبيرة: تُنسخ من مسارها بدون تحميلها بالذاكرة
-      final dot = pf.name.lastIndexOf('.');
-      final ext = dot < 0 ? '' : pf.name.substring(dot + 1).toLowerCase();
-      final big = videoExts.contains(ext) || audioExts.contains(ext);
+      // من مساره إذا كان متاحاً: الكبير (فيديو، PDF ضخم) يُنسخ بدون تحميله بالذاكرة
       final path = pf.path ?? '';
-      out.add(big && path.isNotEmpty ? await store.addFile(pf.name, path) : await store.add(pf.name, await pf.readAsBytes()));
+      final local = path.isNotEmpty && await File(path).exists();
+      out.add(local ? await store.addAny(pf.name, File(path)) : await store.add(pf.name, await pf.readAsBytes()));
       if (!multiple) break;
     }
     final filtered = kinds == null ? out : out.where((f) => kinds.contains(f.kind)).toList();
@@ -399,4 +398,11 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
     return null;
   }
   // ملاحظة: ما نسوي dispose للـ ValueNotifier لأن النافذة ممكن بعدها تتسكر (أنيميشن) وتسمعهم.
+}
+
+/// ملف مختار على القرص: من مساره إذا كان متاحاً، وإلا نسخة مؤقتة ([dropSendFile] يحذف المؤقتة فقط).
+Future<File> pickedToFile(PlatformFile p) async {
+  final path = p.path ?? '';
+  if (path.isNotEmpty && await File(path).exists()) return File(path);
+  return writeSendFile('picked.zip', await p.readAsBytes());
 }

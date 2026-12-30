@@ -11,6 +11,9 @@ import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/cloud/google_config.dart';
 import '../../core/file_kind.dart';
+import '../../core/file_store.dart' show RestoreResult;
+import '../../core/temp_files.dart';
+import '../common/selection.dart' show savePackage;
 import '../../core/errors.dart';
 
 class BackupScreen extends StatefulWidget {
@@ -58,33 +61,39 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
-  Future<File> _make() async {
-    final tmp = File('${Directory.systemTemp.path}${Platform.pathSeparator}${backupName()}');
-    await tmp.writeAsBytes(await makeBackupZip(), flush: true);
-    return tmp;
-  }
-
   Future<void> _saveLocal() => _run(() async {
-        final f = await _make();
-        final uri = await FilePicker.saveFile(
-          fileName: f.uri.pathSegments.last,
-          bytes: await f.readAsBytes(),
-          dialogTitle: 'أين تحفظ النسخة؟',
-        );
-        _msg(uri == null ? 'أُلغي الحفظ' : 'حُفظت النسخة ✅ (${formatSize(await f.length())})');
+        final f = await makeBackup();
+        try {
+          if (!mounted) return;
+          final size = await f.length();
+          final ok = await savePackage(context, f, title: 'أين تحفظ النسخة؟');
+          _msg(ok ? 'حُفظت النسخة ✅ (${formatSize(size)})' : 'أُلغي الحفظ');
+        } finally {
+          await dropSendFile(f);
+        }
       });
 
   Future<void> _share() => _run(() async {
-        final f = await _make();
+        final f = await makeBackup(); // يُحذف عند الفتح التالي: التطبيق المستلم قد يقرأه بعد إغلاق المشاركة
         await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], fileNameOverrides: [f.uri.pathSegments.last]));
       });
 
   Future<void> _restoreFile() => _run(() async {
         final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملف النسخة (.zip)');
         if (picked.isEmpty) return;
-        final added = await restoreBackupZip(await picked.first.readAsBytes());
-        _msg('تمت الاستعادة ✅ أُضيف $added ملف');
+        final p = picked.first;
+        final path = p.path ?? '';
+        final local = path.isNotEmpty && await File(path).exists();
+        final f = local ? File(path) : await writeSendFile('restore.zip', await p.readAsBytes());
+        try {
+          _restored(await restoreBackup(f));
+        } finally {
+          await dropSendFile(f);
+        }
       });
+
+  void _restored(RestoreResult r) => _msg('تمت الاستعادة ✅ أُضيف ${r.added} ملف'
+      '${r.damaged > 0 ? '، و${r.damaged} ملف تالف داخل النسخة لم يُضف' : ''}');
 
   Future<void> _signIn() => _run(() async {
         final mail = await GoogleAccount.instance.signIn();
@@ -145,16 +154,22 @@ class _BackupScreenState extends State<BackupScreen> {
         ]),
       ),
     );
-    if (pick == null) return;
+    if (pick == null || !mounted) return;
     await _run(() async {
-      final added = await restoreBackupZip(await drive!.download(pick.id));
-      _msg('تمت الاستعادة ✅ أُضيف $added ملف');
+      final f = await sendFileFor('restore.zip');
+      try {
+        await drive!.downloadTo(pick.id, f);
+        _restored(await restoreBackup(f));
+      } finally {
+        await dropSendFile(f);
+      }
     });
   }
 
   Future<void> _toggleAuto(bool v) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(autoDriveKey, v);
+    if (!mounted) return;
     setState(() => _auto = v);
     if (v) {
       await _run(() async {

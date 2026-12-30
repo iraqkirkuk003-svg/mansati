@@ -12,6 +12,7 @@ import '../core/ai/groq_client.dart';
 import '../core/output_style.dart';
 import '../features/backup/backup_screen.dart';
 import '../features/transfer/transfer_screen.dart';
+import '../core/digits_input.dart';
 import '../core/errors.dart';
 import '../features/history/history_screen.dart';
 import '../features/account/avatar_ui.dart';
@@ -54,29 +55,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final c1 = TextEditingController();
     final c2 = TextEditingController();
     String? error;
-    return showDialog<String>(
+    final pin = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
+                key: const Key('pin_new'),
                 controller: c1,
+                autofocus: true,
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 8,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: const [DigitsInput()],
                 decoration: const InputDecoration(labelText: 'الرمز (4 إلى 8 أرقام)'),
               ),
               const SizedBox(height: 12),
               TextField(
+                key: const Key('pin_again'),
                 controller: c2,
                 keyboardType: TextInputType.number,
                 obscureText: true,
                 maxLength: 8,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                inputFormatters: const [DigitsInput()],
                 decoration: InputDecoration(labelText: 'أعد كتابة الرمز', errorText: error),
               ),
             ],
@@ -84,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             FilledButton(
+              key: const Key('pin_save'),
               onPressed: () {
                 if (c1.text.length < 4) {
                   setD(() => error = 'يجب أن يكون الرمز 4 أرقام على الأقل');
@@ -99,6 +105,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+    disposeSoon(c1);
+    disposeSoon(c2);
+    return pin;
   }
 
   /// قبل إيقاف القفل أو تغيير الرمز: البصمة (إن كانت مفعّلة) أو الرمز الحالي.
@@ -138,7 +147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               obscureText: true,
               maxLength: 8,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: const [DigitsInput()],
               decoration: InputDecoration(labelText: 'اكتب الرمز السري الحالي', errorText: error, errorMaxLines: 2),
               onSubmitted: (_) => check(),
             ),

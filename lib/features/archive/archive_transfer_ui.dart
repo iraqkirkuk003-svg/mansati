@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +14,9 @@ import '../../core/archive/archive_transfer.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart' show formatSize;
+import '../../core/temp_files.dart';
 import '../common/pick.dart';
+import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen;
 import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
@@ -85,6 +86,8 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   IncomingArchive? inc;
   String source = '';
   File? received; // حزمة وصلت بالواي فاي: تنعلّم مدموجة بعد النجاح
+  File? temp; // حزمة نزلت مؤقتاً: تنمسح بالنهاية مهما صار
+  try {
   try {
     switch (how) {
       case 'wifi':
@@ -97,8 +100,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         got.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
         source = got.first.uri.pathSegments.last;
         received = got.first;
-        final bytes = await got.first.readAsBytes();
-        inc = IncomingArchive.fromZip(bytes);
+        inc = IncomingArchive.fromZipFile(got.first);
       case 'drive':
         final d = GoogleAccount.instance.drive();
         final folder = await d.ensureFolder(archiveDriveFolder);
@@ -126,17 +128,22 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         );
         if (pick == null || !context.mounted) return null;
         source = files[pick].name;
-        final bytes = await runWithProgress(context, 'جارٍ تنزيل الأرشيف من Drive…', () => d.download(files[pick].id));
-        if (bytes == null) return null;
-        inc = IncomingArchive.fromZip(bytes);
+        final f = temp = await sendFileFor('drive.zip');
+        if (!context.mounted) return null;
+        final done = await runWithProgress(context, 'جارٍ تنزيل الأرشيف من Drive…', () async {
+          await d.downloadTo(files[pick].id, f);
+          return true;
+        });
+        if (done == null) return null;
+        inc = IncomingArchive.fromZipFile(f);
       case 'file':
         final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة الأرشيف (.zip)');
         final p = picked.firstOrNull;
         if (p == null || !context.mounted) return null;
         source = p.name;
-        final bytes = await runWithProgress(context, 'جارٍ قراءة الحزمة…', () async => p.readAsBytes());
-        if (bytes == null) return null;
-        inc = IncomingArchive.fromZip(bytes);
+        final f = temp = await runWithProgress(context, 'جارٍ قراءة الحزمة…', () => pickedToFile(p));
+        if (f == null) return null;
+        inc = IncomingArchive.fromZipFile(f);
       case 'folder':
         if (ensureFilesAccess != null && !await ensureFilesAccess()) return null;
         if (!context.mounted) return null;
@@ -196,9 +203,13 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   final res = await runWithProgress(context, act == 'merge' ? 'جارٍ الدمج…' : 'جارٍ نقل الأرشيف…', () async {
     if (act == 'merge') {
       final s = here!;
-      final zip = incoming.zip ?? await exportArchiveZip(await ArchiveStore.open(incoming.folder!), save: false);
-      await mergeArchiveZip(s, zip);
-      await s.save();
+      final zip = incoming.file ?? await exportArchiveFile(await ArchiveStore.open(incoming.folder!), save: false);
+      try {
+        await mergeArchiveFile(s, zip);
+        await s.save();
+      } finally {
+        if (incoming.file == null) await dropSendFile(zip);
+      }
     } else {
       // التزامن للأرشيف الحالي يوقف قبل ما ينحفظ جانباً (ما ينسخ ملف بنص الحركة)
       await current?.mirror.stop();
@@ -207,7 +218,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         await copyArchiveTree(incoming.folder!, target);
       } else {
         final s = await ArchiveStore.open(target);
-        await mergeArchiveZip(s, incoming.zip!);
+        await mergeArchiveFile(s, incoming.file!);
         await s.save();
       }
     }
@@ -240,6 +251,9 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   ];
   await _info(context, act == 'merge' ? 'تم الدمج' : 'تم النقل', lines.join('\n'));
   return res;
+  } finally {
+    await dropSendFile(temp);
+  }
 }
 
 bool _same(String a, String b) {
@@ -362,17 +376,23 @@ Future<bool> sendArchive(BuildContext context, ArchiveCtx c) async {
         if (msg == null || !context.mounted) return false;
         _snack(context, msg);
       case 'file':
-        final bytes = await runWithProgress(context, 'جارٍ تجهيز حزمة الأرشيف…', () async {
-          final z = await exportArchiveZip(c.store);
+        final pack = await runWithProgress(context, 'جارٍ تجهيز حزمة الأرشيف…', () async {
+          final z = await c.store.exclusive(() => exportArchiveFile(c.store));
           final bad = await verifyPackage(z, c.store);
-          if (bad != null) throw StateError('الحزمة غير مكتملة: $bad');
+          if (bad != null) {
+            await dropSendFile(z);
+            throw StateError('الحزمة غير مكتملة: $bad');
+          }
           return z;
         });
-        if (bytes == null || !context.mounted) return false;
-        final uri = await FilePicker.saveFile(
-            fileName: archiveZipName(), bytes: Uint8List.fromList(bytes), dialogTitle: 'أين تريد حفظ حزمة الأرشيف؟ (قرص خارجي، ذاكرة فلاش…)');
-        if (uri == null) return false;
-        if (context.mounted) _snack(context, 'حُفظت حزمة الأرشيف ✅ (${formatSize(bytes.length)})');
+        try {
+          if (pack == null || !context.mounted) return false;
+          final size = await pack.length();
+          if (!context.mounted || !await savePackage(context, pack, title: 'أين تريد حفظ حزمة الأرشيف؟ (قرص خارجي، ذاكرة فلاش…)')) return false;
+          if (context.mounted) _snack(context, 'حُفظت حزمة الأرشيف ✅ (${formatSize(size)})');
+        } finally {
+          await dropSendFile(pack);
+        }
       case 'folder':
         await showDialog<void>(
           context: context,

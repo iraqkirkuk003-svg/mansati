@@ -1,14 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'file_kind.dart';
-import 'safe_zip.dart';
+import 'zip_stream.dart';
 
 /// ملف محفوظ داخل نيكسا.
 class StoredFile {
@@ -185,6 +185,10 @@ class FileStore {
     return f;
   }
 
+  /// يضيف ملفاً من القرص: الصغير يُقرأ كاملاً (نوعه يُعرف بدقة من محتواه)، والكبير يُنسخ قطعةً قطعة.
+  Future<StoredFile> addAny(String name, File f) async =>
+      await f.length() > (32 << 20) ? addFile(name, f.path) : add(name, await f.readAsBytes());
+
   static Future<Uint8List> _head(String path) async {
     final r = await File(path).open();
     try {
@@ -201,58 +205,90 @@ class FileStore {
 
   String get baseDir => _base;
 
-  /// نسخة احتياطية: كل الملفات + الفهرس + إعدادات مختارة، بملف zip واحد.
-  Future<Uint8List> exportZip(Map<String, Object?> settings) async {
-    final a = Archive();
-    a.add(ArchiveFile.bytes('manifest.json', utf8.encode(jsonEncode({
-      'app': 'nexa',
-      'format': 1,
-      'created': DateTime.now().toIso8601String(),
-      'files': _files.length,
-    }))));
-    a.add(ArchiveFile.bytes('settings.json', utf8.encode(jsonEncode(settings))));
-    a.add(ArchiveFile.bytes('files/index.json', utf8.encode(jsonEncode([for (final f in _files) f.toJson(_base)]))));
-    for (final f in _files) {
-      final file = File(f.path);
-      if (!await file.exists()) continue;
-      a.add(ArchiveFile.bytes('files/${f.path.substring(_base.length + 1)}', await file.readAsBytes()));
-    }
-    return ZipEncoder().encodeBytes(a);
+  /// نسخة احتياطية: كل الملفات + الفهرس + إعدادات مختارة، بملف zip واحد يُكتب على القرص مباشرة بخيط منفصل
+  /// (مقاطع الفيديو الكبيرة لا تُحمَّل بالذاكرة).
+  Future<void> exportTo(File out, Map<String, Object?> settings) async {
+    final head = {
+      'manifest.json': jsonEncode({'app': 'nexa', 'format': 1, 'created': DateTime.now().toIso8601String(), 'files': _files.length}),
+      'settings.json': jsonEncode(settings),
+      'files/index.json': jsonEncode([for (final f in _files) f.toJson(_base)]),
+    };
+    final files = [for (final f in _files) ('files/${f.path.substring(_base.length + 1)}', f.path)];
+    final path = out.path;
+    await Isolate.run(() => _writeBackup(path, head, files));
   }
 
-  /// استرجاع: يضيف الملفات الناقصة بس (ما يمسح الموجود). يرجع (عدد المضاف، الإعدادات).
-  Future<(int, Map<String, dynamic>)> importZip(Uint8List bytes) async {
-    final a = openZip(bytes);
-    final manifest = a.find('manifest.json');
-    if (manifest == null) throw const FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
-    final m = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
-    // النسخ القديمة (قبل تغيير الاسم) مقبولة هم
-    if (m['app'] != 'nexa' && m['app'] != 'mansati') throw const FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
-    final idx = a.find('files/index.json');
-    var added = 0;
-    if (idx != null) {
-      final list = jsonDecode(utf8.decode(idx.readBytes()!)) as List;
-      for (final j in list) {
-        final map = j as Map<String, dynamic>;
-        if (_files.any((f) => f.id == map['id'])) continue;
+  static void _writeBackup(String path, Map<String, String> head, List<(String, String)> files) {
+    final w = ZipFileWriter(File(path));
+    try {
+      for (final e in head.entries) {
+        w.addBytes(e.key, utf8.encode(e.value));
+      }
+      for (final (name, src) in files) {
+        w.addFile(name, File(src));
+      }
+      w.finish();
+    } catch (_) {
+      w.abort();
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  /// استرجاع: يضيف الملفات الناقصة فقط (لا يمسح الموجود). الملف التالف داخل النسخة يُتجاوز ويُعدّ، والباقي يُسترجع.
+  Future<RestoreResult> importFrom(File zip) async {
+    final path = zip.path, base = _base, have = {for (final f in _files) f.id};
+    final (list, settings, damaged) = await Isolate.run(() => _readBackup(path, base, have));
+    for (final m in list) {
+      _files.add(StoredFile.fromJson(m, _base));
+    }
+    if (list.isNotEmpty) await _save();
+    return RestoreResult(list.length, damaged, settings);
+  }
+
+  static (List<Map<String, dynamic>>, Map<String, dynamic>, int) _readBackup(String path, String base, Set<String> have) {
+    const notOurs = FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
+    final z = ZipFileReader.open(File(path));
+    try {
+      Object? json(String name) {
+        final b = z.read(name);
+        return b == null ? null : jsonDecode(utf8.decode(b));
+      }
+
+      final m = json('manifest.json');
+      // النسخ القديمة (قبل تغيير الاسم) مقبولة هم
+      if (m is! Map || (m['app'] != 'nexa' && m['app'] != 'mansati')) throw notOurs;
+      final done = <Map<String, dynamic>>[];
+      var damaged = 0;
+      for (final x in (json('files/index.json') as List? ?? const [])) {
+        if (x is! Map) continue;
+        final map = Map<String, dynamic>.from(x);
+        final id = map['id'];
+        if (id is! String || !have.add(id)) continue;
         // اسم الملف بالنسخة لازم يكون اسم بس (بدون مجلدات أو ..)، حتى نسخة مخربطة ما تكتب برة مجلد نيكسا
         final rel = '${map['file'] ?? ''}';
-        if (rel.isEmpty || rel.contains('/') || rel.contains('\\') || rel.contains('..')) continue;
-        final entry = a.find('files/$rel');
-        final data = entry?.readBytes();
-        if (data == null) continue;
-        final f = StoredFile.fromJson(map, _base);
-        await File(f.path).writeAsBytes(data, flush: true);
-        _files.add(f);
-        added++;
+        if (rel.isEmpty || rel.startsWith('index.json') || RegExp(r'[/\\:]').hasMatch(rel) || rel.contains('..')) continue;
+        final item = z.find('files/$rel');
+        if (item == null) continue;
+        final dest = File('$base${Platform.pathSeparator}$rel');
+        if (dest.existsSync()) continue;
+        try {
+          StoredFile.fromJson(map, base); // بيانات ناقصة: قبل ما ينكتب شي
+          z.extract(item, dest);
+          done.add(map);
+        } on FileSystemException {
+          rethrow;
+        } catch (_) {
+          damaged++;
+        }
       }
-      await _save();
+      final s = json('settings.json');
+      return (done, s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{}, damaged);
+    } finally {
+      z.close();
     }
-    final st = a.find('settings.json');
-    final settings = st == null
-        ? <String, dynamic>{}
-        : jsonDecode(utf8.decode(st.readBytes()!)) as Map<String, dynamic>;
-    return (added, settings);
   }
 
   Future<void> remove(StoredFile f) async {
@@ -261,4 +297,11 @@ class FileStore {
     if (await file.exists()) await file.delete();
     await _save();
   }
+}
+
+/// نتيجة الاسترجاع: كم ملفاً أُضيف، وكم تالفاً داخل النسخة، والإعدادات.
+class RestoreResult {
+  const RestoreResult(this.added, this.damaged, this.settings);
+  final int added, damaged;
+  final Map<String, dynamic> settings;
 }

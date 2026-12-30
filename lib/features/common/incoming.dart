@@ -32,8 +32,13 @@ class IncomingFiles {
     for (final m in files) {
       final f = File(m.path.startsWith('file:') ? Uri.parse(m.path).toFilePath() : m.path);
       if (!await f.exists()) continue;
+      // الاسم مفكوك أصلاً من المسار (فك ثانٍ يفشل مع اسم فيه % مثل «نسبة 50%.pdf»)
       final name = f.uri.pathSegments.isEmpty ? 'ملف' : f.uri.pathSegments.last;
-      added.add(await store.add(Uri.decodeComponent(name), await f.readAsBytes()));
+      try {
+        added.add(await store.addAny(name, f));
+      } catch (_) {
+        // ملف واحد تعذّر نسخه لا يوقف الباقي
+      }
     }
     if (added.isEmpty) return;
     // ننتظر لحد ما الواجهة تكون جاهزة (وبعد فتح القفل)

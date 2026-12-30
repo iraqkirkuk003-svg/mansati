@@ -107,3 +107,14 @@ Future<int?> copyToDeviceFolder(BuildContext context, List<(String name, String 
   }
   return n;
 }
+
+/// يحفظ حزمة (نسخة احتياطية، أرشيف) في مكان يختاره المستخدم. الصغيرة بنافذة «حفظ باسم»،
+/// والكبيرة تُنسخ مباشرة إلى مجلد يختاره بدون تحميلها بالذاكرة. إلغاء = false.
+Future<bool> savePackage(BuildContext context, File f, {required String title}) async {
+  final name = f.uri.pathSegments.last;
+  if (await f.length() <= (96 << 20)) {
+    return await FilePicker.saveFile(fileName: name, bytes: await f.readAsBytes(), dialogTitle: title) != null;
+  }
+  if (!context.mounted) return false;
+  return (await copyToDeviceFolder(context, [(name, f.path)]) ?? 0) > 0;
+}

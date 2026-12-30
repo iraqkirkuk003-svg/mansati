@@ -857,7 +857,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final sf = Surfaces.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الأرشفة'),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('الأرشفة', style: TextStyle(fontSize: 24))),
         centerTitle: false,
         flexibleSpace: sf.bar == null ? null : DecoratedBox(decoration: BoxDecoration(gradient: Surfaces.vertical(sf.bar!)), child: const SizedBox.expand()),
         bottom: PreferredSize(

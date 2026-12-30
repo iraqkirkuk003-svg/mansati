@@ -10,6 +10,15 @@ import 'package:nexa/core/cloud/desktop_oauth.dart';
 import 'package:nexa/core/cloud/drive_client.dart';
 import 'package:nexa/core/cloud/google_config.dart';
 
+final _dir = Directory.systemTemp.createTempSync('nexa_cloud');
+var _n = 0;
+File _file(List<int> b) => File('${_dir.path}/${_n++}.zip')..writeAsBytesSync(b);
+Future<List<int>> _get(DriveClient d, String id) async {
+  final f = File('${_dir.path}/${_n++}.out');
+  await d.downloadTo(id, f);
+  return f.readAsBytes();
+}
+
 void main() {
   group('تسجيل الدخول (لابتوب)', () {
     test('PKCE مطابق للمعيار', () {
@@ -138,6 +147,7 @@ void main() {
           return http.Response('', 200, headers: {'location': 'https://www.googleapis.com/upload/drive/v3/files?upload_id=U1'});
         }
         if (r.method == 'PUT') {
+          expect(r.headers['Content-Range'], 'bytes 0-4/5');
           store['B1'] = r.bodyBytes;
           return http.Response(
               jsonEncode({'id': 'B1', 'name': 'n.zip', 'size': '${r.bodyBytes.length}', 'modifiedTime': '2026-12-10T11:00:00Z'}),
@@ -164,13 +174,13 @@ void main() {
       final folder = await d.ensureFolder(GoogleConfig.backupFolderName);
       expect(folder, 'F1');
       expect(await d.ensureFolder(GoogleConfig.backupFolderName), 'F1', reason: 'ما يسوي مجلد ثاني');
-      final up = await d.upload(folder, 'n.zip', Uint8List.fromList([1, 2, 3, 4, 5]));
+      final up = await d.uploadFile(folder, 'n.zip', _file([1, 2, 3, 4, 5]));
       expect(up.id, 'B1');
       expect(up.size, 5);
       final files = await d.list(folder);
       expect(files.single.name, 'n.zip');
       expect(files.single.modified, isNotNull);
-      expect(await d.download('B1'), [1, 2, 3, 4, 5]);
+      expect(await _get(d, 'B1'), [1, 2, 3, 4, 5]);
       await d.delete('B1');
       expect(log.where((l) => l.startsWith('POST /drive/v3/files')).length, 1);
     });
@@ -190,11 +200,83 @@ void main() {
         forces.add(force);
         return force ? 'NEW' : 'OLD';
       }, client: mock);
-      expect(await d.download('X'), [9]);
+      expect(await _get(d, 'X'), [9]);
       expect(forces, [false, true]);
-      await expectLater(d.download('Q'),
+      await expectLater(_get(d, 'Q'),
           throwsA(isA<DriveError>().having((e) => e.message, 'm', 'مساحة Google Drive ممتلئة')));
     });
+  });
+
+  test('رفع بقطع مع انقطاعات: يكمل من حيث وصل، والملف يطلع كامل بلا نقص ولا تكرار', () async {
+    final data = [for (var i = 0; i < 1000; i++) (i * 7) & 0xFF];
+    final got = <int>[];
+    var puts = 0, asks = 0;
+    final mock = MockClient((r) async {
+      if (r.method == 'POST') return http.Response('', 200, headers: {'location': 'https://www.googleapis.com/upload/x?upload_id=1'});
+      final range = r.headers['Content-Range']!;
+      http.Response at() => got.length == data.length
+          ? http.Response(jsonEncode({'id': 'OK', 'name': 'n', 'size': '1000'}), 200)
+          : http.Response('', 308, headers: got.isEmpty ? {} : {'range': 'bytes=0-${got.length - 1}'});
+      if (range.startsWith('bytes */')) {
+        asks++;
+        return at();
+      }
+      puts++;
+      final from = int.parse(RegExp(r'bytes (\d+)-').firstMatch(range)![1]!);
+      expect(from, got.length, reason: 'يكمل من نفس المكان');
+      if (puts == 2) throw const SocketException('انقطع قبل الوصول');
+      if (puts == 4) {
+        got.addAll(r.bodyBytes.take(50)); // وصل نصف القطعة ثم انقطع
+        throw const SocketException('انقطع بالنص');
+      }
+      if (puts == 5) return http.Response('', 503);
+      got.addAll(r.bodyBytes);
+      return at();
+    });
+    final d = DriveClient(({bool force = false}) async => 'T', client: mock, chunkSize: 256, retryWait: const Duration(milliseconds: 1));
+    final seen = <int>[];
+    final f = await d.uploadFile('F', 'n', _file(data), progress: (a, _) => seen.add(a));
+    expect(f.id, 'OK');
+    expect(got, data);
+    expect(asks, greaterThanOrEqualTo(3));
+    expect(seen.last, 1000);
+  });
+
+  test('رفع: خطأ نهائي يتوقف فوراً، والإنترنت المقطوع لا يعلق للأبد', () async {
+    var n = 0;
+    DriveClient c(int code) => DriveClient(({bool force = false}) async => 'T', retryWait: const Duration(milliseconds: 1), client: MockClient((r) async {
+          if (r.method == 'POST') return http.Response('', 200, headers: {'location': 'https://www.googleapis.com/upload/x'});
+          n++;
+          if (code == 0) throw const SocketException('x');
+          return http.Response(jsonEncode({'error': {'message': 'storage quota'}}), code);
+        }));
+    await expectLater(c(403).uploadFile('F', 'n', _file([1])), throwsA(isA<DriveError>().having((e) => e.message, 'm', contains('ممتلئة'))));
+    expect(n, 1);
+    n = 0;
+    await expectLater(c(0).uploadFile('F', 'n', _file([1])), throwsA(isA<SocketException>()));
+    expect(n, 7);
+  });
+
+  test('تنزيل ينقطع: يكمل من مكانه، وإذا فشل لا يبقى ملف ناقص', () async {
+    final data = [for (var i = 0; i < 900; i++) i & 0xFF];
+    var n = 0;
+    final mock = MockClient.streaming((r, _) async {
+      n++;
+      final from = int.tryParse(RegExp(r'bytes=(\d+)-').firstMatch(r.headers['Range'] ?? '')?[1] ?? '') ?? 0;
+      Stream<List<int>> cut() async* {
+        yield data.sublist(from, from + 300);
+        if (n < 3) throw const SocketException('انقطع');
+      }
+
+      return http.StreamedResponse(cut(), from == 0 ? 200 : 206, contentLength: 900 - from);
+    });
+    final d = DriveClient(({bool force = false}) async => 'T', client: mock, retryWait: const Duration(milliseconds: 1));
+    expect(await _get(d, 'B'), data);
+    expect(n, 3);
+    final dead = DriveClient(({bool force = false}) async => 'T', client: MockClient((_) async => throw const SocketException('x')), retryWait: const Duration(milliseconds: 1));
+    final out = File('${_dir.path}/dead.zip');
+    await expectLater(dead.downloadTo('B', out), throwsA(isA<SocketException>()));
+    expect(out.existsSync() || File('${out.path}.part').existsSync(), isFalse);
   });
 
   test('قائمة الدرايف تجيب كل الصفحات (أكثر من 100 نسخة)', () async {

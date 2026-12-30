@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -34,7 +36,12 @@ typedef TokenProvider = Future<String> Function({bool force});
 
 /// تعامل مباشر ويه Google Drive API v3 (رفع، قائمة، تنزيل، حذف) داخل مجلد نيكسا.
 class DriveClient {
-  DriveClient(this._token, {http.Client? client}) : _http = client ?? NexaHttpClient();
+  DriveClient(this._token, {http.Client? client, this.chunkSize = 8 << 20, this.retryWait = const Duration(seconds: 1)}) : _http = client ?? NexaHttpClient();
+
+  /// قطعة الرفع (من مضاعفات 256 كيلوبايت كما يطلب Google)، وأول انتظار قبل إعادة المحاولة (يتضاعف).
+  final int chunkSize;
+  final Duration retryWait;
+  static const _maxRetries = 6;
   final TokenProvider _token;
   final http.Client _http;
 
@@ -42,15 +49,18 @@ class DriveClient {
   static const _fields = 'id,name,size,modifiedTime';
 
   Future<http.Response> _send(String method, Uri url,
-      {Map<String, String>? headers, Object? body, bool retried = false}) async {
+      {Map<String, String>? headers, Object? body, bool retried = false, Duration timeout = const Duration(seconds: 90)}) async {
     final token = await _token(force: retried);
-    final req = http.Request(method, url)..headers['Authorization'] = 'Bearer $token';
+    final req = http.Request(method, url)
+      ..followRedirects = method == 'GET'
+      ..headers['Authorization'] = 'Bearer $token';
     if (headers != null) req.headers.addAll(headers);
     if (body is String) req.body = body;
     if (body is List<int>) req.bodyBytes = body;
-    final res = await http.Response.fromStream(await _http.send(req));
+    // اتصال معلّق لا ينتظر للأبد
+    final res = await _http.send(req).then(http.Response.fromStream).timeout(timeout);
     if (res.statusCode == 401 && !retried) {
-      return _send(method, url, headers: headers, body: body, retried: true);
+      return _send(method, url, headers: headers, body: body, retried: true, timeout: timeout);
     }
     if (res.statusCode >= 400) throw DriveError(_explain(res), res.statusCode);
     return res;
@@ -99,23 +109,62 @@ class DriveClient {
     return jsonDecode(c.body)['id'] as String;
   }
 
-  /// رفع (Resumable حتى يتحمل الملفات الكبيرة).
-  Future<DriveFile> upload(String folderId, String name, Uint8List bytes,
-      {String mime = 'application/zip'}) async {
+  /// رفع ملف من القرص قطعةً قطعة: لا يُحمَّل بالذاكرة، وانقطاع الإنترنت يكمل من حيث توقف.
+  Future<DriveFile> uploadFile(String folderId, String name, File file, {String mime = 'application/zip', void Function(int sent, int total)? progress}) async {
+    final total = await file.length();
+    if (total == 0) throw DriveError('الملف فارغ');
     final start = await _send(
       'POST',
       Uri.https('www.googleapis.com', '/upload/drive/v3/files', {'uploadType': 'resumable', 'fields': _fields}),
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'X-Upload-Content-Type': mime,
-        'X-Upload-Content-Length': '${bytes.length}',
+        'X-Upload-Content-Length': '$total',
       },
       body: jsonEncode({'name': name, 'parents': [folderId]}),
     );
     final loc = start.headers['location'];
     if (loc == null) throw DriveError('لم يُرجع Google Drive رابط الرفع');
-    final put = await _send('PUT', Uri.parse(loc), headers: {'Content-Type': mime}, body: bytes);
-    return DriveFile.fromJson(jsonDecode(put.body) as Map<String, dynamic>);
+    final url = Uri.parse(loc);
+    final raf = await file.open();
+    try {
+      var at = 0, fails = 0;
+      var ask = false; // بعد انقطاع: يُسأل Google كم وصل
+      while (true) {
+        final http.Response r;
+        try {
+          if (ask) {
+            r = await _send('PUT', url, headers: {'Content-Range': 'bytes */$total'}, body: const <int>[]);
+          } else {
+            await raf.setPosition(at);
+            final chunk = await raf.read(total - at < chunkSize ? total - at : chunkSize);
+            if (chunk.isEmpty) throw DriveError('تغيّر الملف أثناء الرفع');
+            r = await _send('PUT', url,
+                headers: {'Content-Type': mime, 'Content-Range': 'bytes $at-${at + chunk.length - 1}/$total'}, body: chunk, timeout: const Duration(minutes: 10));
+          }
+        } catch (e) {
+          final fatal = e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408));
+          if (fatal || ++fails > _maxRetries) rethrow;
+          await Future<void>.delayed(retryWait * (1 << (fails - 1)));
+          ask = true;
+          continue;
+        }
+        if (r.statusCode == 200 || r.statusCode == 201) {
+          progress?.call(total, total);
+          return DriveFile.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+        }
+        // 308: وصل إلى هنا
+        final m = RegExp(r'-(\d+)$').firstMatch(r.headers['range'] ?? '');
+        final next = m == null ? 0 : int.parse(m[1]!) + 1;
+        if (next > at) fails = 0;
+        if (!ask && next <= at && ++fails > _maxRetries) throw DriveError('توقف الرفع إلى Google Drive، أعد المحاولة');
+        at = next;
+        ask = false;
+        progress?.call(at, total);
+      }
+    } finally {
+      await raf.close();
+    }
   }
 
   /// ملفات المجلد، الأحدث أول.
@@ -141,9 +190,59 @@ class DriveClient {
     return out;
   }
 
-  Future<Uint8List> download(String fileId) async {
-    final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {'alt': 'media'}));
-    return r.bodyBytes;
+  /// تنزيل إلى ملف مباشرة، والانقطاع يكمل من حيث توقف. لا يبقى ملف ناقص إذا فشل.
+  Future<void> downloadTo(String fileId, File dest, {void Function(int got)? progress}) async {
+    final url = Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {'alt': 'media'});
+    final part = File('${dest.path}.part');
+    var got = 0, fails = 0;
+    var fresh = false;
+    int? total;
+    try {
+      if (await part.exists()) await part.delete();
+      while (true) {
+        try {
+          final req = http.Request('GET', url)..headers['Authorization'] = 'Bearer ${await _token(force: fresh)}';
+          if (got > 0) req.headers['Range'] = 'bytes=$got-';
+          final res = await _http.send(req).timeout(const Duration(seconds: 90));
+          if (res.statusCode == 401 && !fresh) {
+            unawaited(res.stream.drain<void>().catchError((_) {}));
+            fresh = true;
+            continue;
+          }
+          if (res.statusCode >= 400) {
+            final full = await http.Response.fromStream(res);
+            throw DriveError(_explain(full), full.statusCode);
+          }
+          if (got > 0 && res.statusCode != 206) got = 0; // الخادم أعاد الملف من أوله
+          final len = res.contentLength;
+          if (len != null) total = got + len;
+          final sink = part.openWrite(mode: got > 0 ? FileMode.append : FileMode.write);
+          try {
+            await sink.addStream(res.stream.timeout(const Duration(seconds: 60)).map((b) {
+              got += b.length;
+              progress?.call(got);
+              return b;
+            }));
+          } finally {
+            await sink.close();
+          }
+          if (total != null && got < total) throw const SocketException('انقطع التنزيل');
+          break;
+        } catch (e) {
+          final fatal = e is FileSystemException || (e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408)));
+          if (fatal || ++fails > _maxRetries) rethrow;
+          got = await part.exists() ? await part.length() : 0;
+          await Future<void>.delayed(retryWait * (1 << (fails - 1)));
+        }
+      }
+      if (await dest.exists()) await dest.delete();
+      await part.rename(dest.path);
+    } catch (_) {
+      try {
+        if (await part.exists()) await part.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   Future<void> delete(String fileId) async {

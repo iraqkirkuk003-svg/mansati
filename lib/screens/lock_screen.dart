@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
+import '../core/archive/archive_text.dart' show westernDigits;
 
 /// شاشة القفل: بصمة/وجه (إذا مفعّلة) + رمز سري.
 class LockScreen extends StatefulWidget {
@@ -62,7 +63,7 @@ class _LockScreenState extends State<LockScreen> {
   Timer? _tick;
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _pin.length < 4 || _wait > Duration.zero) return;
     final state = AppScope.read(context);
     setState(() => _busy = true);
     final ok = await state.checkPin(_pin);
@@ -96,6 +97,26 @@ class _LockScreenState extends State<LockScreen> {
     return s < 60 ? '$s ثانية' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} دقيقة';
   }
 
+  /// لوحة مفاتيح الحاسوب: الأرقام (عادية أو عربية)، المسح، وEnter.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.backspace) {
+      _back();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      if (e is KeyDownEvent && _pin.length >= 4) _submit();
+      return KeyEventResult.handled;
+    }
+    final d = westernDigits(e.character ?? '');
+    if (d.length == 1 && RegExp('[0-9]').hasMatch(d)) {
+      if (e is KeyDownEvent) _press(d);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   void dispose() {
     _tick?.cancel();
@@ -107,9 +128,12 @@ class _LockScreenState extends State<LockScreen> {
     final state = AppScope.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      body: SafeArea(
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: SafeArea(
         child: Center(
-          child: ConstrainedBox(
+          child: SingleChildScrollView(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -171,8 +195,9 @@ class _LockScreenState extends State<LockScreen> {
                 ],
               ),
             ),
-          ),
+          )),
         ),
+      ),
       ),
     );
   }

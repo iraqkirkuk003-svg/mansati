@@ -17,7 +17,13 @@ class GoldLook extends ThemeExtension<GoldLook> {
 const goldLine = Color(0xFFE8B547);
 
 /// لمعة الزر من فوق وظله من جوه (فوق لون الزر نفسه).
-const goldButtonShade = [Color(0x26FFFFFF), Color(0x00FFFFFF), Color(0x66000000)];
+const goldButtonShade = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0x2BFFFFFF), Color(0x00FFFFFF), Color(0x00000000), Color(0x73000000)],
+  stops: [0, 0.5, 0.5, 1],
+);
+const goldButtonRadius = 23.0;
 
 /// ألوان أسطح شاشة واحدة، من الشكل الفحمي أو من ألوان الشكل الحالي.
 class Surfaces {

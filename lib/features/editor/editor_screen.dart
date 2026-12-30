@@ -9,9 +9,11 @@ import '../excel_editor/excel_editor_screen.dart' show ExcelEditorScreen;
 import '../../core/excel/excel_ops.dart' show ensureXlsx;
 
 import '../../core/checker/checker.dart' show CellEdit;
+import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
+import '../../core/ooxml/spreadsheet.dart' show isLegacyXls;
 import '../../core/tables/table_source.dart';
 import '../../core/tables/table_writer.dart';
 import '../../core/text_decode.dart';
@@ -31,14 +33,23 @@ class EditorScreen extends StatelessWidget {
     openInEditor(context, f.first);
   }
 
-  static void openInEditor(BuildContext context, StoredFile file) {
+  /// القراءة (وتحويل إكسل القديم) بخيط منفصل مع نافذة انتظار، والملف التالف أو المحذوف يطلع برسالة واضحة.
+  static Future<void> openInEditor(BuildContext context, StoredFile file) async {
+    Uint8List? bytes;
+    if (file.kind == FileKind.word || file.kind == FileKind.excel) {
+      bytes = await runWithProgress(context, 'جارٍ فتح الملف...', () async {
+        final b = await File(file.path).readAsBytes();
+        return file.kind == FileKind.excel && isLegacyXls(b) ? compute(ensureXlsx, b) : b;
+      });
+      if (bytes == null || !context.mounted) return;
+    }
     final Widget page = switch (file.kind) {
-      FileKind.word => WordEditorScreen(bytes: File(file.path).readAsBytesSync(), name: file.name),
-      FileKind.excel => ExcelEditorScreen(bytes: ensureXlsx(File(file.path).readAsBytesSync()), name: file.name),
+      FileKind.word => WordEditorScreen(bytes: bytes!, name: file.name),
+      FileKind.excel => ExcelEditorScreen(bytes: bytes!, name: file.name),
       FileKind.csv => _TableEditor(file: file),
       _ => _TextEditor(file: file),
     };
-    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   @override
@@ -98,9 +109,42 @@ List<Widget> _historyActions(_History h, VoidCallback undo, VoidCallback redo, V
       IconButton(tooltip: 'حفظ نسخة', icon: const Icon(Icons.save_rounded), onPressed: save),
     ];
 
-Future<String?> _editText(BuildContext context, String title, String initial) {
+/// يسأل قبل الخروج إذا في الشاشة تعديل لم يُحفظ.
+class _LeaveGuard extends StatelessWidget {
+  const _LeaveGuard({required this.dirty, required this.child});
+  final bool dirty;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+        canPop: !dirty,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (didPop) return;
+          final leave = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('تغييرات غير محفوظة'),
+              content: const Text('هل تريد الخروج بدون حفظ؟'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('البقاء')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بدون حفظ')),
+              ],
+            ),
+          );
+          if (leave == true && context.mounted) Navigator.pop(context);
+        },
+        child: child,
+      );
+}
+
+Widget _loadError(String name, Object e) => Scaffold(
+      appBar: AppBar(title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('تعذّر فتح الملف:\n${friendlyError(e)}', textAlign: TextAlign.center))),
+    );
+
+Future<String?> _editText(BuildContext context, String title, String initial) async {
   final c = TextEditingController(text: initial);
-  return showDialog<String>(
+  final v = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
@@ -120,6 +164,8 @@ Future<String?> _editText(BuildContext context, String title, String initial) {
       ],
     ),
   );
+  disposeSoon(c);
+  return v;
 }
 
 // ---------------- إكسل / CSV ----------------
@@ -137,13 +183,22 @@ class _TableEditorState extends State<_TableEditor> {
   int _sheet = 0;
   final _changes = <(int, int, int), String>{};
   final _h = _History<(int, int, int)>();
+  Object? _error;
+
+  /// يوجد تعديل بعد آخر حفظ.
+  bool _dirty = false;
 
   @override
   void initState() {
     super.initState();
     () async {
-      final t = await compute(_loadIso, (widget.file.name, await File(widget.file.path).readAsBytes()));
-      if (mounted) setState(() => _t = t);
+      try {
+        final t = await compute(_loadIso, (widget.file.name, await File(widget.file.path).readAsBytes()));
+        if (t.sheets.isEmpty) throw const FormatException('الملف فارغ ولا يحتوي على جدول');
+        if (mounted) setState(() => _t = t);
+      } catch (e) {
+        if (mounted) setState(() => _error = e);
+      }
     }();
   }
 
@@ -152,13 +207,22 @@ class _TableEditorState extends State<_TableEditor> {
     final edits = [
       for (final e in _changes.entries) CellEdit(sheetIndex: e.key.$1, row: e.key.$2, col: e.key.$3, value: e.value),
     ];
-    final out = applyEdits(t, edits, highlight: false);
-    final ext = outputExtension(t, out);
-    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'حُفظت النسخة ✅');
+    try {
+      final out = applyEdits(t, edits, highlight: false);
+      final ext = outputExtension(t, out);
+      // محفوظ من هنا: ما يُكتب أثناء نافذة الحفظ يُحسب تعديلاً جديداً
+      _dirty = false;
+      await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'حُفظت النسخة ✅');
+      if (mounted) setState(() {});
+    } catch (e) {
+      _dirty = true;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_error != null) return _loadError(widget.file.name, _error!);
     final t = _t;
     if (t == null) return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     final s = t.sheets[_sheet];
@@ -171,11 +235,14 @@ class _TableEditorState extends State<_TableEditor> {
         marks.add(e.key.$2 * 100000 + e.key.$3);
       }
     }
-    return Scaffold(
+    void step(void Function(Map<(int, int, int), String>) f) => setState(() {
+          f(_changes);
+          _dirty = _changes.isNotEmpty;
+        });
+    return _LeaveGuard(dirty: _dirty, child: Scaffold(
       appBar: AppBar(
         title: Text(widget.file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: _historyActions(_h, () => setState(() => _h.undo(_changes)), () => setState(() => _h.redo(_changes)),
-            _changes.isEmpty ? null : _save),
+        actions: _historyActions(_h, () => step(_h.undo), () => step(_h.redo), _changes.isEmpty ? null : _save),
       ),
       body: Column(children: [
         if (t.sheets.length > 1)
@@ -192,17 +259,17 @@ class _TableEditorState extends State<_TableEditor> {
         const Padding(padding: EdgeInsets.all(4), child: Text('اضغط على أي خلية لتعديلها')),
         Expanded(
           child: DataTableView(
-            key: ValueKey('$_sheet-${_changes.length}-${_h.canRedo}'),
+            key: ValueKey(_sheet), // يبقى المكان والبحث كما هما بعد كل تعديل
             rows: rows,
             edited: marks,
             onEdit: (r, c) async {
               final v = await _editText(context, 'تعديل الخلية', rows[r][c]);
-              if (v != null && v != rows[r][c]) setState(() => _h.record(_changes, (s.index, r, c), v));
+              if (v != null && v != rows[r][c] && mounted) step((m) => _h.record(m, (s.index, r, c), v));
             },
           ),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -218,19 +285,55 @@ class _TextEditorState extends State<_TextEditor> {
   final _c = UndoHistoryController();
   final _text = TextEditingController();
   bool _loaded = false;
+  Object? _error;
+
+  /// آخر نص محفوظ: الاختلاف عنه = تعديل لم يُحفظ (والتراجع إليه يلغي السؤال).
+  String _saved = '';
+  bool _dirty = false;
+
+  void _check() {
+    final d = _loaded && _text.text != _saved;
+    if (d != _dirty) setState(() => _dirty = d);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final now = _text.text;
+    _saved = now;
+    _check();
+    await deliverOutputs(
+      context,
+      [('${baseName(widget.file.name)} (معدّل).txt', Uint8List.fromList(utf8.encode(now)))],
+      title: 'حُفظت النسخة ✅',
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     () async {
-      _text.text = decodeText(await File(widget.file.path).readAsBytes());
-      if (mounted) setState(() => _loaded = true);
+      try {
+        final s = decodeText(await File(widget.file.path).readAsBytes());
+        if (!mounted) return;
+        _text.text = _saved = s;
+        _text.addListener(_check);
+        setState(() => _loaded = true);
+      } catch (e) {
+        if (mounted) setState(() => _error = e);
+      }
     }();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    if (_error != null) return _loadError(widget.file.name, _error!);
+    return _LeaveGuard(dirty: _dirty, child: Scaffold(
       appBar: AppBar(
         title: Text(widget.file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
@@ -244,11 +347,7 @@ class _TextEditorState extends State<_TextEditor> {
           IconButton(
             tooltip: 'حفظ نسخة',
             icon: const Icon(Icons.save_rounded),
-            onPressed: () => deliverOutputs(
-              context,
-              [('${baseName(widget.file.name)} (معدّل).txt', Uint8List.fromList(utf8.encode(_text.text)))],
-              title: 'حُفظت النسخة ✅',
-            ),
+            onPressed: _loaded ? _save : null,
           ),
         ],
       ),
@@ -265,6 +364,6 @@ class _TextEditorState extends State<_TextEditor> {
                 decoration: const InputDecoration(border: OutlineInputBorder()),
               ),
             ),
-    );
+    ));
   }
 }

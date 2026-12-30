@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,10 +7,14 @@ import '../file_store.dart';
 import 'drive_client.dart';
 import 'google_account.dart';
 import 'google_config.dart';
-import '../safe_zip.dart';
+import '../temp_files.dart';
+import '../zip_stream.dart';
 
 /// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة ومفاتيح Google).
-const backupSettingsKeys = ['theme_mode', 'theme_warm', 'id_templates_v1', 'persons_v1'];
+const backupSettingsKeys = [
+  'theme_mode', 'theme_warm', 'theme_gold', 'theme_glass', 'theme_glass_level', 'arabic_digits', //
+  'id_templates_v1', 'persons_v1',
+];
 
 const kAutoDrive = 'auto_drive_backup';
 const kLastDrive = 'last_drive_backup';
@@ -42,34 +46,74 @@ String backupName({bool auto = false, DateTime? at}) {
   return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}${who.isEmpty ? '' : ' - $who'}.zip';
 }
 
-Future<Uint8List> makeBackupZip() async {
+/// يكتب نسخة احتياطية كاملة إلى ملف مؤقت باسمها ([dropSendFile] يحذفه بعد الانتهاء).
+Future<File> makeBackup({bool auto = false}) async {
   final store = await FileStore.instance();
   final prefs = await SharedPreferences.getInstance();
-  return store.exportZip({for (final k in backupSettingsKeys) k: prefs.get(k), if (backupOwnerUid != null) 'owner_uid': backupOwnerUid});
+  final f = await sendFileFor(backupName(auto: auto));
+  await store.exportTo(f, {for (final k in backupSettingsKeys) k: prefs.get(k), if (backupOwnerUid != null) 'owner_uid': backupOwnerUid});
+  return f;
 }
 
-/// يسترجع نسخة بدون ما يمسح الموجود. يرجع عدد الملفات المضافة.
-Future<int> restoreBackupZip(Uint8List bytes) async {
+/// يسترجع نسخة بدون ما يمسح الموجود.
+Future<RestoreResult> restoreBackup(File zip) async {
   final store = await FileStore.instance();
-  final owner = backupOwner(bytes);
+  final owner = backupOwner(zip);
   if (owner != null && backupOwnerUid != null && owner != backupOwnerUid) throw const ForeignBackupError();
-  final (added, settings) = await store.importZip(bytes);
+  final r = await store.importFrom(zip);
+  await restoreBackupSettings(r.settings);
+  return r;
+}
+
+/// القوالب والأشخاص تُدمج (الموجود على الجهاز يبقى كما هو، والناقص يُضاف)، وباقي الإعدادات تُؤخذ إذا لم تُضبط هنا.
+Future<void> restoreBackupSettings(Map<String, dynamic> settings) async {
   final prefs = await SharedPreferences.getInstance();
-  for (final k in ['id_templates_v1', 'persons_v1']) {
+  for (final k in backupSettingsKeys) {
     final v = settings[k];
-    if (v is String && prefs.getString(k) == null) await prefs.setString(k, v);
+    if (v == null) continue;
+    if (k == 'id_templates_v1' || k == 'persons_v1') {
+      if (v is! String) continue;
+      final now = prefs.getString(k);
+      final merged = mergeById(now, v);
+      if (merged != null && merged != now) await prefs.setString(k, merged);
+    } else if (prefs.get(k) == null) {
+      if (v is bool) await prefs.setBool(k, v);
+      if (v is int) await prefs.setInt(k, v);
+      if (v is double) await prefs.setDouble(k, v);
+    }
   }
-  return added;
+}
+
+/// دمج قائمتين (JSON) بالمعرّف: عناصر [now] تبقى، والناقص من [other] يُضاف. تالفة = null.
+String? mergeById(String? now, String other) {
+  List<Map<String, dynamic>>? read(String? s) {
+    if (s == null) return [];
+    try {
+      return [for (final x in jsonDecode(s) as List) Map<String, dynamic>.from(x as Map)];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  final a = read(now) ?? [], b = read(other);
+  if (b == null) return null;
+  final ids = {for (final x in a) '${x['id']}'};
+  final add = [for (final x in b) if (x['id'] != null && ids.add('${x['id']}')) x];
+  return add.isEmpty ? now : jsonEncode([...a, ...add]);
 }
 
 /// صاحب النسخة (uid) من settings.json، أو null لنسخة قديمة/بدون حساب.
-String? backupOwner(Uint8List bytes) {
+String? backupOwner(File zip) {
   try {
-    final f = openZip(bytes).find('settings.json');
-    if (f == null) return null;
-    final m = jsonDecode(utf8.decode(f.readBytes()!));
-    final o = m is Map ? m['owner_uid'] : null;
-    return o is String && o.isNotEmpty ? o : null;
+    final z = ZipFileReader.open(zip);
+    try {
+      final b = z.read('settings.json');
+      final m = b == null ? null : jsonDecode(utf8.decode(b));
+      final o = m is Map ? m['owner_uid'] : null;
+      return o is String && o.isNotEmpty ? o : null;
+    } finally {
+      z.close();
+    }
   } catch (_) {
     return null;
   }
@@ -78,9 +122,17 @@ String? backupOwner(Uint8List bytes) {
 /// رفع نسخة للدرايف + حذف النسخ التلقائية القديمة (يبقي آخر 10).
 Future<DriveFile> uploadBackup(DriveClient drive, {bool auto = false}) async {
   final folder = await drive.ensureFolder(GoogleConfig.backupFolderName);
-  final f = await drive.upload(folder, backupName(auto: auto), await makeBackupZip());
+  final zip = await makeBackup(auto: auto);
+  final DriveFile f;
+  try {
+    f = await drive.uploadFile(folder, zip.uri.pathSegments.last, zip);
+  } finally {
+    await dropSendFile(zip);
+  }
   if (auto) {
-    final olds = (await drive.list(folder)).where((x) => x.name.startsWith(autoPrefix)).toList();
+    // نسخ هذا الحساب التلقائية فقط (اسمه آخر اسم النسخة): حساب ثانٍ على نفس الدرايف نسخه تبقى
+    final mine = f.name.replaceFirst(RegExp(r'^.*?\d{4}-\d{2}-\d{2} \d{4}'), '');
+    final olds = (await drive.list(folder)).where((x) => x.name.startsWith(autoPrefix) && x.name.replaceFirst(RegExp(r'^.*?\d{4}-\d{2}-\d{2} \d{4}'), '') == mine).toList();
     for (final o in olds.skip(keepAuto)) {
       try {
         await drive.delete(o.id);

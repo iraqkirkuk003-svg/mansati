@@ -1,20 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:archive/archive.dart';
+import 'dart:isolate';
 
 import 'archive_store.dart';
-import '../safe_zip.dart';
+import 'archive_sync.dart' show inArchivePackage;
+import '../zip_stream.dart';
 
 /// اسم المجلد الرئيسي للأرشيف: ثابت بكل جهاز (هاتف أو لابتوب)، حتى البرنامج يلگاه وحده بعد النقل.
 const archiveFolderName = 'الأرشفة والترحيل';
 
 /// بيانات أرشيف جاي: من حزمة (zip) أو من مجلد منسوخ (كيبل/هارد).
 class IncomingArchive {
-  IncomingArchive._(this.db, {this.zip, this.folder});
+  IncomingArchive._(this.db, {this.file, this.folder});
   final Map<String, dynamic> db;
-  final Uint8List? zip;
+  final File? file;
   final Directory? folder;
 
   int get years => (db['years'] as List? ?? const []).length;
@@ -22,17 +21,21 @@ class IncomingArchive {
   int get folders => (db['folders'] as List? ?? const []).length;
   int get docs => [for (final d in (db['docs'] as List? ?? const [])) if (d is Map && d['deletedAt'] == null) d].length;
 
-  /// حزمة أرشيف نيكسا (zip). غير صالحة = خطأ واضح.
-  static IncomingArchive fromZip(Uint8List bytes) {
-    final Archive z;
+  /// حزمة أرشيف نيكسا (zip على القرص). غير صالحة = خطأ واضح.
+  static IncomingArchive fromZipFile(File f) {
+    final ZipFileReader z;
     try {
-      z = openZip(bytes);
-    } catch (_) {
+      z = ZipFileReader.open(f);
+    } on FormatException {
       throw const FormatException('الملف ليس حزمة أرشيف (ملف zip تالف أو ناقص)');
     }
-    final e = z.findFile('.nexa_archive/archive.json');
-    if (e == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
-    return IncomingArchive._(_decode(e.readBytes()!), zip: bytes);
+    try {
+      final b = z.read('.nexa_archive/archive.json');
+      if (b == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+      return IncomingArchive._(_decode(b), file: f);
+    } finally {
+      z.close();
+    }
   }
 
   /// مجلد أرشيف منسوخ (بيه .nexa_archive/archive.json).
@@ -58,23 +61,31 @@ Future<int> archiveFileCount(Directory root) async {
   await for (final e in root.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.path.length).replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
-    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || rel.startsWith('.nexa_archive/staging/')) continue;
-    n++;
+    if (inArchivePackage(rel)) n++;
   }
   return n;
 }
 
 /// يتأكد إن الحزمة كاملة قبل أي حذف بالجهاز القديم: تنفتح، بيها بيانات الأرشيف، ونفس عدد الملفات
 /// والوثائق الي بالأرشيف. يرجع رسالة الخطأ أو null إذا سليمة.
-Future<String?> verifyPackage(Uint8List zip, ArchiveStore s) async {
+Future<String?> verifyPackage(File zip, ArchiveStore s) async {
   final IncomingArchive inc;
+  final int files;
   try {
-    inc = IncomingArchive.fromZip(zip);
+    inc = IncomingArchive.fromZipFile(zip);
+    // كل ملف داخلها يُقرأ وتُطابق بصمته
+    final path = zip.path;
+    files = await Isolate.run(() {
+      final z = ZipFileReader.open(File(path));
+      try {
+        return z.verifyAll();
+      } finally {
+        z.close();
+      }
+    });
   } on FormatException catch (e) {
     return e.message;
   }
-  final z = openZip(zip);
-  final files = z.files.where((f) => f.isFile).length;
   final want = await archiveFileCount(s.root);
   if (files != want) return 'في الحزمة $files ملف والأرشيف $want: غير مكتملة';
   final docs = s.docs.where((d) => !d.isDeleted).length;

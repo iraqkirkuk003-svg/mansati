@@ -1,15 +1,18 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_sync.dart';
+import '../../core/cloud/backup_service.dart' show autoDriveKey, backupOwnerUid;
 import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
+import '../../core/temp_files.dart';
+import '../common/pick.dart' show pickedToFile;
+import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen, receiveFolder;
 import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
@@ -20,33 +23,38 @@ const archiveDriveFolder = 'نيكسا - الأرشيف';
 const _keepDrive = 10;
 const _mergedKey = 'archive_merged_files';
 
-Future<File> _exportToTemp(ArchiveCtx c) async {
-  final f = File('${Directory.systemTemp.path}${Platform.pathSeparator}${archiveZipName()}');
-  await f.writeAsBytes(await exportArchiveZip(c.store), flush: true);
-  return f;
-}
+/// الحزمة بقفل الأرشيف: لا تُؤخذ أثناء إضافة أو نقل.
+Future<File> _export(ArchiveCtx c) => c.store.exclusive(() => exportArchiveFile(c.store));
 
 /// يدمج حزمة ويحدّث السجلات والفهارس للاضابير الي تغيّرت.
-Future<String> mergeBytes(ArchiveCtx c, List<int> bytes) async {
-  final r = await mergeArchiveZip(c.store, bytes is Uint8List ? bytes : Uint8List.fromList(bytes));
-  await c.commit(registers: r.changedFolders);
-  return r.toString();
-}
+Future<String> mergePackage(ArchiveCtx c, File zip) => c.store.exclusive(() async {
+      final r = await mergeArchiveFile(c.store, zip);
+      await c.commit(registers: r.changedFolders);
+      return r.toString();
+    });
 
 Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
-  final f = await _exportToTemp(c);
-  if (!context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute(builder: (_) => TransferScreen(initialFiles: [f])));
+  final f = await _export(c);
+  try {
+    if (!context.mounted) return;
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TransferScreen(initialFiles: [f])));
+  } finally {
+    await dropSendFile(f);
+  }
 }
 
 Future<String?> mergeArchiveFile(ArchiveCtx c) async {
   final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة أرشيف من جهاز آخر (.zip)');
   final p = picked.firstOrNull;
   if (p == null) return null;
+  File? f;
   try {
-    return 'دمج «${p.name}»: ${await mergeBytes(c, await p.readAsBytes())}';
+    f = await pickedToFile(p);
+    return 'دمج «${p.name}»: ${await mergePackage(c, f)}';
   } catch (e) {
     return 'تعذّر الدمج: ${friendlyError(e)}';
+  } finally {
+    await dropSendFile(f);
   }
 }
 
@@ -71,7 +79,7 @@ Future<List<File>> receivedArchives() async {
 }
 
 Future<String> mergeReceived(ArchiveCtx c, File f) async {
-  final msg = await mergeBytes(c, await f.readAsBytes());
+  final msg = await mergePackage(c, f);
   await markReceivedMerged(f);
   return msg;
 }
@@ -86,15 +94,22 @@ Future<void> markReceivedMerged(File f) async {
 Future<String> uploadArchiveDrive(ArchiveCtx c) async {
   final drive = GoogleAccount.instance.drive();
   final folder = await drive.ensureFolder(archiveDriveFolder);
-  final bytes = await exportArchiveZip(c.store);
-  final f = await drive.upload(folder, archiveZipName(), bytes);
+  final pack = await _export(c);
+  final DriveFile f;
+  final int size;
+  try {
+    size = await pack.length();
+    f = await drive.uploadFile(folder, archiveZipName(), pack);
+  } finally {
+    await dropSendFile(pack);
+  }
   final olds = (await drive.list(folder)).where((x) => x.name.startsWith(archiveZipPrefix)).toList();
   for (final o in olds.skip(_keepDrive)) {
     try {
       await drive.delete(o.id);
     } catch (_) {}
   }
-  return 'رُفع الأرشيف إلى Drive ✅ (${formatSize(f.size ?? bytes.length)})';
+  return 'رُفع الأرشيف إلى Drive ✅ (${formatSize(f.size ?? size)})';
 }
 
 Future<String?> mergeFromDrive(BuildContext context, ArchiveCtx c) async {
@@ -120,23 +135,36 @@ Future<String?> mergeFromDrive(BuildContext context, ArchiveCtx c) async {
     ),
   );
   if (pick == null) return null;
-  return 'دمج «${pick.name}»: ${await mergeBytes(c, await drive.download(pick.id))}';
+  final f = await sendFileFor('drive.zip');
+  try {
+    await drive.downloadTo(pick.id, f);
+    return 'دمج «${pick.name}»: ${await mergePackage(c, f)}';
+  } finally {
+    await dropSendFile(f);
+  }
 }
 
-const _lastAuto = 'archive_last_drive';
+/// آخر نسخة تلقائية (لكل حساب لحاله).
+String get _lastAuto => backupOwnerUid == null ? 'archive_last_drive' : 'archive_last_drive_$backupOwnerUid';
 
 /// نسخة تلقائية للأرشيف بالدرايف مرة باليوم (إذا النسخ التلقائي مشغّل بالنسخ الاحتياطي). أي خطأ ينتجاهل.
 Future<void> autoArchiveDrive(ArchiveCtx c) async {
   try {
     if (!GoogleAccount.supported) return;
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool('auto_drive_backup') != true) return;
+    // نفس مفتاح شاشة النسخ الاحتياطي (لكل حساب مفتاحه)
+    if (prefs.getBool(autoDriveKey) != true) return;
     if (await GoogleAccount.instance.email() == null) return;
     final last = DateTime.tryParse(prefs.getString(_lastAuto) ?? '');
     if (last != null && DateTime.now().difference(last) < const Duration(hours: 24)) return;
     final drive = GoogleAccount.instance.drive(interactive: false);
     final folder = await drive.ensureFolder(archiveDriveFolder);
-    await drive.upload(folder, archiveZipName(), await exportArchiveZip(c.store));
+    final pack = await _export(c);
+    try {
+      await drive.uploadFile(folder, archiveZipName(), pack);
+    } finally {
+      await dropSendFile(pack);
+    }
     final olds = (await drive.list(folder)).where((x) => x.name.startsWith(archiveZipPrefix)).toList();
     for (final o in olds.skip(_keepDrive)) {
       try {
@@ -189,9 +217,13 @@ Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
       case 'down':
         return await mergeFromDrive(context, c);
       case 'save':
-        final f = await _exportToTemp(c);
-        final uri = await FilePicker.saveFile(fileName: f.uri.pathSegments.last, bytes: await f.readAsBytes(), dialogTitle: 'أين تريد حفظ نسخة الأرشيف؟');
-        return uri == null ? null : 'حُفظت نسخة الأرشيف ✅';
+        final f = await _export(c);
+        try {
+          if (!context.mounted) return null;
+          return await savePackage(context, f, title: 'أين تريد حفظ نسخة الأرشيف؟') ? 'حُفظت نسخة الأرشيف ✅' : null;
+        } finally {
+          await dropSendFile(f);
+        }
     }
   } catch (e) {
     return friendlyError(e);

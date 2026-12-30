@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'surfaces.dart' show GoldLook, goldButtonShade;
+import 'surfaces.dart' show GoldLook, goldButtonRadius, goldButtonShade;
 
 /// ألوان نيكسا: نيلي-بنفسجي مثل شعار الـ N، مع أسطح نظيفة.
 const brand = Color(0xFF5B5BF0); // نيلي حيوي
@@ -197,7 +197,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
         foregroundColor: gold ? Colors.white : onVivid,
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: radius),
+        shape: RoundedRectangleBorder(borderRadius: gold ? BorderRadius.circular(goldButtonRadius) : radius),
         textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w700, fontSize: 15),
       ).copyWith(
         // الفحمي: حافة ذهبية وتدرّج أسود، والمعطّل يبقى باهتاً بلا ذهبي حتى يُعرف
@@ -208,9 +208,7 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
                 ? child ?? const SizedBox.shrink()
                 // ظل شفاف فوق لون الزر: زر الحذف يبقى أحمر، والعادي يصير فحمياً متدرجاً
                 : DecoratedBox(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: goldButtonShade),
-                    ),
+                    decoration: BoxDecoration(gradient: goldButtonShade, borderRadius: BorderRadius.circular(goldButtonRadius)),
                     child: child,
                   )
             : null,

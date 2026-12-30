@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -12,6 +13,7 @@ import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
 import 'core/prefs_guard.dart';
+import 'core/temp_files.dart';
 import 'features/archive/archive_ctx.dart';
 import 'features/archive/archive_auto_sync.dart';
 import 'features/common/device_identity.dart';
@@ -65,16 +67,23 @@ class MansatiApp extends StatefulWidget {
   State<MansatiApp> createState() => _MansatiAppState();
 }
 
-class _MansatiAppState extends State<MansatiApp> {
+class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
   late final _incoming = IncomingFiles(navigatorKey);
 
   @override
   void initState() {
     super.initState();
+    // يُسجَّل قبل MaterialApp: زر الرجوع وشاشة القفل ظاهرة لا يغلق الصفحات المخفية تحتها
+    WidgetsBinding.instance.addObserver(this);
     _incoming.start();
     // نسخة تلقائية يومية للدرايف (إذا مفعّلة) بعد ما يستقر البرنامج.
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
-      Timer(const Duration(seconds: 8), () => unawaited(autoBackupIfDue()));
+      Timer(const Duration(seconds: 8), () async {
+        try {
+          await cleanTempFiles(also: [await getTemporaryDirectory()]);
+        } catch (_) {}
+        await autoBackupIfDue();
+      });
       // فحص هادئ للتحديث: إذا ما گدر يوصل (مستودع خاص أو بلا نت) ما يطلع شي
       // (نسخة التطوير "تجريبي" ما بيها رقم إصدار، فما نزعجها بنافذة تحديث)
       if (RegExp(r'^\d').hasMatch(appVersion)) Timer(const Duration(seconds: 15), () async {
@@ -89,11 +98,29 @@ class _MansatiAppState extends State<MansatiApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _incoming.dispose();
     super.dispose();
   }
 
   AppState get state => widget.state;
+
+  bool get _locked => state.ownerActivated && state.lockEnabled && state.locked;
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (!_locked) return false;
+    await SystemNavigator.pop(); // مقفل: الرجوع يخرج من البرنامج
+    return true;
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) => _locked;
+
+  @override
+  void handleCommitBackGesture() {
+    if (_locked) SystemNavigator.pop();
+  }
 
   ThemeData _themed(Brightness b) {
     final dark = b == Brightness.dark;
@@ -135,8 +162,10 @@ class _MansatiAppState extends State<MansatiApp> {
               right: false,
               // العمليات الي بالخلفية تبين بشريط صغير بأسفل البرنامج، بكل الأقسام
               child: Stack(children: [
-                Positioned.fill(child: child!),
+                // القفل فوق كل الصفحات المفتوحة (لا الرئيسية وحدها): المحتوى لا يُرسم ولا يُلمس، ويبقى كما تركته
+                Positioned.fill(child: ExcludeFocus(excluding: _locked, child: Offstage(offstage: _locked, child: child!))),
                 const Positioned(left: 0, right: 0, bottom: 0, child: BackgroundTasksBar()),
+                if (_locked) const Positioned.fill(child: FocusScope(autofocus: true, child: LockScreen())),
               ]),
             ),
             ),
@@ -193,7 +222,7 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
     final state = AppScope.of(context);
     // قبل كلشي: نيكسا ما يشتغل على أي جهاز إلا بكلمة مرور صاحبه
     if (!state.ownerActivated) return const ActivationScreen();
-    if (state.lockEnabled && state.locked) return const LockScreen();
+    // شاشة القفل نفسها ترسم فوق كل الصفحات من MansatiApp
     if (!state.onboarded) return const OnboardingScreen();
     return const HomeScreen();
   }

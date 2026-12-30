@@ -8,6 +8,7 @@ import '../../core/archive/archive_sync.dart';
 import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
+import '../../core/temp_files.dart';
 import 'archive_ctx.dart';
 
 /// مزامنة الأرشيف بين الأجهزة عبر Google Drive (نفس الحساب بالجهازين):
@@ -81,7 +82,7 @@ class ArchiveAutoSync {
     await syncNow(quiet: true);
   }
 
-  /// أكبر حجم للأرشيف ينرفع تلقائياً (الحزمة تنبني بالذاكرة): الأكبر يتزامن بالنقل اليدوي (هارد، فلاش، واي فاي).
+  /// أكبر حجم للأرشيف ينرفع تلقائياً كل مرة (حتى لا تُستهلك باقة الإنترنت): الأكبر يتزامن بالنقل اليدوي (هارد، فلاش، واي فاي).
   static const maxAutoBytes = 700 * 1024 * 1024;
 
   static Future<int> _archiveBytes(Directory root) async {
@@ -127,17 +128,23 @@ class ArchiveAutoSync {
         final sig = '${e.value.id}|${e.value.modified?.toIso8601String()}';
         if (p.getString(key) == sig) continue;
         if (c != ArchiveCtx.current) break;
-        final zip = await drive.download(e.value.id);
+        final zip = await sendFileFor('sync.zip');
+        final MergeReport r;
+        try {
+        await drive.downloadTo(e.value.id, zip);
         if (c != ArchiveCtx.current) break;
         // الدمج والحفظ بقفل الأرشيف: ما يتداخل ويّه إضافة أو اعتماد أو نقل شغّال هسه
-        final r = await c.store.exclusive(() async {
-          final r = await mergeArchiveZip(c.store, zip);
+        r = await c.store.exclusive(() async {
+          final r = await mergeArchiveFile(c.store, zip);
           // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
           if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files > 0 || r.changedFolders.isNotEmpty) {
             await c.commit(registers: r.changedFolders);
           }
           return r;
         });
+        } finally {
+          await dropSendFile(zip);
+        }
         await p.setString(key, sig);
         if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files == 0 && r.changedFolders.isEmpty) continue;
         res.merged++;
@@ -152,11 +159,16 @@ class ArchiveAutoSync {
         res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميغابايت: انقله بطريقة أخرى (قرص خارجي، ذاكرة فلاش، واي فاي) حتى لا يُثقل الجهاز');
       } else if (changed) {
         // التصدير بالقفل: صورة كاملة للأرشيف (مو نص ملف ينكتب هسه)
-        final (bytes, sig) = await c.store.exclusive(() async {
-          final b = await exportArchiveZip(c.store);
+        final (pack, sig) = await c.store.exclusive(() async {
+          final b = await exportArchiveFile(c.store);
           return (b, await sigNow()); // بعد الحفظ الي يسويه التصدير
         });
-        final up = await drive.upload(folder, '$prefix$me.zip', bytes);
+        final DriveFile up;
+        try {
+          up = await drive.uploadFile(folder, '$prefix$me.zip', pack);
+        } finally {
+          await dropSendFile(pack);
+        }
         for (final o in mineOld) {
           if (o.id == up.id) continue;
           try {

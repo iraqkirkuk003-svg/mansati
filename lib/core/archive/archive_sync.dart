@@ -3,14 +3,13 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
-
 import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
 import 'archive_store.dart';
 import 'archive_text.dart';
-import 'zip_box.dart';
+import 'zip_box.dart' show readArchiveJson;
 import '../safe_path.dart';
-import '../safe_zip.dart';
+import '../temp_files.dart';
+import '../zip_stream.dart';
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -36,21 +35,46 @@ String zipPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), '/');
 /// حزمة الأرشيف كامل (البيانات + كل الملفات). النسخ المؤقتة (.tmp) ما تنحط.
 /// [save] = false لأرشيف جاي من جهاز ثاني (فلاش/هارد): ينقرا مثل ما هو وما يتغير بيه شي.
 Future<Uint8List> exportArchiveZip(ArchiveStore s, {bool save = true}) async {
-  if (save) await s.save();
-  // القراءة والضغط بخيط منفصل: الأرشيف الكبير ما يوقف الشاشة
-  final root = s.root.path;
-  return Isolate.run(() => _zipArchiveDir(root));
+  final f = await exportArchiveFile(s, save: save);
+  try {
+    return await f.readAsBytes();
+  } finally {
+    await dropSendFile(f);
+  }
 }
 
-Future<Uint8List> _zipArchiveDir(String root) async {
-  final out = Archive();
-  await for (final e in Directory(root).list(recursive: true, followLinks: false)) {
-    if (e is! File) continue;
-    final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
-    if (rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || zipPath(rel).startsWith('.nexa_archive/staging/')) continue;
-    out.add(ArchiveFile.bytes(zipPath(rel), await e.readAsBytes()));
+/// مثل [exportArchiveZip] إلى ملف مؤقت باسم الحزمة، بخيط منفصل وبدون تحميل الأرشيف بالذاكرة
+/// (أرشيف سنوات بآلاف الصور لا يُسقط الهاتف). [dropSendFile] يحذفه بعد الانتهاء.
+Future<File> exportArchiveFile(ArchiveStore s, {bool save = true}) async {
+  if (save) await s.save();
+  final root = s.root.path;
+  final out = await sendFileFor(archiveZipName());
+  final path = out.path;
+  try {
+    await Isolate.run(() => _zipArchiveDir(root, path));
+  } catch (_) {
+    await dropSendFile(out);
+    rethrow;
   }
-  return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+  return out;
+}
+
+/// ملف من مجلد الأرشيف يدخل الحزمة؟ (المؤقت ما يدخل)
+bool inArchivePackage(String rel) => !(rel.endsWith('.tmp') || rel.endsWith('.nexa_tmp') || rel.endsWith('.nexa_len') || zipPath(rel).startsWith('.nexa_archive/staging/'));
+
+void _zipArchiveDir(String root, String out) {
+  final w = ZipFileWriter(File(out));
+  try {
+    for (final e in Directory(root).listSync(recursive: true, followLinks: false)) {
+      if (e is! File) continue;
+      final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
+      if (inArchivePackage(rel)) w.addFile(zipPath(rel), e);
+    }
+    w.finish();
+  } catch (_) {
+    w.abort();
+    rethrow;
+  }
 }
 
 class MergeReport {
@@ -72,25 +96,59 @@ class MergeReport {
 
 /// يدمج حزمة أرشيف من جهاز ثاني بالأرشيف الحالي. ما يحذف ولا يكتب فوق ملف موجود.
 Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
-  final zip = openZip(bytes);
-  final dbEntry = zip.findFile('.nexa_archive/archive.json');
-  if (dbEntry == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
-  final j = jsonDecode(utf8.decode(dbEntry.readBytes()!)) as Map<String, dynamic>;
-  // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
-  final inners = <String, Uint8List?>{};
-  Uint8List? entry(String rel) {
-    if (ArchiveStore.isZipRef(rel)) {
-      final (z, e) = ArchiveStore.splitZipRef(rel);
-      final inner = inners.putIfAbsent(zipPath(z), () {
-        final b = zip.findFile(zipPath(z))?.readBytes();
-        return b == null ? null : Uint8List.fromList(b);
-      });
-      return inner == null ? null : ZipBox.readBytesSync(inner, e);
-    }
-    return zip.findFile(zipPath(rel))?.readBytes();
+  final f = await writeSendFile('merge.zip', bytes);
+  try {
+    return await mergeArchiveFile(s, f);
+  } finally {
+    await dropSendFile(f);
   }
+}
 
-  return mergeArchiveData(s, j, entry);
+/// مثل [mergeArchiveZip] من ملف على القرص: كل صورة تُقرأ وحدها وقت الحاجة، والتالفة تُتجاوز.
+Future<MergeReport> mergeArchiveFile(ArchiveStore s, File file) async {
+  final zip = ZipFileReader.open(file);
+  // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
+  final inners = <String, ZipFileReader?>{};
+  final temps = <File>[];
+  final tmp = await Directory.systemTemp.createTemp('nexa_rx_merge');
+  try {
+    final db = zip.read('.nexa_archive/archive.json');
+    if (db == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+    final Map<String, dynamic> j;
+    try {
+      j = readArchiveJson(utf8.decode(db));
+    } catch (_) {
+      throw const FormatException('بيانات الأرشيف داخل الحزمة تالفة');
+    }
+    Uint8List? entry(String rel) {
+      try {
+        if (ArchiveStore.isZipRef(rel)) {
+          final (z, e) = ArchiveStore.splitZipRef(rel);
+          final inner = inners.putIfAbsent(
+              zipPath(z),
+              () => zip.nested(zipPath(z), () {
+                    final f = File('${tmp.path}${Platform.pathSeparator}${temps.length}.zip');
+                    temps.add(f);
+                    return f;
+                  }));
+          return inner?.read(e);
+        }
+        return zip.read(zipPath(rel));
+      } on FormatException {
+        return null; // صورة تالفة: الباقي يندمج
+      }
+    }
+
+    return await mergeArchiveData(s, j, entry);
+  } finally {
+    for (final r in inners.values) {
+      r?.close();
+    }
+    zip.close();
+    try {
+      await tmp.delete(recursive: true);
+    } catch (_) {}
+  }
 }
 
 /// حزمة/أرشيف لحساب نيكسا ثاني: ما تندمج.
