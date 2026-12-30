@@ -58,7 +58,7 @@ class ChartSeries {
 }
 
 class ChartModel {
-  ChartModel({required this.type, required this.title, required this.cats, required this.series, this.legend = 'b', this.pointColors = const {}, this.percent = false, this.labels = false});
+  ChartModel({required this.type, required this.title, required this.cats, required this.series, this.legend = 'b', this.pointColors = const {}, this.percent = false, this.labels = false, this.shares = false, this.palette = chartPalette, this.frame = true, this.fill = true, this.size});
   final ChartType type;
   final String title;
   final List<String> cats;
@@ -72,6 +72,14 @@ class ChartModel {
 
   /// مكدّس 100%، وإظهار القيم.
   final bool percent, labels;
+
+  /// النسبة على قطاعات الدائرة.
+  final bool shares;
+
+  /// ألوان السمة لما ليس له لون محدد، والإطار والخلفية، وحجم الخط المكتوب في الرسم.
+  final List<String> palette;
+  final bool frame, fill;
+  final double? size;
 }
 
 const chartPalette = ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '264478', '9E480E', '636363', '997300', '255E91', '43682B'];
@@ -102,11 +110,11 @@ String _short(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringA
 
 /// يرسم الرسم البياني داخل المستطيل.
 void drawChart(DrawPad p, ChartModel m, double x, double y, double w, double h) {
-  p.rect(x, y, w, h, 'FFFFFF');
-  p.line([(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)], 'D0D0D0', 0.75);
+  if (m.fill) p.rect(x, y, w, h, 'FFFFFF');
+  if (m.frame) p.line([(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)], 'D0D0D0', 0.75);
   final pad = math.min(w, h) * 0.04;
   var left = x + pad, right = x + w - pad, top = y + pad, bottom = y + h - pad;
-  final fs = (math.min(w, h) * 0.038).clamp(5.5, 11.0);
+  final fs = m.size == null ? (math.min(w, h) * 0.038).clamp(5.5, 11.0).toDouble() : math.min(m.size!, math.max(5.5, math.min(w, h) * 0.055));
   String fit(String s, double max, double size, {bool bold = false}) {
     if (p.textWidth(s, size, bold: bold) <= max) return s;
     var t = s;
@@ -122,7 +130,7 @@ void drawChart(DrawPad p, ChartModel m, double x, double y, double w, double h) 
     top += ts * 1.7;
   }
   final round = m.type == ChartType.pie || m.type == ChartType.doughnut;
-  String color(int i) => (round ? m.pointColors[i] : m.series[i].color) ?? chartPalette[i % chartPalette.length];
+  String color(int i) => (round ? m.pointColors[i] : m.series[i].color) ?? m.palette[i % m.palette.length];
   final names = round ? m.cats : [for (final s in m.series) s.name];
   // مفتاح الرسم
   if (m.legend != null && names.any((n) => n.isNotEmpty) && (round || names.length > 1 || m.title != names.first)) {
@@ -180,7 +188,7 @@ void drawChart(DrawPad p, ChartModel m, double x, double y, double w, double h) 
     for (var i = 0; i < v.length; i++) {
       final sw = v[i] / sum * 2 * math.pi;
       if (sw > 0) p.slice(cx, cy, r, m.type == ChartType.doughnut ? r * 0.55 : 0, a, sw, color(i));
-      if (sw > 0.28) {
+      if (m.shares && sw > 0.28) {
         final mid = a + sw / 2, rr = m.type == ChartType.doughnut ? r * 0.78 : r * 0.66;
         p.text(outDigits('${(v[i] / sum * 100).round()}%'), cx + math.sin(mid) * rr, cy - math.cos(mid) * rr, fs, color: 'FFFFFF', bold: true);
       }

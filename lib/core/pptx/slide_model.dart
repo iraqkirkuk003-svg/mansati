@@ -513,7 +513,7 @@ class SlideReader {
         if (tbl != null) return PShape(kind: PKind.table, el: e, id: id, name: name, box: box, table: _table(tbl, box), fixed: fixed);
         final ch = elems(e, 'chart').firstOrNull, cid = ch?.attributes.where((a) => a.name.local == 'id').firstOrNull?.value, cp = pkg.target(_part, cid);
         final root = cp == null || !pkg.has(cp) ? null : pkg.xml(cp)?.rootElement;
-        final m = root == null ? null : chartOf(root, theme: themeColors);
+        final m = root == null ? null : chartOf(root, theme: themeColors, framed: false);
         // SmartArt وكائنات أخرى: الصورة المحفوظة لها إن وجدت
         final alt = _blip(e);
         return PShape(kind: m != null ? PKind.chart : (alt != null ? PKind.picture : PKind.other), el: e, id: id, name: name, box: box, chart: m, image: alt, fixed: fixed);

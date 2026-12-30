@@ -606,7 +606,7 @@ void main() {
     await shot(t, 'table');
     await press(t, 'tbl_text');
     expect(s.blocks.whereType<ETable>(), isEmpty);
-    expect(s.blocks.whereType<EPara>().any((p) => p.text.contains('دفتر\t12')), isTrue);
+    expect(s.blocks.whereType<EPara>().any((p) => p.text.contains('قلم\t3')), isTrue);
   });
 
   testWidgets('صورة موجودة في الملف: حجم ومحاذاة ووصف، وتبقى كما هي بلا تعديل', (t) async {

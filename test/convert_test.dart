@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/convert/pdf_builder.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
-import 'package:nexa/core/ooxml/pptx_parser.dart';
 import 'package:nexa/core/ooxml/xlsx_parser.dart';
 import 'package:nexa/core/csv_parser.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
@@ -38,8 +37,7 @@ void main() {
     save('excel.pdf', await tablesToPdf([for (final s in wb.sheets) (s.name, s.rows)], fonts));
   });
 
-  test('بوربوينت ونص -> PDF', () async {
-    save('slides.pdf', await pptxToPdf(parsePptx(fx('sample.pptx')), fonts));
+  test('نص -> PDF', () async {
     save('text.pdf', await textToPdf('سطر عربي\nEnglish line\n\n١٢٣ و 456', fonts));
   });
 

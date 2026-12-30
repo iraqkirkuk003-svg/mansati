@@ -265,6 +265,19 @@ Uint8List wordToTemplate(Uint8List docx, {bool template = true}) {
 /// رسم بياني من جدول [rows] (الصف الأول عناوين، والعمود الأول تسميات): فقرة فيها الرسم، وبياناته ملف إكسل داخله
 /// فيبقى قابلاً للتعديل في وورد.
 XmlElement chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> rows, String title, {double widthCm = 15, double heightCm = 8}) {
+  final path = chartXml(pkg, 'word', kind, rows, title);
+  final rid = pkg.addRel('word/document.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart', 'charts/${path.split('/').last}');
+  var id = 1;
+  for (final e in elems(pkg.document, 'docPr')) {
+    id = math.max(id, (int.tryParse(e.getAttribute('id') ?? '') ?? 0) + 1);
+  }
+  final cx = (widthCm * 360000).round(), cy = (heightCm * 360000).round();
+  return WordDoc.parseEl('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="$cx" cy="$cy"/><wp:docPr id="$id" name="رسم بياني $id"/><wp:cNvGraphicFramePr/>'
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="$rid"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+}
+
+/// ينشئ جزء الرسم البياني في [root] (word أو ppt) مع ملف بياناته، ويرجع مساره.
+String chartXml(OpcPkg pkg, String root, ChartKind kind, List<List<String>> rows, String title) {
   if (rows.length < 2 || rows.first.length < 2) throw const FormatException('الرسم يحتاج صف عناوين وعموداً للتسميات وعموداً واحداً على الأقل للأرقام');
   final cells = [
     for (final (r, row) in rows.indexed) [for (final (c, v) in row.indexed) r == 0 || c == 0 ? v : v.replaceAll(RegExp(r'[,٬\s]'), '')],
@@ -274,13 +287,13 @@ XmlElement chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> rows, Strin
   final digits = OutputStyle.arabicDigits;
   OutputStyle.arabicDigits = false;
   try {
-    return _chartPara(pkg, kind, cells, title, widthCm, heightCm);
+    return _chartXml(pkg, root, kind, cells, title);
   } finally {
     OutputStyle.arabicDigits = digits;
   }
 }
 
-XmlElement _chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> cells, String title, double widthCm, double heightCm) {
+String _chartXml(OpcPkg pkg, String base, ChartKind kind, List<List<String>> cells, String title) {
   final book = addChart(buildXlsx([('بيانات', cells)], boldHeader: true), 0, kind, 0, [for (var c = 1; c < cells.first.length; c++) c], title: title, rows: (0, cells.length - 1));
   final x = XlsxPkg(book), root = x.xml('xl/charts/chart1.xml')!.rootElement.copy();
   // ألوان صريحة: مستند بلا سمة ألوان يرسم الأعمدة بلا لون في بعض البرامج
@@ -298,7 +311,7 @@ XmlElement _chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> cells, Str
     }
   }
   // ملف البيانات بلا الرسم نفسه: يفتحه وورد عند «تعديل البيانات»
-  final data = pkg.freeName('word/embeddings', 'nexa_chart', 'xlsx'), path = pkg.freeName('word/charts', 'chart', 'xml');
+  final data = pkg.freeName('$base/embeddings', 'nexa_chart', 'xlsx'), path = pkg.freeName('$base/charts', 'chart', 'xml');
   pkg.parts[data] = buildXlsx([('بيانات', cells)], boldHeader: true);
   pkg.ensureDefault('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   pkg.parts[path] = Uint8List(0);
@@ -306,12 +319,5 @@ XmlElement _chartPara(DocxPkg pkg, ChartKind kind, List<List<String>> cells, Str
   pkg.ensureOverride(path, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');
   final did = pkg.addRel(path, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package', '../embeddings/${data.split('/').last}');
   root.children.add(XmlElement(XmlName.fromString('c:externalData'), [XmlAttribute(XmlName.fromString('r:id'), did)], [XmlElement(XmlName.fromString('c:autoUpdate'), [XmlAttribute(XmlName('val'), '0')])]));
-  final rid = pkg.addRel('word/document.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart', 'charts/${path.split('/').last}');
-  var id = 1;
-  for (final e in elems(pkg.document, 'docPr')) {
-    id = math.max(id, (int.tryParse(e.getAttribute('id') ?? '') ?? 0) + 1);
-  }
-  final cx = (widthCm * 360000).round(), cy = (heightCm * 360000).round();
-  return WordDoc.parseEl('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="$cx" cy="$cy"/><wp:docPr id="$id" name="رسم بياني $id"/><wp:cNvGraphicFramePr/>'
-      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="$rid"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
+  return path;
 }

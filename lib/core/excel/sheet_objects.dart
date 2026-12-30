@@ -126,7 +126,7 @@ ChartModel? readChart(XSheet s, String path) {
 }
 
 /// رسم بياني من XML (إكسل أو وورد أو بوربوينت). بلا [cells] تُستعمل القيم المحفوظة داخله.
-ChartModel? chartOf(XmlElement root, {required List<String> theme, List<XCell?>? Function(String? f)? cells, String Function(XCell x)? shown}) {
+ChartModel? chartOf(XmlElement root, {required List<String> theme, bool framed = true, List<XCell?>? Function(String? f)? cells, String Function(XCell x)? shown}) {
   final chart = _kid(root, 'chart'), area = _kid(chart, 'plotArea');
   if (area == null) return null;
   final plot = area.childElements.where((e) => e.localName.endsWith('Chart')).firstOrNull;
@@ -190,8 +190,11 @@ ChartModel? chartOf(XmlElement root, {required List<String> theme, List<XCell?>?
   final titleEl = _kid(chart, 'title');
   var title = [for (final t in titleEl?.descendants.whereType<XmlElement>() ?? const <XmlElement>[]) if (t.localName == 't') t.innerText].join();
   if (title.isEmpty && titleEl != null) title = texts(_kid(titleEl, 'tx')).join(' ');
-  if (title.isEmpty && val(chart, 'autoTitleDeleted') != '1' && series.length == 1 && titleEl != null) title = series.first.name;
+  if (title.isEmpty && val(chart, 'autoTitleDeleted') != '1' && series.length == 1) title = series.first.name;
   final legend = _kid(chart, 'legend');
+  final space = root.localName == 'chartSpace' ? root : root.childElements.firstOrNull;
+  final labels = [plot, ...sers].map((e) => _kid(e, 'dLbls')).whereType<XmlElement>();
+  final size = double.tryParse(_deep(_kid(space, 'txPr'), 'defRPr')?.getAttribute('sz') ?? '');
   return ChartModel(
     type: type,
     title: title,
@@ -204,6 +207,11 @@ ChartModel? chartOf(XmlElement root, {required List<String> theme, List<XCell?>?
           if (color(_kid(d, 'spPr')) case final c?) int.tryParse(val(d, 'idx') ?? '') ?? 0: c,
     },
     percent: grouping == 'percentStacked',
-    labels: _kid(plot, 'dLbls') != null && val(_kid(plot, 'dLbls'), 'showVal') == '1',
+    labels: labels.any((e) => val(e, 'showVal') == '1'),
+    shares: labels.any((e) => val(e, 'showPercent') == '1'),
+    palette: theme.length < 10 ? chartPalette : [...theme.sublist(4, 10), ...chartPalette.skip(6)],
+    frame: _kid(_kid(space, 'spPr'), 'ln') == null ? framed : _kid(_kid(_kid(space, 'spPr'), 'ln'), 'noFill') == null,
+    fill: _kid(space, 'spPr') == null ? framed : _kid(_kid(space, 'spPr'), 'noFill') == null,
+    size: size == null ? null : size / 100,
   );
 }

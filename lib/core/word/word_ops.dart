@@ -39,6 +39,8 @@ XmlElement sectionOf(DocxPkg pkg, int block) {
     final pr = kids[i].localName == 'p' ? child(kids[i], 'pPr') : null, s = pr == null ? null : child(pr, 'sectPr');
     if (s != null) return s;
   }
+  final last = child(pkg.body, 'sectPr');
+  if (last != null) return last;
   final s = _el('<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>');
   pkg.body.children.add(s);
   return s;

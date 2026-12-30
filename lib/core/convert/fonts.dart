@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../draw/pdf_text.dart' show PdfFontBytes;
 import '../excel/sheet_pdf.dart';
 import '../output_style.dart';
+import '../pptx/slide_pdf.dart';
 import '../word/word_pdf.dart';
 import 'pdf_builder.dart';
 
@@ -36,6 +37,10 @@ Future<Uint8List> excelToPdf(Uint8List bytes, {List<int>? sheets, String? range}
 Future<Uint8List> wordToPdfBytes(Uint8List bytes) async => (await wordLayout(bytes)).pdf;
 
 Future<WordPdfResult> wordLayout(Uint8List bytes) async => compute(wordToPdf, (bytes: bytes, fonts: await loadDrawFonts(), arabicDigits: OutputStyle.arabicDigits));
+
+/// بوربوينت إلى PDF: كل شريحة صفحة، أو نشرة فيها [perPage] شرائح، أو الشريحة وتحتها ملاحظاتها.
+Future<Uint8List> pptxToPdfBytes(Uint8List bytes, {List<int>? only, int perPage = 1, bool notes = false, bool hidden = false}) async =>
+    compute(slidesToPdf, (bytes: bytes, fonts: await loadDrawFonts(), arabicDigits: OutputStyle.arabicDigits, only: only, perPage: perPage, notes: notes, hidden: hidden));
 
 pw.Font? _tajawal;
 

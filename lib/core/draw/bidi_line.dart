@@ -30,7 +30,8 @@ List<({int start, int end, bool rtl})> bidiRuns(String s, {required bool rtl, Se
     if (t[i] == 8) t[i] = i == 0 ? base : t[i - 1];
   }
   // رقم بعد عربي = رقم عربي (W2)، ثم الفواصل بين رقمين (W4)، والرموز الملاصقة لرقم (W5)
-  var strong = base;
+  // بداية السطر ليست حرفاً عربياً: «92%» وحدها تبقى كما هي
+  var strong = 0;
   final arabic = List.filled(n, false);
   for (var i = 0; i < n; i++) {
     if (t[i] == 0 || t[i] == 1) strong = t[i];

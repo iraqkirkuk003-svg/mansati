@@ -7,7 +7,6 @@ import '../output_style.dart';
 import 'rtl_text.dart';
 import '../ooxml/docx_parser.dart';
 import '../ooxml/package.dart' show startsRtl;
-import '../ooxml/pptx_parser.dart';
 
 /// خطوط PDF (نوتو نسخ: فيها كل أشكال الحروف العربية + الإنجليزي والأرقام).
 class PdfFonts {
@@ -208,48 +207,6 @@ Future<Uint8List> textToPdf(String text, PdfFonts fonts) async {
             : pw.Text(outDigits(l), textDirection: _dir(l), style: const pw.TextStyle(fontSize: 11, lineSpacing: 3)),
     ],
   ));
-  return doc.save();
-}
-
-// ---------------- بوربوينت -> PDF ----------------
-Future<Uint8List> pptxToPdf(PptxPresentation p, PdfFonts fonts) async {
-  final doc = pw.Document();
-  for (final s in p.slides) {
-    doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: _margin,
-      theme: fonts.theme,
-      textDirection: pw.TextDirection.rtl,
-      build: (ctx) => [
-        for (final item in s.items)
-          switch (item) {
-            SlideText t => pw.Padding(
-                padding: pw.EdgeInsets.only(bottom: 5, right: t.isTitle ? 0 : 12.0 + t.level * 14),
-                child: pw.Text(
-                  outDigits(t.isTitle ? t.text : '•  ${t.text}'),
-                  textDirection: _dir(t.text),
-                  style: pw.TextStyle(
-                    fontSize: t.isTitle ? 22 : 14,
-                    fontWeight: (t.isTitle || t.bold) ? pw.FontWeight.bold : null,
-                  ),
-                ),
-              ),
-            SlideImage img => pw.Image(pw.MemoryImage(img.bytes), height: 260, fit: pw.BoxFit.contain),
-            SlideTable tb when tb.rows.isNotEmpty && tb.rows.first.isNotEmpty => pw.Table(
-                border: pw.TableBorder.all(width: 0.5),
-                children: [
-                  for (final r in orderForRtl(tb.rows))
-                    pw.TableRow(children: [
-                      for (final c in r)
-                        pw.Padding(padding: const pw.EdgeInsets.all(3), child: pw.Text(outDigits(c), textDirection: _dir(c))),
-                    ]),
-                ],
-              ),
-            SlideTable _ => pw.SizedBox(),
-          },
-      ],
-    ));
-  }
   return doc.save();
 }
 

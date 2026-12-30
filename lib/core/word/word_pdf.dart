@@ -649,7 +649,7 @@ class _Engine {
     if (chart != null) {
       final path = _rel(chart.attributes.firstWhere((a) => a.name.local == 'id').value, _part);
       final root = path == null || !pkg.has(path) ? null : pkg.xml(path)?.rootElement;
-      final m = root == null ? null : chartOf(root, theme: _theme);
+      final m = root == null ? null : chartOf(root, theme: _theme, framed: false);
       if (m != null) paint = (c, x, y) => drawChart(c.pad, m, x, y, w, h);
     } else if (blip != null && wsp == null) {
       final id = blip.attributes.where((a) => a.name.local == 'embed').firstOrNull?.value;

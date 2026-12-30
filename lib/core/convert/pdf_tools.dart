@@ -71,33 +71,43 @@ Future<Uint8List> mergePdfs(List<String> paths) async {
 }
 
 /// يحول صفحات PDF إلى صور PNG. [dpi] = الدقة (150 جيدة للطباعة والقراءة).
-Future<List<Uint8List>> pdfToPngs(String path, {List<int>? pages, double dpi = 150}) {
-  return _withDocs([path], (docs) async {
-    final d = docs.first;
-    final idx = pages ?? List.generate(d.pages.length, (i) => i);
-    final out = <Uint8List>[];
-    for (final i in idx) {
-      final page = d.pages[i];
-      final scale = dpi / 72.0;
-      final w = (page.width * scale).round();
-      final h = (page.height * scale).round();
-      final image = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), width: w, height: h, backgroundColor: 0xFFFFFFFF);
-      if (image == null) continue;
-      try {
-        final im = img.Image.fromBytes(
-          width: image.width,
-          height: image.height,
-          bytes: image.pixels.buffer,
-          bytesOffset: image.pixels.offsetInBytes,
-          order: img.ChannelOrder.bgra,
-        );
-        out.add(img.encodePng(im));
-      } finally {
-        image.dispose();
-      }
+Future<List<Uint8List>> pdfToPngs(String path, {List<int>? pages, double dpi = 150}) => _withDocs([path], (docs) => _pngs(docs.first, pages, dpi));
+
+/// مثل [pdfToPngs] لمستند في الذاكرة.
+Future<List<Uint8List>> pdfBytesToPngs(Uint8List bytes, {List<int>? pages, double dpi = 150}) async {
+  await pdfrxFlutterInitialize();
+  final d = await PdfDocument.openData(bytes, sourceName: 'nexa-png-${identityHashCode(bytes)}');
+  try {
+    return await _pngs(d, pages, dpi);
+  } finally {
+    await d.dispose();
+  }
+}
+
+Future<List<Uint8List>> _pngs(PdfDocument d, List<int>? pages, double dpi) async {
+  final idx = pages ?? List.generate(d.pages.length, (i) => i);
+  final out = <Uint8List>[];
+  for (final i in idx) {
+    final page = d.pages[i];
+    final scale = dpi / 72.0;
+    final w = (page.width * scale).round();
+    final h = (page.height * scale).round();
+    final image = await page.render(fullWidth: w.toDouble(), fullHeight: h.toDouble(), width: w, height: h, backgroundColor: 0xFFFFFFFF);
+    if (image == null) continue;
+    try {
+      final im = img.Image.fromBytes(
+        width: image.width,
+        height: image.height,
+        bytes: image.pixels.buffer,
+        bytesOffset: image.pixels.offsetInBytes,
+        order: img.ChannelOrder.bgra,
+      );
+      out.add(img.encodePng(im));
+    } finally {
+      image.dispose();
     }
-    return out;
-  });
+  }
+  return out;
 }
 
 /// نص كل الصفحات (صفحة بصفحة)، بترتيب القراءة: كل سطر بالصفحة سطر، وخلايا الجدول بنفس السطر

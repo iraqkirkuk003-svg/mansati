@@ -15,6 +15,9 @@ extension ChartKindText on ChartKind {
 
 String _x(String s) => xesc(s);
 
+/// النسبة المئوية على قطاعات الدائرة.
+const _shares = '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="0"/></c:dLbls>';
+
 String _sheetRef(String name) => "'${name.replaceAll("'", "''")}'";
 
 /// يضيف الرسم إلى الورقة [sheet]: [catCol] عمود التسميات، و[valCols] أعمدة الأرقام (الدائرة تأخذ الأول فقط).
@@ -58,9 +61,9 @@ Uint8List addChart(Uint8List bytes, int sheet, ChartKind kind, int catCol, List<
         '<c:gapWidth val="150"/><c:axId val="$ax1"/><c:axId val="$ax2"/></c:barChart>$axes',
     ChartKind.stacked => '<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>$ser<c:gapWidth val="100"/><c:overlap val="100"/><c:axId val="$ax1"/><c:axId val="$ax2"/></c:barChart>$axes',
     ChartKind.area => '<c:areaChart><c:grouping val="stacked"/><c:varyColors val="0"/>$ser<c:axId val="$ax1"/><c:axId val="$ax2"/></c:areaChart>$axes',
-    ChartKind.doughnut => '<c:doughnutChart><c:varyColors val="1"/>$ser<c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart>',
+    ChartKind.doughnut => '<c:doughnutChart><c:varyColors val="1"/>$ser$_shares<c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart>',
     ChartKind.line => '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>$ser<c:marker val="1"/><c:axId val="$ax1"/><c:axId val="$ax2"/></c:lineChart>$axes',
-    ChartKind.pie => '<c:pieChart><c:varyColors val="1"/>$ser<c:firstSliceAng val="0"/></c:pieChart>',
+    ChartKind.pie => '<c:pieChart><c:varyColors val="1"/>$ser$_shares<c:firstSliceAng val="0"/></c:pieChart>',
   };
   final t = title.trim().isEmpty ? (series.length == 1 ? s.text(h, series.first) : s.name) : title.trim();
   final chartXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

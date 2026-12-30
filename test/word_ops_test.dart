@@ -298,4 +298,15 @@ void main() {
     expect([linkTarget('example.com'), linkTarget('a@b.com'), linkTarget('كلام'), linkTarget('+964 770'), linkTarget('javascript:alert(1)')], ['https://example.com', 'mailto:a@b.com', null, null, null]);
     expect(countWords([p('كلمة ثانية هنا')]).words, 3);
   });
+
+  test('المستند يبقى بقسم أخير واحد مهما تكررت عمليات الصفحة', () {
+    final d = WordDoc.parse(File('test/fixtures/word_look.docx').readAsBytesSync());
+    final n = elems(d.pkg.body, 'sectPr').length;
+    for (var i = 0; i < 3; i++) {
+      allSections(d.pkg);
+      sectionOf(d.pkg, 1 << 20);
+    }
+    expect(elems(d.pkg.body, 'sectPr').length, n);
+    expect(d.pkg.body.childElements.where((e) => e.localName == 'sectPr').length, 1);
+  });
 }

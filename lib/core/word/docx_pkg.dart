@@ -128,10 +128,39 @@ class OpcPkg {
     return '$dir/$stem$n.$ext';
   }
 
-  Uint8List save() {
+  /// يكتب ما قُرئ وعُدّل ([only] فقط إن حُدد) في الأجزاء. ما لم يتغير يبقى بنفس نسخته في الذاكرة.
+  void flush([Set<String>? only]) {
     for (final e in _xml.entries) {
-      parts[e.key] = Uint8List.fromList(utf8.encode(e.value.toXmlString()));
+      if (only != null && !only.contains(e.key)) continue;
+      final now = utf8.encode(e.value.toXmlString()), was = parts[e.key];
+      if (was == null || !_same(was, now)) parts[e.key] = now;
     }
+  }
+
+  static bool _same(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// حالة الملف الآن (للتراجع): الأجزاء غير المتغيرة مشتركة فلا تأخذ ذاكرة.
+  Map<String, Uint8List> freeze([Set<String>? only]) {
+    flush(only);
+    return Map.of(parts);
+  }
+
+  /// يرجع إلى حالة محفوظة بـ[freeze].
+  void thaw(Map<String, Uint8List> state) {
+    _xml.removeWhere((k, _) => !identical(state[k], parts[k]));
+    parts
+      ..clear()
+      ..addAll(state);
+  }
+
+  Uint8List save() {
+    flush();
     final a = Archive();
     // أنواع المحتوى أولاً (بعض البرامج تتوقعه أول ملف)
     final names = [...parts.keys]..sort((x, y) => x == '[Content_Types].xml' ? -1 : (y == '[Content_Types].xml' ? 1 : 0));

@@ -285,9 +285,10 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
           })));
     }
     if (all(FileKind.powerpoint)) {
-      out.add(Conversion('pptx_pdf', 'بوربوينت ← PDF (النصوص والصور)', (files) => _each(files, (f) async {
-            final p = await compute(parsePptx, await _read(f));
-            return [('${_base(f.name)}.pdf', await pptxToPdf(p, await loadPdfFonts()))];
+      out.add(Conversion('pptx_pdf', 'بوربوينت ← PDF بشكل الشرائح', (files) => _each(files, (f) async => [('${_base(f.name)}.pdf', await pptxToPdfBytes(await _read(f)))])));
+      out.add(Conversion('pptx_png', 'بوربوينت ← صور PNG (كل شريحة صورة)', (files) => _each(files, (f) async {
+            final pngs = await pdfBytesToPngs(await pptxToPdfBytes(await _read(f)));
+            return [for (final (i, b) in pngs.indexed) ('${_base(f.name)} - شريحة ${i + 1}.png', b)];
           })));
       out.add(Conversion('pptx_txt', 'بوربوينت ← نص', (files) => _each(files, (f) async {
             final p = await compute(parsePptx, await _read(f));

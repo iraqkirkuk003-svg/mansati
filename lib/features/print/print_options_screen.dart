@@ -15,7 +15,6 @@ import '../../core/csv_parser.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
-import '../../core/ooxml/pptx_parser.dart';
 import '../../core/ooxml/spreadsheet.dart';
 import '../../core/ooxml/xlsx_parser.dart' show XlsxSheet, XlsxWorkbook;
 import '../../core/pdf/pdf_edit.dart' show parsePageRange;
@@ -88,6 +87,10 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   bool _gray = false;
   int _copies = 1;
 
+  /// بوربوينت: الشرائح في الصفحة، أو الشريحة وتحتها ملاحظاتها، ومعها المخفية أو لا.
+  int _perPage = 1;
+  bool _notes = false, _hiddenSlides = false;
+
   bool get _isTable => widget.kind == FileKind.excel || widget.kind == FileKind.csv;
   bool get _hasSelection => (widget.selection ?? '').trim().isNotEmpty;
   String get _base => baseName(widget.name);
@@ -135,12 +138,18 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         if (widget.kind == FileKind.excel) return excelToPdf(b, sheets: _sheets.toList()..sort(), range: _cellRange.text);
         return excelPrintPdf(wb, fonts, sheets: _sheets.toList()..sort(), range: _cellRange.text);
       case FileKind.powerpoint:
-        return pptxToPdf(await compute(parsePptx, b), fonts);
+        return pptxToPdfBytes(b, perPage: _notes ? 1 : _perPage, notes: _notes, hidden: _hiddenSlides);
       case FileKind.text:
         return textToPdf(decodeText(b), fonts);
       case FileKind.video || FileKind.audio || FileKind.legacyOffice || FileKind.unknown:
         throw 'هذا النوع لا يُطبع';
     }
+  }
+
+  void _slides(VoidCallback f) {
+    setState(f);
+    _picked.clear();
+    _rebuild();
   }
 
   Future<void> _rebuild() async {
@@ -305,6 +314,18 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
               const SizedBox(width: 8),
               FilledButton.tonal(key: const Key('print_cells_apply'), onPressed: _rebuild, child: const Text('تطبيق')),
             ]),
+          ]),
+        if (widget.kind == FileKind.powerpoint)
+          _card('الشرائح', [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (n, t) in const [(1, 'شريحة في الصفحة'), (2, 'شريحتان'), (3, '3 شرائح'), (4, '4 شرائح'), (6, '6 شرائح'), (9, '9 شرائح')])
+                ChoiceChip(key: Key('print_per_$n'), label: Text(showNumber(t)), selected: !_notes && _perPage == n, onSelected: (_) => _slides(() {
+                      _notes = false;
+                      _perPage = n;
+                    })),
+              ChoiceChip(key: const Key('print_notes'), label: const Text('شريحة مع ملاحظاتها'), selected: _notes, onSelected: (_) => _slides(() => _notes = true)),
+            ]),
+            SwitchListTile(key: const Key('print_hidden'), dense: true, contentPadding: EdgeInsets.zero, value: _hiddenSlides, title: const Text('طباعة الشرائح المخفية أيضاً'), onChanged: (v) => _slides(() => _hiddenSlides = v)),
           ]),
         if (_busy)
           const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
