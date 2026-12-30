@@ -33,9 +33,9 @@ void main() {
     expect(admin.cached, LicenseStatus.active);
 
     final phone = License(be(), MapStore(), info);
-    expect(await phone.activate('اي شي'), 'المطور ما حدد كلمة السر بعد');
+    expect(await phone.activate('اي شي'), 'لم يحدد المطور كلمة السر بعد');
     await admin.setPassword('كلمة المحاكي 2026');
-    expect(await phone.activate('غلط غلط'), 'كلمة السر غلط');
+    expect(await phone.activate('غلط غلط'), 'كلمة السر خاطئة');
     expect(await phone.activate('كلمة المحاكي 2026'), isNull);
     expect(await phone.check(), LicenseStatus.active);
 
@@ -53,7 +53,7 @@ void main() {
 
     await admin.setBlocked(p.id, true);
     expect(await phone.check(), LicenseStatus.blocked);
-    expect(await phone.activate('كلمة المحاكي 2026'), 'المطور أوقف هالجهاز');
+    expect(await phone.activate('كلمة المحاكي 2026'), 'أوقف المطور هذا الجهاز');
     await admin.setBlocked(p.id, false);
     expect(await phone.check(), LicenseStatus.active);
 
@@ -77,7 +77,7 @@ void main() {
     await admin.setPassword('كلمة جديدة 2027', requireAll: true);
     expect(await phone.check(), LicenseStatus.needsPassword);
     expect(await admin.check(), LicenseStatus.active);
-    expect(await phone.activate('كلمة المحاكي 2026'), 'كلمة السر غلط');
+    expect(await phone.activate('كلمة المحاكي 2026'), 'كلمة السر خاطئة');
     expect(await phone.activate('كلمة جديدة 2027'), isNull);
     expect(await phone.check(), LicenseStatus.active);
   }, skip: on ? false : 'بدون محاكي Firebase', timeout: const Timeout(Duration(minutes: 3)));

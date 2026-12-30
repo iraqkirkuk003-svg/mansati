@@ -20,7 +20,7 @@ class FakeBackend implements LicenseBackend {
     return AuthSession(t, 'r:$uid', uid);
   }
 
-  String _uid(String token) => tokens[token] ?? (throw DeniedError('مو مسموح'));
+  String _uid(String token) => tokens[token] ?? (throw DeniedError('غير مسموح'));
   bool _admin(String token) => admins.contains(_uid(token));
 
   @override
@@ -39,7 +39,7 @@ class FakeBackend implements LicenseBackend {
   Future<AuthSession> signIn(String email, String password) async {
     _net();
     final u = users[email];
-    if (u == null || u.$1 != password) throw DeniedError('الإيميل أو كلمة المرور غلط');
+    if (u == null || u.$1 != password) throw DeniedError('البريد الإلكتروني أو كلمة المرور خاطئة');
     return _s(u.$2);
   }
 
@@ -47,7 +47,7 @@ class FakeBackend implements LicenseBackend {
   Future<Map<String, Object?>?> get(String path, String token) async {
     _net();
     final uid = _uid(token);
-    if (path.startsWith('devices/') && !_admin(token) && path != 'devices/$uid') throw DeniedError('مو مسموح');
+    if (path.startsWith('devices/') && !_admin(token) && path != 'devices/$uid') throw DeniedError('غير مسموح');
     final d = docs[path];
     return d == null ? null : Map.of(d);
   }
@@ -57,7 +57,7 @@ class FakeBackend implements LicenseBackend {
     _net();
     final uid = _uid(token);
     if (docs.containsKey('$collection/$id')) throw DeniedError('موجود');
-    if (!_admin(token) && (id != uid || data['status'] != 'active')) throw DeniedError('مو مسموح');
+    if (!_admin(token) && (id != uid || data['status'] != 'active')) throw DeniedError('غير مسموح');
     docs['$collection/$id'] = Map.of(data);
   }
 
@@ -69,7 +69,7 @@ class FakeBackend implements LicenseBackend {
     if (cur == null) throw DeniedError('ما موجود');
     if (!_admin(token)) {
       const allowed = {'lastSeen', 'version', 'name', 'model', 'passVer'};
-      if (path != 'devices/$uid' || cur['status'] != 'active' || !allowed.containsAll(data.keys)) throw DeniedError('مو مسموح');
+      if (path != 'devices/$uid' || cur['status'] != 'active' || !allowed.containsAll(data.keys)) throw DeniedError('غير مسموح');
     }
     cur.addAll(data);
   }
@@ -77,14 +77,14 @@ class FakeBackend implements LicenseBackend {
   @override
   Future<void> put(String path, Map<String, Object?> data, String token) async {
     _net();
-    if (!_admin(token)) throw DeniedError('مو مسموح');
+    if (!_admin(token)) throw DeniedError('غير مسموح');
     docs[path] = Map.of(data);
   }
 
   @override
   Future<List<(String, Map<String, Object?>)>> list(String collection, String token) async {
     _net();
-    if (!_admin(token)) throw DeniedError('مو مسموح');
+    if (!_admin(token)) throw DeniedError('غير مسموح');
     return [
       for (final e in docs.entries)
         if (e.key.startsWith('$collection/')) (e.key.split('/').last, e.value)
@@ -94,7 +94,7 @@ class FakeBackend implements LicenseBackend {
   @override
   Future<void> delete(String path, String token) async {
     _net();
-    if (!_admin(token)) throw DeniedError('مو مسموح');
+    if (!_admin(token)) throw DeniedError('غير مسموح');
     docs.remove(path);
   }
 }

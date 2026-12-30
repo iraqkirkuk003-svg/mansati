@@ -63,7 +63,7 @@ class Accounts {
   void _checkRoom(String uid) {
     final l = all;
     if (l.any((a) => a.uid == uid)) return;
-    if (l.length >= maxAccounts) throw AccountError('بالجهاز $maxAccounts حسابات: سجّل خروج واحد منهم أول');
+    if (l.length >= maxAccounts) throw AccountError('في الجهاز $maxAccounts حسابات: سجّل خروج أحدها أولاً');
   }
 
   Future<NexaAccount> _add(NexaAccount a) async {
@@ -81,7 +81,7 @@ class Accounts {
     try {
       return await f();
     } on OfflineError {
-      throw AccountError('الدخول يحتاج نت مرة وحدة: اتصل وجرّب');
+      throw AccountError('يحتاج الدخول إلى الإنترنت مرة واحدة: اتصل ثم حاول');
     } on DeniedError catch (e) {
       throw AccountError(e.message);
     }
@@ -90,10 +90,10 @@ class Accounts {
   /// حساب جديد بإيميل وكلمة سر.
   Future<NexaAccount> register(String email, String password, {String name = '', String? confirm}) => _guard(() async {
         final e = email.trim().toLowerCase();
-        if (!_mail.hasMatch(e)) throw AccountError('اكتب الإيميل صح (مثل name@gmail.com)');
-        if (password.length < 8) throw AccountError('كلمة السر لازم 8 حروف أو أكثر');
-        if (confirm != null && confirm != password) throw AccountError('الكلمتين مو نفس الشي');
-        if (all.length >= maxAccounts) throw AccountError('بالجهاز $maxAccounts حسابات: سجّل خروج واحد منهم أول');
+        if (!_mail.hasMatch(e)) throw AccountError('اكتب البريد الإلكتروني بشكل صحيح (مثل name@gmail.com)');
+        if (password.length < 8) throw AccountError('يجب أن تكون كلمة السر 8 أحرف أو أكثر');
+        if (confirm != null && confirm != password) throw AccountError('الكلمتان غير متطابقتين');
+        if (all.length >= maxAccounts) throw AccountError('في الجهاز $maxAccounts حسابات: سجّل خروج أحدها أولاً');
         final s = await backend.signUpEmail(e, password);
         return _add(NexaAccount(uid: s.uid, email: e, name: name.trim(), refresh: s.refreshToken));
       });
@@ -101,7 +101,7 @@ class Accounts {
   /// دخول بإيميل وكلمة سر.
   Future<NexaAccount> signIn(String email, String password) => _guard(() async {
         final e = email.trim().toLowerCase();
-        if (!_mail.hasMatch(e)) throw AccountError('اكتب الإيميل صح (مثل name@gmail.com)');
+        if (!_mail.hasMatch(e)) throw AccountError('اكتب البريد الإلكتروني بشكل صحيح (مثل name@gmail.com)');
         if (password.isEmpty) throw AccountError('اكتب كلمة السر');
         final s = await backend.signIn(e, password);
         _checkRoom(s.uid);
@@ -118,20 +118,20 @@ class Accounts {
   /// «نسيت كلمة السر»: رابط تغييرها يوصل للإيميل.
   Future<void> resetPassword(String email) async {
     final e = email.trim().toLowerCase();
-    if (!_mail.hasMatch(e)) throw AccountError('اكتب إيميل حسابك أول');
+    if (!_mail.hasMatch(e)) throw AccountError('اكتب البريد الإلكتروني لحسابك أولاً');
     try {
       await backend.sendPasswordReset(e);
     } on OfflineError {
-      throw AccountError('يحتاج نت: اتصل وجرّب');
+      throw AccountError('يحتاج إلى الإنترنت: اتصل ثم حاول');
     } on DeniedError catch (x) {
       // ما نكشف إذا الإيميل إله حساب أو لا (أمان)
-      if (x.message.contains('غلط') || x.message.contains('EMAIL_NOT_FOUND')) return;
+      if (x.message.contains('خطأ') || x.message.contains('EMAIL_NOT_FOUND')) return;
       throw AccountError(x.message);
     }
   }
 
   Future<void> switchTo(String uid) async {
-    if (!all.any((a) => a.uid == uid)) throw AccountError('الحساب مو موجود بالجهاز');
+    if (!all.any((a) => a.uid == uid)) throw AccountError('الحساب غير موجود في الجهاز');
     await store.setString(_kActive, uid);
   }
 

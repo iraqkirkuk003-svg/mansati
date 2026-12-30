@@ -26,7 +26,7 @@ class FakeAccounts implements AccountBackend {
   @override
   Future<AuthSession> signUpEmail(String email, String password) async {
     _net();
-    if (users.containsKey(email)) throw DeniedError('هذا الإيميل إله حساب من قبل: سجّل دخول، أو «نسيت كلمة السر»');
+    if (users.containsKey(email)) throw DeniedError('لهذا البريد الإلكتروني حساب مسبقاً: سجّل الدخول، أو اختر «نسيت كلمة السر»');
     final uid = 'u${_n++}';
     users[email] = (uid, password);
     return AuthSession('t', 'r$uid', uid);
@@ -36,14 +36,14 @@ class FakeAccounts implements AccountBackend {
   Future<AuthSession> signIn(String email, String password) async {
     _net();
     final u = users[email];
-    if (u == null || u.$2 != password) throw DeniedError('الإيميل أو كلمة المرور غلط');
+    if (u == null || u.$2 != password) throw DeniedError('البريد الإلكتروني أو كلمة المرور خاطئة');
     return AuthSession('t', 'r${u.$1}', u.$1);
   }
 
   @override
   Future<void> sendPasswordReset(String email) async {
     _net();
-    if (!users.containsKey(email)) throw DeniedError('الإيميل أو كلمة المرور غلط');
+    if (!users.containsKey(email)) throw DeniedError('البريد الإلكتروني أو كلمة المرور خاطئة');
     resets.add(email);
   }
 
@@ -98,7 +98,7 @@ void main() {
     expect(acc.active?.uid, a.uid, reason: 'الخروج من الشغّال يرجّع للثاني');
     // بدون نت: رسالة واضحة
     be.offline = true;
-    await expectLater(acc.signIn('a@x.com', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('نت'))));
+    await expectLater(acc.signIn('a@x.com', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('الإنترنت'))));
   });
 
   test('كل حساب أرشيفه: يتعلّم باسمه، أرشيف حساب ثاني ما ينفتح ولا يندمج، والقديم ينتقل لأول حساب', () async {

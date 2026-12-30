@@ -25,7 +25,7 @@ void main() {
     // البريد/كلمة المرور مفعّل (حساب غلط = «غلط» مو «مو مفعّل»)
     await expectLater(
         be.signIn('nobody-${DateTime.now().millisecondsSinceEpoch}@example.com', 'wrong-pass-123'),
-        throwsA(isA<DeniedError>().having((e) => e.message, 'message', 'الإيميل أو كلمة المرور غلط')));
+        throwsA(isA<DeniedError>().having((e) => e.message, 'message', 'البريد الإلكتروني أو كلمة المرور خاطئة')));
     // تنظيف: حساب الفحص المجهول ينمسح
     final r = await http.post(Uri.parse('https://identitytoolkit.googleapis.com/v1/accounts:delete?key=$key'),
         headers: {'content-type': 'application/json'}, body: jsonEncode({'idToken': s.idToken}));

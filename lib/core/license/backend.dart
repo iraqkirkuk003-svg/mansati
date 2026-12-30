@@ -12,7 +12,7 @@ class AuthSession {
 
 /// ما يوصل للنت (أو السيرفر ما يرد): الجهاز يكمل بدون نت لمدة محددة.
 class OfflineError implements Exception {
-  OfflineError([this.message = 'ما كو اتصال بالنت']);
+  OfflineError([this.message = 'لا يوجد اتصال بالإنترنت']);
   final String message;
   @override
   String toString() => message;
@@ -79,7 +79,7 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
     } on SocketException {
       throw OfflineError();
     } on TimeoutException {
-      throw OfflineError('النت بطيء أو مقطوع');
+      throw OfflineError('الإنترنت بطيء أو مقطوع');
     } on http.ClientException {
       throw OfflineError();
     } on HandshakeException {
@@ -88,7 +88,7 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   }
 
   Map<String, dynamic> _json(http.Response r) {
-    if (r.statusCode >= 500) throw OfflineError('السيرفر ما يرد هسه');
+    if (r.statusCode >= 500) throw OfflineError('الخادم لا يستجيب الآن');
     final body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
     if (r.statusCode >= 400) {
       final msg = (body['error'] is Map ? (body['error'] as Map)['message'] : null)?.toString() ?? 'HTTP ${r.statusCode}';
@@ -98,16 +98,16 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   }
 
   static String _friendly(String m) {
-    if (m.contains('INVALID_PASSWORD') || m.contains('INVALID_LOGIN_CREDENTIALS') || m.contains('EMAIL_NOT_FOUND')) return 'الإيميل أو كلمة المرور غلط';
-    if (m.contains('TOO_MANY_ATTEMPTS')) return 'محاولات كثيرة: انتظر شوية';
-    if (m.contains('PERMISSION_DENIED') || m.contains('Missing or insufficient permissions')) return 'مو مسموح';
-    if (m.contains('ADMIN_ONLY_OPERATION') || m.contains('OPERATION_NOT_ALLOWED')) return 'الدخول المجهول مو مفعّل بمشروع Firebase';
-    if (m.contains('API key not valid')) return 'مفتاح Firebase غلط';
-    if (m.contains('EMAIL_EXISTS')) return 'هذا الإيميل إله حساب من قبل: سجّل دخول، أو «نسيت كلمة السر»';
-    if (m.contains('INVALID_EMAIL')) return 'الإيميل مكتوب غلط';
-    if (m.contains('WEAK_PASSWORD')) return 'كلمة السر ضعيفة: 8 حروف أو أكثر';
+    if (m.contains('INVALID_PASSWORD') || m.contains('INVALID_LOGIN_CREDENTIALS') || m.contains('EMAIL_NOT_FOUND')) return 'الإيميل أو كلمة المرور خاطئة';
+    if (m.contains('TOO_MANY_ATTEMPTS')) return 'محاولات كثيرة: انتظر قليلاً';
+    if (m.contains('PERMISSION_DENIED') || m.contains('Missing or insufficient permissions')) return 'غير مسموح';
+    if (m.contains('ADMIN_ONLY_OPERATION') || m.contains('OPERATION_NOT_ALLOWED')) return 'الدخول المجهول غير مفعّل في مشروع Firebase';
+    if (m.contains('API key not valid')) return 'مفتاح Firebase خاطئ';
+    if (m.contains('EMAIL_EXISTS')) return 'لهذا البريد الإلكتروني حساب مسبقاً: سجّل الدخول، أو اختر «نسيت كلمة السر»';
+    if (m.contains('INVALID_EMAIL')) return 'البريد الإلكتروني مكتوب بشكل خاطئ';
+    if (m.contains('WEAK_PASSWORD')) return 'كلمة السر ضعيفة: يجب أن تكون 8 أحرف أو أكثر';
     if (m.contains('USER_DISABLED')) return 'هذا الحساب موقوف';
-    if (m.contains('INVALID_IDP_RESPONSE') || m.contains('INVALID_ID_TOKEN')) return 'Google رفض الدخول، جرّب مرة ثانية';
+    if (m.contains('INVALID_IDP_RESPONSE') || m.contains('INVALID_ID_TOKEN')) return 'رفض Google الدخول، حاول مرة أخرى';
     return m;
   }
 

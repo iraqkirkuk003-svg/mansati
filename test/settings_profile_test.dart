@@ -32,7 +32,7 @@ void main() {
 
     // بدون دخول: بطاقة الحساب أول شي بالصفحة وبيها زر «دخول»
     expect(find.byKey(const Key('settings_profile')), findsOneWidget);
-    expect(find.text('ما مسجّل دخول'), findsOneWidget);
+    expect(find.text('غير مسجّل الدخول'), findsOneWidget);
     expect(_top(t, 'settings_profile'), lessThan(_top(t, 'appearance_dark')));
     expect(_top(t, 'settings_drive'), lessThan(_top(t, 'appearance_dark')));
     expect(_top(t, 'open_history'), lessThan(_top(t, 'appearance_dark')));
@@ -54,7 +54,7 @@ void main() {
     expect(state.accounts!.active?.email, 'abbas@x.com');
     expect(ArchiveCtx.accountUid, state.accounts!.active!.uid, reason: 'الأرشيف صار باسم الحساب');
     expect(find.byKey(const Key('settings_profile_name')), findsOneWidget);
-    expect(find.text('حساب نيكسا (إيميل وكلمة سر)'), findsOneWidget);
+    expect(find.text('حساب نيكسا (بريد إلكتروني وكلمة سر)'), findsOneWidget);
 
     // تعديل الاسم
     await t.tap(find.byKey(const Key('settings_rename')));

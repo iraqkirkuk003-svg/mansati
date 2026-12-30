@@ -110,7 +110,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما صار: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم: $e')));
       }
     }
   }
@@ -155,8 +155,8 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
                 contentPadding: EdgeInsets.zero,
                 value: all,
                 onChanged: (v) => setD(() => all = v ?? false),
-                title: const Text('اطلبها من كل الأجهزة الشغّالة'),
-                subtitle: const Text('بدونها: الأجهزة الشغّالة تبقى، والجديدة تحتاج الكلمة الجديدة'),
+                title: const Text('اطلبها من كل الأجهزة العاملة'),
+                subtitle: const Text('بدون هذا الخيار: تبقى الأجهزة العاملة، وتحتاج الأجهزة الجديدة إلى الكلمة الجديدة'),
               ),
           ]),
           actions: [
@@ -164,8 +164,8 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             FilledButton(
               key: const Key('dev_pass_save'),
               onPressed: () {
-                if (a.text.trim().length < 8) return setD(() => err = 'لازم 8 حروف أو أكثر');
-                if (a.text.trim() != b.text.trim()) return setD(() => err = 'الكلمتين مو نفس الشي');
+                if (a.text.trim().length < 8) return setD(() => err = 'يجب أن تكون 8 أحرف أو أكثر');
+                if (a.text.trim() != b.text.trim()) return setD(() => err = 'الكلمتان غير متطابقتين');
                 Navigator.pop(ctx, (a.text, all));
               },
               child: const Text('حفظ'),
@@ -175,13 +175,13 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
       ),
     );
     if (r == null) return;
-    await _run(() => _lic.setPassword(r.$1, requireAll: r.$2), r.$2 ? 'تغيّرت، وكل الأجهزة راح تطلبها' : 'انحفظت كلمة السر');
+    await _run(() => _lic.setPassword(r.$1, requireAll: r.$2), r.$2 ? 'تغيّرت، وستطلبها كل الأجهزة' : 'حُفظت كلمة السر');
   }
 
   String _ago(DateTime? t) {
     if (t == null) return '—';
     final d = DateTime.now().difference(t.toLocal());
-    if (d.inMinutes < 2) return 'هسه';
+    if (d.inMinutes < 2) return 'الآن';
     if (d.inHours < 1) return 'قبل ${d.inMinutes} دقيقة';
     if (d.inDays < 1) return 'قبل ${d.inHours} ساعة';
     return 'قبل ${d.inDays} يوم';
@@ -199,7 +199,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
           'الإصدار ${d.version}',
           'آخر اتصال: ${_ago(d.lastSeen)}',
           if (d.blocked) '⛔ موقوف',
-          if (d.loggedOut && !d.blocked) '🚪 مسجّل خروج (يطلب كلمة السر)',
+          if (d.loggedOut && !d.blocked) '🚪 مسجّل الخروج (يطلب كلمة السر)',
         ].join('\n')),
         isThreeLine: true,
         trailing: PopupMenuButton<String>(
@@ -220,18 +220,18 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
                 );
                 if (n != null && n.trim().isNotEmpty) await _run(() => _lic.rename(d.id, n), 'تغيّر الاسم');
               case 'block':
-                if (await _confirm('إيقاف ${d.name}؟', 'نيكسا يتوقف عليه أول ما يتصل بالنت، وما يرجع حتى بكلمة السر إلا إذا سمحت له.', 'إيقاف')) {
-                  await _run(() => _lic.setBlocked(d.id, true), 'انوقف');
+                if (await _confirm('إيقاف ${d.name}؟', 'يتوقف نيكسا عليه بمجرد اتصاله بالإنترنت، ولا يعود حتى بكلمة السر إلا إذا سمحت له.', 'إيقاف')) {
+                  await _run(() => _lic.setBlocked(d.id, true), 'أُوقف');
                 }
               case 'allow':
-                await _run(() => _lic.setBlocked(d.id, false), 'رجع مسموح');
+                await _run(() => _lic.setBlocked(d.id, false), 'عاد مسموحاً');
               case 'logout':
-                if (await _confirm('تسجيل خروج ${d.name}؟', 'أول ما يتصل بالنت يطلب كلمة السر من جديد، ويبقى بالقائمة.', 'تسجيل خروج')) {
-                  await _run(() => _lic.logoutDevice(d.id), 'انسجّل خروجه');
+                if (await _confirm('تسجيل خروج ${d.name}؟', 'بمجرد اتصاله بالإنترنت يطلب كلمة السر من جديد، ويبقى في القائمة.', 'تسجيل خروج')) {
+                  await _run(() => _lic.logoutDevice(d.id), 'سُجّل خروجه');
                 }
               case 'delete':
-                if (await _confirm('حذف ${d.name}؟', 'ينشال من القائمة، وإذا رجع يحتاج كلمة السر من جديد.', 'حذف')) {
-                  await _run(() => _lic.deleteDevice(d.id), 'انحذف');
+                if (await _confirm('حذف ${d.name}؟', 'يُزال من القائمة، وإذا عاد فسيحتاج إلى كلمة السر من جديد.', 'حذف')) {
+                  await _run(() => _lic.deleteDevice(d.id), 'حُذف');
                 }
             }
           },
@@ -262,7 +262,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
               Navigator.pop(context);
             }
           },
-          itemBuilder: (_) => const [PopupMenuItem(value: 'logout', child: Text('خروج المطور من هالجهاز'))],
+          itemBuilder: (_) => const [PopupMenuItem(value: 'logout', child: Text('خروج المطور من هذا الجهاز'))],
         ),
       ]),
       body: RefreshIndicator(
@@ -274,8 +274,8 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             child: ListTile(
               key: const Key('dev_password'),
               leading: const Icon(Icons.password_rounded),
-              title: Text(_hasPass == false ? 'حدد كلمة السر (ما محددة بعد)' : 'تغيير كلمة السر'),
-              subtitle: const Text('الكلمة الي تنطلب بأي جهاز جديد'),
+              title: Text(_hasPass == false ? 'حدّد كلمة السر (غير محددة بعد)' : 'تغيير كلمة السر'),
+              subtitle: const Text('الكلمة التي تُطلب في أي جهاز جديد'),
               onTap: _busy ? null : _password,
             ),
           ),
@@ -294,8 +294,8 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
                   onPressed: _busy
                       ? null
                       : () async {
-                          if (await _confirm('تسجيل خروج كل الأجهزة؟', 'كل جهاز (غير هذا) يطلب كلمة السر أول ما يتصل. الكلمة ما تتغيّر.', 'تسجيل خروج')) {
-                            await _run(() => _lic.logoutAll(), 'انسجّل خروج كل الأجهزة');
+                          if (await _confirm('تسجيل خروج كل الأجهزة؟', 'كل جهاز (غير هذا) يطلب كلمة السر بمجرد اتصاله. ولا تتغيّر الكلمة.', 'تسجيل خروج')) {
+                            await _run(() => _lic.logoutAll(), 'سُجّل خروج كل الأجهزة');
                           }
                         },
                 ),
@@ -303,7 +303,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             for (final x in d) _tile(x),
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Text('جهاز جديد ينضاف وحده أول ما يتفعّل بكلمة السر.', textAlign: TextAlign.center),
+              child: Text('يُضاف الجهاز الجديد تلقائياً بمجرد تفعيله بكلمة السر.', textAlign: TextAlign.center),
             ),
           ],
         ]),

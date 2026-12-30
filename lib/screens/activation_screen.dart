@@ -30,7 +30,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
   Future<void> _check() async {
     final w = _waitUntil;
     if (w != null && DateTime.now().isBefore(w)) {
-      setState(() => _error = 'انتظر ${w.difference(DateTime.now()).inSeconds + 1} ثانية وجرّب');
+      setState(() => _error = 'انتظر ${w.difference(DateTime.now()).inSeconds + 1} ثانية ثم حاول');
       return;
     }
     if (_ctl.text.trim().isEmpty) return;
@@ -48,7 +48,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
         state.licenseChanged();
         return;
       }
-      if (err == 'كلمة السر غلط') {
+      if (err == 'كلمة السر خاطئة') {
         _wrong++;
         if (_wrong >= 5) _waitUntil = DateTime.now().add(Duration(seconds: 30 * (_wrong - 4)));
       }
@@ -69,7 +69,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
     if (_wrong >= 5) _waitUntil = DateTime.now().add(Duration(seconds: 30 * (_wrong - 4)));
     setState(() {
       _busy = false;
-      _error = 'كلمة المرور غلط';
+      _error = 'كلمة المرور خاطئة';
     });
   }
 
@@ -102,19 +102,19 @@ class _ActivationScreenState extends State<ActivationScreen> {
                   child: Icon(blocked ? Icons.block_rounded : Icons.wifi_off_rounded, size: 64),
                 ),
                 const SizedBox(height: 12),
-                Text(blocked ? 'نيكسا موقوف على هالجهاز' : 'نيكسا يحتاج نت', style: Theme.of(context).textTheme.headlineSmall),
+                Text(blocked ? 'نيكسا موقوف على هذا الجهاز' : 'نيكسا يحتاج إلى الإنترنت', style: Theme.of(context).textTheme.headlineSmall),
                 const SizedBox(height: 8),
                 Text(
                     blocked
-                        ? 'صاحب نيكسا أوقف التشغيل على هالجهاز.'
-                        : 'صارلك مدة بدون نت. اتصل بالنت حتى يتأكد نيكسا إن هالجهاز بعده مسموح.',
+                        ? 'أوقف صاحب نيكسا التشغيل على هذا الجهاز.'
+                        : 'مضت مدة دون اتصال بالإنترنت. اتصل بالإنترنت ليتأكد نيكسا أن هذا الجهاز ما زال مسموحاً.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   key: const Key('owner_retry'),
                   onPressed: _busy ? null : _retry,
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('تحقق هسه'),
+                  label: const Text('تحقق الآن'),
                 ),
               ]),
             ),
@@ -137,8 +137,8 @@ class _ActivationScreenState extends State<ActivationScreen> {
                 const SizedBox(height: 8),
                 Text(
                     AppScope.of(context).license != null
-                        ? 'نيكسا ما يشتغل على هالجهاز إلا بكلمة مرور صاحبه. تنكتب مرة وحدة بس (وتحتاج نت أول مرة).'
-                        : 'نيكسا ما يشتغل على هالجهاز إلا بكلمة مرور صاحبه. تنكتب مرة وحدة بس.',
+                        ? 'لا يعمل نيكسا على هذا الجهاز إلا بكلمة مرور صاحبه. تُكتب مرة واحدة فقط (وتحتاج إلى الإنترنت في المرة الأولى).'
+                        : 'لا يعمل نيكسا على هذا الجهاز إلا بكلمة مرور صاحبه. تُكتب مرة واحدة فقط.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 20),
                 TextField(

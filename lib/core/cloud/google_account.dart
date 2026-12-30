@@ -106,7 +106,7 @@ class GoogleAccount {
       try {
         final acc = await GoogleSignIn.instance.authenticate();
         final t = acc.authentication.idToken;
-        if (t == null || t.isEmpty) throw OAuthError('Google ما رجّع هوية الحساب، جرّب مرة ثانية');
+        if (t == null || t.isEmpty) throw OAuthError('لم يُرجع Google هوية الحساب، حاول مرة أخرى');
         return (t, acc.email);
       } on GoogleSignInException catch (e) {
         throw OAuthError(_androidError(e));
@@ -138,7 +138,7 @@ class GoogleAccount {
           redirectUri: rx.redirectUri,
           clientId: GoogleConfig.desktopClientId,
           clientSecret: GoogleConfig.desktopClientSecret);
-      if (t.idToken == null) throw OAuthError('Google ما رجّع هوية الحساب، جرّب مرة ثانية');
+      if (t.idToken == null) throw OAuthError('لم يُرجع Google هوية الحساب، حاول مرة أخرى');
       return (t.idToken!, t.email ?? '');
     }
     throw OAuthError('الدخول بحساب Google متاح على أندرويد وويندوز فقط');
@@ -161,7 +161,7 @@ class GoogleAccount {
       // جلسة Google بالهاتف لحساب ثاني (شخص ثاني بنفس الهاتف): ما تنستخدم أبداً
       if (_android != null && _android!.email.toLowerCase() != want.toLowerCase()) {
         _android = null;
-        if (!interactive) throw OAuthError('درايف هذا الحساب يحتاج تسجيل دخول Google ($want)');
+        if (!interactive) throw OAuthError('Drive هذا الحساب يحتاج إلى تسجيل الدخول بحساب Google ($want)');
         await signIn();
       }
       if (_android == null) throw OAuthError('سجّل الدخول إلى Google أولاً');

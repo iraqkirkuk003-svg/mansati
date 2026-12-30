@@ -11,7 +11,7 @@ enum LicenseStatus {
   /// يحتاج كلمة السر (جهاز جديد، أو المطور حذفه، أو تغيّرت الكلمة)
   needsPassword,
 
-  /// المطور أوقف هالجهاز
+  /// أوقف المطور هذا الجهاز
   blocked,
 
   /// بقى بدون نت أكثر من المسموح: لازم يتصل حتى يتأكد
@@ -163,24 +163,24 @@ class License {
   Future<String?> activate(String password, {Future<bool> Function(String password, String hash)? verify}) async {
     if (password.trim().isEmpty) return 'اكتب كلمة السر';
     final lock = lockedFor();
-    if (lock != null) return 'محاولات غلط كثيرة: انتظر ${lock.inMinutes >= 1 ? '${lock.inMinutes + 1} دقيقة' : '${lock.inSeconds + 1} ثانية'} وجرّب';
+    if (lock != null) return 'محاولات خاطئة كثيرة: انتظر ${lock.inMinutes >= 1 ? '${lock.inMinutes + 1} دقيقة' : '${lock.inSeconds + 1} ثانية'} ثم حاول';
     try {
       final s = await _deviceSession();
       final cfg = await backend.get(configPath, s.idToken);
       final hash = '${cfg?['passHash'] ?? ''}';
-      if (hash.isEmpty) return 'المطور ما حدد كلمة السر بعد';
+      if (hash.isEmpty) return 'لم يحدد المطور كلمة السر بعد';
       final ok = verify == null ? checkOwnerPassword(password, hash) : await verify(password, hash);
       if (!ok) {
         await store.setInt(kFails, (store.getInt(kFails) ?? 0) + 1);
         await store.setInt(kFailAt, _now().millisecondsSinceEpoch);
-        return 'كلمة السر غلط';
+        return 'كلمة السر خاطئة';
       }
       await store.remove(kFails);
       final ver = (cfg?['passVer'] as int?) ?? 1;
       final doc = await backend.get('$devices/${s.uid}', s.idToken);
       if (doc?['status'] == 'blocked') {
         await _set('blocked');
-        return 'المطور أوقف هالجهاز';
+        return 'أوقف المطور هذا الجهاز';
       }
       if (doc == null) {
         await backend.create(devices, s.uid, {
@@ -197,9 +197,9 @@ class License {
       await _set('active');
       return null;
     } on OfflineError {
-      return 'التفعيل يحتاج نت مرة وحدة: اتصل وجرّب';
+      return 'يحتاج التفعيل إلى الإنترنت مرة واحدة: اتصل ثم حاول';
     } on DeniedError catch (e) {
-      return 'ما انقبل: ${e.message}';
+      return 'لم يُقبل: ${e.message}';
     }
   }
 
@@ -238,7 +238,7 @@ class License {
     } on OfflineError catch (e) {
       return e.message;
     } on DeniedError catch (e) {
-      return e.message == 'مو مسموح' ? 'هذا الحساب مو حساب المطور' : e.message;
+      return e.message == 'غير مسموح' ? 'هذا الحساب ليس حساب المطور' : e.message;
     }
   }
 
@@ -292,7 +292,7 @@ class License {
   /// كلمة سر جديدة. [requireAll] = كل الأجهزة الشغّالة تطلبها من جديد (غير هالجهاز).
   Future<void> setPassword(String password, {bool requireAll = false, String Function(String)? hasher}) async {
     final p = password.trim();
-    if (p.length < 8) throw DeniedError('كلمة السر لازم 8 حروف أو أكثر');
+    if (p.length < 8) throw DeniedError('كلمة السر يجب أن تكون 8 أحرف أو أكثر');
     final s = await _adminSession();
     final cfg = await backend.get(configPath, s.idToken);
     final ver = ((cfg?['passVer'] as int?) ?? 0) + 1;

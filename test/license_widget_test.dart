@@ -35,12 +35,12 @@ void main() {
     await tester.enterText(find.byKey(const Key('owner_pass')), 'غلط');
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const Key('owner_activate')));
-      for (var i = 0; i < 100 && find.text('كلمة السر غلط').evaluate().isEmpty; i++) {
+      for (var i = 0; i < 100 && find.text('كلمة السر خاطئة').evaluate().isEmpty; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         await tester.pump();
       }
     });
-    expect(find.text('كلمة السر غلط'), findsOneWidget);
+    expect(find.text('كلمة السر خاطئة'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('owner_pass')), 'كلمة الاختبار 1');
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const Key('owner_activate')));
@@ -59,7 +59,7 @@ void main() {
       await st.recheckLicense(force: true);
     });
     await tester.pump();
-    expect(find.text('نيكسا موقوف على هالجهاز'), findsOneWidget);
+    expect(find.text('نيكسا موقوف على هذا الجهاز'), findsOneWidget);
   });
 
   testWidgets('لوحة المطور: الأجهزة وكلمة السر', (tester) async {
@@ -82,6 +82,6 @@ void main() {
     expect(find.textContaining('هاتف الاختبار (هذا الجهاز)'), findsOneWidget);
     expect(find.textContaining('هاتف ثاني'), findsOneWidget);
     expect(find.textContaining('الأجهزة (2)'), findsOneWidget);
-    expect(find.text('حدد كلمة السر (ما محددة بعد)'), findsOneWidget);
+    expect(find.text('حدّد كلمة السر (غير محددة بعد)'), findsOneWidget);
   });
 }

@@ -135,14 +135,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(width: 14),
           const Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ما مسجّل دخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              Text('غير مسجّل الدخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               SizedBox(height: 2),
-              Text('سجّل دخول حتى يكون إلك أرشيفك ودرايفك الخاص'),
+              Text('سجّل الدخول ليكون لك أرشيفك ومساحة Drive الخاصة بك'),
             ]),
           ),
           FilledButton(
             key: const Key('settings_login'),
-            onPressed: () => _login(context, acc, state, 'حسابك بنيكسا'),
+            onPressed: () => _login(context, acc, state, 'حسابك في نيكسا'),
             child: const Text('دخول'),
           ),
         ]),
@@ -171,7 +171,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Icon(google ? Icons.g_mobiledata_rounded : Icons.mail_outline_rounded, size: 18, color: t.colorScheme.primary),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (إيميل وكلمة سر)',
+                  child: Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (بريد إلكتروني وكلمة سر)',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelMedium),
                 ),
               ]),
@@ -229,7 +229,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           controller: c,
           autofocus: true,
           maxLength: 40,
-          decoration: const InputDecoration(labelText: 'الاسم الي يبين بالحساب'),
+          decoration: const InputDecoration(labelText: 'الاسم الذي يظهر في الحساب'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')),
@@ -278,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('النسخ إلى Google Drive'),
             subtitle: Text(state.accounts?.active == null
                 ? 'رفع واسترجاع، ونسخ تلقائي يومي'
-                : 'درايف هذا الحساب بس: رفع واسترجاع، ونسخ تلقائي يومي'),
+                : 'Drive هذا الحساب فقط: رفع واسترجاع، ونسخ تلقائي يومي'),
             trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen())),
           ),
@@ -286,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             key: const Key('settings_transfer'),
             leading: const Icon(Icons.devices_rounded),
             title: const Text('النقل بين الأجهزة'),
-            subtitle: const Text('هاتف ↔ لابتوب بالواي فاي (الأرشفة إلها مزامنتها داخلها)'),
+            subtitle: const Text('هاتف ↔ حاسوب عبر الواي فاي (للأرشفة مزامنتها الخاصة داخلها)'),
             trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TransferScreen())),
           ),
@@ -297,7 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               key: const Key('settings_dev_panel'),
               leading: const Icon(Icons.admin_panel_settings_rounded),
               title: const Text('لوحة المطور'),
-              subtitle: const Text('الأجهزة الي يشتغل عليها نيكسا وكلمة السر'),
+              subtitle: const Text('الأجهزة التي يعمل عليها نيكسا، وكلمة السر'),
               trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeveloperPanel())),
             ),

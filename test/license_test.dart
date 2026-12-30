@@ -15,7 +15,7 @@ void main() {
     // جهاز المطور
     final adminStore = MapStore();
     final admin = License(be, adminStore, const DeviceInfo(name: 'لابتوب المطور', platform: 'windows', model: 'w', version: '0.3.73'), now: () => now);
-    expect(await admin.adminLogin('dev@example.com', 'غلط'), 'الإيميل أو كلمة المرور غلط');
+    expect(await admin.adminLogin('dev@example.com', 'غلط'), 'البريد الإلكتروني أو كلمة المرور خاطئة');
     expect(await admin.adminLogin('dev@example.com', 'سر المطور'), isNull);
     expect(admin.isAdmin, isTrue);
     expect(admin.cached, LicenseStatus.active, reason: 'جهاز المطور يتفعّل');
@@ -24,10 +24,10 @@ void main() {
     final st = MapStore();
     final phone = License(be, st, info, now: () => now);
     expect(phone.cached, LicenseStatus.needsPassword);
-    expect(await phone.activate('اي شي', verify: verify), 'المطور ما حدد كلمة السر بعد');
+    expect(await phone.activate('اي شي', verify: verify), 'لم يحدد المطور كلمة السر بعد');
     await expectLater(admin.setPassword('قصيرة', hasher: fast), throwsA(isA<DeniedError>()));
     await admin.setPassword('كلمة طويلة 2026', hasher: fast);
-    expect(await phone.activate('غلط غلط غلط', verify: verify), 'كلمة السر غلط');
+    expect(await phone.activate('غلط غلط غلط', verify: verify), 'كلمة السر خاطئة');
     expect(phone.cached, LicenseStatus.needsPassword);
     expect(await phone.activate('كلمة طويلة 2026', verify: verify), isNull);
     expect(phone.cached, LicenseStatus.active);
@@ -54,7 +54,7 @@ void main() {
     expect(phone.cached, LicenseStatus.active, reason: 'قبل ما يتصل');
     expect(await phone.check(), LicenseStatus.blocked);
     expect(phone.cached, LicenseStatus.blocked);
-    expect(await phone.activate('كلمة طويلة 2026', verify: verify), 'المطور أوقف هالجهاز');
+    expect(await phone.activate('كلمة طويلة 2026', verify: verify), 'أوقف المطور هذا الجهاز');
     await admin.setBlocked(p.id, false);
     expect(await phone.check(), LicenseStatus.active, reason: 'المطور رجّع السماح');
 
@@ -69,7 +69,7 @@ void main() {
     // كلمة جديدة: الأجهزة الشغّالة تبقى، إلا إذا طلب المطور من الكل
     await admin.setPassword('كلمة ثانية 2027', hasher: fast);
     expect(await phone.check(), LicenseStatus.active);
-    expect(await phone.activate('كلمة طويلة 2026', verify: verify), 'كلمة السر غلط', reason: 'القديمة ما تشتغل للأجهزة الجديدة');
+    expect(await phone.activate('كلمة طويلة 2026', verify: verify), 'كلمة السر خاطئة', reason: 'القديمة ما تشتغل للأجهزة الجديدة');
     await admin.setPassword('كلمة ثالثة 2028', requireAll: true, hasher: fast);
     expect(await phone.check(), LicenseStatus.needsPassword);
     expect(await admin.check(), LicenseStatus.active, reason: 'جهاز المطور ما يطلب');
@@ -78,7 +78,7 @@ void main() {
 
     // جهاز مو مطور ما يشوف الأجهزة
     final other = License(be, MapStore(), info, now: () => now);
-    expect(await other.adminLogin('x@example.com', 'y'), 'الإيميل أو كلمة المرور غلط');
+    expect(await other.adminLogin('x@example.com', 'y'), 'البريد الإلكتروني أو كلمة المرور خاطئة');
     await expectLater(other.listDevices(), throwsA(isA<DeniedError>()));
     await admin.adminLogout();
     expect(admin.isAdmin, isFalse);
@@ -101,7 +101,7 @@ void main() {
     expect((await admin.listDevices()).firstWhere((d) => d.id == idOf(a)).loggedOut, isTrue);
     expect(await a.check(), LicenseStatus.needsPassword);
     expect(await b.check(), LicenseStatus.active);
-    expect(await a.activate('غلط غلط غلط', verify: verify), 'كلمة السر غلط');
+    expect(await a.activate('غلط غلط غلط', verify: verify), 'كلمة السر خاطئة');
     expect(await a.check(), LicenseStatus.needsPassword, reason: 'الغلط ما يرجعه');
     expect(await a.activate('كلمة أولى 2026', verify: verify), isNull);
     expect(await a.check(), LicenseStatus.active);
@@ -114,7 +114,7 @@ void main() {
     expect(await admin.check(), LicenseStatus.active);
     // بعد الخروج المطور يغيّر الكلمة (بدون «من الكل»): الخارجين يحتاجون الجديدة، القديمة ما تشتغل
     await admin.setPassword('كلمة ثانية 2027', hasher: fast);
-    expect(await a.activate('كلمة أولى 2026', verify: verify), 'كلمة السر غلط');
+    expect(await a.activate('كلمة أولى 2026', verify: verify), 'كلمة السر خاطئة');
     expect(await a.activate('كلمة ثانية 2027', verify: verify), isNull);
     expect(await a.check(), LicenseStatus.active);
     expect(await b.check(), LicenseStatus.needsPassword, reason: 'بعده خارج لحد ما يكتب الكلمة');
@@ -127,7 +127,7 @@ void main() {
     // جهاز موقوف ما يرجع بتسجيل الخروج ولا بالكلمة
     await admin.setBlocked(idOf(b), true);
     expect(await b.check(), LicenseStatus.needsPassword, reason: 'خارج: يطلب الكلمة أول');
-    expect(await b.activate('كلمة ثالثة 2028', verify: verify), 'المطور أوقف هالجهاز');
+    expect(await b.activate('كلمة ثالثة 2028', verify: verify), 'أوقف المطور هذا الجهاز');
     expect(b.cached, LicenseStatus.blocked);
     expect(await b.check(), LicenseStatus.blocked);
     // بدون نت: الحالة المحفوظة (الخارج يبقى يطلب الكلمة)
@@ -148,11 +148,11 @@ void main() {
     final st = MapStore();
     final p = License(be, st, info, now: () => now);
     for (var i = 0; i < 5; i++) {
-      expect(await p.activate('غلط $i غلط', verify: verify), 'كلمة السر غلط');
+      expect(await p.activate('غلط $i غلط', verify: verify), 'كلمة السر خاطئة');
     }
     expect(await p.activate('كلمة صحيحة 2026', verify: verify), contains('انتظر'), reason: 'حتى الصح ينتظر');
     now = now.add(const Duration(seconds: 61));
-    expect(await p.activate('غلط ثاني غلط', verify: verify), 'كلمة السر غلط');
+    expect(await p.activate('غلط ثاني غلط', verify: verify), 'كلمة السر خاطئة');
     expect(await p.activate('كلمة صحيحة 2026', verify: verify), contains('انتظر'), reason: 'الانتظار تضاعف');
     now = now.add(const Duration(seconds: 121));
     expect(await p.activate('كلمة صحيحة 2026', verify: verify), isNull);

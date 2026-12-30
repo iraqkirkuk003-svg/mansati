@@ -8,7 +8,7 @@ import '../../core/errors.dart';
 /// دخول حساب نيكسا: إيميل وكلمة سر (أو حساب جديد)، أو حساب Google، و«نسيت كلمة السر» بالإيميل.
 /// كل حساب أرشيفه ودرايفه الخاص. [onDone] بعد الدخول.
 class AccountForm extends StatefulWidget {
-  const AccountForm({super.key, required this.accounts, required this.onDone, this.title = 'حسابك بنيكسا'});
+  const AccountForm({super.key, required this.accounts, required this.onDone, this.title = 'حسابك في نيكسا'});
   final Accounts accounts;
   final VoidCallback onDone;
   final String title;
@@ -66,7 +66,7 @@ class _AccountFormState extends State<AccountForm> {
   Future<void> _forgot() => _run(() async {
         await widget.accounts.resetPassword(_email.text);
         if (mounted) {
-          setState(() => _info = 'إذا هذا الإيميل إله حساب بنيكسا، وصلك رابط لتغيير كلمة السر. افتح بريدك (وشوف الرسائل غير المرغوبة)، غيّرها، وارجع ادخل بالكلمة الجديدة.');
+          setState(() => _info = 'إذا كان لهذا البريد حساب في نيكسا فقد وصلك رابط لتغيير كلمة السر. افتح بريدك (وتحقق من الرسائل غير المرغوب فيها)، وغيّرها، ثم سجّل الدخول بالكلمة الجديدة.');
         }
       });
 
@@ -81,7 +81,7 @@ class _AccountFormState extends State<AccountForm> {
           const SizedBox(height: 8),
           Text(widget.title, textAlign: TextAlign.center, style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('كل حساب إله أرشيفه ودرايفه الخاص، وما يتداخل ويه شغل غيرك.', textAlign: TextAlign.center),
+          const Text('لكل حساب أرشيفه ومساحة Drive الخاصة به، ولا يتداخل مع عمل غيرك.', textAlign: TextAlign.center),
           const SizedBox(height: 16),
           SegmentedButton<bool>(
             key: const Key('acc_mode'),
@@ -104,7 +104,7 @@ class _AccountFormState extends State<AccountForm> {
             keyboardType: TextInputType.emailAddress,
             textDirection: TextDirection.ltr,
             autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(labelText: 'الإيميل', prefixIcon: Icon(Icons.alternate_email_rounded)),
+            decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.alternate_email_rounded)),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -121,7 +121,7 @@ class _AccountFormState extends State<AccountForm> {
                 icon: Icon(_show ? Icons.visibility_off_rounded : Icons.visibility_rounded),
                 onPressed: () => setState(() => _show = !_show),
               ),
-              helperText: _register ? '8 حروف أو أكثر' : null,
+              helperText: _register ? '8 أحرف أو أكثر' : null,
             ),
             onSubmitted: (_) => _register ? null : _submit(),
           ),
@@ -191,7 +191,7 @@ Future<bool> showAccountsSheet(BuildContext context) async {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Padding(padding: EdgeInsets.all(8), child: Text('الحسابات بهذا الجهاز (كل حساب أرشيفه ودرايفه)', textAlign: TextAlign.center)),
+              const Padding(padding: EdgeInsets.all(8), child: Text('الحسابات في هذا الجهاز (لكل حساب أرشيفه ومساحة Drive الخاصة به)', textAlign: TextAlign.center)),
               for (final a in list)
                 ListTile(
                   key: Key('acc_item_${a.uid}'),
@@ -211,14 +211,14 @@ Future<bool> showAccountsSheet(BuildContext context) async {
                 OutlinedButton.icon(
                   key: const Key('acc_add'),
                   icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('إضافة حساب ثاني'),
+                  label: const Text('إضافة حساب آخر'),
                   onPressed: () async {
                     final ok = await Navigator.push<bool>(
                       ctx,
                       MaterialPageRoute(
                         builder: (pctx) => Scaffold(
                           appBar: AppBar(title: const Text('إضافة حساب')),
-                          body: AccountForm(accounts: acc, title: 'حساب ثاني بهذا الجهاز', onDone: () => Navigator.pop(pctx, true)),
+                          body: AccountForm(accounts: acc, title: 'حساب آخر في هذا الجهاز', onDone: () => Navigator.pop(pctx, true)),
                         ),
                       ),
                     );
@@ -238,7 +238,7 @@ Future<bool> showAccountsSheet(BuildContext context) async {
                       context: ctx,
                       builder: (d) => AlertDialog(
                         title: const Text('تسجيل خروج؟'),
-                        content: const Text('الحساب ينشال من هذا الجهاز. أرشيفه يبقى بمكانه على الجهاز وما ينمسح، ويرجع إذا رجعت دخلت بنفس الحساب.'),
+                        content: const Text('سيُزال الحساب من هذا الجهاز. ويبقى أرشيفه في مكانه على الجهاز ولا يُحذف، ويعود إذا سجّلت الدخول بالحساب نفسه.'),
                         actions: [
                           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
                           FilledButton(key: const Key('acc_logout_ok'), onPressed: () => Navigator.pop(d, true), child: const Text('تسجيل خروج')),
