@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -72,6 +73,69 @@ String _dot(String p) {
 /// أصوات Gemini الجاهزة (رجالية ونسائية).
 const ttsVoices = <(String, String)>[('Kore', 'صوت نسائي هادئ'), ('Zephyr', 'صوت نسائي مشرق'), ('Charon', 'صوت رجالي هادئ'), ('Fenrir', 'صوت رجالي قوي'), ('Puck', 'صوت رجالي مرح')];
 
+/// نماذج الصوت بالترتيب: لكل واحد حد مجاني مستقل، فإذا وصل الأول حده يكمل الذي بعده بالصوت المختار نفسه.
+/// (المتاح للمفتاح ويرجع صوتاً عربياً بالتجربة، 30 ديسمبر 2026.)
+const ttsModels = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+
+/// الانتظار عند الوصول إلى حد الدقيقة (يُبدَّل بالاختبارات).
+Future<void> Function(Duration d) ttsWait = Future<void>.delayed;
+
+/// يقرأ جزءاً واحداً ويرجع الصوت ورقم النموذج الذي نجح. كل النماذج على الحد: ننتظر حسب ما تطلبه الخدمة ونعيد مرتين.
+Future<(Uint8List, int)> _speakPart(http.Client c, String k, String text, String voice, int first) async {
+  for (var round = 0;; round++) {
+    SpeechError? last;
+    var wait = 1 << 30; // أقصر انتظار طلبته الخدمة بالثواني
+    for (var n = 0; n < ttsModels.length; n++) {
+      final i = (first + n) % ttsModels.length;
+      final http.Response r;
+      try {
+        r = await c
+            .post(Uri.parse('https://generativelanguage.googleapis.com/v1beta/interactions'),
+                headers: {'x-goog-api-key': k, 'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'model': ttsModels[i],
+                  'input': [
+                    {
+                      'type': 'user_input',
+                      'content': [
+                        {'type': 'text', 'text': text}
+                      ]
+                    }
+                  ],
+                  'response_format': {'type': 'audio'},
+                  'generation_config': {
+                    'speech_config': [
+                      {'voice': voice}
+                    ]
+                  },
+                }))
+            .timeout(const Duration(seconds: 90));
+      } on TimeoutException {
+        last ??= const SpeechError('الخدمة لا تستجيب الآن. أعد المحاولة بعد قليل.', status: 504);
+        continue;
+      }
+      if (r.statusCode == 200) {
+        final wav = audioFromInteraction(jsonDecode(utf8.decode(r.bodyBytes)));
+        if (wav != null && wavPcm(wav).isNotEmpty) return (wav, i);
+        last ??= const SpeechError('لم تُرجع الخدمة صوتاً. أعد المحاولة.');
+        continue;
+      }
+      final e = SpeechError(_why(r.statusCode, r.body), status: r.statusCode);
+      if (r.statusCode == 401 || r.statusCode == 403) throw e;
+      if (r.statusCode == 429) {
+        final s = double.tryParse(r.headers['retry-after'] ?? '')?.ceil() ?? 30;
+        if (s < wait) wait = s;
+      }
+      // رسالة الحد أوضح للمستخدم من غيرها
+      if (last == null || r.statusCode == 429) last = e;
+    }
+    final limited = wait < 1 << 30;
+    if (limited && wait > 600) throw const SpeechError('وصلنا إلى الحد المجاني لتحويل النص إلى صوت لهذا اليوم. أعد المحاولة غداً.', status: 429);
+    if (round >= 2) throw last!;
+    await ttsWait(Duration(seconds: limited ? wait.clamp(3, 65) : 5));
+  }
+}
+
 /// يحوّل النص إلى كلام ويرجع ملف WAV (24 كيلوهرتز، أحادي). النص الطويل يُقسَّم إلى فقرات ويُجمع.
 Future<Uint8List> synthesize(String text, {String voice = 'Kore', http.Client? client, String? key}) async {
   final k = key ?? _geminiKey;
@@ -80,32 +144,11 @@ Future<Uint8List> synthesize(String text, {String voice = 'Kore', http.Client? c
   if (parts.isEmpty) throw const SpeechError('اكتب النص أولاً');
   final c = client ?? http.Client();
   final pcm = BytesBuilder();
+  var model = 0; // النموذج الذي نجح يكمل باقي الأجزاء، فيبقى الصوت واحداً
   try {
     for (final p in parts) {
-      final r = await c
-          .post(Uri.parse('https://generativelanguage.googleapis.com/v1beta/interactions'),
-              headers: {'x-goog-api-key': k, 'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'model': 'gemini-3.8-flash-tts',
-                'input': [
-                  {
-                    'type': 'user_input',
-                    'content': [
-                      {'type': 'text', 'text': p}
-                    ]
-                  }
-                ],
-                'response_format': {'type': 'audio'},
-                'generation_config': {
-                  'speech_config': [
-                    {'voice': voice}
-                  ]
-                },
-              }))
-          .timeout(const Duration(minutes: 3));
-      if (r.statusCode != 200) throw SpeechError(_why(r.statusCode, r.body), status: r.statusCode);
-      final wav = audioFromInteraction(jsonDecode(utf8.decode(r.bodyBytes)));
-      if (wav == null) throw const SpeechError('لم تُرجع الخدمة صوتاً. أعد المحاولة.');
+      final Uint8List wav;
+      (wav, model) = await _speakPart(c, k, p, voice, model);
       pcm.add(wavPcm(wav));
     }
   } on SocketException {

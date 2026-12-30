@@ -1,5 +1,3 @@
-test/gemini_archive_live_test.dart
-test/ocr_grades_live_test.dart
-test/gemini_timeout_test.dart
-test/gemini_test.dart
-test/ai_reader_test.dart
+test/speech_test.dart
+test/speech_live_test.dart
+test/audio_tools_screen_test.dart
