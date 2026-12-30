@@ -167,7 +167,7 @@ extension _Commands on WordEditorScreenState {
 
   void selectAll() {
     _want = null;
-    FocusManager.instance.primaryFocus?.unfocus();
+    _pageFocus.requestFocus();
     setState(() => _multi = (0, blocks.length - 1));
   }
 
@@ -177,7 +177,7 @@ extension _Commands on WordEditorScreenState {
   }
 
   void _startExtend() {
-    FocusManager.instance.primaryFocus?.unfocus();
+    _pageFocus.requestFocus();
     setState(() {
       _extend = true;
       _multi = null;
@@ -186,7 +186,7 @@ extension _Commands on WordEditorScreenState {
 
   /// يمدّ التحديد من الفقرة الحالية إلى الكتلة [i].
   void extendTo(int i) {
-    FocusManager.instance.primaryFocus?.unfocus();
+    _pageFocus.requestFocus();
     setState(() {
       if (_extend && _multi == null) {
         _pos = EdPos(i);
@@ -195,6 +195,12 @@ extension _Commands on WordEditorScreenState {
         _multi = (math.min(_pos.block, i), math.max(_pos.block, i));
       }
     });
+  }
+
+  /// Shift مع الأسهم بعد التحديد: يتحرك الطرف البعيد عن أول فقرة.
+  void _growMulti(int d) {
+    final m = _multi!;
+    extendTo(((m.$1 == _pos.block ? m.$2 : m.$1) + d).clamp(0, blocks.length - 1));
   }
 
   void deleteMulti() {
@@ -1636,10 +1642,8 @@ extension _Commands on WordEditorScreenState {
     if (c == null || ctx == null || hw.isAltPressed) return KeyEventResult.ignored;
     final up = k == LogicalKeyboardKey.arrowUp, down = k == LogicalKeyboardKey.arrowDown;
     if (hw.isShiftPressed && (up || down) && pos.cell < 0) {
-      final m = _multi, edge = _edge(ctx, c, up);
-      if (m == null && !edge) return KeyEventResult.ignored;
-      final to = m == null ? pos.block : (m.$1 == pos.block ? m.$2 : m.$1);
-      extendTo((m == null ? pos.block : to) + (up ? -1 : 1) < 0 ? 0 : math.min(blocks.length - 1, (m == null ? pos.block : to) + (up ? -1 : 1)));
+      if (!_edge(ctx, c, up)) return KeyEventResult.ignored;
+      extendTo((pos.block + (up ? -1 : 1)).clamp(0, blocks.length - 1));
       return KeyEventResult.handled;
     }
     if (hw.isShiftPressed || hw.isControlPressed) return KeyEventResult.ignored;

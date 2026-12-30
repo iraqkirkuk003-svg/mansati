@@ -5,26 +5,17 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 import '../safe_zip.dart';
 
-/// حزمة وورد قابلة للتعديل: الأجزاء (ملفات داخل zip) تُقرأ وتُكتب، والعلاقات وأنواع المحتوى تُحدَّث.
-class DocxPkg {
-  DocxPkg(Uint8List bytes) {
+/// حزمة أوفيس قابلة للتعديل (وورد، بوربوينت): الأجزاء (ملفات داخل zip) تُقرأ وتُكتب، والعلاقات وأنواع المحتوى تُحدَّث.
+class OpcPkg {
+  OpcPkg(Uint8List bytes) {
     final a = openZip(bytes);
     for (final f in a.files) {
       if (f.isFile) parts[f.name] = f.readBytes() ?? Uint8List(0);
     }
-    if (!parts.containsKey('word/document.xml')) throw const FormatException('هذا ليس ملف وورد صالحاً (.docx)');
   }
 
   final parts = <String, Uint8List>{};
   final _xml = <String, XmlDocument>{};
-
-  static const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-  static const nsR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  static const relImage = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
-  static const relHeader = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
-  static const relFooter = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
-  static const relNumbering = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
-  static const relStyles = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 
   bool has(String p) => parts.containsKey(p);
 
@@ -42,17 +33,31 @@ class DocxPkg {
 
   /// ينسى ما قُرئ من الأجزاء (بعد استبدالها كلها).
   void forget() => _xml.clear();
+  void forgetPart(String p) => _xml.remove(p);
 
-  XmlDocument get document => xml('word/document.xml')!;
+  /// مسار الجزء الذي تشير إليه العلاقة [rid] من [part]، أو null (خارجي أو مفقود).
+  String? target(String part, String? rid) {
+    final r = rid == null ? null : relMap(part)[rid];
+    if (r == null || r.$3) return null;
+    if (r.$2.startsWith('/')) return r.$2.substring(1);
+    final base = part.split('/')..removeLast();
+    for (final s in r.$2.split('/')) {
+      if (s == '..') {
+        if (base.isNotEmpty) base.removeLast();
+      } else if (s != '.') {
+        base.add(s);
+      }
+    }
+    return base.join('/');
+  }
 
-  XmlElement get body => document.rootElement.childElements.firstWhere((e) => e.localName == 'body');
-
-  /// أجزاء النص: المستند والرؤوس والتذييلات والحواشي.
-  List<String> get textParts => [
-        'word/document.xml',
-        for (final p in parts.keys)
-          if (RegExp(r'^word/(header|footer|footnotes|endnotes)\d*\.xml$').hasMatch(p)) p,
-      ];
+  /// أول جزء مرتبط بـ[part] من نوع [kind] (آخر كلمة في نوع العلاقة: slideLayout، theme، notesSlide…).
+  String? related(String part, String kind) {
+    for (final e in relMap(part).entries) {
+      if (e.value.$1.endsWith('/$kind')) return target(part, e.key);
+    }
+    return null;
+  }
 
   static String relsOf(String part) {
     final i = part.lastIndexOf('/');
@@ -135,6 +140,33 @@ class DocxPkg {
     }
     return ZipEncoder().encodeBytes(a);
   }
+}
+
+/// ملف وورد (docx).
+class DocxPkg extends OpcPkg {
+  DocxPkg(super.bytes) {
+    if (!parts.containsKey('word/document.xml')) throw const FormatException('هذا ليس ملف وورد صالحاً (.docx)');
+  }
+
+  static String relsOf(String part) => OpcPkg.relsOf(part);
+  static const nsW = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  static const nsR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  static const relImage = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  static const relHeader = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
+  static const relFooter = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer';
+  static const relNumbering = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
+  static const relStyles = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+
+  XmlDocument get document => xml('word/document.xml')!;
+
+  XmlElement get body => document.rootElement.childElements.firstWhere((e) => e.localName == 'body');
+
+  /// أجزاء النص: المستند والرؤوس والتذييلات والحواشي.
+  List<String> get textParts => [
+        'word/document.xml',
+        for (final p in parts.keys)
+          if (RegExp(r'^word/(header|footer|footnotes|endnotes)\d*\.xml$').hasMatch(p)) p,
+      ];
 }
 
 // ---------------- أدوات XML ----------------

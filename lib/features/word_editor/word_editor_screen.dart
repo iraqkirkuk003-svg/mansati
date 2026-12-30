@@ -139,6 +139,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   (int, int)? _multi;
   bool _extend = false;
 
+  /// التركيز أثناء تحديد عدة فقرات (لا حقل كتابة): اختصارات النسخ والحذف والأسهم تصل إليه.
+  final _pageFocus = FocusNode(debugLabel: 'صفحة وورد');
+
   /// نسخ التنسيق (الفرشاة): شكل الحروف والفقرة.
   (RStyle, PStyle)? _brush;
 
@@ -194,6 +197,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     for (final f in _focus.values) {
       f.dispose();
     }
+    _pageFocus.dispose();
     _scroll.dispose();
     _find.dispose();
     _repl.dispose();
@@ -1091,6 +1095,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             const SingleActivator(LogicalKeyboardKey.delete): deleteMulti,
             const SingleActivator(LogicalKeyboardKey.backspace): deleteMulti,
             const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _multi = null),
+            const SingleActivator(LogicalKeyboardKey.arrowDown, shift: true): () => _growMulti(1),
+            const SingleActivator(LogicalKeyboardKey.arrowUp, shift: true): () => _growMulti(-1),
           },
         },
         child: Scaffold(
@@ -1106,7 +1112,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             ],
             bottom: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in [...tabNames, _selTitle]) Tab(text: t, height: 38)]),
           ),
-          body: Column(children: [
+          body: Focus(focusNode: _pageFocus, child: Column(children: [
             // الضغط على الأدوات لا يُخرج المؤشر من الفقرة (حتى يبقى التحديد)
             TextFieldTapRegion(child: SizedBox(height: RibbonBar.heightOf(context), child: TabBarView(controller: _tabs, physics: const NeverScrollableScrollPhysics(), children: [for (final f in [_fileBar, _homeBar, _insertBar, _designBar, _layoutBar, _refBar, _mailBar, _reviewBar, _viewBar, _selBar]) Builder(builder: (_) => f())]))),
             const Divider(height: 1),
@@ -1121,7 +1127,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             ),
             if (_multi != null || _extend) _multiBar(),
             _statusBar(),
-          ]),
+          ])),
         ),
       ),
     );

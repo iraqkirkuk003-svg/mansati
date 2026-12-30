@@ -1,9 +1,7 @@
 test/word_ribbon_test.dart
-test/word_ops_test.dart
-test/word_pdf_test.dart
-test/word_editor_test.dart
 test/word_editor_screen_test.dart
 test/editor_commands_test.dart
 test/editor_shots_test.dart
 test/excel_ribbon_test.dart
 test/excel_editor_test.dart
+test/word_tools_test.dart

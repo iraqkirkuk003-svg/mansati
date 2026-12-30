@@ -73,8 +73,9 @@ void main() {
 
   Future<void> press(WidgetTester t, String key) async {
     expect(k(key), findsOneWidget, reason: key);
-    // في وسط الشريط: أطرافه تحت سهمي التمرير
-    await Scrollable.ensureVisible(t.element(k(key)), alignment: 0.5);
+    final at = t.element(k(key)), bar = Scrollable.maybeOf(at);
+    // الشريط نفسه فقط: ensureVisible العامة تحرّك صفحة التبويب أيضاً
+    if (bar != null) await bar.position.ensureVisible(at.renderObject!, alignment: 0.5);
     await t.pumpAndSettle();
     await t.tap(k(key));
     await t.pumpAndSettle();
