@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -80,6 +81,13 @@ class FakeAccounts implements AccountBackend {
 }
 
 void main() {
+  test('الاسم من داخل رمز الدخول إذا لم يصل وحده، ورمز تالف لا يوقف الدخول', () {
+    final body = base64Url.encode(utf8.encode(jsonEncode({'name': 'سعد حسن', 'user_id': 'u1'}))).replaceAll('=', '');
+    expect(FirebaseBackend.nameInToken('h.$body.s'), 'سعد حسن');
+    expect(FirebaseBackend.nameInToken('h.${base64Url.encode(utf8.encode('{}'))}.s'), '');
+    expect(FirebaseBackend.nameInToken('تالف'), '');
+  });
+
   test('الحسابات: حساب جديد، دخول، Google، نسيت كلمة السر، حسابين بالجهاز، تبديل، وخروج', () async {
     final be = FakeAccounts();
     final acc = Accounts(be, MapStore());

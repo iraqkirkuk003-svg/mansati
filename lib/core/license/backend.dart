@@ -122,9 +122,21 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
     return m;
   }
 
-  AuthSession _session(Map<String, dynamic> j) => AuthSession(
-      '${j['idToken'] ?? j['id_token']}', '${j['refreshToken'] ?? j['refresh_token']}', '${j['localId'] ?? j['user_id']}',
-      name: '${j['displayName'] ?? ''}');
+  AuthSession _session(Map<String, dynamic> j) {
+    final token = '${j['idToken'] ?? j['id_token']}';
+    final name = '${j['displayName'] ?? ''}';
+    return AuthSession(token, '${j['refreshToken'] ?? j['refresh_token']}', '${j['localId'] ?? j['user_id']}', name: name.isEmpty ? nameInToken(token) : name);
+  }
+
+  /// الاسم المكتوب داخل رمز الدخول (بعض الردود لا ترسل الاسم وحده). للعرض فقط، لا للتحقق.
+  static String nameInToken(String token) {
+    try {
+      final body = utf8.decode(base64Url.decode(base64Url.normalize(token.split('.')[1])));
+      return '${(jsonDecode(body) as Map)['name'] ?? ''}';
+    } catch (_) {
+      return '';
+    }
+  }
 
   @override
   Future<AuthSession> signUpAnon() async => _session(_json(await _send(() => _http.post(
