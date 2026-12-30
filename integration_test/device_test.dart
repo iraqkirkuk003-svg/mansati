@@ -1159,7 +1159,10 @@ void main() {
     final es = tester.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen));
     await tester.tap(find.byKey(const Key('xcell_1_1')));
     await tester.pump();
-    await tester.enterText(find.byKey(const Key('xed_formula')), '700');
+    expect(es.selRef, 'B2', reason: 'اللمسة تحدد الخلية فوراً');
+    // enterText يعمل بوضع debug فقط (فلتر يقبل إدخال الاختبار داخل assert)، والنسخة المفحوصة هنا مثل الإصدار
+    tester.widget<TextField>(find.byKey(const Key('xed_formula'))).controller!.text = '700';
+    await tester.pump();
     await tester.tap(find.byKey(const Key('xed_enter')));
     await tester.pump();
     expect(es.sheet.cell(3, 1)!.text, '1300', reason: 'المجموع يتحدث');
