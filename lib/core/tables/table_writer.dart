@@ -176,6 +176,7 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
   }
 
   var removedFormula = false;
+  var valueChanged = false;
   final bySheet = <int, List<CellEdit>>{};
   for (final e in edits) {
     (bySheet[e.sheetIndex] ??= []).add(e);
@@ -196,6 +197,7 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
         if (highlight) _setAttr(cell, 's', '${styleFor(base)}');
         continue;
       }
+      valueChanged = true;
       // خلية رقمية والقيمة الجديدة رقم: تبقى رقم (حتى تنسيق الرقم والمعادلات الي تعتمد عليها تبقى شغالة)
       final wasNumber = (attr(cell, 't') == null || attr(cell, 't') == 'n') && childNamed(cell, 'v') != null;
       final asNumber = wasNumber && RegExp(r'^-?\d+(\.\d+)?$').hasMatch(e.value.trim());
@@ -239,6 +241,7 @@ Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true
     }
   }
   final out = _rezip(archive, replaced, drop);
+  if (!valueChanged) return out;
   // المعادلات المعتمدة على الخلايا المعدّلة تُحدَّث قيمها المحفوظة
   try {
     return refreshWorkbookValues(out);
