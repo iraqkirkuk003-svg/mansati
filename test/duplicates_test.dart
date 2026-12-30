@@ -3,13 +3,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/image/duplicates.dart';
 import 'package:nexa/features/image_tools/duplicates_screen.dart';
+import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import 'screens_test.dart' show loadFonts;
 
 /// «الصور المكررة» على صور حقيقية: ما يجب أن يُجمع وما يجب ألا يُجمع، والحذف والسلة والاسترجاع بالبايت.
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -86,8 +88,7 @@ void main() {
   });
 
   testWidgets('الشاشة: التحديد التلقائي للمتطابقة فقط، المقارنة، الحذف إلى السلة، التراجع، والحذف النهائي', timeout: const Timeout(Duration(minutes: 3)), (t) async {
-    final fonts = FontLoader(uiFont)..addFont(rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf'));
-    await t.runAsync(fonts.load);
+    await t.runAsync(loadFonts);
     t.view
       ..physicalSize = const Size(824, 1830)
       ..devicePixelRatio = 2;
@@ -99,6 +100,14 @@ void main() {
         await t.pump(const Duration(milliseconds: 120));
       }
       expect(t.takeException(), isNull);
+    }
+
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 40 && !ok(); i++) {
+        await settle();
+      }
+      expect(ok(), isTrue);
+      await settle();
     }
 
     Future<void> save(String name) async {
@@ -114,7 +123,9 @@ void main() {
     final files = (await t.runAsync(() => listImages([pics.path])))!;
     await t.pumpWidget(RepaintBoundary(
       key: shot,
-      child: MaterialApp(debugShowCheckedModeBanner: false, builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!), home: const DuplicatesScreen()),
+      child: MaterialApp(
+        theme: applyGlass(buildTheme(Brightness.dark, gold: true), 0.55, glassColors(dark: true, gold: true)),
+        debugShowCheckedModeBanner: false, builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!), home: const DuplicatesScreen()),
     ));
     await settle();
     await save('start');
@@ -154,8 +165,7 @@ void main() {
     await settle();
     await save('confirm');
     await t.tap(find.byKey(const Key('dup_delete_ok')));
-    await settle();
-    await settle();
+    await until(() => s.groups.length == 2);
     for (final p in gone) {
       expect(File(p).existsSync(), isFalse, reason: p);
     }
@@ -164,8 +174,7 @@ void main() {
 
     // التراجع يرجعها بمكانها وبايتاتها
     await t.tap(find.text('تراجع'));
-    await settle();
-    await settle();
+    await until(() => find.byKey(const Key('dup_trash')).evaluate().isEmpty);
     for (var i = 0; i < gone.length; i++) {
       expect(File(gone[i]).readAsBytesSync(), bytes[i]);
     }
@@ -183,8 +192,7 @@ void main() {
     await t.tap(find.byKey(const Key('dup_forever')));
     await settle();
     await t.tap(find.byKey(const Key('dup_delete_ok')));
-    await settle();
-    await settle();
+    await until(() => s.groups.isEmpty);
     expect([for (final p in small) File(p).existsSync()], [false, false]);
     expect(File('${pics.path}/coffee.jpg').existsSync(), isTrue);
     expect(find.byKey(const Key('dup_none')), findsOneWidget);

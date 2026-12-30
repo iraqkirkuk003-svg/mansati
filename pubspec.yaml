@@ -25,6 +25,7 @@ dependencies:
   share_plus: ^13.3.1
   path_provider: ^2.1.6
   pdf: ^3.13.1
+  bidi: ^2.0.10
   printing: ^5.15.1
   image: ^4.13.1
   # أدوات الفيديو والصوت على الجهاز (أندرويد وويندوز): FFmpeg مع x264 وLAME وOpus وVorbis وVP9
@@ -56,6 +57,8 @@ flutter:
   assets:
     - assets/brand/icon.png
     - assets/brand/banner.jpg
+    - assets/fonts/NexaSheet-Regular.ttf
+    - assets/fonts/NexaSheet-Bold.ttf
     - assets/fonts/NotoNaskhArabic-Regular.ttf
     - assets/fonts/NotoNaskhArabic-Bold.ttf
     - assets/certs/cacert.pem

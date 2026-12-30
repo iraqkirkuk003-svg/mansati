@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../draw/pdf_text.dart' show PdfFontBytes;
+import '../excel/sheet_pdf.dart';
+import '../output_style.dart';
 import 'pdf_builder.dart';
 
 PdfFonts? _cache;
@@ -18,6 +22,20 @@ Future<(ByteData, ByteData)> loadPdfFontBytes() async => (
       await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
       await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
     );
+
+PdfFontBytes? _sheetFonts;
+
+/// خطوط الرسم الدقيق على PDF (إكسل والوورد): خط واضح للجداول، ونوتو نسخ للحروف الناقصة.
+Future<PdfFontBytes> loadDrawFonts() async => _sheetFonts ??= (
+      regular: await rootBundle.load('assets/fonts/NexaSheet-Regular.ttf'),
+      bold: await rootBundle.load('assets/fonts/NexaSheet-Bold.ttf'),
+      fallback: await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
+      fallbackBold: await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
+    );
+
+/// إكسل (xlsx أو xls) إلى PDF بشكله، بخيط منفصل.
+Future<Uint8List> excelToPdf(Uint8List bytes, {List<int>? sheets, String? range}) async =>
+    compute(sheetsToPdf, (bytes: bytes, fonts: await loadDrawFonts(), sheets: sheets, range: range, arabicDigits: OutputStyle.arabicDigits));
 
 pw.Font? _tajawal;
 

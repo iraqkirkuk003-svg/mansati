@@ -133,6 +133,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
             _sheets.addAll([for (var i = 0; i < wb.sheets.length; i++) if (!wb.sheets[i].hidden) i]);
           }
         }
+        if (widget.kind == FileKind.excel) return excelToPdf(b, sheets: _sheets.toList()..sort(), range: _cellRange.text);
         return excelPrintPdf(wb, fonts, sheets: _sheets.toList()..sort(), range: _cellRange.text);
       case FileKind.powerpoint:
         return pptxToPdf(await compute(parsePptx, b), fonts);

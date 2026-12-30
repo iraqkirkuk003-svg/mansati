@@ -177,6 +177,9 @@ class XlsxPkg {
 
   /// النصوص المشتركة المنسّقة الأجزاء: رقمها ← XML.
   final sharedRich = <int, String>{};
+
+  /// أوراق فيها معادلات بلا قيمة محفوظة (برامج لا تحسب): تُحسب قبل العرض والطباعة.
+  final uncached = <int>{};
 }
 
 /// أجزاء نص منسّق (r) كـ XML، أو null إذا النص عادي.
@@ -292,6 +295,7 @@ class XSheet {
           }
         }
         if (f != null && f.isEmpty) f = null;
+        if (f != null && v == null) pkg.uncached.add(i);
         XCell cell;
         switch (t) {
           case 's':

@@ -46,7 +46,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
       await t.pump(const Duration(milliseconds: 60));
     }
-    expect(ok(), isTrue, reason: why);
+    expect(ok(), isTrue, reason: ok() ? why : '$why — الظاهر: ${[for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? '…'].join(' | ')}');
     await t.pump(const Duration(milliseconds: 400));
   }
 
@@ -131,6 +131,7 @@ void main() {
       expect(find.text('تعديل (1)'), findsOneWidget);
       expect(find.text('كركوك'), findsOneWidget);
       expect(find.text('بغداد'), findsNothing);
+      await settle(t);
       await t.tap(find.text('تراجع'));
       await settle(t);
       expect(find.text('بغداد'), findsOneWidget);
@@ -317,6 +318,7 @@ void main() {
     await settle(t);
     expect(await loadPersons(), isEmpty);
     expect(t.takeException(), isNull);
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('البحث الشامل: داخل الملفات، ملف محذوف لا يوقفه، وبحث جديد لا يختلط بالسابق', timeout: const Timeout(Duration(seconds: 75)), (t) async {
@@ -383,6 +385,7 @@ void main() {
     await t.tap(find.text('حذف'));
     await settle(t);
     expect((await all()).any((x) => x.name == 'هوية النقابة'), isFalse);
+    await t.pump(const Duration(seconds: 2));
     expect(t.takeException(), isNull);
   });
 
@@ -458,12 +461,11 @@ void main() {
       final lv = s.glassLevel;
       expect(lv == 0 || lv == 1, isTrue);
       expect((await again()).glassLevel, lv);
-      await t.tap(find.textContaining('الأرقام في الملفات'));
-      await settle(t);
-      expect((await SharedPreferences.getInstance()).getBool('arabic_digits'), isFalse);
-      await t.tap(find.textContaining('الأرقام في الملفات'));
-      await settle(t);
-      expect((await SharedPreferences.getInstance()).getBool('arabic_digits'), isTrue);
+      for (final want in [true, false]) {
+        await t.tap(find.textContaining('الأرقام في الملفات'));
+        await settle(t);
+        expect((await SharedPreferences.getInstance()).getBool('arabic_digits'), want);
+      }
       for (final key in ['open_history', 'settings_transfer', 'settings_drive']) {
         await t.tap(k(key));
         await settle(t);
@@ -483,21 +485,26 @@ void main() {
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);
       nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
       await settle(t);
+      debugPrint('رمز: خطوة 1');
       await t.ensureVisible(find.text('قفل بالرمز السري'));
       await t.tap(find.text('قفل بالرمز السري'));
       await settle(t);
+      debugPrint('رمز: خطوة 2');
       await t.enterText(k('pin_new'), '١٢');
       await t.tap(k('pin_save'));
       await settle(t);
+      debugPrint('رمز: خطوة 3');
       expect(find.text('يجب أن يكون الرمز 4 أرقام على الأقل'), findsOneWidget);
       await t.enterText(k('pin_new'), '١٢٣٤');
       await t.enterText(k('pin_again'), '1235');
       await t.tap(k('pin_save'));
       await settle(t);
+      debugPrint('رمز: خطوة 4');
       expect(find.text('الرمزان غير متطابقين'), findsOneWidget);
       await t.enterText(k('pin_again'), '1234');
       await t.tap(k('pin_save'));
       await until(t, () => s.lockEnabled, 'انقفل');
+      debugPrint('رمز: خطوة 5');
       expect(s.locked, isFalse);
       final p = await SharedPreferences.getInstance();
       expect(p.getString('pin_hash'), isNot(contains('1234')));
@@ -505,18 +512,23 @@ void main() {
       // فوق الإعدادات صفحة، وفوقها نافذة: القفل يغطي الكل، والرجوع لا يغلقها
       nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('سر مهم'))));
       await settle(t);
+      debugPrint('رمز: خطوة 6');
       s.lock();
+      debugPrint('رمز: خطوة 7');
       await settle(t);
+      debugPrint('رمز: خطوة 8');
       expect(find.byType(LockScreen), findsOneWidget);
       expect(find.text('سر مهم'), findsNothing, reason: 'المحتوى لا يظهر تحت القفل');
       expect(await t.binding.handlePopRoute(), isTrue);
       await settle(t);
+      debugPrint('رمز: خطوة 9');
       // رمز خاطئ من لوحة المفاتيح، ثم الصحيح
       for (final d in [LogicalKeyboardKey.digit9, LogicalKeyboardKey.digit9, LogicalKeyboardKey.digit9, LogicalKeyboardKey.digit9]) {
         await t.sendKeyEvent(d);
       }
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await until(t, () => find.text('الرمز خاطئ، حاول مرة أخرى').evaluate().isNotEmpty, 'خطأ');
+      debugPrint('رمز: خطوة 10');
       for (final d in ['1', '2', '3']) {
         await t.tap(find.descendant(of: find.byType(LockScreen), matching: find.text(d)));
         await t.pump();
@@ -524,19 +536,24 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.digit4);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await until(t, () => !s.locked, 'انفتح');
+      debugPrint('رمز: خطوة 11');
       expect(find.text('سر مهم'), findsOneWidget, reason: 'يرجع لنفس الصفحة');
       nav.pop();
       await settle(t);
+      debugPrint('رمز: خطوة 12');
 
       // تغيير الرمز: لا يقبل بلا الرمز الحالي
       await t.tap(find.text('تغيير الرمز السري'));
       await settle(t);
+      debugPrint('رمز: خطوة 13');
       await t.enterText(k('pin_current'), '0000');
       await t.tap(k('pin_current_ok'));
       await until(t, () => find.text('الرمز خاطئ').evaluate().isNotEmpty, 'الحالي خاطئ');
+      debugPrint('رمز: خطوة 14');
       await t.enterText(k('pin_current'), '١٢٣٤');
       await t.tap(k('pin_current_ok'));
       await until(t, () => k('pin_new').evaluate().isNotEmpty, 'الجديد');
+      debugPrint('رمز: خطوة 15');
       await t.enterText(k('pin_new'), '5678');
       await t.enterText(k('pin_again'), '5678');
       await t.tap(k('pin_save'));
@@ -546,9 +563,11 @@ void main() {
       // إيقاف القفل
       await t.tap(find.text('قفل بالرمز السري'));
       await settle(t);
+      debugPrint('رمز: خطوة 16');
       await t.enterText(k('pin_current'), '5678');
       await t.tap(k('pin_current_ok'));
       await until(t, () => !s.lockEnabled, 'توقف القفل');
+      debugPrint('رمز: خطوة 17');
       expect(t.takeException(), isNull);
     });
   });

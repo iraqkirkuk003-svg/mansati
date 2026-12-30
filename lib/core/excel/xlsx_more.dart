@@ -1143,3 +1143,111 @@ int fillRange(XSheet s, int r1, int c1, int r2, int c2, {bool down = true, bool 
   }
   return n;
 }
+
+// ───────────────────────── ملخص محوري ─────────────────────────
+
+/// ورقة ملخص مثل الجدول المحوري: صف لكل قيمة في [rowCol]، وعمود لكل قيمة في [colCol] إن وُجد، والحساب بمعادلات
+/// حقيقية (SUMIFS وأخواتها) تتحدث مع البيانات. ترجع رقم الورقة الجديدة.
+int pivotSheet(XlsxPkg pkg, XSheet src, {required int header, required int last, required int rowCol, int? colCol, required int valCol, required String fn}) {
+  List<String> distinct(int c) {
+    final seen = <String>{};
+    return [
+      for (var r = header + 1; r <= last; r++)
+        if (src.text(r, c).trim().isNotEmpty && seen.add(normCell(src.text(r, c)))) src.text(r, c),
+    ]..sort((a, b) {
+        final x = num.tryParse(a), y = num.tryParse(b);
+        return x != null && y != null ? x.compareTo(y) : a.compareTo(b);
+      });
+  }
+
+  final rows = distinct(rowCol), cols = colCol == null ? const <String>[] : distinct(colCol);
+  if (rows.isEmpty) throw const FormatException('عمود الصفوف فارغ');
+  if (cols.length > 200) throw const FormatException('قيم عمود الأعمدة أكثر من 200: اختر عموداً آخر');
+  final name = freeSheetName(pkg, 'ملخص');
+  final at = addSheet(pkg, name, after: src.index, rtl: sheetRtl(src));
+  final s = pkg.sheet(at), st = XStyles(pkg), pre = sheetPrefix(src.name);
+  String col(int c) => '$pre\$${colLetters(c)}\$${header + 2}:\$${colLetters(c)}\$${last + 1}';
+  final head = st.restyle(0, bold: true, fill: 'D9E2F3', border: 'all', hAlign: 'center'), body = st.restyle(0, border: 'all');
+  final valueStyle = src.cell(header + 1, valCol)?.style;
+  final num1 = st.restyle(0, border: 'all', numFmt: fn == 'COUNT' ? '#,##0' : (valueStyle == null ? '#,##0.##' : st.look(valueStyle).numFmt)), total = st.restyle(num1, bold: true, fill: 'F2F2F2');
+  XCell typed(String t, int style) => num.tryParse(t) != null ? XCell(XKind.num, t, style: style) : XCell.ofText(t, style: style);
+  final width = cols.isEmpty ? 1 : cols.length;
+  const labels = {'SUM': 'المجموع', 'AVERAGE': 'المعدل', 'COUNT': 'العدد', 'MIN': 'الأصغر', 'MAX': 'الأكبر'};
+  s.set(0, 0, XCell.ofText(src.text(header, rowCol), style: head));
+  for (var c = 0; c < width; c++) {
+    s.set(0, c + 1, cols.isEmpty ? XCell.ofText('${labels[fn]}: ${src.text(header, valCol)}', style: head) : typed(cols[c], head));
+  }
+  if (cols.isNotEmpty) s.set(0, width + 1, XCell.ofText('الإجمالي', style: head));
+  String f(String? rowRef, String? colRef) {
+    final conds = [if (rowRef != null) '${col(rowCol)},$rowRef', if (colRef != null) '${col(colCol!)},$colRef'].join(',');
+    if (conds.isEmpty) return fn == 'COUNT' ? 'COUNTA(${col(valCol)})' : '$fn(${col(valCol)})';
+    final body = switch (fn) { 'COUNT' => 'COUNTIFS($conds)', 'AVERAGE' => 'AVERAGEIFS(${col(valCol)},$conds)', 'MIN' => 'MINIFS(${col(valCol)},$conds)', 'MAX' => 'MAXIFS(${col(valCol)},$conds)', _ => 'SUMIFS(${col(valCol)},$conds)' };
+    return fn == 'AVERAGE' ? 'IFERROR($body,0)' : body;
+  }
+
+  for (var r = 0; r <= rows.length; r++) {
+    final end = r == rows.length;
+    s.set(r + 1, 0, end ? XCell.ofText('الإجمالي', style: total) : typed(rows[r], body));
+    for (var c = 0; c <= width; c++) {
+      if (cols.isEmpty && c > 0) break;
+      final all = cols.isEmpty || c == width;
+      s.set(r + 1, c + 1, XCell(XKind.num, '0', formula: f(end ? null : '\$A${r + 2}', all ? null : '${colLetters(c + 1)}\$1'), style: end || (all && cols.isNotEmpty) ? total : num1));
+    }
+  }
+  setColWidth(s, 0, 0, 22);
+  setColWidth(s, 1, width + 1, 14);
+  freeze(s, 1, 1);
+  s.write();
+  return at;
+}
+
+/// الورقة كصفحة HTML بشكلها (الألوان والخطوط والحدود والدمج).
+String sheetToHtml(XSheet s, XStyles st, String title) {
+  final b = StringBuffer('<!DOCTYPE html><html lang="ar" dir="${sheetRtl(s) ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${xesc(title)}</title>'
+      '<style>body{font-family:Tahoma,Arial,sans-serif;margin:24px}table{border-collapse:collapse}td{padding:2px 6px;font-size:11pt;vertical-align:bottom;white-space:nowrap}</style></head><body><table>');
+  final skip = <(int, int)>{}, span = <(int, int), (int, int)>{};
+  for (final m in s.merges) {
+    final r = parseRange(m);
+    if (r == null) continue;
+    span[(r.$1, r.$2)] = (r.$3 - r.$1 + 1, r.$4 - r.$2 + 1);
+    for (var y = r.$1; y <= r.$3; y++) {
+      for (var x = r.$2; x <= r.$4; x++) {
+        if (y != r.$1 || x != r.$2) skip.add((y, x));
+      }
+    }
+  }
+  final maxC = s.maxCol, hidden = hiddenCols(s), styles = <int, String>{};
+  String css(int i) => styles[i] ??= () {
+        final l = st.look(i);
+        String side(String n, XSide? x) => x == null ? '' : 'border-$n:${x.$1 == 'thick' ? 3 : (x.$1.startsWith('medium') ? 2 : 1)}px ${x.$1 == 'double' ? 'double' : (x.$1.contains('ash') ? 'dashed' : (x.$1 == 'dotted' || x.$1 == 'hair' ? 'dotted' : 'solid'))} #${x.$2};';
+        return [
+          if (l.bold) 'font-weight:bold;',
+          if (l.italic) 'font-style:italic;',
+          if (l.underline || l.strike) 'text-decoration:${[if (l.underline) 'underline', if (l.strike) 'line-through'].join(' ')};',
+          if (l.size != null) 'font-size:${l.size}pt;',
+          if (l.font != null) "font-family:'${xesc(l.font!)}',Tahoma,sans-serif;",
+          if (l.color != null) 'color:#${l.color};',
+          if (l.fill != null) 'background:#${l.fill};',
+          if (const {'left', 'right', 'center'}.contains(l.hAlign)) 'text-align:${l.hAlign};',
+          if (l.vAlign != null) 'vertical-align:${l.vAlign == 'center' ? 'middle' : 'top'};',
+          if (l.wrap) 'white-space:pre-wrap;',
+          side('inline-start', l.start), side('inline-end', l.end), side('top', l.top), side('bottom', l.bottom), //
+        ].join();
+      }();
+  for (var r = 0; r <= s.maxRow; r++) {
+    if (rowHidden(s, r)) continue;
+    b.write('<tr>');
+    for (var c = 0; c <= maxC; c++) {
+      if (hidden.contains(c) || skip.contains((r, c))) continue;
+      final x = s.cell(r, c), sp = span[(r, c)];
+      final style = x?.style == null ? '' : css(x!.style!);
+      final num = x?.kind == XKind.num && !style.contains('text-align') ? 'text-align:right;' : '';
+      b.write('<td${sp == null ? '' : ' rowspan="${sp.$1}" colspan="${sp.$2}"'}${style.isEmpty && num.isEmpty ? '' : ' style="$style$num"'}>');
+      if (x != null) b.write(xesc(x.kind == XKind.num ? formatValue(x.text, st.look(x.style ?? 0).numFmt) : x.text).replaceAll('\n', '<br>'));
+      b.write('</td>');
+    }
+    b.write('</tr>');
+  }
+  b.write('</table></body></html>');
+  return '$b';
+}

@@ -249,9 +249,7 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
     }
     if (all(FileKind.excel)) {
       out.add(Conversion('xlsx_pdf', 'إكسل ← PDF', (files) => _each(files, (f) async {
-            final wb = await compute(parseSpreadsheet, await _read(f));
-            final sheets = [for (final s in wb.sheets) if (!s.hidden) (s.name, s.rows)];
-            return [('${_base(f.name)}.pdf', await tablesToPdf(sheets, await loadPdfFonts()))];
+            return [('${_base(f.name)}.pdf', await excelToPdf(await _read(f)))];
           })));
       out.add(Conversion('xlsx_csv', 'إكسل ← CSV (ملف لكل ورقة)', (files) => _each(files, (f) async {
             final wb = await compute(parseSpreadsheet, await _read(f));

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -338,7 +339,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
         child: ListView(padding: const EdgeInsets.all(16), children: [
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: true, label: Text('المتطابقة والمتشابهة'), icon: Icon(Icons.auto_awesome_motion_rounded)),
+              ButtonSegment(value: true, label: Text('مع المتشابهة'), icon: Icon(Icons.auto_awesome_motion_rounded)),
               ButtonSegment(value: false, label: Text('المتطابقة فقط'), icon: Icon(Icons.difference_rounded)),
             ],
             selected: {similar},
@@ -422,21 +423,25 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           Row(children: [
             Icon(g.exact ? Icons.difference_rounded : Icons.auto_awesome_motion_rounded, size: 20, color: cs.primary),
             const SizedBox(width: 8),
-            Expanded(child: Text('${g.exact ? 'متطابقة تماماً' : 'متشابهة، راجعها'} — ${showNumber('${g.files.length}')} نسخ', style: const TextStyle(fontWeight: FontWeight.w700))),
+            Expanded(child: Text('${g.exact ? 'متطابقة' : 'متشابهة'} — ${showNumber('${g.files.length}')} صور', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
             Text(showNumber(formatSize(g.extra)), style: TextStyle(color: cs.onSurfaceVariant)),
           ]),
           const SizedBox(height: 10),
-          Wrap(spacing: 10, runSpacing: 12, children: [for (final (k, f) in g.files.indexed) _tile(g, f, k, i)]),
+          LayoutBuilder(builder: (_, b) {
+            // ثلاث صور في سطر الهاتف، وأكثر في الشاشة العريضة، بلا فراغ جانبي
+            final n = math.max(3, (b.maxWidth / 160).floor()), w = ((b.maxWidth - 10 * (n - 1)) / n).floorToDouble();
+            return Wrap(spacing: 10, runSpacing: 12, children: [for (final (k, f) in g.files.indexed) _tile(g, f, k, i, w)]);
+          }),
         ]),
       ),
     );
   }
 
-  Widget _tile(DupGroup g, DupFile f, int k, int gi) {
+  Widget _tile(DupGroup g, DupFile f, int k, int gi, double w) {
     final cs = Theme.of(context).colorScheme;
     final on = selected.contains(f);
     return SizedBox(
-      width: 132,
+      width: w,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Stack(children: [
           InkWell(
@@ -446,7 +451,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
               borderRadius: BorderRadius.circular(12),
               child: ColorFiltered(
                 colorFilter: ColorFilter.mode(on ? Colors.black54 : Colors.transparent, BlendMode.srcATop),
-                child: Image.file(File(f.path), width: 132, height: 132, cacheWidth: 300, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: 132, height: 132, color: cs.surfaceContainerHighest, child: const Icon(Icons.broken_image_outlined))),
+                child: Image.file(File(f.path), width: w, height: w, cacheWidth: 300, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(width: w, height: w, color: cs.surfaceContainerHighest, child: const Icon(Icons.broken_image_outlined))),
               ),
             ),
           ),
@@ -538,7 +543,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           key: const Key('dup_delete'),
           onPressed: selected.isEmpty ? null : removeSelected,
           icon: const Icon(Icons.delete_outline_rounded),
-          label: Text(selected.isEmpty ? 'حدّد الصور الزائدة للحذف' : 'حذف المحدد (${showNumber('${selected.length}')}) — ${showNumber(formatSize(size))}'),
+          label: Text(selected.isEmpty ? 'حدّد الصور الزائدة للحذف' : 'حذف المحدد (${showNumber('${selected.length}')}) • ${showNumber(formatSize(size))}', maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),
     );
