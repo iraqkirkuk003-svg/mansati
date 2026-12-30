@@ -10,7 +10,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MansatiApp(state: AppState(prefs)));
     await tester.pumpAndSettle();
-    expect(find.text('NEXA نيكسا'), findsWidgets);
+    expect(find.byTooltip('NEXA نيكسا'), findsWidgets);
     expect(find.text('ملفاتي'), findsOneWidget);
   });
 

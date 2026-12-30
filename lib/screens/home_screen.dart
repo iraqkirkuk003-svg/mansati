@@ -293,15 +293,17 @@ class _SideRail extends StatelessWidget {
                   child: Icon(icon, size: 22, color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 3),
-                Text(label,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontSize: wide ? 12.5 : 11,
-                        height: 1.3,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected ? cs.onSurface : cs.onSurfaceVariant)),
+                // سطر واحد دائماً: الاسم الطويل يصغر قليلاً ولا يحرّك ما تحته عند الاختيار
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: wide ? 12.5 : 11,
+                          height: 1.3,
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected ? cs.onSurface : cs.onSurfaceVariant)),
+                ),
               ]),
             ),
           ),
