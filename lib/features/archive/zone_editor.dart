@@ -416,7 +416,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                 setState(() => _drag = null);
                                 if (r == null) return;
                                 // مربع حقيقي بس (مو سحبة طولية أو لمسة): عرضه أكبر من ارتفاعه شوية على الأقل
-                                if (r == null || r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
+                                if (r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
                                   if (!editing) {
                                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                                         content: Text('لم يُرسم: اسحب قطرياً من زاوية إلى زاوية فوق المكان (العرض أكبر من الطول)')));

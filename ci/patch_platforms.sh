@@ -99,6 +99,21 @@ dependencies {
 '''
     g.write_text(gs, encoding='utf-8')
 print('tesseract4android added')
+# نسخة الإصدار للهواتف فقط (64 و32 بت): مكتبات x86 للمحاكيات وحدها وتزيد الحجم كثيراً. NEXA_PHONE_APK=1 بخطوة بناء الإصدار
+import os
+if os.environ.get('NEXA_PHONE_APK') and 'lib/x86_64' not in gs:
+    gs += '''
+
+android {
+    packaging {
+        jniLibs {
+            excludes += setOf("lib/x86/**", "lib/x86_64/**")
+        }
+    }
+}
+'''
+    g.write_text(gs, encoding='utf-8')
+    print('phone abis only')
 # فحص lint الإجباري بالإصدار ينهار داخل إضافة image_picker (خلل بأداة lint نفسها)، فنوقفه
 r = pathlib.Path('android/build.gradle.kts')
 rs = r.read_text(encoding='utf-8')

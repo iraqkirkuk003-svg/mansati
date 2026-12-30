@@ -31,7 +31,7 @@ jobs:
       - name: توليد ملفات المنصة
         run: |
           flutter create --org com.nexa --project-name nexa --platforms android .
-          bash ci/patch_platforms.sh
+          NEXA_PHONE_APK=1 bash ci/patch_platforms.sh
 
       - name: مفتاح التوقيع الثابت (حتى التحديثات تنصب فوگ القديم)
         env:
@@ -49,9 +49,11 @@ jobs:
           # بصمة كلمة مرور صاحب نيكسا (الكلمة نفسها ما تنحط بالبرنامج)
           OWNER_HASH=$(python3 ci/owner_hash.py)
           [ -n "$OWNER_HASH" ] || echo "::warning::سر NEXA_OWNER_PASS غير موجود: النسخة بدون قفل التفعيل"
-          flutter build apk --release --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
+          flutter build apk --release --target-platform android-arm,android-arm64 --dart-define=NEXA_OWNER_HASH=$OWNER_HASH --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} --dart-define=APP_VERSION=$APP_VERSION --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }} --dart-define=GOOGLE_DESKTOP_SECRET=${{ secrets.GOOGLE_DESKTOP_SECRET }} --build-name=$APP_VERSION --build-number=${{ github.run_number }}
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-release.apk out/nexa-$APP_VERSION.apk
+          # الهواتف: 64 و32 بت موجودة كاملة، وبلا مكتبات المحاكيات
+          python3 ci/check_apk.py out/nexa-$APP_VERSION.apk
 
       - name: التأكد إن رقم الإصدار داخل التطبيق
         run: |
