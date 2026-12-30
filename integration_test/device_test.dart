@@ -1166,6 +1166,8 @@ void main() {
     await tester.tap(find.byKey(const Key('xed_bold')));
     await tester.pump();
     expect(es.look(es.sheet.cell(1, 1)!.style).bold, isTrue);
+    await tester.tap(find.byKey(const Key('xcell_1_0')));
+    await tester.pump();
     es.markDuplicates();
     await tester.pump();
     expect(xe.duplicateCells(es.sheet), isNotEmpty);
