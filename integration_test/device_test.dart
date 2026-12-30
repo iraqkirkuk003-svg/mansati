@@ -100,7 +100,13 @@ void main() {
         final f = find.descendant(of: find.byType(Card), matching: find.text(s.title));
         // القائمة العمودية للورقة (مو الصفحات الأفقية): ننزل لحد ما البطاقة تصير قابلة للضغط
         // (ممكن تكون مبنية بس تحت شريط التبويبات، فـ scrollUntilVisible وحده ما يكفي)
-        final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().first;
+        final down = find
+            .descendant(
+              of: find.byType(PageView),
+              matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+            )
+            .hitTestable()
+            .first; // داخل الورقة نفسها، لا التبويب الجانبي
         for (var k = 0; k < 40 && f.hitTestable().evaluate().isEmpty; k++) {
           await tester.drag(down, const Offset(0, -150));
           await tester.pump(const Duration(milliseconds: 150));

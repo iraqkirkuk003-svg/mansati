@@ -63,20 +63,26 @@ class _RecentFilesPanelState extends State<RecentFilesPanel> {
                     ? Padding(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
                         child: Container(
-                          padding: const EdgeInsets.all(20),
+                          clipBehavior: Clip.antiAlias,
                           decoration: BoxDecoration(
                             color: accent.withValues(alpha: 0.05),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
                           ),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            AccentIcon(Icons.folder_open_rounded, accent, size: 30),
-                            const SizedBox(height: 14),
-                            Text('ملفاتك تظهر هنا', textAlign: TextAlign.center, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 6),
-                            Text('كل ملف تفتحه أو تنتجه الأدوات يُحفظ في نيكسا، وتفتحه من هنا بضغطة.',
-                                textAlign: TextAlign.center, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.6)),
-                          ]),
+                          // الهاتف الصغير أو الخط الكبير: الأيقونة تصغر، والشرح يُمرَّر بدل أن ينقطع
+                          child: LayoutBuilder(builder: (context, box) {
+                            final tight = box.maxHeight < 190;
+                            return FillPage(padding: EdgeInsets.all(tight ? 10 : 20), children: [
+                              const Spacer(),
+                              Center(child: AccentIcon(Icons.folder_open_rounded, accent, size: tight ? 18 : 30)),
+                              SizedBox(height: tight ? 6 : 14),
+                              Text('ملفاتك تظهر هنا', textAlign: TextAlign.center, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                              SizedBox(height: tight ? 2 : 6),
+                              Text('كل ملف تفتحه أو تنتجه الأدوات يُحفظ في نيكسا، وتفتحه من هنا بضغطة.',
+                                  textAlign: TextAlign.center, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: tight ? 1.4 : 1.6)),
+                              const Spacer(),
+                            ]);
+                          }),
                         ),
                       )
                     : ListView.builder(

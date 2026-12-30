@@ -520,7 +520,14 @@ class _SectionCard extends StatelessWidget {
                 child: Row(children: [
                   Icon(icon, size: desk ? 18 : 15, color: c),
                   SizedBox(width: desk ? 10 : 7),
-                  Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desk ? 13.5 : 12, fontWeight: FontWeight.w600))),
+                  Expanded(
+                    // الشاشة الضيقة: الاسم يصغر قليلاً ويبقى كاملاً بدل أن ينقطع
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(label, maxLines: 1, style: TextStyle(fontSize: desk ? 13.5 : 12, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
                 ]),
               ),
             ),

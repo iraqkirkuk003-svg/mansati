@@ -28,6 +28,7 @@ import 'screens_test.dart' show loadFonts;
 /// كل قسم وكل تبويب بخمس شاشات (هاتف صغير، هاتف، آيباد عمودي وبالعرض، لابتوب): صورة لكل وحدة حتى تنراجع بالعين،
 /// وأي محتوى ينكص أو يطلع برة الشاشة (overflow) يفشّل الاختبار ويكول وين بالضبط.
 const _sizes = [
+  ('phone_tiny', Size(320, 640)), // أصغر هاتف، بأول تشغيل (بلا ملفات) ومع أشرطة النظام
   ('phone_small', Size(360, 740)),
   ('phone', Size(412, 915)),
   ('tablet', Size(820, 1180)), // آيباد / تابلت عمودي
@@ -80,8 +81,13 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(MethodChannel(ch), (call) async => tmp.path);
     }
+    await FileStore.instance(); // يُفتح هنا بوقت حقيقي قبل اختبارات الشاشات
+  });
+
+  Future<void> seedFiles() async {
     // ملفات تجريبية حتى تظهر لوحات «آخر الملفات» كما يراها المستخدم
     final store = await FileStore.instance();
+    if (store.files.isNotEmpty) return;
     final empty = Uint8List.fromList([1, 2, 3]);
     for (final n in const [
       'كشف المخازن.xlsx', 'كتاب رسمي.docx', 'تقرير الجرد.pdf', 'صورة الوصل.jpg', 'مقطع الاجتماع.mp4', 'تسجيل المحاضرة.mp3', //
@@ -89,13 +95,19 @@ void main() {
     ]) {
       await store.add(n, empty);
     }
-  });
+  }
 
   for (final (tag, size) in _sizes) {
     testWidgets('كل الأقسام والتبويبات تناسب الشاشة ($tag)', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      if (tag == 'phone_tiny') {
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+        tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 48);
+      } else {
+        await tester.runAsync(seedFiles);
+      }
 
       final overflows = <String>[];
       final old = FlutterError.onError;
