@@ -13,6 +13,9 @@ Color hexColor(String hex) => Color(0xFF000000 | int.parse(hex, radix: 16));
 
 String colorHex(Color c) => (c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
 
+/// خطوط بديلة للعرض إذا خط الملف غير موجود على الجهاز (نسخي للعربي، والثاني للأرقام واللاتيني).
+const docFontFallback = ['NotoNaskh', 'IBMPlexArabic'];
+
 /// مقاس العرض: حجم الخط بالنقاط ← بكسل الشاشة.
 const ptScale = 1.33;
 
@@ -28,10 +31,13 @@ TextStyle runTextStyle(RStyle s, RStyle look, TextStyle base) {
     color: color == null ? null : hexColor(color),
     backgroundColor: hi == null ? null : hexColor(hi),
     fontFamily: s.font ?? look.font,
-    fontFamilyFallback: const ['NotoNaskh'],
+    fontFamilyFallback: docFontFallback,
     fontSize: size == null ? null : size * ptScale,
   );
 }
+
+/// أول الفقرة: مكان العلامة المخفية (حرف واحد)، وفيه مسافة بداية السطر الأول.
+InlineSpan leadSpan(double width) => width > 0 ? WidgetSpan(child: SizedBox(width: width)) : const TextSpan(text: sentinel);
 
 /// أجزاء الفقرة للعرض (للكتابة وللعرض الثابت): النص بتنسيقه، والصور والحقول والأشكال كما هي بمكانها.
 List<InlineSpan> paraSpans(EPara p, WordDoc doc, TextStyle base) {
@@ -77,13 +83,14 @@ class _ObjView extends StatelessWidget {
 
 /// متحكم نص فقرة منسّقة: يعرض كل جزء بتنسيقه، ويحدّث أجزاء الفقرة مع كل كتابة.
 class RichParaController extends TextEditingController {
-  RichParaController(this.para, {required this.doc, required this.onBefore, required this.onEnter, required this.onJoinPrev, required this.onEdited, this.onSelect}) : super(text: sentinel + para.text) {
+  RichParaController(this.para, {required this.doc, required this.lead, required this.onBefore, required this.onEnter, required this.onJoinPrev, required this.onEdited, this.onSelect}) : super(text: sentinel + para.text) {
     _last = text;
     addListener(_changed);
   }
 
   EPara para;
   final WordDoc doc;
+  final double Function() lead;
 
   /// قبل أن يتغير النص (لحفظ خطوة التراجع بالحالة السابقة).
   final void Function(RichParaController c) onBefore;
@@ -186,7 +193,7 @@ class RichParaController extends TextEditingController {
     final base = style ?? const TextStyle();
     // النص المعروض لازم يطابق نص الحقل
     if (sentinel + para.text != text) return TextSpan(text: text, style: base);
-    return TextSpan(style: base, children: [const TextSpan(text: sentinel), ...paraSpans(para, doc, base)]);
+    return TextSpan(style: base, children: [leadSpan(lead()), ...paraSpans(para, doc, base)]);
   }
 
   @override

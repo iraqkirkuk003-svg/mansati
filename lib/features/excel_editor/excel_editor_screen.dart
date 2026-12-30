@@ -21,7 +21,7 @@ import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/ribbon.dart';
 import '../print/print_options_screen.dart' show printBytes;
-import '../word_editor/rich_para_controller.dart' show hexColor;
+import '../word_editor/rich_para_controller.dart' show docFontFallback, hexColor;
 import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
 
 /// فتح محرر إكسل لملف، أو جدول فارغ.
@@ -54,13 +54,17 @@ class _Snap {
 
 /// قياسات الجدول محسوبة مرة واحدة بعد كل تعديل، فالتمرير والتحديد لا يعيدان حسابها.
 class _Layout {
-  _Layout(XSheet s, CellLook Function(int?) look) {
+  _Layout(XSheet s, CellLook Function(int?) look, double minWidth) {
     final maxCol = s.maxCol, maxRow = s.maxRow;
     lastRow = maxRow;
     lastCol = maxCol;
-    cols = math.max(8, maxCol + 4).clamp(8, 16384);
     final widths = columnWidths(s);
-    colW = [for (var c = 0; c < cols; c++) ((widths[c] ?? 10) * 7.5 + 10).clamp(30.0, 600.0)];
+    // أعمدة فارغة بعد الجدول حتى تمتلئ الشاشة العريضة
+    for (var c = 0, w = 0.0; c < 16384 && (c < math.max(8, maxCol + 4) || w < minWidth); c++) {
+      colW.add(((widths[c] ?? 10) * 7.5 + 10).clamp(30.0, 600.0));
+      w += colW[c];
+    }
+    cols = colW.length;
     var x = 0.0;
     for (final w in colW) {
       colX.add(x);
@@ -109,8 +113,7 @@ class _Layout {
   }
 
   late final int cols, lastRow, lastCol;
-  late final List<double> colW;
-  final colX = <double>[];
+  final colW = <double>[], colX = <double>[];
   late final double width;
   final rows = <int>[], rowY = <double>[], rowH = <double>[];
   final merges = <int, List<(int, int, int, int)>>{};
@@ -168,7 +171,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   static const headH = 28.0, headW = 46.0;
   _Layout? _layout;
-  _Layout get layout => _layout ??= _Layout(sheet, look);
+  _Layout get layout => _layout ??= _Layout(sheet, look, _hView - headW);
   final _gridFocus = FocusNode(debugLabel: 'جدول إكسل');
   final _vScroll = ScrollController();
 
@@ -785,6 +788,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
   Widget build(BuildContext context) {
     if (_err != null) return Scaffold(appBar: AppBar(title: const Text('محرر إكسل')), body: Center(child: Text(_err!)));
     final l = look(sheet.cell(ar, ac)?.style);
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     return PopScope(
       canPop: !_changed,
       onPopInvokedWithResult: (didPop, _) async {
@@ -816,10 +820,11 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
             title: Text(prettyName(widget.name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(key: const Key('xed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              IconButton(key: const Key('xed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              if (!narrow) IconButton(key: const Key('xed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
               IconButton(key: const Key('xed_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
-              IconButton(key: const Key('xed_print'), tooltip: 'طباعة الورقة أو النطاق المحدد', onPressed: printSheet, icon: const Icon(Icons.print_rounded)),
+              if (!narrow) IconButton(key: const Key('xed_print'), tooltip: 'طباعة الورقة أو النطاق المحدد', onPressed: printSheet, icon: const Icon(Icons.print_rounded)),
               IconButton(key: const Key('xed_save'), tooltip: 'حفظ', onPressed: save, icon: const Icon(Icons.save_rounded)),
+              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printSheet)]),
             ],
             bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: 'الرئيسية', height: 40), Tab(text: 'البيانات', height: 40), Tab(text: 'الصفوف والأعمدة', height: 40), Tab(text: 'المعادلات', height: 40)]),
           ),
@@ -910,22 +915,18 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
         for (final f in AggFn.values) RibbonAction(key: Key('xed_fn_${f.name}'), Icons.functions_rounded, '${f.label} (${f.fn})', () => autoSum(f)),
       ]);
 
-  Widget _searchBar() => Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-        child: Column(children: [
-          Row(children: [
-            Expanded(child: TextField(key: const Key('xfind_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث في الورقة…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
-            const SizedBox(width: 6),
-            Text(_hits.isEmpty ? '' : '${_hit + 1}/${_hits.length}', key: const Key('xfind_count')),
-            IconButton(tooltip: 'السابق', onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
-            IconButton(key: const Key('xfind_next'), tooltip: 'التالي', onPressed: _hits.isEmpty ? runFind : () => nextHit(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
-          ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(child: TextField(key: const Key('xrepl_field'), controller: _repl, decoration: const InputDecoration(isDense: true, hintText: 'استبدل بـ…'))),
-            TextButton(key: const Key('xrepl_all'), onPressed: _find.text.isEmpty ? null : replaceAll, child: const Text('استبدال الكل')),
-          ]),
-        ]),
+  Widget _searchBar() => EditorSearchBar(
+        find: [
+          Expanded(child: TextField(key: const Key('xfind_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث في الورقة…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
+          const SizedBox(width: 6),
+          Text(_hits.isEmpty ? '' : '${_hit + 1}/${_hits.length}', key: const Key('xfind_count')),
+          IconButton(tooltip: 'السابق', onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+          IconButton(key: const Key('xfind_next'), tooltip: 'التالي', onPressed: _hits.isEmpty ? runFind : () => nextHit(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+        ],
+        replace: [
+          Expanded(child: TextField(key: const Key('xrepl_field'), controller: _repl, decoration: const InputDecoration(isDense: true, hintText: 'استبدل بـ…'))),
+          TextButton(key: const Key('xrepl_all'), onPressed: _find.text.isEmpty ? null : replaceAll, child: const Text('استبدال الكل')),
+        ],
       );
 
   Widget _formulaBar() => Padding(
@@ -950,7 +951,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
               key: const Key('xed_formula'),
               controller: _formula,
               focusNode: _formulaFocus,
-              decoration: const InputDecoration(isDense: true, hintText: 'القيمة أو المعادلة (مثل =SUM(B2:B9))', border: OutlineInputBorder()),
+              decoration: const InputDecoration(isDense: true, hintText: 'قيمة أو =معادلة', hintMaxLines: 1),
               onSubmitted: (v) {
                 setCell(ar, ac, v);
                 setState(() {
@@ -994,7 +995,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       );
 
   Widget _grid() {
-    final l = layout;
+    var l = layout;
     final cs = Theme.of(context).colorScheme;
     void drag(Offset p, {bool start = false}) {
       final box = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
@@ -1011,6 +1012,12 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
         focusNode: _gridFocus,
         onKeyEvent: _onKey,
         child: LayoutBuilder(builder: (context, box) {
+          if (box.maxWidth > _hView + 1 || l.width + headW < box.maxWidth) {
+            // الشاشة اتسعت (تدوير أو تكبير النافذة)
+            _hView = box.maxWidth;
+            _layout = null;
+            l = layout;
+          }
           _hView = box.maxWidth;
           _rowW = math.max(headW + l.width, box.maxWidth) - headW;
           return Scrollbar(
@@ -1216,7 +1223,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
                 decoration: TextDecoration.combine([if (l.underline) TextDecoration.underline, if (l.strike) TextDecoration.lineThrough]),
                 color: pending ? Colors.black45 : (dup ? const Color(0xFF9C0006) : (l.color == null ? Colors.black : hexColor(l.color!))),
                 fontFamily: l.font,
-                fontFamilyFallback: const ['NotoNaskh'],
+                fontFamilyFallback: docFontFallback,
               ),
             ),
     );

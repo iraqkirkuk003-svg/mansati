@@ -18,6 +18,7 @@ import '../../core/file_store.dart';
 import '../../core/word/docx_model.dart';
 import '../../core/word/docx_pkg.dart' show elems, isRtlText, paraText;
 import '../../core/word/word_compose.dart' show WDocSpec, WPara, buildComposedDocx;
+import '../../theme.dart' show uiFont;
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/ribbon.dart';
@@ -209,7 +210,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   EPara? get current => paraAt(_pos);
   RichParaController? get currentCtrl => current == null ? null : _ctrls[current!];
 
-  RichParaController ctrl(EPara p) => _ctrls[p] ??= RichParaController(p, doc: doc!, onBefore: (_) => _typingSnapshot(), onEnter: _onEnter, onJoinPrev: _onJoinPrev, onEdited: _onEdited, onSelect: (_) {
+  RichParaController ctrl(EPara p) => _ctrls[p] ??= RichParaController(p, doc: doc!, lead: () => _lead(p), onBefore: (_) => _typingSnapshot(), onEnter: _onEnter, onJoinPrev: _onJoinPrev, onEdited: _onEdited, onSelect: (_) {
         if (mounted) setState(() {});
       });
   FocusNode node(EPara p) => _focus[p] ??= FocusNode();
@@ -711,6 +712,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     if (doc == null) {
       return Scaffold(appBar: AppBar(title: const Text('محرر وورد')), body: Center(child: Text(_err ?? 'تعذّر فتح الملف')));
     }
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     return PopScope(
       canPop: !_changed,
       onPopInvokedWithResult: (didPop, _) async {
@@ -749,10 +751,11 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             title: Text(prettyName(widget.name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(key: const Key('wed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              IconButton(key: const Key('wed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              if (!narrow) IconButton(key: const Key('wed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
               IconButton(key: const Key('wed_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
-              IconButton(key: const Key('wed_print'), tooltip: 'طباعة (المستند أو النص المحدد)', onPressed: printDoc, icon: const Icon(Icons.print_rounded)),
+              if (!narrow) IconButton(key: const Key('wed_print'), tooltip: 'طباعة (المستند أو النص المحدد)', onPressed: printDoc, icon: const Icon(Icons.print_rounded)),
               IconButton(key: const Key('wed_save'), tooltip: 'حفظ', onPressed: save, icon: const Icon(Icons.save_rounded)),
+              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printDoc)]),
             ],
             bottom: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in ['الرئيسية', 'الفقرة', 'إدراج', 'التصميم', _selTitle]) Tab(text: t, height: 40)]),
           ),
@@ -945,23 +948,19 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         ]),
       );
 
-  Widget _searchBar() => Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-        child: Column(children: [
-          Row(children: [
-            Expanded(
-              child: TextField(key: const Key('find_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث عن…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind()),
-            ),
-            Text(_hits.isEmpty ? '' : '${showNumber('${_hit + 1}')}/${showNumber('${_hits.length}')}', key: const Key('find_count')),
-            IconButton(key: const Key('find_prev'), onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
-            IconButton(key: const Key('find_next'), onPressed: _hits.isEmpty ? () => runFind() : () => nextHit(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
-          ]),
-          Row(children: [
-            Expanded(child: TextField(key: const Key('repl_field'), controller: _repl, decoration: const InputDecoration(isDense: true, hintText: 'استبدل بـ…'))),
-            TextButton(key: const Key('repl_one'), onPressed: _hits.isEmpty ? null : replaceOne, child: const Text('استبدال')),
-            TextButton(key: const Key('repl_all'), onPressed: _find.text.isEmpty ? null : replaceAll, child: const Text('الكل')),
-          ]),
-        ]),
+  Widget _searchBar() => EditorSearchBar(
+        find: [
+          Expanded(child: TextField(key: const Key('find_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث في المستند…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
+          const SizedBox(width: 6),
+          Text(_hits.isEmpty ? '' : '${_hit + 1}/${_hits.length}', key: const Key('find_count')),
+          IconButton(key: const Key('find_prev'), tooltip: 'السابق', onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+          IconButton(key: const Key('find_next'), tooltip: 'التالي', onPressed: _hits.isEmpty ? () => runFind() : () => nextHit(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+        ],
+        replace: [
+          Expanded(child: TextField(key: const Key('repl_field'), controller: _repl, decoration: const InputDecoration(isDense: true, hintText: 'استبدل بـ…'))),
+          TextButton(key: const Key('repl_one'), onPressed: _hits.isEmpty ? null : replaceOne, child: const Text('استبدال')),
+          TextButton(key: const Key('repl_all'), onPressed: _find.text.isEmpty ? null : replaceAll, child: const Text('الكل')),
+        ],
       );
 
   // ---------------- المسطرة ----------------
@@ -1062,7 +1061,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
               key: _keys[it.key] ??= GlobalKey(),
               child: Container(
                 width: _paper,
-                color: Colors.white,
+                // الظل الأبيض يسد الخيط الرفيع بين عناصر الصفحة
+                decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.white, spreadRadius: 0.7)]),
                 padding: EdgeInsets.symmetric(horizontal: border == null ? 0 : 5),
                 child: Container(
                   margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: border != null && last ? 5 : 0),
@@ -1145,6 +1145,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
 
   bool _isPageBreak(EPara p) => p.segs.length == 1 && p.segs.first.obj != null && WordDoc.objLabel(p.segs.first.obj!) == 'فاصل صفحة';
 
+  /// مسافة بداية السطر الأول بالبكسل (للفقرات العادية، القوائم لها مسافتها).
+  double _lead(EPara p) => p.p.list == PList.none && p.p.firstLine > 0 ? p.p.firstLine * _k : 0;
+
   Widget _paraView(EPara p, EdPos pos, {int number = 0}) {
     if (_isPageBreak(p)) {
       return _objFrame(
@@ -1168,7 +1171,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       _ => TextAlign.start,
     };
     final look = doc!.styleLook(p.p.styleId);
-    final base = TextStyle(fontSize: (look.size ?? 12) * ptScale, color: Colors.black, height: (p.p.line ?? 1.0).clamp(0.8, 5) * 1.25, fontWeight: FontWeight.w400, fontFamily: look.font, fontFamilyFallback: const ['NotoNaskh']);
+    final base = TextStyle(fontSize: (look.size ?? 12) * ptScale, color: Colors.black, height: (p.p.line ?? 1.0).clamp(0.8, 5) * 1.25, fontWeight: FontWeight.w400, fontFamily: look.font, fontFamilyFallback: docFontFallback);
     final Widget text;
     // خلايا الجدول غير النشطة نص ثابت خفيف: جدول بمئات الخلايا يبقى سلساً
     final editable = pos.cell < 0 || (_pos.block == pos.block && _pos.cell == pos.cell && _pos.para == pos.para);
@@ -1184,18 +1187,18 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         // ارتفاع السطر حسب أكبر خط فيه (الافتراضي يقص الخطوط الكبيرة)
         strutStyle: StrutStyle.disabled,
         cursorColor: const Color(0xFF1565C0),
-        decoration: const InputDecoration.collapsed(hintText: '').copyWith(filled: false),
+        decoration: null, // بلا إطار ولا حشو: الكتابة على الورقة مباشرة
         onTap: () {
           if (_pos.block != pos.block || _pos.cell != pos.cell || _pos.para != pos.para) setState(() => _pos = pos);
         },
       );
     } else {
-      text = _StaticPara(spans: paraSpans(p, doc!, base), style: base, align: align, dir: dir, onTap: (o) => _focusPara(p, o));
+      text = _StaticPara(spans: [leadSpan(_lead(p)), ...paraSpans(p, doc!, base)], style: base, align: align, dir: dir, onTap: (o) => _focusPara(p, o));
     }
     final list = p.p.list != PList.none;
     final marker = switch (p.p.list) { PList.bullet => '•', PList.number => '$number.', PList.none => null };
     final start = list ? math.max(p.p.indStart, 720) : p.p.indStart;
-    final hang = list ? 360 : (p.p.firstLine < 0 ? 0 : p.p.firstLine);
+    final hang = list ? 360 : 0;
     return Directionality(
       textDirection: dir,
       child: Focus(
@@ -1211,10 +1214,10 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             top: (p.p.before ?? 0) * ptScale,
             bottom: (p.p.after ?? (pos.cell >= 0 ? 0 : 4)) * ptScale,
           ),
-          child: marker == null && hang == 0
+          child: marker == null
               ? text
               : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: math.max(hang * _k, marker == null ? 0 : 16), child: marker == null ? null : Text(marker, style: base)),
+                  SizedBox(width: math.max(hang * _k, 18), child: Text(marker, style: base, softWrap: false, overflow: TextOverflow.visible)),
                   Expanded(child: text),
                 ]),
         ),
@@ -1305,7 +1308,7 @@ class _StaticParaState extends State<_StaticPara> {
           textDirection: widget.dir,
           textScaler: MediaQuery.textScalerOf(context),
           strutStyle: StrutStyle.disabled,
-          text: TextSpan(style: widget.style, children: [const TextSpan(text: sentinel), ...widget.spans]),
+          text: TextSpan(style: widget.style, children: widget.spans),
         ),
       );
 }
@@ -1331,7 +1334,7 @@ class _RulerPainter extends CustomPainter {
       if (tw > textTw) break;
       final x = rtl ? size.width - pad - tw * k : pad + tw * k;
       if (i.isEven && (i ~/ 2) % step == 0) {
-        final tp = TextPainter(text: TextSpan(text: '${i ~/ 2}', style: TextStyle(fontSize: 9, color: color)), textDirection: TextDirection.ltr)..layout();
+        final tp = TextPainter(text: TextSpan(text: '${i ~/ 2}', style: TextStyle(fontSize: 9, color: color, fontFamily: uiFont)), textDirection: TextDirection.ltr)..layout();
         tp.paint(canvas, Offset(x - tp.width / 2, 16 - tp.height / 2));
         tp.dispose();
       } else {

@@ -143,3 +143,38 @@ Future<String?> pickHexColor(BuildContext context, String title, List<String> pa
         ],
       ),
     );
+
+/// قائمة «المزيد» في الشاشات الضيقة (حتى يبقى اسم الملف ظاهراً).
+class EditorMore extends StatelessWidget {
+  const EditorMore(this.items, {super.key});
+  final List<(IconData, String, VoidCallback?)> items;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<int>(
+        key: const Key('editor_more'),
+        tooltip: 'المزيد',
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: (i) => items[i].$3?.call(),
+        itemBuilder: (_) => [
+          for (final (i, (icon, label, f)) in items.indexed)
+            PopupMenuItem(value: i, enabled: f != null, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)])),
+        ],
+      );
+}
+
+/// شريط البحث والاستبدال: سطر واحد في الشاشة العريضة، وسطران على الهاتف.
+class EditorSearchBar extends StatelessWidget {
+  const EditorSearchBar({super.key, required this.find, required this.replace});
+  final List<Widget> find, replace;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: wide
+          ? Row(children: [Expanded(child: Row(children: find)), const SizedBox(width: 16), Expanded(child: Row(children: replace))])
+          : Column(children: [Row(children: find), const SizedBox(height: 6), Row(children: replace)]),
+    );
+  }
+}

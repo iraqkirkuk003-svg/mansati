@@ -1166,6 +1166,9 @@ void main() {
     await tester.tap(find.byKey(const Key('xed_enter')));
     await tester.pump();
     expect(es.sheet.cell(3, 1)!.text, '1300', reason: 'المجموع يتحدث');
+    // شريط الأدوات يُسحب أفقياً على الهاتف
+    await tester.ensureVisible(find.byKey(const Key('xed_bold')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('xed_bold')));
     await tester.pump();
     expect(es.look(es.sheet.cell(1, 1)!.style).bold, isTrue);
