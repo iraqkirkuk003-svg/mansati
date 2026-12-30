@@ -1,1 +1,3 @@
 test/editor_commands_test.dart
+test/word_editor_screen_test.dart
+test/editor_shots_test.dart

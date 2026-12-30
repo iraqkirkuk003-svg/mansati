@@ -250,13 +250,21 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     if (pos == null) return;
     // الفقرة تصير نشطة أولاً (خلايا الجدول غير النشطة نص ثابت)، وبعد بنائها يدخل المؤشر
     setState(() => _pos = pos);
+    // نافذة أُغلقت للتو ترجّع المؤشر للفقرة القديمة: نتجاهلها حتى لا يخرج المؤشر من المكان الجديد
+    _want = p;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final c = ctrl(p);
       c.selectRange(offset.clamp(0, p.text.length), (end ?? offset).clamp(0, p.text.length));
       node(p).requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(_want, p)) _want = null;
+      });
+      WidgetsBinding.instance.scheduleFrame();
     });
   }
+
+  EPara? _want;
 
   void _onEnter(RichParaController c, List<int> cuts) {
     final pos = _posOf(c.para);
@@ -1206,6 +1214,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: (f) {
+          if (_want != null && !identical(_want, p)) return;
           if (f && (_pos.block != pos.block || _pos.cell != pos.cell || _pos.para != pos.para)) setState(() => _pos = pos);
         },
         child: Padding(

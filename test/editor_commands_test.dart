@@ -238,8 +238,6 @@ void main() {
       final c0 = s.ctrl(tb().rows[0][0].paras.first);
       c0.value = TextEditingValue(text: '${c0.text}الاسم', selection: TextSelection.collapsed(offset: c0.text.length + 5));
       await t.pumpAndSettle();
-      // ignore: avoid_print
-      print('POS ${s.current?.text} | ${FocusManager.instance.primaryFocus} | ${[for (final w in t.widgetList<Tab>(find.byType(Tab))) w.text]}');
       await tab(t, 'الجدول');
       for (final (key, rows, cols) in const [('tbl_row_below', 5, 3), ('tbl_row_above', 6, 3), ('tbl_col_after', 6, 4), ('tbl_col_before', 6, 5), ('tbl_del_row', 5, 5), ('tbl_del_col', 5, 4)]) {
         await press(t, key);
@@ -655,6 +653,8 @@ void main() {
       expect(find.text('تغييرات غير محفوظة'), findsOneWidget);
       await t.tap(find.text('البقاء'));
       await t.pumpAndSettle();
+      // ignore: avoid_print
+      print('DBG ${[for (final w in t.widgetList<Text>(find.byType(Text).hitTestable())) w.data].take(30).toList()} | ${t.getCenter(k('xed_save'))}');
       await save();
       final last = (await t.runAsync(() async => XlsxPkg(await File((await FileStore.instance()).files.firstWhere((f) => f.name.startsWith('كشف')).path).readAsBytes())))!;
       expect(last.sheet(0).text(2, 2), '777');
