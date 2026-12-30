@@ -34,6 +34,10 @@ import 'package:nexa/core/word/word_compare.dart';
 import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/core/word/word_tools.dart';
 import 'package:nexa/core/print/print_layout.dart';
+import 'package:nexa/core/word/docx_model.dart' as wm;
+import 'package:nexa/features/word_editor/word_editor_screen.dart';
+import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
+import 'package:nexa/core/excel/xlsx_edit.dart' as xe;
 import 'package:nexa/features/print/print_options_screen.dart';
 import 'package:nexa/core/excel/excel_analyze.dart' as xa;
 import 'package:nexa/core/excel/excel_build.dart' as xb;
@@ -1121,4 +1125,60 @@ void main() {
     expect(tester.takeException(), isNull);
     step('print: all ok on ${Platform.operatingSystem}');
   });
+
+  testWidgets('محررا وورد وإكسل على الجهاز: تنسيق وجدول وحدود وحفظ، وخلايا وتظليل وتمييز المكرر', (tester) async {
+    step('editor: word');
+    final docBytes = buildComposedDocx(const WDocSpec(blocks: [WPara('فقرة أولى للتجربة'), WPara('فقرة ثانية')]));
+    await tester.pumpWidget(MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: WordEditorScreen(bytes: docBytes, name: 'تجربة.docx'))));
+    await tester.pump();
+    final ws = tester.state<WordEditorScreenState>(find.byType(WordEditorScreen));
+    final p = ws.blocks.whereType<wm.EPara>().first;
+    final c = ws.ctrl(p);
+    await tester.tap(find.byWidgetPredicate((w) => w is TextField && w.controller == c));
+    await tester.pump();
+    c.selectRange(0, 4);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('wed_bold')));
+    await tester.pump();
+    expect(p.segs.first.style.bold, isTrue);
+    await tester.tap(find.text('إدراج'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wed_ins_table')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('tbl_ok')));
+    await tester.pumpAndSettle();
+    final saved = ws.buildBytes();
+    final again = wm.WordDoc.parse(saved);
+    expect(again.blocks.whereType<wm.ETable>().length, 1);
+    expect(again.blocks.whereType<wm.EPara>().first.segs.first.style.bold, isTrue);
+    expect(tester.takeException(), isNull);
+    step('editor: excel');
+    final xb = xb0();
+    await tester.pumpWidget(MaterialApp(home: ExcelEditorScreen(bytes: xb, name: 'كشف.xlsx')));
+    await tester.pump();
+    final es = tester.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen));
+    await tester.tap(find.byKey(const Key('xcell_1_1')));
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('xed_formula')), '700');
+    await tester.tap(find.byKey(const Key('xed_enter')));
+    await tester.pump();
+    expect(es.sheet.cell(3, 1)!.text, '1300', reason: 'المجموع يتحدث');
+    await tester.tap(find.byKey(const Key('xed_bold')));
+    await tester.pump();
+    expect(es.look(es.sheet.cell(1, 1)!.style).bold, isTrue);
+    es.markDuplicates();
+    await tester.pump();
+    expect(xe.duplicateCells(es.sheet), isNotEmpty);
+    expect(tester.takeException(), isNull);
+    step('editor: all ok on ${Platform.operatingSystem}');
+  });
 }
+
+Uint8List xb0() => xb.buildStyledXlsx([
+      xb.XBuildSheet('أ', const [
+        ['الاسم', 'الراتب'],
+        ['أحمد', '500'],
+        ['أحمد', '600'],
+        ['المجموع', '=SUM(B2:B3)'],
+      ]),
+    ]);
