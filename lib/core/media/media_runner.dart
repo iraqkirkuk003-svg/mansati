@@ -112,6 +112,8 @@ Future<void> runFfmpeg(List<String> args, {double total = 0, void Function(doubl
   }));
   try {
     await done.future;
+    // العمليات السريعة (مثل WAV) تنتهي قبل أول تقرير تقدّم: نكمل الشريط
+    if (total > 0) onProgress?.call(1);
   } catch (_) {
     if (output != null && !output.contains('%')) {
       try {

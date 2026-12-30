@@ -779,14 +779,19 @@ void main() {
 
   testWidgets('أدوات الفيديو على الجهاز: FFmpeg حقيقي لكل أداة، والنتيجة تنفحص بالمدة والأبعاد', (tester) async {
     final dir = Directory('${(await getTemporaryDirectory()).path}/nexa_video_it')..createSync(recursive: true);
+    var lastMid = 0;
     String p(String n) => '${dir.path}${Platform.pathSeparator}$n';
     Future<MediaInfo> make(String name, List<String> args, {double total = 0}) async {
       step('video: $name');
-      var last = 0.0;
-      await runFfmpeg(args, total: total, onProgress: (v) => last = v, output: p(name));
+      var last = 0.0, mid = 0;
+      await runFfmpeg(args, total: total, onProgress: (v) {
+        last = v;
+        if (v > 0 && v < 1) mid++;
+      }, output: p(name));
+      lastMid = mid;
       expect(File(p(name)).existsSync(), isTrue, reason: name);
       expect(File(p(name)).lengthSync(), greaterThan(100), reason: name);
-      if (total > 0) expect(last, greaterThan(0.3), reason: 'التقدّم يتحرك: $name');
+      if (total > 0) expect(last, 1.0, reason: 'الشريط يكتمل: $name');
       return probeMedia(p(name));
     }
 
@@ -832,6 +837,7 @@ void main() {
     expect(fast.duration, closeTo(2, 0.4));
     final slow = await make('بطء.mp4', speedVideo(s, p('بطء.mp4'), 0.25), total: 16);
     expect(slow.duration, closeTo(16, 1));
+    expect(lastMid, greaterThan(0), reason: 'عملية 16 ثانية يظهر تقدّمها أثناء التنفيذ');
     final rot = await make('تدوير.mp4', rotateVideo(s, p('تدوير.mp4'), 1, flipH: true), total: 4);
     expect((rot.width, rot.height), (240, 320));
     step('video: frames');

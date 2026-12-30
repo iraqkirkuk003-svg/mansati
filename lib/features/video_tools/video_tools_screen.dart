@@ -103,7 +103,7 @@ class MediaToolCard extends StatelessWidget {
                   Row(children: [
                     Icon(Icons.done_all_rounded, size: 15, color: cs.primary),
                     const SizedBox(width: 4),
-                    Text(batchLabel, style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w600)),
+                    Flexible(child: Text(batchLabel, style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w600))),
                   ]),
                 ],
               ]),

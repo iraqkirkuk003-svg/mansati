@@ -141,7 +141,14 @@ void main() {
         await tester.tap(find.byKey(const Key('sheet_0')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(find.byKey(const Key('hero_search')).hitTestable().first);
+        // الورقة الأولى ممكن تبقى نازلة لتحت بعد فتح أقسامها: نرجع لفوك لحد ما يبين شريط البحث
+        final hero = find.byKey(const Key('hero_search'));
+        final up = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+        for (var k = 0; k < 40 && hero.hitTestable().evaluate().isEmpty && up.evaluate().isNotEmpty; k++) {
+          await tester.drag(up.first, const Offset(0, 300));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        await tester.tap(hero.hitTestable().first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         expect(tester.takeException(), isNull);
