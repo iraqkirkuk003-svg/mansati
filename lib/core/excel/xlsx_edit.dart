@@ -296,8 +296,10 @@ int applyFilter(XSheet s, int r1, int r2, int c1, int c2, int col, Set<String> k
   af.setAttribute('ref', rangeRef(r1, c1, r2, c2));
   final fc = XmlElement(XmlName('filterColumn'), [XmlAttribute(XmlName('colId'), '${col - c1}')]);
   final filters = XmlElement(XmlName('filters'));
+  // الخلايا الفارغة لها علامتها الخاصة في إكسل (blank)، لا قيمة فارغة
+  if (keep.any((k) => k.trim().isEmpty)) filters.setAttribute('blank', '1');
   for (final k in keep) {
-    filters.children.add(XmlElement(XmlName('filter'), [XmlAttribute(XmlName('val'), k)]));
+    if (k.trim().isNotEmpty) filters.children.add(XmlElement(XmlName('filter'), [XmlAttribute(XmlName('val'), k)]));
   }
   fc.children.add(filters);
   af.children.add(fc);

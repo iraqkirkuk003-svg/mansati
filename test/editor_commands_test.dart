@@ -238,6 +238,8 @@ void main() {
       final c0 = s.ctrl(tb().rows[0][0].paras.first);
       c0.value = TextEditingValue(text: '${c0.text}الاسم', selection: TextSelection.collapsed(offset: c0.text.length + 5));
       await t.pumpAndSettle();
+      // ignore: avoid_print
+      print('POS ${s.current?.text} | ${FocusManager.instance.primaryFocus} | ${[for (final w in t.widgetList<Tab>(find.byType(Tab))) w.text]}');
       await tab(t, 'الجدول');
       for (final (key, rows, cols) in const [('tbl_row_below', 5, 3), ('tbl_row_above', 6, 3), ('tbl_col_after', 6, 4), ('tbl_col_before', 6, 5), ('tbl_del_row', 5, 5), ('tbl_del_col', 5, 4)]) {
         await press(t, key);
@@ -380,6 +382,7 @@ void main() {
       expect(find.text('تم ✅'), findsOneWidget);
       await t.pumpAndSettle();
       await back(t); // نافذة النتيجة
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await t.pumpAndSettle();
       await back(t);
       expect(find.text('تغييرات غير محفوظة'), findsNothing, reason: 'محفوظ: يخرج مباشرة');
@@ -532,6 +535,7 @@ void main() {
       await press(t, 'xf_ok');
       expect([for (final r in dataRows(s.sheet)) if (rowHidden(s.sheet, r)) s.sheet.text(r, 1)], ['الصيانة']);
       expect([for (final r in s.sheet.rows.keys) if (rowHidden(saved(s).$1, r)) r].length, 1);
+      expect(saved(s).$1.doc.toXmlString(), contains('blank="1"'));
       await press(t, 'xed_unfilter');
       expect(s.sheet.rows.keys.where((r) => rowHidden(s.sheet, r)), isEmpty);
       await cell(t, 2, 0);
@@ -599,6 +603,8 @@ void main() {
       await press(t, 'xed_undo');
       expect(s.sheet.text(2, 0), 'أحمد علي');
       await press(t, 'xed_redo');
+      await t.pump(const Duration(seconds: 6)); // رسالة الاستبدال تختفي
+      await t.pumpAndSettle();
       await press(t, 'xsheet_1');
       expect(s.sheet.text(1, 0), 'خالد نوري');
       await cell(t, 1, 2);
@@ -614,8 +620,8 @@ void main() {
       final s = await open(t);
       await t.tap(k('xcol_2'));
       await t.pump();
-      await press(t, 'xed_bold');
-      expect(lookOf(s, 2, 2).bold, isTrue);
+      await press(t, 'xed_italic');
+      expect([lookOf(s, 2, 2).italic, lookOf(s, 8, 2).italic, lookOf(s, 2, 1).italic], [true, true, false]);
       await press(t, 'xed_undo');
       await cell(t, 2, 2);
       await t.tap(k('xed_print'));
@@ -637,6 +643,7 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('تم ✅'), findsOneWidget);
         await back(t);
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await t.pumpAndSettle();
       }
 

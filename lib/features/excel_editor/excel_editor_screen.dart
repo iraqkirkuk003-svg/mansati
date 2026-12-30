@@ -600,7 +600,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     final col = ac;
     final seen = <String>{};
     final values = <String>[
-      for (final r in data)
+      // الصفوف الفارغة بين البيانات ضمن النطاق أيضاً: تظهر «(فارغ)» ولا تختفي بلا علم المستخدم
+      for (var r = h + 1; r <= data.last; r++)
         if (seen.add(normCell(sheet.text(r, ac)))) sheet.text(r, ac).trim(),
     ]..sort();
     final keep = values.toSet();

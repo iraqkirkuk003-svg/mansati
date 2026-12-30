@@ -81,6 +81,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       if (_page >= _doc!.pages.length) _page = 0;
       await _loadPage();
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = friendlyError(e);
         _loading = false;
@@ -89,6 +90,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   }
 
   Future<void> _loadPage() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     final doc = _doc!;
     final r = await loadTextBlocks(doc, _page);
@@ -313,6 +315,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     if (out == null || !mounted) return;
     final base = baseName(widget.name);
     await deliverOutputs(context, [('$base - معدّل.pdf', out)], op: 'تعديل PDF: $base', changes: ['$n تعديل']);
+    if (!mounted) return;
     setState(() {
       _bytes = out;
       _edits.clear();
