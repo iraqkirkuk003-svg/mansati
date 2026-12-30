@@ -252,7 +252,10 @@ void main() {
         await body();
         await wait(1200); // التوقيتات تصل على دفعات كل ثانية
         WidgetsBinding.instance.removeTimingsCallback(collect);
-        if (times.isEmpty) return;
+        if (times.isEmpty) {
+          fails.add('$name: لم تصل توقيتات الإطارات');
+          return;
+        }
         final build = [for (final f in times) f.buildDuration.inMicroseconds / 1000]..sort();
         final raster = [for (final f in times) f.rasterDuration.inMicroseconds / 1000]..sort();
         String p(List<double> v, double q) => v[((v.length - 1) * q).round()].toStringAsFixed(1);
@@ -262,10 +265,14 @@ void main() {
 
       for (final page in const ['أدوات PDF', 'إكسل']) {
         await openSection(page);
-        final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
+        // الصفحة تُفتح بحركة: ننتظر حتى تستقر ثم نحفظ مكان السحب مرة واحدة
+        final lists = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+        await until(() => lists.evaluate().isNotEmpty, 'ظهور قائمة $page', seconds: 20);
+        await tester.pump(const Duration(milliseconds: 400));
+        final center = tester.getCenter(lists.last);
         await measure('تمرير $page', () async {
           for (var i = 0; i < 4; i++) {
-            await tester.fling(list, Offset(0, i.isEven ? -700 : 700), 2500);
+            await tester.flingFrom(center, Offset(0, i.isEven ? -260 : 260), 2500);
             for (var k = 0; k < 40; k++) {
               await tester.pump(const Duration(milliseconds: 16));
             }
@@ -273,9 +280,10 @@ void main() {
         });
       }
       await home();
+      await until(() => k('sheet_1').hitTestable().evaluate().isNotEmpty, 'ظهور التبويب الجانبي', seconds: 20);
       await measure('التنقل بين الأوراق', () async {
         for (final i in const [1, 2, 0, 1, 0]) {
-          await tester.tap(k('sheet_$i').hitTestable().first);
+          await tester.tapAt(tester.getCenter(k('sheet_$i')));
           for (var j = 0; j < 25; j++) {
             await tester.pump(const Duration(milliseconds: 16));
           }

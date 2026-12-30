@@ -134,7 +134,7 @@ Future<Uint8List> grayscalePdf(Uint8List pdf, {double dpi = 150}) async {
         build: (_) => pw.SizedBox.expand(child: pw.Image(image, fit: pw.BoxFit.fill)),
       ));
     }
-    return out.save();
+    return await out.save();
   } finally {
     await d.dispose();
   }
