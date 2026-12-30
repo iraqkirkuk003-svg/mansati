@@ -11,6 +11,7 @@ import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/word/docx_model.dart';
+import '../../core/word/docx_pkg.dart' show isRtlText;
 import '../../core/word/word_compose.dart' show WDocSpec, WPara, buildComposedDocx;
 import '../common/output.dart';
 import '../common/pick.dart';

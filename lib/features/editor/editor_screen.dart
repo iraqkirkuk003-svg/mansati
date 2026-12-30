@@ -119,6 +119,9 @@ Future<String?> _editText(BuildContext context, String title, String initial) {
   );
 }
 
+// ---------------- إكسل / CSV ----------------
+TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
+
 class _TableEditor extends StatefulWidget {
   const _TableEditor({required this.file});
   final StoredFile file;

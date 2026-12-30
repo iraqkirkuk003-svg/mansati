@@ -522,7 +522,7 @@ class WordDoc {
       'wps': 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape',
     };
     for (final e in ns.entries) {
-      if (root.getAttribute('xmlns:${e.key}') == null) root.attributes.add(XmlAttribute(XmlName(e.key, 'xmlns'), e.value));
+      if (root.getAttribute('xmlns:${e.key}') == null) root.attributes.add(XmlAttribute(XmlName.fromString('xmlns:${e.key}'), e.value));
     }
   }
 
@@ -556,7 +556,7 @@ class WordDoc {
   }
 
   static void _declareW(XmlElement root) {
-    if (root.getAttribute('xmlns:w') == null) root.attributes.add(XmlAttribute(XmlName('w', 'xmlns'), DocxPkg.nsW));
+    if (root.getAttribute('xmlns:w') == null) root.attributes.add(XmlAttribute(XmlName.fromString('xmlns:w'), DocxPkg.nsW));
   }
 
   /// الأنماط الجاهزة المستعملة تُضاف لملف الأنماط إن لم تكن موجودة.
