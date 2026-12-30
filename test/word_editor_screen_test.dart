@@ -74,7 +74,7 @@ void main() {
     await t.tap(find.byKey(const Key('wed_ins_break')));
     await t.pumpAndSettle();
     expect(find.text('  صفحة جديدة  '), findsOneWidget);
-    await t.tap(find.text('التصميم'));
+    await t.tap(find.text('تصميم'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('wed_borders')));
     await t.pumpAndSettle();

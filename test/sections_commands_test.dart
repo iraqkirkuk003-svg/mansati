@@ -71,7 +71,14 @@ void main() {
     T? out;
     Object? err;
     var done = false;
-    Zone.root.run(() => f().then((v) => out = v, onError: (Object e) => err = e).whenComplete(() => done = true));
+    Zone.root.run(() async {
+      try {
+        out = await f();
+      } catch (e) {
+        err = e;
+      }
+      done = true;
+    });
     for (var i = 0; i < 600 && !done; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await t.pump(const Duration(milliseconds: 5));

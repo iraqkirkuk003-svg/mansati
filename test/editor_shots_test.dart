@@ -80,7 +80,7 @@ void main() {
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
       await _shot(t, 'word_${tag}_home');
-      for (final (name, tab) in const [('para', 'الفقرة'), ('insert', 'إدراج'), ('design', 'التصميم')]) {
+      for (final (name, tab) in const [('file', 'ملف'), ('insert', 'إدراج'), ('design', 'تصميم'), ('layout', 'تخطيط'), ('refs', 'مراجع'), ('mail', 'مراسلات'), ('review', 'مراجعة'), ('view', 'عرض')]) {
         await t.tap(find.text(tab));
         await t.pumpAndSettle();
         await _shot(t, 'word_${tag}_$name');

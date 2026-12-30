@@ -21,7 +21,10 @@ TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
 
 /// التعبئة: قالب وورد فيه {{الاسم}} {{الرقم الإحصائي}}... + جدول بيانات = ملف لكل شخص.
 class FillScreen extends StatefulWidget {
-  const FillScreen({super.key});
+  const FillScreen({super.key, this.template});
+
+  /// قالب جاهز (من محرر وورد).
+  final StoredFile? template;
   @override
   State<FillScreen> createState() => _FillScreenState();
 }
@@ -38,9 +41,20 @@ class _FillScreenState extends State<FillScreen> {
   /// عدد الملفات التي ستُنشأ (يُحسب مرة عند تغيّر القالب أو البيانات أو الورقة).
   int? _count;
 
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.template;
+    if (t != null) WidgetsBinding.instance.addPostFrameCallback((_) => _loadTemplate([t]));
+  }
+
   Future<void> _pickTemplate() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.word}, multiple: false, title: 'القالب (وورد يحتوي على {{الحقل}})');
     if (f.isEmpty || !mounted) return;
+    await _loadTemplate(f);
+  }
+
+  Future<void> _loadTemplate(List<StoredFile> f) async {
     final got = await runWithProgress(context, 'جارٍ قراءة القالب...', () async {
       final b = await File(f.first.path).readAsBytes();
       return (b, await compute(docxPlaceholders, b));

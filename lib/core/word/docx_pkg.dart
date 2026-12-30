@@ -40,6 +40,9 @@ class DocxPkg {
 
   void setXml(String p, XmlDocument d) => _xml[p] = d;
 
+  /// ينسى ما قُرئ من الأجزاء (بعد استبدالها كلها).
+  void forget() => _xml.clear();
+
   XmlDocument get document => xml('word/document.xml')!;
 
   XmlElement get body => document.rootElement.childElements.firstWhere((e) => e.localName == 'body');

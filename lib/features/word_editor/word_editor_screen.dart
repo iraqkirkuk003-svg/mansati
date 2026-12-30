@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -7,17 +8,23 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
-import '../../core/archive/archive_text.dart' show showNumber;
+import '../../core/archive/archive_text.dart' show showNumber, westernDigits;
+import '../../core/ar_text.dart';
+import '../../core/convert/fonts.dart' show wordLayout;
+import '../../core/draw/chart_draw.dart' show roundRectPoints, shapePoints;
 import '../../core/errors.dart';
+import '../../core/excel/excel_chart.dart' show ChartKind;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/word/docx_model.dart';
-import '../../core/word/docx_pkg.dart' show elems, isRtlText, paraText;
+import '../../core/word/docx_pkg.dart';
 import '../../core/word/word_compose.dart' show WDocSpec, WPara, buildComposedDocx;
+import '../../core/word/word_export.dart';
+import '../../core/word/word_ops.dart';
 import '../../theme.dart' show uiFont;
 import '../common/output.dart';
 import '../common/pick.dart';
@@ -26,6 +33,13 @@ import '../print/print_options_screen.dart' show printBytes;
 import 'drawing_screen.dart';
 import 'rich_para_controller.dart';
 import '../common/search_box.dart';
+import '../fill/fill_screen.dart' show FillScreen;
+import '../reader/reader_screen.dart' show shareStoredFile;
+import '../reader/viewers.dart' show PdfFileView;
+import '../word_tools/word_tools_screen.dart' show proofreadDocx;
+
+part 'word_dialogs.dart';
+part 'word_tabs.dart';
 
 /// أنواع الخطوط المعروضة (يُكتب الاسم في الملف كما هو).
 const editorFonts = ['Arial', 'Times New Roman', 'Calibri', 'Simplified Arabic', 'Traditional Arabic', 'Sakkal Majalla', 'Tahoma', 'Noto Naskh Arabic', 'Amiri', 'Courier New'];
@@ -54,7 +68,20 @@ Future<void> openWordEditor(BuildContext context, {StoredFile? file}) async {
   await Navigator.push(context, MaterialPageRoute(builder: (_) => WordEditorScreen(bytes: bytes, name: name)));
 }
 
-typedef _Snap = (List<EBlock>, PageBorder?, bool, EdPos);
+/// حالة للتراجع: الملف (يتبدّل بعد عمليات المستند كله)، والكتل، وحدود الصفحة، ومكان المؤشر.
+typedef _Snap = (WordDoc, List<EBlock>, PageBorder?, bool, EdPos);
+
+/// ما نُسخ من المحرر بتنسيقه. إذا نسخ المستخدم شيئاً آخر بعده يُلصق ذاك كنص.
+class _WordClip {
+  static List<EBlock> blocks = const [];
+  static String text = '';
+
+  /// المستند الذي نُسخ منه: الصور والحقول تُلصق داخله فقط (علاقاتها فيه).
+  static Object? from;
+
+  /// جزء من فقرة، لا فقرات كاملة.
+  static bool inline = false;
+}
 
 /// صورة جاهزة للمستند: اتجاهها صحيح، وأكبر بُعد 1800 بكسل (يبقى الملف صغيراً). null إذا الصيغة غير مدعومة.
 Uint8List? preparePicture(Uint8List raw) {
@@ -84,7 +111,13 @@ class WordEditorScreen extends StatefulWidget {
 }
 
 class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerProviderStateMixin {
-  late final _tabs = TabController(length: 5, vsync: this);
+  static const tabNames = ['ملف', 'الصفحة الرئيسية', 'إدراج', 'تصميم', 'تخطيط', 'مراجع', 'مراسلات', 'مراجعة', 'عرض'];
+  late final _tabs = TabController(length: tabNames.length + 1, initialIndex: 1, vsync: this);
+  late String name = widget.name;
+
+  /// الملف المحفوظ من هذه الجلسة: الحفظ التالي فوقه.
+  StoredFile? _saved;
+  final Object _session = Object();
   WordDoc? doc;
   String? _err;
   List<EBlock> get blocks => doc!.blocks;
@@ -97,6 +130,31 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   bool _ruler = true;
   bool _search = false;
   bool _changed = false;
+  double zoom = 1;
+  bool _marksOn = false;
+  bool _navOpen = false;
+
+  /// كتل محددة معاً (من، إلى): التنسيق والنسخ والحذف عليها كلها. [_extend] اللمس يمدّ التحديد.
+  (int, int)? _multi;
+  bool _extend = false;
+
+  /// نسخ التنسيق (الفرشاة): شكل الحروف والفقرة.
+  (RStyle, PStyle)? _brush;
+
+  /// التعقّب: المستند كما كان عند تشغيله.
+  Uint8List? _trackBase;
+  /// اسم المعلّق (يبقى لهذه الجلسة)، وعدد الكلمات محسوباً مرة لكل تغيير.
+  String? _author;
+  ({int words, int chars, int solid, int paras}) _count = (words: 0, chars: 0, solid: 0, paras: 0);
+  int _countAt = -1, _countOf = 0;
+  HeadFoot _head = const HeadFoot(), _foot = const HeadFoot();
+  String? _pageColor, _water;
+
+  // الصفحات كما تُطبع
+  int _version = 0, _laidOut = -1, _pages = 0;
+  List<int> _blockPages = const [];
+  Timer? _layoutTimer;
+  bool _layingOut = false, _slowLayout = false;
 
   // التراجع: نسخ كاملة من الكتل
   final _undo = <_Snap>[];
@@ -114,6 +172,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     super.initState();
     try {
       doc = WordDoc.parse(widget.bytes);
+      _readParts();
+      if (isTracking(doc!.pkg)) _trackBase = widget.bytes;
+      _touch();
     } catch (e) {
       _err = friendlyError(e);
     }
@@ -122,6 +183,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   @override
   void dispose() {
     _typingSnap?.cancel();
+    _layoutTimer?.cancel();
     _tabs.dispose();
     for (final c in _ctrls.values) {
       c.dispose();
@@ -137,16 +199,101 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
 
   // ---------------- التراجع ----------------
 
-  _Snap _state() => ([for (final b in blocks) b.copy()], doc!.pageBorder, doc!.pageBorderChanged, _pos);
+  _Snap _state() => (doc!, [for (final b in blocks) b.copy()], doc!.pageBorder, doc!.pageBorderChanged, _pos);
 
-  void snapshot() {
+  void snapshot() => _push(_state());
+
+  void _push(_Snap s) {
     _typingSnap?.cancel();
     _typingOpen = false;
-    _undo.add(_state());
+    _undo.add(s);
     if (_undo.length > 80) _undo.removeAt(0);
     _redo.clear();
     _changed = true;
+    _touch();
   }
+
+  /// المستند تغيّر: عدد الصفحات يُحسب من جديد بعد توقف الكتابة.
+  void _touch() {
+    _version++;
+    _layoutTimer?.cancel();
+    if (!_slowLayout) _layoutTimer = Timer(const Duration(milliseconds: 1500), _layoutNow);
+  }
+
+  /// يحسب الصفحات بخيط منفصل (نفس محرك الطباعة).
+  Future<void> _layoutNow() async {
+    if (!mounted || _layingOut || _laidOut == _version) return;
+    setState(() => _layingOut = true);
+    final v = _version, w = Stopwatch()..start();
+    try {
+      final r = await wordLayout(buildBytes());
+      _slowLayout = w.elapsedMilliseconds > 5000;
+      if (!mounted) return;
+      setState(() {
+        _pages = r.pages;
+        _blockPages = r.blockPages;
+        _laidOut = v;
+      });
+    } catch (_) {
+      // عدد الصفحات معلومة إضافية: فشلها لا يعطل التحرير
+    } finally {
+      if (mounted) {
+        setState(() => _layingOut = false);
+        if (_version != v && !_slowLayout) _touch();
+      }
+    }
+  }
+
+  /// يبدّل المستند المعروض (بعد عملية على الملف كله أو تراجع عنها).
+  void _clearFields() {
+    for (final c in _ctrls.values) {
+      c.dispose();
+    }
+    _ctrls.clear();
+    for (final f in _focus.values) {
+      f.dispose();
+    }
+    _focus.clear();
+    _keys.clear();
+  }
+
+  void _readParts() {
+    final p = doc!.pkg;
+    _head = readHeadFoot(p, true);
+    _foot = readHeadFoot(p, false);
+    _pageColor = pageColorOf(p);
+    _water = watermarkText(p);
+  }
+
+  /// عملية على ملف المستند كله (إعداد الصفحة، حاشية، علامة مائية…): خطوة تراجع واحدة. ترجع false إذا تعذّرت.
+  bool docOp(void Function(DocxPkg pkg) f, {EdPos? pos}) {
+    final before = _state(), at = pos ?? _pos;
+    final sel = currentCtrl?.range ?? (0, 0);
+    try {
+      final pkg = DocxPkg(buildBytes());
+      f(pkg);
+      final next = WordDoc.parse(pkg.save());
+      _push(before);
+      _clearFields();
+      setState(() {
+        doc = next;
+        _pos = at.block < blocks.length ? at : EdPos(blocks.length - 1);
+        _multi = null;
+        _hits = const [];
+        _hit = -1;
+        _readParts();
+      });
+      if (current case final p? when pos == null) _focusPara(p, sel.$1, end: sel.$2);
+      return true;
+    } catch (e) {
+      _snack(friendlyError(e));
+      return false;
+    }
+  }
+
+  void _snack(String t) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(t)));
 
   void _typingSnapshot() {
     if (!_typingOpen) {
@@ -158,24 +305,21 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   }
 
   void _restore(_Snap s) {
-    for (final c in _ctrls.values) {
-      c.dispose();
-    }
-    _ctrls.clear();
-    for (final f in _focus.values) {
-      f.dispose();
-    }
-    _focus.clear();
-    _keys.clear();
+    _clearFields();
     setState(() {
-      doc!.blocks = s.$1;
-      doc!.pageBorder = s.$2;
-      doc!.pageBorderChanged = s.$3;
-      _pos = s.$4.block < blocks.length ? s.$4 : EdPos(blocks.length - 1);
+      doc = s.$1;
+      doc!.blocks = s.$2;
+      doc!.pageBorder = s.$3;
+      doc!.pageBorderChanged = s.$4;
+      _pos = s.$5.block < blocks.length ? s.$5 : EdPos(blocks.length - 1);
+      _multi = null;
+      _changed = true;
+      _readParts();
       _typingOpen = false;
       _hits = const [];
       _hit = -1;
     });
+    _touch();
   }
 
   void undo() {
@@ -211,8 +355,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   EPara? get current => paraAt(_pos);
   RichParaController? get currentCtrl => current == null ? null : _ctrls[current!];
 
-  RichParaController ctrl(EPara p) => _ctrls[p] ??= RichParaController(p, doc: doc!, lead: () => _lead(p), onBefore: (_) => _typingSnapshot(), onEnter: _onEnter, onJoinPrev: _onJoinPrev, onEdited: _onEdited, onSelect: (_) {
-        if (mounted) setState(() {});
+  RichParaController ctrl(EPara p) => _ctrls[p] ??= RichParaController(p, doc: doc!, lead: () => _lead(p), scale: () => ptScale * zoom, onBefore: (_) => _typingSnapshot(), onEnter: _onEnter, onJoinPrev: _onJoinPrev, onEdited: _onEdited, onSelect: (_) {
+        if (mounted) setState(() => _multi = null);
       });
   FocusNode node(EPara p) => _focus[p] ??= FocusNode();
 
@@ -243,6 +387,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final p = _posOf(c.para);
     if (p != null) _markContainer(p);
     _changed = true;
+    _multi = null;
+    _touch();
     setState(() {});
   }
 
@@ -274,6 +420,16 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     _typingSnap?.cancel();
     _typingOpen = false;
     final blk = blocks[pos.block];
+    if (cuts.length == 1 && c.para.text.isEmpty && c.para.p.list != PList.none) {
+      // Enter في بند فارغ ينهي القائمة
+      c.para
+        ..p = c.para.p.copyWith(list: PList.none, indStart: 0, firstLine: 0)
+        ..dirty = true;
+      _markContainer(pos);
+      c.sync(sel: const TextSelection.collapsed(offset: 1));
+      setState(() {});
+      return;
+    }
     if (blk is ETextBox) {
       // مربع النص فقرة واحدة: السطر الجديد داخل نفس الفقرة
       for (final cut in cuts.reversed) {
@@ -353,6 +509,16 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
 
   /// يطبق [f] على التحديد، أو على الكتابة القادمة إذا لا تحديد.
   void styleSel(RStyle Function(RStyle) f) {
+    if (_multi != null) {
+      snapshot();
+      for (final p in selectedParas()) {
+        styleRange(p, 0, p.text.length, f);
+        if (p.text.isEmpty) p.segs = [RSeg('', f(p.segs.first.style))];
+        p.dirty = true;
+      }
+      _afterMulti();
+      return;
+    }
     final p = current, c = currentCtrl;
     if (p == null || c == null) return;
     final (a, b) = c.range;
@@ -378,6 +544,16 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   }
 
   void paraStyle(PStyle Function(PStyle) f) {
+    if (_multi != null) {
+      snapshot();
+      for (final p in selectedParas()) {
+        p
+          ..p = f(p.p)
+          ..dirty = true;
+      }
+      _afterMulti();
+      return;
+    }
     final p = current;
     if (p == null) return;
     snapshot();
@@ -386,6 +562,48 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       p.dirty = true;
       _markContainer(_pos);
     });
+  }
+
+  /// فقرات التحديد المتعدد (بما فيها فقرات الجداول)، أو الفقرة الحالية.
+  List<EPara> selectedParas() {
+    final m = _multi;
+    if (m == null) return [if (current case final p?) p];
+    return [
+      for (var i = m.$1; i <= m.$2 && i < blocks.length; i++)
+        ...switch (blocks[i]) { final EPara p => [p], final ETable t => tableParas(t), final ETextBox b => [b.para], _ => const <EPara>[] },
+    ];
+  }
+
+  void _afterMulti() {
+    final m = _multi!;
+    for (var i = m.$1; i <= m.$2 && i < blocks.length; i++) {
+      if (blocks[i] is! EImage) blocks[i].dirty = true;
+    }
+    for (final p in selectedParas()) {
+      _ctrls[p]?.sync();
+    }
+    setState(() {});
+  }
+
+  /// هل التنسيق ظاهر فعلاً (من الجزء نفسه أو من نمط فقرته).
+  bool get boldNow {
+    final s = curStyle;
+    return s.bold || (doc!.styleLook(current?.p.styleId).bold && !s.offBold);
+  }
+
+  bool get italicNow {
+    final s = curStyle;
+    return s.italic || (doc!.styleLook(current?.p.styleId).italic && !s.offItalic);
+  }
+
+  void toggleBold() {
+    final on = boldNow;
+    styleSel((x) => on ? x.copyWith(bold: false, offBold: doc!.styleLook(current?.p.styleId).bold) : x.copyWith(bold: true));
+  }
+
+  void toggleItalic() {
+    final on = italicNow;
+    styleSel((x) => on ? x.copyWith(italic: false, offItalic: doc!.styleLook(current?.p.styleId).italic) : x.copyWith(italic: true));
   }
 
   Future<String?> pickColor(String title, {bool allowNone = true, String? now}) => pickHexColor(context, title, paletteHex, allowNone: allowNone, current: now);
@@ -405,7 +623,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     });
     if (b is EPara) _focusPara(b, 0);
     if (b is ETable) _focusPara(b.rows.first.first.paras.first, 0);
-    if (b is EImage) _tabs.animateTo(4);
+    if (b is EImage) _tabs.animateTo(tabNames.length);
     if (b is ETextBox) _focusPara(b.para, 0);
   }
 
@@ -546,18 +764,96 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     return doc!.save();
   }
 
+  /// الملف كما يُحفظ: ومعه التعديلات المتعقّبة إذا كان التعقّب مشغّلاً.
+  Uint8List finalBytes() {
+    final b = buildBytes(), base = _trackBase;
+    if (base == null) return b;
+    final now = DocxPkg(b), skipped = markChanges(DocxPkg(base), now, author);
+    setTracking(now, true);
+    if (skipped > 0) _snack('حُفظ ${countAr(skipped, one: 'تغيير واحد', two: 'تغييران', few: 'تغييرات', many: 'تغييراً')} بلا علامة تعقّب (صور أو حقول أو بنية جدول)');
+    return now.save();
+  }
+
+  /// اسم كاتب التعليقات والتعديلات.
+  String get author {
+    final a = propsOf(doc!.pkg)['lastModifiedBy'] ?? '';
+    return a.isNotEmpty && a != 'python-docx' ? a : 'نيكسا';
+  }
+
+  /// أول حفظ ينشئ نسخة «(معدّل)»، وما بعده يحفظ فوقها. الملف الأصلي لا يتغير.
   Future<void> save() async {
-    final Uint8List bytes;
     try {
-      bytes = buildBytes();
+      final b = finalBytes();
+      final store = await FileStore.instance();
+      if (!mounted) return;
+      final had = _saved == null ? null : store.files.where((f) => f.id == _saved!.id).firstOrNull;
+      if (had != null) {
+        _saved = await store.overwrite(had, b);
+        if (mounted) _snack('حُفظ في «${prettyName(had.name)}»');
+      } else {
+        final out = await deliverOutputs(context, [('${baseName(name)}${widget.name == name ? ' (معدّل)' : ''}.docx', b)], op: 'تحرير مستند وورد', changes: ['${showNumber('${blocks.length}')} عنصر']);
+        _saved = out.firstOrNull;
+      }
+      // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
+      if (mounted) setState(() => _changed = false);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
-      return;
+      if (mounted) _snack('تعذّر الحفظ: ${friendlyError(e)}');
     }
-    final base = baseName(widget.name);
-    await deliverOutputs(context, [('$base (معدّل).docx', bytes)], op: 'تحرير مستند وورد', changes: ['${showNumber('${blocks.length}')} عنصر']);
-    // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
-    if (mounted) setState(() => _changed = false);
+  }
+
+  /// محتوى المستند بالصيغة [ext].
+  Future<Uint8List> exportAs(String ext, String title) async {
+    final b = finalBytes();
+    return switch (ext) {
+      'dotx' => wordToTemplate(b),
+      'pdf' => (await wordLayout(b)).pdf,
+      'html' => Uint8List.fromList(utf8.encode(wordToHtml(WordDoc.parse(b), title))),
+      'rtf' => wordToRtf(WordDoc.parse(b)),
+      'txt' => Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(wordToText(WordDoc.parse(b)).replaceAll('\n', '\r\n'))]),
+      _ => b,
+    };
+  }
+
+  Future<void> shareFile() async {
+    await save();
+    final f = _saved;
+    if (f != null && mounted) await shareStoredFile(context, f);
+  }
+
+  Future<bool> _mayLeave() async {
+    if (!_changed) return true;
+    final what = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(title: const Text('تغييرات غير محفوظة'), content: const Text('هل تريد الحفظ قبل الخروج؟'), actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('البقاء')),
+        TextButton(key: const Key('leave_no'), onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('خروج بدون حفظ')),
+        FilledButton(key: const Key('leave_save'), onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('حفظ')),
+      ]),
+    );
+    if (what == 'save' && mounted) {
+      await save();
+      return !_changed;
+    }
+    return what == 'no';
+  }
+
+  /// يستبدل المحرر بمستند آخر (جديد أو من الجهاز) بعد السؤال عن غير المحفوظ.
+  Future<void> openOther({required bool blank}) async {
+    if (!await _mayLeave() || !mounted) return;
+    StoredFile? f;
+    if (!blank) {
+      final l = await pickStoredFiles(context, kinds: {FileKind.word}, multiple: false, title: 'اختر مستند وورد');
+      if (l.isEmpty || !mounted) return;
+      f = l.first;
+    }
+    try {
+      final b = f == null ? buildComposedDocx(const WDocSpec(blocks: [WPara('')])) : await File(f.path).readAsBytes();
+      WordDoc.parse(b);
+      if (!mounted) return;
+      await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => WordEditorScreen(bytes: b, name: f?.name ?? 'مستند جديد.docx')));
+    } catch (e) {
+      if (mounted) _snack('تعذّر فتح الملف: ${friendlyError(e)}');
+    }
   }
 
   /// طباعة المستند بحالته الحالية، أو النص المحدد.
@@ -565,7 +861,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final p = current, c = currentCtrl;
     final (a, b) = c?.range ?? (0, 0);
     try {
-      await printBytes(context, buildBytes(), FileKind.word, widget.name, selection: p != null && b > a ? p.text.substring(a, b).replaceAll(objChar, '') : null);
+      await printBytes(context, buildBytes(), FileKind.word, name, selection: p != null && b > a ? p.text.substring(a, b).replaceAll(objChar, '') : null);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت الطباعة: ${friendlyError(e)}')));
     }
@@ -730,18 +1026,15 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       canPop: !_changed,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final leave = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('تغييرات غير محفوظة'),
-            content: const Text('تخرج بدون حفظ؟'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('البقاء')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بدون حفظ')),
-            ],
-          ),
-        );
-        if (leave == true && context.mounted) {
+        if (_multi != null || _extend) {
+          // أول رجوع يلغي التحديد
+          setState(() {
+            _multi = null;
+            _extend = false;
+          });
+          return;
+        }
+        if (await _mayLeave() && context.mounted) {
           _changed = false;
           Navigator.pop(context);
         }
@@ -753,36 +1046,69 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
             (LogicalKeyboardKey.keyY, redo),
             (LogicalKeyboardKey.keyS, save),
             (LogicalKeyboardKey.keyF, () => setState(() => _search = !_search)),
-            (LogicalKeyboardKey.keyB, () => styleSel((x) => x.copyWith(bold: !curStyle.bold))),
-            (LogicalKeyboardKey.keyI, () => styleSel((x) => x.copyWith(italic: !curStyle.italic))),
+            (LogicalKeyboardKey.keyH, () => setState(() => _search = true)),
+            (LogicalKeyboardKey.keyB, toggleBold),
+            (LogicalKeyboardKey.keyI, toggleItalic),
+            (LogicalKeyboardKey.keyP, printDoc),
+            (LogicalKeyboardKey.keyN, () => openOther(blank: true)),
+            (LogicalKeyboardKey.keyO, () => openOther(blank: false)),
+            (LogicalKeyboardKey.keyA, selectAll),
+            (LogicalKeyboardKey.keyC, copySel),
+            (LogicalKeyboardKey.keyX, () => copySel(cut: true)),
+            (LogicalKeyboardKey.keyV, paste),
+            (LogicalKeyboardKey.keyK, linkDialog),
+            (LogicalKeyboardKey.keyE, () => paraStyle((x) => x.copyWith(align: PAlign.center))),
+            (LogicalKeyboardKey.keyL, () => paraStyle((x) => x.copyWith(align: _rtlNow ? PAlign.end : PAlign.start))),
+            (LogicalKeyboardKey.keyR, () => paraStyle((x) => x.copyWith(align: _rtlNow ? PAlign.start : PAlign.end))),
+            (LogicalKeyboardKey.keyJ, () => paraStyle((x) => x.copyWith(align: PAlign.justify))),
+            (LogicalKeyboardKey.keyD, fontDialog),
+            (LogicalKeyboardKey.enter, insertPageBreak),
+            (LogicalKeyboardKey.bracketRight, () => growFont(1)),
+            (LogicalKeyboardKey.bracketLeft, () => growFont(-1)),
+            (LogicalKeyboardKey.equal, () => styleSel((x) => x.copyWith(script: curStyle.script == 'subscript' ? '' : 'subscript'))),
+            (LogicalKeyboardKey.home, () => _goBlock(0)),
+            (LogicalKeyboardKey.end, () => _goBlock(blocks.length - 1)),
             (LogicalKeyboardKey.keyU, () => styleSel((x) => x.copyWith(underline: !curStyle.underline))),
           ])
             SingleActivator(k, control: true): f,
+          const SingleActivator(LogicalKeyboardKey.f12): saveAsDialog,
+          const SingleActivator(LogicalKeyboardKey.equal, control: true, shift: true): () => styleSel((x) => x.copyWith(script: curStyle.script == 'superscript' ? '' : 'superscript')),
+          const SingleActivator(LogicalKeyboardKey.tab): () => _tab(false),
+          const SingleActivator(LogicalKeyboardKey.tab, shift: true): () => _tab(true),
+          if (_multi != null) ...{
+            const SingleActivator(LogicalKeyboardKey.delete): deleteMulti,
+            const SingleActivator(LogicalKeyboardKey.backspace): deleteMulti,
+            const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _multi = null),
+          },
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(prettyName(widget.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text(prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(key: const Key('wed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
               if (!narrow) IconButton(key: const Key('wed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
               IconButton(key: const Key('wed_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
               if (!narrow) IconButton(key: const Key('wed_print'), tooltip: 'طباعة (المستند أو النص المحدد)', onPressed: printDoc, icon: const Icon(Icons.print_rounded)),
               IconButton(key: const Key('wed_save'), tooltip: 'حفظ', onPressed: save, icon: const Icon(Icons.save_rounded)),
-              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printDoc)]),
+              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printDoc), (Icons.save_as_rounded, 'حفظ باسم', saveAsDialog), (Icons.share_rounded, 'مشاركة', shareFile)]),
             ],
-            bottom: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in ['الرئيسية', 'الفقرة', 'إدراج', 'التصميم', _selTitle]) Tab(text: t, height: 40)]),
+            bottom: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in [...tabNames, _selTitle]) Tab(text: t, height: 38)]),
           ),
           body: Column(children: [
             // الضغط على الأدوات لا يُخرج المؤشر من الفقرة (حتى يبقى التحديد)
-            TextFieldTapRegion(child: SizedBox(height: 52, child: TabBarView(controller: _tabs, physics: const NeverScrollableScrollPhysics(), children: [_homeBar(), _paraBar(), _insertBar(), _designBar(), _selBar()]))),
+            TextFieldTapRegion(child: SizedBox(height: RibbonBar.heightOf(context), child: TabBarView(controller: _tabs, physics: const NeverScrollableScrollPhysics(), children: [_fileBar(), _homeBar(), _insertBar(), _designBar(), _layoutBar(), _refBar(), _mailBar(), _reviewBar(), _viewBar(), _selBar()]))),
             const Divider(height: 1),
             if (_search) _searchBar(),
             Expanded(
               child: LayoutBuilder(builder: (context, box) {
-                _measure(box.maxWidth);
-                return Column(children: [if (_ruler) _rulerBar(), Expanded(child: _page())]);
+                final side = _navOpen && box.maxWidth >= 760;
+                _measure(box.maxWidth - (side ? 260 : 0));
+                final page = Column(children: [if (_ruler) _rulerBar(), Expanded(child: _page())]);
+                return side ? Row(children: [SizedBox(width: 260, child: _navPane()), const VerticalDivider(width: 1), Expanded(child: page)]) : page;
               }),
             ),
+            if (_multi != null || _extend) _multiBar(),
+            _statusBar(),
           ]),
         ),
       ),
@@ -793,154 +1119,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         ETable() => 'الجدول',
         ETextBox() => 'مربع النص',
         EImage() => 'الصورة',
-        _ => 'العنصر',
+        _ => 'الفقرة',
       };
-
-  Widget _bar(List<Widget> items) => RibbonBar(items);
-  Widget _toggle(String key, IconData icon, String tip, bool on, VoidCallback f) => RibbonIcon(key: Key(key), icon, tip, f, on: on);
-
-  Widget _homeBar() {
-    final s = curStyle;
-    final p = current;
-    final look = doc!.styleLook(p?.p.styleId);
-    final size = s.size ?? look.size;
-    return _bar([
-      RibbonMenu<String>(
-        key: const Key('wed_style'),
-        tip: 'الأنماط',
-        text: builtinStyles.where((x) => x.$1 == p?.p.styleId).firstOrNull?.$2 ?? (p?.p.styleId ?? 'عادي'),
-        onPick: (id) => paraStyle((x) => x.copyWith(styleId: id.isEmpty ? null : id, clearStyle: id.isEmpty)),
-        items: [for (final st in builtinStyles) (st.$1 ?? '', Text(st.$2, style: TextStyle(fontWeight: st.$4 ? FontWeight.w700 : null, fontStyle: st.$1 == 'Quote' ? FontStyle.italic : null, fontSize: 13 + (st.$3 - 12) / 2)))],
-      ),
-      RibbonMenu<String>(key: const Key('wed_font'), tip: 'نوع الخط', text: s.font ?? look.font ?? 'الخط', onPick: (f) => styleSel((x) => x.copyWith(font: f)), items: [for (final f in editorFonts) (f, Text(f, style: TextStyle(fontFamily: f)))]),
-      RibbonMenu<double>(
-        key: const Key('wed_size'),
-        tip: 'حجم الخط',
-        text: size == null ? 'الحجم' : size.toStringAsFixed(size % 1 == 0 ? 0 : 1),
-        onPick: (v) => styleSel((x) => x.copyWith(size: v)),
-        items: [for (final v in editorSizes) (v, Text('${v.round()}'))],
-      ),
-      const RibbonSep(),
-      _toggle('wed_bold', Icons.format_bold_rounded, 'عريض', s.bold, () => styleSel((x) => x.copyWith(bold: !s.bold))),
-      _toggle('wed_italic', Icons.format_italic_rounded, 'مائل', s.italic, () => styleSel((x) => x.copyWith(italic: !s.italic))),
-      _toggle('wed_underline', Icons.format_underline_rounded, 'تسطير', s.underline, () => styleSel((x) => x.copyWith(underline: !s.underline))),
-      _toggle('wed_strike', Icons.format_strikethrough_rounded, 'يتوسطه خط', s.strike, () => styleSel((x) => x.copyWith(strike: !s.strike))),
-      const RibbonSep(),
-      RibbonIcon(key: const Key('wed_color'), Icons.format_color_text_rounded, 'لون الكتابة', () async {
-        final h = await pickColor('لون الكتابة', now: s.color);
-        if (h != null) styleSel((x) => h.isEmpty ? x.copyWith(clearColor: true) : x.copyWith(color: h));
-      }, color: hexColor(s.color ?? look.color ?? '000000')),
-      RibbonIcon(key: const Key('wed_highlight'), Icons.border_color_rounded, 'تظليل النص', () async {
-        final h = await pickColor('لون التظليل', now: s.highlight);
-        if (h != null) styleSel((x) => h.isEmpty ? x.copyWith(clearHighlight: true) : x.copyWith(highlight: h));
-      }, color: hexColor(s.highlight ?? 'FFFFFF')),
-      RibbonIcon(key: const Key('wed_clear'), Icons.format_clear_rounded, 'مسح التنسيق', () => styleSel((x) => RStyle(base: x.base))),
-    ]);
-  }
-
-  Widget _paraBar() {
-    final p = current?.p ?? const PStyle();
-    return _bar([
-      for (final (a, icon, tip) in const [
-        (PAlign.start, Icons.format_align_right_rounded, 'محاذاة لبداية السطر'),
-        (PAlign.center, Icons.format_align_center_rounded, 'توسيط'),
-        (PAlign.end, Icons.format_align_left_rounded, 'محاذاة لنهاية السطر'),
-        (PAlign.justify, Icons.format_align_justify_rounded, 'ضبط'),
-      ])
-        _toggle('wed_align_${a.name}', icon, tip, p.align == a, () => paraStyle((x) => x.copyWith(align: a))),
-      const RibbonSep(),
-      _toggle('wed_bullets', Icons.format_list_bulleted_rounded, 'تعداد نقطي', p.list == PList.bullet, () => paraStyle((x) => x.copyWith(list: x.list == PList.bullet ? PList.none : PList.bullet))),
-      _toggle('wed_numbers', Icons.format_list_numbered_rtl_rounded, 'ترقيم', p.list == PList.number, () => paraStyle((x) => x.copyWith(list: x.list == PList.number ? PList.none : PList.number))),
-      const RibbonSep(),
-      RibbonIcon(key: const Key('wed_indent_more'), Icons.format_indent_increase_rounded, 'زيادة المسافة البادئة', () => paraStyle((x) => x.copyWith(indStart: x.indStart + 567))),
-      RibbonIcon(key: const Key('wed_indent_less'), Icons.format_indent_decrease_rounded, 'إنقاص المسافة البادئة', () => paraStyle((x) => x.copyWith(indStart: (x.indStart - 567).clamp(0, 20000)))),
-      RibbonMenu<double>(key: const Key('wed_line'), tip: 'تباعد الأسطر', text: p.line == null ? 'الأسطر' : '${p.line}', icon: Icons.format_line_spacing_rounded, onPick: (v) => paraStyle((x) => x.copyWith(line: v)), items: [for (final v in const [1.0, 1.15, 1.5, 2.0, 2.5, 3.0]) (v, Text('$v'))]),
-      RibbonMenu<(double, double)>(
-        key: const Key('wed_spacing'),
-        tip: 'المسافة قبل الفقرة وبعدها',
-        text: 'المسافات',
-        icon: Icons.height_rounded,
-        onPick: (v) => paraStyle((x) => x.copyWith(before: v.$1, after: v.$2)),
-        items: [for (final v in const [(0.0, 0.0), (0.0, 6.0), (6.0, 6.0), (0.0, 12.0), (12.0, 12.0)]) (v, Text('قبل ${v.$1.round()}، بعد ${v.$2.round()}'))],
-      ),
-      const RibbonSep(),
-      _toggle('wed_rtl', Icons.format_textdirection_r_to_l_rounded, 'من اليمين لليسار', (p.rtl ?? isRtlText(current?.text ?? '')), () => paraStyle((x) => x.copyWith(rtl: true))),
-      _toggle('wed_ltr', Icons.format_textdirection_l_to_r_rounded, 'من اليسار لليمين', p.rtl == false, () => paraStyle((x) => x.copyWith(rtl: false))),
-    ]);
-  }
-
-  Widget _insertBar() => _bar([
-        RibbonAction(key: const Key('wed_ins_table'), Icons.table_chart_rounded, 'جدول', insertTable),
-        RibbonAction(key: const Key('wed_ins_textbox'), Icons.crop_square_rounded, 'مربع نص', insertTextBox),
-        RibbonAction(key: const Key('wed_ins_draw'), Icons.draw_rounded, 'رسم', insertDrawing),
-        RibbonAction(key: const Key('wed_ins_picture'), Icons.image_rounded, 'صورة', insertPicture),
-        RibbonAction(key: const Key('wed_ins_para'), Icons.short_text_rounded, 'فقرة', () => insertBlock(EPara.empty(p: PStyle(rtl: doc!.rtlDefault)))),
-        RibbonAction(key: const Key('wed_ins_break'), Icons.insert_page_break_rounded, 'صفحة جديدة', insertPageBreak),
-      ]);
-
-  Widget _designBar() => _bar([
-        RibbonAction(key: const Key('wed_borders'), Icons.border_outer_rounded, doc!.pageBorder == null ? 'حدود الصفحة' : 'حدود الصفحة ✓', pageBorders),
-        RibbonAction(key: const Key('wed_ruler'), Icons.straighten_rounded, _ruler ? 'إخفاء المسطرة' : 'إظهار المسطرة', () => setState(() => _ruler = !_ruler)),
-      ]);
-
-  Widget _selBar() {
-    final b = _pos.block < blocks.length ? blocks[_pos.block] : null;
-    final items = <Widget>[];
-    if (b is ETable && _cell != null) {
-      items.addAll([
-        RibbonAction(key: const Key('tbl_row_above'), Icons.vertical_align_top_rounded, 'صف فوق', () => addRow(false)),
-        RibbonAction(key: const Key('tbl_row_below'), Icons.vertical_align_bottom_rounded, 'صف تحت', () => addRow(true)),
-        RibbonAction(key: const Key('tbl_col_before'), Icons.keyboard_double_arrow_right_rounded, 'عمود قبل', () => addCol(false)),
-        RibbonAction(key: const Key('tbl_col_after'), Icons.keyboard_double_arrow_left_rounded, 'عمود بعد', () => addCol(true)),
-        RibbonAction(key: const Key('tbl_del_row'), Icons.table_rows_outlined, 'حذف الصف', delRow),
-        RibbonAction(key: const Key('tbl_del_col'), Icons.view_column_outlined, 'حذف العمود', delCol),
-        RibbonAction(key: const Key('tbl_shade'), Icons.format_color_fill_rounded, 'تظليل الخلية', shadeCell),
-      ]);
-    } else if (b is ETextBox) {
-      items.addAll([
-        TextButton.icon(
-          key: const Key('box_border'),
-          onPressed: () async {
-            final h = await pickColor('لون الإطار', allowNone: false);
-            if (h == null) return;
-            snapshot();
-            setState(() => b
-              ..border = h
-              ..dirty = true);
-          },
-          icon: Icon(Icons.border_style_rounded, color: hexColor(b.border)),
-          label: const Text('الإطار'),
-        ),
-        TextButton.icon(
-          key: const Key('box_fill'),
-          onPressed: () async {
-            final h = await pickColor('لون التعبئة', allowNone: false);
-            if (h == null) return;
-            snapshot();
-            setState(() => b
-              ..fill = h
-              ..dirty = true);
-          },
-          icon: Icon(Icons.format_color_fill_rounded, color: hexColor(b.fill)),
-          label: const Text('التعبئة'),
-        ),
-        _sizeSlider('العرض', b.widthCm, 2, 16, (v) => b.widthCm = v),
-        _sizeSlider('الارتفاع', b.heightCm, 1, 20, (v) => b.heightCm = v),
-      ]);
-    } else if (b is EImage) {
-      items.addAll([
-        _sizeSlider('العرض', b.widthCm, 1, 16, (v) => b.widthCm = v),
-        for (final (a, icon) in const [(PAlign.start, Icons.format_align_right_rounded), (PAlign.center, Icons.format_align_center_rounded), (PAlign.end, Icons.format_align_left_rounded)])
-          _toggle('img_align_${a.name}', icon, 'محاذاة', b.align == a, () {
-            snapshot();
-            setState(() => b.align = a);
-          }),
-        if (b.strokes != null) TextButton.icon(key: const Key('img_edit_draw'), onPressed: () => insertDrawing(edit: b), icon: const Icon(Icons.draw_rounded), label: const Text('تعديل الرسم')),
-      ]);
-    }
-    items.add(TextButton.icon(key: const Key('wed_delete_block'), onPressed: blocks.length > 1 ? deleteCurrentBlock : null, icon: const Icon(Icons.delete_outline_rounded), label: Text(b is ETable ? 'حذف الجدول' : (b is EPara ? 'حذف الفقرة' : 'حذف'))));
-    return _bar(items);
-  }
 
   Widget _sizeSlider(String label, double v, double min, double max, void Function(double) set) => SizedBox(
         width: 190,
@@ -984,9 +1164,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   int get _textTw => (doc!.pageWidthTw - doc!.marginsTw.$1 - doc!.marginsTw.$2).clamp(2000, 30000);
 
   void _measure(double width) {
-    _paper = math.min(width, doc!.pageWidthTw / 15);
+    _paper = math.min(width, doc!.pageWidthTw / 15 * zoom);
     // على الهاتف هامش صغير حتى تبقى الكتابة بعرض مريح
-    _pad = _paper < 600 ? 16 : doc!.marginsTw.$1 / 15 * _paper / (doc!.pageWidthTw / 15);
+    _pad = _paper < 600 ? 16 : doc!.marginsTw.$1 * _paper / doc!.pageWidthTw;
     _k = (_paper - 2 * _pad) / _textTw;
   }
 
@@ -1057,8 +1237,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final side = border == null ? BorderSide.none : BorderSide(color: hexColor(border.color), width: border.widthPt.clamp(1, 6));
     final items = _items;
     _marks = doc!.markers();
-    final cs = Theme.of(context).colorScheme;
-    return ColoredBox(
+    final cs = Theme.of(context).colorScheme, paper = _pageColor == null ? Colors.white : hexColor(_pageColor!);
+    final view = ColoredBox(
       color: cs.surfaceContainerHigh,
       child: Scrollbar(
         controller: _scroll,
@@ -1075,19 +1255,35 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
               child: Container(
                 width: _paper,
                 // الظل الأبيض يسد الخيط الرفيع بين عناصر الصفحة
-                decoration: const BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.white, spreadRadius: 0.7)]),
+                decoration: BoxDecoration(color: paper, boxShadow: [BoxShadow(color: paper, spreadRadius: 0.7)]),
+                foregroundDecoration: _multi != null && it.block >= _multi!.$1 && it.block <= _multi!.$2 ? BoxDecoration(color: cs.primary.withValues(alpha: 0.18)) : null,
                 padding: EdgeInsets.symmetric(horizontal: border == null ? 0 : 5),
                 child: Container(
                   margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: border != null && last ? 5 : 0),
                   decoration: border == null ? null : BoxDecoration(border: Border(left: side, right: side, top: first ? side : BorderSide.none, bottom: last ? side : BorderSide.none)),
                   padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), first ? 22 : 0, math.max(0, _pad - (border == null ? 0 : 5)), last ? 60 : 0),
-                  child: b is ETable ? _tableRow(it.block, b, it.row) : _blockView(it.block, b),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (first && (!_head.isEmpty || _water != null)) _headFootStrip(true),
+                    if (it.row <= 0)
+                      if (_pageLine(it.block) case final w?) w,
+                    _tapToExtend(it.block, b is ETable ? _tableRow(it.block, b, it.row) : _blockView(it.block, b)),
+                    if (b is EPara)
+                      if (_sectionLine(b) case final w?) w,
+                    if (last && !_foot.isEmpty) _headFootStrip(false),
+                  ]),
                 ),
               ),
             );
           },
         ),
       ),
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerUp: (_) {
+        if (_brush != null) WidgetsBinding.instance.addPostFrameCallback((_) => _useBrush());
+      },
+      child: view,
     );
   }
 
@@ -1106,7 +1302,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _pos = EdPos(i));
     // أدوات العنصر المحدد (حجم الصورة، ألوان المربع…) تظهر مباشرة
-    _tabs.animateTo(4);
+    _tabs.animateTo(tabNames.length);
   }
 
   Map<EPara, ({String text, int start, int hang})> _marks = const {};
@@ -1123,8 +1319,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
                   key: Key('textbox_$i'),
                   width: b.widthCm * twPerCm * _k,
                   constraints: BoxConstraints(minHeight: b.heightCm * twPerCm * _k),
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: hexColor(b.fill), border: Border.all(color: hexColor(b.border), width: 1.3)),
+                  padding: EdgeInsets.symmetric(horizontal: b.shape == 'rect' || b.shape == 'roundRect' ? 6 : b.widthCm * twPerCm * _k * 0.16, vertical: 6),
+                  alignment: b.shape == 'rect' ? null : Alignment.center,
+                  decoration: ShapeDecoration(color: hexColor(b.fill), shape: _DocShape(b.shape, BorderSide(color: hexColor(b.border), width: 1.3))),
                   child: _paraView(b.para, EdPos(i)),
                 ),
               ),
@@ -1177,16 +1374,17 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         ),
       );
     }
-    final rtl = p.p.rtl ?? (p.text.isEmpty ? doc!.rtlDefault : isRtlText(p.text));
+    final rtl = p.p.rtl ?? doc!.paraLook(p.p.styleId).p.rtl ?? (p.text.isEmpty ? doc!.rtlDefault : isRtlText(p.text));
     final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
-    final align = switch (p.p.align) {
+    final align = switch (p.p.align ?? pl.align) {
       PAlign.center => TextAlign.center,
       PAlign.end => TextAlign.end,
       PAlign.justify => TextAlign.justify,
       _ => TextAlign.start,
     };
-    final look = doc!.styleLook(p.p.styleId);
-    final base = TextStyle(fontSize: (look.size ?? 12) * ptScale, color: Colors.black, height: (p.p.line ?? 1.0).clamp(0.8, 5) * 1.25, fontWeight: FontWeight.w400, fontFamily: look.font, fontFamilyFallback: docFontFallback);
+    final look = doc!.styleLook(p.p.styleId), pl = doc!.paraLook(p.p.styleId).p;
+    final scale = ptScale * zoom;
+    final base = TextStyle(fontSize: (look.size ?? 12) * scale, color: Colors.black, height: (p.p.line ?? pl.line ?? 1.0).clamp(0.8, 5) * 1.25, fontWeight: FontWeight.w400, fontFamily: look.font, fontFamilyFallback: docFontFallback);
     final Widget text;
     // خلايا الجدول غير النشطة نص ثابت خفيف: جدول بمئات الخلايا يبقى سلساً
     final editable = pos.cell < 0 || (_pos.block == pos.block && _pos.cell == pos.cell && _pos.para == pos.para);
@@ -1204,35 +1402,42 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         cursorColor: const Color(0xFF1565C0),
         decoration: null, // بلا إطار ولا حشو: الكتابة على الورقة مباشرة
         onTap: () {
+          if (HardwareKeyboard.instance.isShiftPressed && _pos.block != pos.block) {
+            extendTo(pos.block);
+            return;
+          }
+          if (_multi != null) setState(() => _multi = null);
           if (_pos.block != pos.block || _pos.cell != pos.cell || _pos.para != pos.para) setState(() => _pos = pos);
         },
       );
     } else {
-      text = _StaticPara(spans: [leadSpan(_lead(p)), ...paraSpans(p, doc!, base)], style: base, align: align, dir: dir, onTap: (o) => _focusPara(p, o));
+      text = _StaticPara(spans: [leadSpan(_lead(p)), ...paraSpans(p, doc!, base, scale: scale)], style: base, align: align, dir: dir, onTap: (o) => _focusPara(p, o));
     }
     final m = _marks[p], list = m != null;
     final marker = m?.text;
     // مسافة القائمة من تعريفها، إلا إذا غيّرها المستخدم للفقرة نفسها
-    final start = list && p.p.indStart == 0 ? m.start : p.p.indStart;
+    final start = list && p.p.indStart == 0 ? m.start : (p.p.indStart == 0 ? pl.indStart : p.p.indStart);
     final hang = list ? math.min(start, m.hang == 0 ? 360 : m.hang) : 0;
     return Directionality(
       textDirection: dir,
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
+        onKeyEvent: (_, e) => _paraKey(p, pos, e),
         onFocusChange: (f) {
           if (_want != null && !identical(_want, p)) return;
           if (f && (_pos.block != pos.block || _pos.cell != pos.cell || _pos.para != pos.para)) setState(() => _pos = pos);
         },
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
+        child: Container(
+          margin: EdgeInsetsDirectional.only(
             start: (list ? start - hang : start) * _k,
             end: p.p.indEnd * _k,
-            top: (p.p.before ?? 0) * ptScale,
-            bottom: (p.p.after ?? (pos.cell >= 0 ? 0 : 4)) * ptScale,
+            top: (p.p.before ?? pl.before ?? 0) * scale,
+            bottom: (p.p.after ?? pl.after ?? (pos.cell >= 0 ? 0 : 4)) * scale,
           ),
+          decoration: _paraBox(p.p.fill ?? pl.fill, p.p.borders ?? pl.borders, rtl),
           child: marker == null
-              ? text
+              ? (_marksOn ? Stack(children: [text, const PositionedDirectional(end: 0, bottom: 0, child: Text('¶', style: TextStyle(color: Color(0xFF7A8AA0), fontSize: 13)))]) : text)
               : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(width: math.max(hang * _k, 18), child: Text(marker, style: base, softWrap: false, overflow: TextOverflow.visible)),
                   Expanded(child: text),
@@ -1362,4 +1567,30 @@ class _RulerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RulerPainter o) => o.textTw != textTw || o.k != k || o.pad != pad || o.rtl != rtl || o.color != color || o.bg != bg;
+}
+
+/// حدّ شكل جاهز (سهم، معيّن، نجمة…) من نفس النقاط المستعملة في الطباعة.
+class _DocShape extends ShapeBorder {
+  const _DocShape(this.prst, this.side);
+  final String prst;
+  final BorderSide side;
+
+  Path _path(Rect r) {
+    if (prst == 'ellipse') return Path()..addOval(r);
+    final pts = prst == 'roundRect'
+        ? [for (final (x, y) in roundRectPoints(r.left, r.top, r.width, r.height, math.min(r.width, r.height) / 6)) Offset(x, y)]
+        : [for (final (x, y) in shapePoints(prst) ?? const [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]) Offset(r.left + x * r.width, r.top + y * r.height)];
+    return Path()..addPolygon(pts, true);
+  }
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.all(side.width);
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _path(rect);
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) => canvas.drawPath(_path(rect), side.toPaint());
+  @override
+  ShapeBorder scale(double t) => _DocShape(prst, side.scale(t));
 }

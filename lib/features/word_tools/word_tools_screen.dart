@@ -709,19 +709,32 @@ Future<void> _proofread(BuildContext context) async {
   final files = await _pickWord(context, multiple: false);
   if (files.isEmpty || !context.mounted) return;
   final f = files.first;
-  final b = await File(f.path).readAsBytes();
+  final r = await proofreadDocx(context, await File(f.path).readAsBytes());
+  if (r == null || !context.mounted) return;
+  await deliverOutputs(context, [('${baseName(f.name)} (مدقّق).docx', r.$1)], op: 'التدقيق الإملائي', changes: ['${showNumber('${r.$2}')} تصحيح']);
+}
+
+/// تدقيق مستند: يعرض التصحيحات للمراجعة ويرجع المستند بعد تطبيق ما اختاره المستخدم وعددها، أو null.
+Future<(Uint8List, int)?> proofreadDocx(BuildContext context, Uint8List b) async {
+  final ai = GroqClient();
+  if (!context.mounted) return null;
+  if (!ai.hasKey) {
+    _snack(context, 'التدقيق يحتاج مفتاح الذكاء الاصطناعي، وهو غير موجود في هذه النسخة');
+    return null;
+  }
   final paras = docxParaTexts(b);
-  if (!context.mounted) return;
   final fixes = await runTask<List<Proofread>>(context, 'جارٍ التدقيق…', (task) => proofreadParagraphs(ai, paras, onProgress: (d, t) {
         task.check();
         task.update(d, t);
       }));
-  if (fixes == null || !context.mounted) return;
-  if (fixes.isEmpty) return _snack(context, 'لم تُكتشف أخطاء إملائية أو نحوية');
+  if (fixes == null || !context.mounted) return null;
+  if (fixes.isEmpty) {
+    _snack(context, 'لم تُكتشف أخطاء إملائية أو نحوية');
+    return null;
+  }
   final chosen = await Navigator.push<List<Proofread>>(context, MaterialPageRoute(builder: (_) => _ProofScreen(fixes: fixes)));
-  if (chosen == null || chosen.isEmpty || !context.mounted) return;
-  final out = docxReplaceParas(b, {for (final x in chosen) x.index: x.after});
-  await deliverOutputs(context, [('${baseName(f.name)} (مدقّق).docx', out)], op: 'التدقيق الإملائي', changes: ['${showNumber('${chosen.length}')} تصحيح']);
+  if (chosen == null || chosen.isEmpty) return null;
+  return (docxReplaceParas(b, {for (final x in chosen) x.index: x.after}), chosen.length);
 }
 
 class _ProofScreen extends StatefulWidget {

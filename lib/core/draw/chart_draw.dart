@@ -18,6 +18,33 @@ abstract class DrawPad {
   double textWidth(String s, double size, {bool bold = false});
 }
 
+/// نقاط شكل جاهز على مربع 1×1، أو null إذا لم يكن مضلعاً (مستطيل، بيضوي).
+List<(double, double)>? shapePoints(String prst) => switch (prst) {
+      'triangle' || 'flowChartExtract' => const [(0.5, 0), (1, 1), (0, 1)],
+      'rtTriangle' => const [(0, 0), (1, 1), (0, 1)],
+      'diamond' || 'flowChartDecision' => const [(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)],
+      'parallelogram' || 'flowChartInputOutput' => const [(0.25, 0), (1, 0), (0.75, 1), (0, 1)],
+      'trapezoid' => const [(0.25, 0), (0.75, 0), (1, 1), (0, 1)],
+      'hexagon' => const [(0.25, 0), (0.75, 0), (1, 0.5), (0.75, 1), (0.25, 1), (0, 0.5)],
+      'octagon' => const [(0.3, 0), (0.7, 0), (1, 0.3), (1, 0.7), (0.7, 1), (0.3, 1), (0, 0.7), (0, 0.3)],
+      'pentagon' => const [(0.5, 0), (1, 0.38), (0.81, 1), (0.19, 1), (0, 0.38)],
+      'homePlate' => const [(0, 0), (0.75, 0), (1, 0.5), (0.75, 1), (0, 1)],
+      'chevron' => const [(0, 0), (0.7, 0), (1, 0.5), (0.7, 1), (0, 1), (0.3, 0.5)],
+      'rightArrow' => const [(0, 0.25), (0.65, 0.25), (0.65, 0), (1, 0.5), (0.65, 1), (0.65, 0.75), (0, 0.75)],
+      'leftArrow' => const [(1, 0.25), (0.35, 0.25), (0.35, 0), (0, 0.5), (0.35, 1), (0.35, 0.75), (1, 0.75)],
+      'upArrow' => const [(0.25, 1), (0.25, 0.35), (0, 0.35), (0.5, 0), (1, 0.35), (0.75, 0.35), (0.75, 1)],
+      'downArrow' => const [(0.25, 0), (0.25, 0.65), (0, 0.65), (0.5, 1), (1, 0.65), (0.75, 0.65), (0.75, 0)],
+      'star5' => [for (var i = 0; i < 10; i++) (0.5 + math.sin(i * math.pi / 5) * (i.isEven ? 0.5 : 0.2), 0.5 - math.cos(i * math.pi / 5) * (i.isEven ? 0.5 : 0.2))],
+      'plus' => const [(0.33, 0), (0.67, 0), (0.67, 0.33), (1, 0.33), (1, 0.67), (0.67, 0.67), (0.67, 1), (0.33, 1), (0.33, 0.67), (0, 0.67), (0, 0.33), (0.33, 0.33)],
+      _ => null,
+    };
+
+/// مستطيل بزوايا دائرية كنقاط بالمقاس الحقيقي.
+List<(double, double)> roundRectPoints(double x, double y, double w, double h, double r) => [
+      for (final (cx, cy, a0) in [(x + w - r, y + r, 0.0), (x + w - r, y + h - r, math.pi / 2), (x + r, y + h - r, math.pi), (x + r, y + r, math.pi * 1.5)])
+        for (var i = 0; i <= 8; i++) (cx + math.sin(a0 + i * math.pi / 16) * r, cy - math.cos(a0 + i * math.pi / 16) * r),
+    ];
+
 enum ChartType { column, stacked, bar, stackedBar, line, area, pie, doughnut, scatter }
 
 class ChartSeries {

@@ -742,7 +742,11 @@ class _Engine {
     final boxes = tx == null ? const <_Box>[] : _blocks(tx.childElements, math.max(10, w - li - ri), part: part);
     final th = boxes.fold(0.0, (a, b) => a + b.h);
     return (c, x, y) {
-      if (geo == 'ellipse') {
+      final pts = geo == 'roundRect' ? roundRectPoints(x, y, w, h, math.min(w, h) / 6) : [for (final (px, py) in shapePoints(geo ?? '') ?? const <(double, double)>[]) (x + px * w, y + py * h)];
+      if (pts.isNotEmpty) {
+        if (fill != null) c.pad.area(pts, fill);
+        if (border != null) c.pad.line([...pts, pts.first], border, bw);
+      } else if (geo == 'ellipse') {
         if (fill != null) {
           c.g
             ..setFillColor(pdfHex(fill))

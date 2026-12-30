@@ -175,7 +175,6 @@ void main() {
       expect(saved(s, p.text).p.styleId, 'Heading1');
       await menu(t, 'wed_style', 'عادي');
       expect(saved(s, p.text).p.styleId, isNull);
-      await tab(t, 'الفقرة');
       for (final a in PAlign.values) {
         await press(t, 'wed_align_${a.name}');
         expect(p.p.align, a);
@@ -221,7 +220,7 @@ void main() {
       expect(p.p.firstLine, greaterThan(200));
       final q = saved(s, p.text).p;
       expect([q.indStart, q.indEnd, q.firstLine], [p.p.indStart, p.p.indEnd, p.p.firstLine]);
-      await tab(t, 'التصميم');
+      await tab(t, 'عرض');
       await press(t, 'wed_ruler');
       expect(k('ruler_start'), findsNothing);
       await press(t, 'wed_ruler');

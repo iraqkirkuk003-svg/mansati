@@ -231,14 +231,17 @@ class ETable extends EBlock {
 
 /// مربع نص (شكل بإطار) فيه نص.
 class ETextBox extends EBlock {
-  ETextBox(this.para, {this.widthCm = 8, this.heightCm = 3, this.border = '000000', this.fill = 'FFFFFF', this.orig});
+  ETextBox(this.para, {this.widthCm = 8, this.heightCm = 3, this.border = '000000', this.fill = 'FFFFFF', this.orig, this.shape = 'rect'});
+
+  /// شكل المربع باسم وورد: rect، roundRect، ellipse، triangle، diamond، rightArrow، leftArrow، hexagon، star5…
+  final String shape;
   EPara para;
   double widthCm, heightCm;
   String border, fill;
   final XmlElement? orig;
 
   @override
-  ETextBox copy() => ETextBox(para.copy(), widthCm: widthCm, heightCm: heightCm, border: border, fill: fill, orig: orig)..dirty = dirty;
+  ETextBox copy() => ETextBox(para.copy(), widthCm: widthCm, heightCm: heightCm, border: border, fill: fill, orig: orig, shape: shape)..dirty = dirty;
 }
 
 /// صورة وحدها في فقرتها: جديدة (رسم باليد أو صورة)، أو من الملف ([orig]، تبقى كما هي حتى يُغيَّر حجمها أو مكانها).
@@ -557,7 +560,7 @@ class WordDoc {
         final cx = int.tryParse(ext?.getAttribute('cx') ?? '') ?? 2880000, cy = int.tryParse(ext?.getAttribute('cy') ?? '') ?? 1080000;
         final fills = elems(p, 'srgbClr').map((e) => e.getAttribute('val') ?? '').toList();
         return ETextBox(readPara(inner.first, bullets),
-            widthCm: cx / 360000, heightCm: cy / 360000, fill: fills.isNotEmpty ? fills.first : 'FFFFFF', border: fills.length > 1 ? fills[1] : '000000', orig: p);
+            widthCm: cx / 360000, heightCm: cy / 360000, fill: fills.isNotEmpty ? fills.first : 'FFFFFF', border: fills.length > 1 ? fills[1] : '000000', orig: p, shape: elems(p, 'prstGeom').firstOrNull?.getAttribute('prst') ?? 'rect');
       }
     }
     return readPara(p, bullets);
@@ -1031,7 +1034,7 @@ class WordDoc {
       if (!identical(s.wrap, wrapSrc)) {
         wrapSrc = s.wrap;
         wrapOut = XmlElement(XmlName.fromString(s.wrap!.name.qualified), [for (final a in s.wrap!.attributes) a.copy()]);
-        p.children.add(wrapOut);
+        p.children.add(wrapOut!);
       }
       wrapOut!.children.addAll(els);
     }
@@ -1283,9 +1286,9 @@ class WordDoc {
     final inner = paraEl(b.para..dirty = true).toXmlString();
     return parseEl('<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="$cx" cy="$cy"/>'
         '<wp:docPr id="$id" name="مربع نص $id"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
-        '<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        '<wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="${b.shape}"><a:avLst/></a:prstGeom>'
         '<a:solidFill><a:srgbClr val="${b.fill}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="${b.border}"/></a:solidFill></a:ln></wps:spPr>'
-        '<wps:txbx><w:txbxContent>$inner</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="t"><a:noAutofit/></wps:bodyPr></wps:wsp>'
+        '<wps:txbx><w:txbxContent>$inner</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="horz" wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${b.shape == 'rect' ? 't' : 'ctr'}"><a:noAutofit/></wps:bodyPr></wps:wsp>'
         '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');
   }
 
@@ -1435,6 +1438,122 @@ void applyTextChange(EPara p, String old, String now, {RStyle? typing}) {
   if (!inserted && ins.isNotEmpty) out.add(RSeg(ins.replaceAll(objChar, ''), st));
   p.segs = mergeSegs(out);
   p.dirty = true;
+}
+
+/// أجزاء الفقرة بين [a] و[b] بتنسيقها (نسخ مستقلة).
+List<RSeg> sliceSegs(EPara p, int a, int b) {
+  final out = <RSeg>[];
+  var pos = 0;
+  for (final s in p.segs) {
+    final x = math.max(a, pos), y = math.min(b, pos + s.text.length);
+    if (y > x) out.add(s.obj != null ? s.copy() : s.part(s.text.substring(x - pos, y - pos)));
+    pos += s.text.length;
+  }
+  return out;
+}
+
+/// عدد الكلمات والحروف (مع الفراغات وبلاها) والفقرات التي فيها نص.
+({int words, int chars, int solid, int paras}) countWords(List<EBlock> blocks) {
+  var w = 0, c = 0, s = 0, n = 0;
+  final space = RegExp(r'\s+');
+  void add(String raw) {
+    final t = raw.replaceAll(objChar, '');
+    if (t.trim().isEmpty) return;
+    n++;
+    w += space.allMatches(t.trim()).length + 1;
+    c += t.replaceAll(RegExp('[\u2028\t]'), '').length;
+    s += t.replaceAll(space, '').length;
+  }
+
+  for (final b in blocks) {
+    switch (b) {
+      case EPara():
+        add(b.text);
+      case ETextBox():
+        add(b.para.text);
+      case ETable():
+        tableParas(b).forEach((p) => add(p.text));
+      case EOpaque():
+        for (final p in elems(b.xml, 'p')) {
+          add(paraText(p));
+        }
+      case EImage():
+        break;
+    }
+  }
+  return (words: w, chars: c, solid: s, paras: n);
+}
+
+/// يحوّل نص الفقرة بين [a] و[b] حسب [how]، وكل حرف يبقى بتنسيقه: upper، lower، title، sentence، toggle، ar (أرقام عربية)،
+/// en، tashkeel (حذف التشكيل)، tatweel، spaces (حذف الفراغات الزائدة).
+void mapParaText(EPara p, int a, int b, String how) {
+  var pos = 0, start = true, blank = true;
+  for (final s in p.segs) {
+    final len = s.text.length, x = math.max(a, pos) - pos, y = math.min(b, pos + len) - pos;
+    pos += len;
+    if (s.obj != null) {
+      start = blank = false;
+      continue;
+    }
+    if (y <= x) {
+      if (s.text.isNotEmpty) blank = RegExp(r'\s$').hasMatch(s.text);
+      continue;
+    }
+    final sb = StringBuffer(s.text.substring(0, x));
+    for (final ch in s.text.substring(x, y).split('')) {
+      final u = ch.codeUnitAt(0), white = ch.trim().isEmpty;
+      final out = switch (how) {
+        'upper' => ch.toUpperCase(),
+        'lower' => ch.toLowerCase(),
+        'title' => blank ? ch.toUpperCase() : ch.toLowerCase(),
+        'sentence' => start && !white ? ch.toUpperCase() : ch.toLowerCase(),
+        'toggle' => ch == ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase(),
+        'ar' => u >= 0x30 && u <= 0x39 ? String.fromCharCode(u - 0x30 + 0x660) : ch,
+        'en' => u >= 0x660 && u <= 0x669 ? String.fromCharCode(u - 0x660 + 0x30) : (u >= 0x6F0 && u <= 0x6F9 ? String.fromCharCode(u - 0x6F0 + 0x30) : ch),
+        'tashkeel' => (u >= 0x64B && u <= 0x65F) || u == 0x670 ? '' : ch,
+        'tatweel' => u == 0x640 ? '' : ch,
+        'spaces' => white && blank && ch == ' ' ? '' : ch,
+        _ => ch,
+      };
+      sb.write(out);
+      if (!white) start = false;
+      if (const {'.', '!', '?', '؟', '\u2028'}.contains(ch)) start = true;
+      blank = white || (how == 'title' && const {'-', '(', '"', '/'}.contains(ch));
+    }
+    sb.write(s.text.substring(y));
+    s.text = '$sb';
+  }
+  p
+    ..segs = mergeSegs(p.segs)
+    ..dirty = true;
+}
+
+/// ترتيب بشري: الأرقام بقيمتها والنص أبجدياً، والأرقام قبل النص.
+int compareCells(String a, String b) {
+  double? n(String s) => double.tryParse(String.fromCharCodes(s.trim().runes.map((c) => c >= 0x660 && c <= 0x669 ? c - 0x660 + 0x30 : c)).replaceAll(RegExp(r'[,٬]'), ''));
+  final x = n(a), y = n(b);
+  if (x != null && y != null) return x.compareTo(y);
+  if (x != null || y != null) return x != null ? -1 : 1;
+  String key(String s) => s.trim().toLowerCase().replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي').replaceAll('ة', 'ه').replaceAll(RegExp('[\u064B-\u065F\u0640]'), '');
+  return key(a).compareTo(key(b));
+}
+
+/// فرز يحفظ ترتيب المتساوي.
+void stableSort<T>(List<T> l, int Function(T a, T b) f) {
+  final x = [for (final (i, e) in l.indexed) (i, e)]..sort((a, b) => switch (f(a.$2, b.$2)) { 0 => a.$1 - b.$1, final v => v });
+  l.setAll(0, [for (final e in x) e.$2]);
+}
+
+/// عنوان رابط صالح من كتابة المستخدم (موقع بلا https، بريد، رقم هاتف)، أو null.
+String? linkTarget(String s) {
+  final t = s.trim();
+  if (t.isEmpty || t.contains(RegExp(r'\s'))) return null;
+  if (RegExp(r'^[^@\s/]+@[^@\s/]+\.[^@\s/]+$').hasMatch(t)) return 'mailto:$t';
+  if (RegExp(r'^\+?\d[\d\-]{6,}$').hasMatch(t)) return 'tel:$t';
+  final u = Uri.tryParse(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*:').hasMatch(t) ? t : 'https://$t');
+  if (u == null) return null;
+  if (u.scheme == 'http' || u.scheme == 'https') return u.host.contains('.') || u.host == 'localhost' ? u.toString() : null;
+  return const {'mailto', 'tel', 'ftp'}.contains(u.scheme) ? t : null;
 }
 
 /// يقسم الفقرة عند [offset] لفقرتين (Enter). الثانية بنفس تنسيق الفقرة.
@@ -1588,6 +1707,91 @@ void tableDeleteCol(ETable t, int g) {
     final now = t.widths.fold(0, (a, b) => a + b);
     if (now > 0) t.widths = [for (final w in t.widths) (w * total / now).round()];
   }
+  _structural(t);
+}
+
+/// سبب منع دمج الخلية مع التالية (أو التي تحتها)، أو null إذا يمكن.
+String? mergeProblem(ETable t, int r, int c, {required bool down}) {
+  final cell = t.rows[r][c];
+  if (!down) {
+    if (c + 1 >= t.rows[r].length) return 'لا توجد خلية بعدها في الصف';
+    return cell.vMerge != null || t.rows[r][c + 1].vMerge != null ? 'الخلية مدمجة عمودياً. ألغِ دمجها أولاً بـ«تقسيم الخلية»' : null;
+  }
+  if (cell.vMerge == 'continue') return 'ضع المؤشر في الخلية الأصلية';
+  final last = _mergeEnd(t, r, c), g = gridStart(t.rows[r], c);
+  if (last + 1 >= t.rows.length) return 'لا يوجد صف تحتها';
+  final n = cellAtGrid(t.rows[last + 1], g);
+  return n == null || n.$2 != g || t.rows[last + 1][n.$1].span != cell.span ? 'الخلية التي تحتها بعرض مختلف' : null;
+}
+
+int _mergeEnd(ETable t, int r, int c) {
+  final g = gridStart(t.rows[r], c);
+  var e = r;
+  while (e + 1 < t.rows.length) {
+    final n = cellAtGrid(t.rows[e + 1], g);
+    if (n == null || t.rows[e + 1][n.$1].vMerge != 'continue') break;
+    e++;
+  }
+  return e;
+}
+
+/// يدمج الخلية مع التالية أو التي تحتها، ونصهما معاً.
+void tableMerge(ETable t, int r, int c, {required bool down}) {
+  final cell = t.rows[r][c];
+  void take(ECell o) {
+    final extra = [for (final p in o.paras) if (p.text.trim().isNotEmpty) p.copy()];
+    if (extra.isEmpty) return;
+    cell.paras = [if (cell.paras.any((p) => p.text.trim().isNotEmpty)) ...cell.paras, ...extra];
+  }
+
+  if (!down) {
+    final o = t.rows[r].removeAt(c + 1);
+    take(o);
+    cell.span += o.span;
+  } else {
+    final last = _mergeEnd(t, r, c), g = gridStart(t.rows[r], c), row = t.rows[last + 1], n = row[cellAtGrid(row, g)!.$1];
+    // التي تحتها قد تكون بداية دمج: تكملاتها تصير تكملة لهذه
+    take(n);
+    n
+      ..paras = [EPara.empty(p: n.paras.first.p)]
+      ..vMerge = 'continue';
+    cell.vMerge = 'restart';
+  }
+  _structural(t);
+}
+
+/// يلغي دمج الخلية أفقياً وعمودياً، ونصها يبقى في الأولى.
+void tableUnmerge(ETable t, int r, int c) {
+  final cell = t.rows[r][c];
+  if (cell.vMerge != null) {
+    var top = r;
+    final g = gridStart(t.rows[r], c);
+    while (top > 0 && t.rows[top][cellAtGrid(t.rows[top], g)!.$1].vMerge == 'continue') {
+      top--;
+    }
+    final last = _mergeEnd(t, top, cellAtGrid(t.rows[top], g)!.$1);
+    for (var i = top; i <= last; i++) {
+      t.rows[i][cellAtGrid(t.rows[i], g)!.$1].vMerge = null;
+    }
+  } else if (cell.span > 1) {
+    final n = cell.span;
+    cell.span = 1;
+    t.rows[r].insertAll(c + 1, [for (var i = 1; i < n; i++) _cellLike(cell)]);
+  }
+  _structural(t);
+}
+
+/// يقسم خلية عادية إلى [n] أعمدة: عمود الشبكة ينقسم، وخلايا الصفوف الأخرى تبقى بعرضها.
+void tableSplit(ETable t, int r, int c, int n) {
+  final g = gridStart(t.rows[r], c), had = t.widths.length == t.cols && t.widths.isNotEmpty;
+  for (var i = 0; i < t.rows.length; i++) {
+    if (i == r) continue;
+    final at = cellAtGrid(t.rows[i], g);
+    if (at != null) t.rows[i][at.$1].span += n - 1;
+  }
+  final cell = t.rows[r][c];
+  t.rows[r].insertAll(c + 1, [for (var i = 1; i < n; i++) _cellLike(cell)]);
+  if (had) t.widths.replaceRange(g, g + 1, [for (var i = 0; i < n; i++) t.widths[g] ~/ n]);
   _structural(t);
 }
 
