@@ -81,14 +81,19 @@ void main() {
       expect(t.takeException(), isNull);
       await _shot(t, 'word_${tag}_home');
       for (final (name, tab) in const [('file', 'ملف'), ('insert', 'إدراج'), ('design', 'تصميم'), ('layout', 'تخطيط'), ('refs', 'مراجع'), ('mail', 'مراسلات'), ('review', 'مراجعة'), ('view', 'عرض')]) {
-        await t.tap(find.text(tab));
+        final f = find.descendant(of: find.byType(TabBar), matching: find.text(tab));
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
         await t.pumpAndSettle();
         await _shot(t, 'word_${tag}_$name');
       }
       final ti = s.blocks.indexWhere((x) => x is ETable);
       await t.tap(find.byKey(Key('cell_${ti}_4')));
       await t.pumpAndSettle();
-      await t.tap(find.text('الجدول'));
+      await t.ensureVisible(find.descendant(of: find.byType(TabBar), matching: find.text('الجدول')));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text('الجدول')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('tbl_row_below')), findsOneWidget);
       await t.tap(find.byKey(const Key('wed_search')));

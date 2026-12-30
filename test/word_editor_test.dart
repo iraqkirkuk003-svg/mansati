@@ -49,9 +49,9 @@ void main() {
     save('unchanged', b, {'paras': docxParaTexts(src).where((t) => t.trim().isNotEmpty).toList(), 'tables': 1, 'images': 1});
     expect(docxParaTexts(b), docxParaTexts(src));
     expect(DocxPkg(b).parts.keys.where((k) => k.startsWith('word/media/')).length, 1);
-    // الصورة داخل الفقرة تبقى كائناً محفوظاً
-    final withImg = d.blocks.whereType<EPara>().firstWhere((p) => p.segs.any((s) => s.obj != null));
-    expect(withImg.text, objChar);
+    // الصورة وحدها في فقرتها: عنصر صورة يُغيَّر حجمه، ويبقى كما في الملف بلا تعديل
+    final im = d.blocks.whereType<EImage>().single;
+    expect((im.orig != null, im.dirty), (true, false));
   });
 
   test('تنسيق جزء من الفقرة: عريض ولون وتظليل وخط وحجم، والباقي كما هو', () {

@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, HardwareKeyboard, KeyEvent, KeyUpEvent, LogicalKeyboardKey;
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+import 'package:xml/xml.dart';
 
 import '../../core/archive/archive_text.dart' show showNumber, westernDigits;
 import '../../core/ar_text.dart';
@@ -982,6 +983,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     }
   }
 
+  /// الانتقال إلى الكتلة [i] (من جزء التنقل والقوائم).
+  void jumpTo(int i) => _goBlock(i);
+
   void replaceOne() {
     if (_hit < 0 || _hit >= _hits.length) return;
     final (bi, sub, a, b) = _hits[_hit];
@@ -1376,13 +1380,14 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     }
     final rtl = p.p.rtl ?? doc!.paraLook(p.p.styleId).p.rtl ?? (p.text.isEmpty ? doc!.rtlDefault : isRtlText(p.text));
     final dir = rtl ? TextDirection.rtl : TextDirection.ltr;
+    final pl = doc!.paraLook(p.p.styleId).p;
     final align = switch (p.p.align ?? pl.align) {
       PAlign.center => TextAlign.center,
       PAlign.end => TextAlign.end,
       PAlign.justify => TextAlign.justify,
       _ => TextAlign.start,
     };
-    final look = doc!.styleLook(p.p.styleId), pl = doc!.paraLook(p.p.styleId).p;
+    final look = doc!.styleLook(p.p.styleId);
     final scale = ptScale * zoom;
     final base = TextStyle(fontSize: (look.size ?? 12) * scale, color: Colors.black, height: (p.p.line ?? pl.line ?? 1.0).clamp(0.8, 5) * 1.25, fontWeight: FontWeight.w400, fontFamily: look.font, fontFamilyFallback: docFontFallback);
     final Widget text;

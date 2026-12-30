@@ -58,7 +58,7 @@ extension _Tabs on WordEditorScreenState {
           key: const Key('wed_case'),
           tip: 'تغيير الحروف والأرقام',
           text: '',
-          icon: Icons.match_case_rounded,
+          icon: Icons.text_fields_rounded,
           onPick: changeText,
           items: const [('upper', Text('UPPERCASE')), ('lower', Text('lowercase')), ('title', Text('Capitalize Each Word')), ('sentence', Text('Sentence case')), ('toggle', Text('tOGGLE cASE')), ('ar', Text('الأرقام: ١٢٣')), ('en', Text('الأرقام: 123')), ('tashkeel', Text('حذف التشكيل')), ('tatweel', Text('حذف التطويل (ـ)')), ('spaces', Text('حذف الفراغات الزائدة'))],
         ),

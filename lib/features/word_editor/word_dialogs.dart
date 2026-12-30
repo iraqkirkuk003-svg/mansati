@@ -214,11 +214,10 @@ extension _Commands on WordEditorScreenState {
   Future<void> copySel({bool cut = false}) async {
     if (_multi case final m?) {
       final part = [for (var i = m.$1; i <= m.$2 && i < blocks.length; i++) blocks[i].copy()];
-      _WordClip
-        ..blocks = part
-        ..from = _session
-        ..inline = false
-        ..text = [
+      _WordClip.blocks = part;
+      _WordClip.from = _session;
+      _WordClip.inline = false;
+      _WordClip.text = [
           for (final b in part)
             switch (b) {
               EPara() => b.text.replaceAll(objChar, '').replaceAll('\u2028', '\n'),
@@ -240,11 +239,10 @@ extension _Commands on WordEditorScreenState {
     final (a, b) = c.range;
     if (a == b) return;
     final part = EPara(sliceSegs(p, a, b), p.p);
-    _WordClip
-      ..blocks = [part]
-      ..from = _session
-      ..inline = true
-      ..text = part.text.replaceAll(objChar, '').replaceAll('\u2028', '\n');
+    _WordClip.blocks = [part];
+    _WordClip.from = _session;
+    _WordClip.inline = true;
+    _WordClip.text = part.text.replaceAll(objChar, '').replaceAll('\u2028', '\n');
     await Clipboard.setData(ClipboardData(text: _WordClip.text));
     if (cut && mounted) replaceSelection('');
   }
@@ -283,7 +281,7 @@ extension _Commands on WordEditorScreenState {
         ..segs = mergeSegs([...sliceSegs(p, 0, a), ...add, ...sliceSegs(p, b, p.text.length)])
         ..dirty = true;
       _markContainer(_pos);
-      final at = a + add.fold(0, (x, s) => x + s.text.length);
+      final at = a + add.fold<int>(0, (x, s) => x + s.text.length);
       c.sync(sel: TextSelection.collapsed(offset: at + 1));
       setState(() {});
       return;
@@ -395,7 +393,10 @@ extension _Commands on WordEditorScreenState {
       final q = all[k].paras.first;
       return _focusPara(q, 0, end: q.text.length);
     }
-    if (p.p.list != PList.none && c.range.$1 == c.range.$2 && (back || c.range.$1 == 0)) return listCommand(back ? 'up' : 'down');
+    if (p.p.list != PList.none && c.range.$1 == c.range.$2 && (back || c.range.$1 == 0)) {
+      listCommand(back ? 'up' : 'down');
+      return;
+    }
     if (back) return paraStyle((x) => x.copyWith(indStart: (x.indStart - 567).clamp(0, 20000)));
     replaceSelection('\t');
   }
@@ -588,7 +589,7 @@ extension _Commands on WordEditorScreenState {
       ..segs = mergeSegs([...sliceSegs(p, 0, a), ...segs, ...sliceSegs(p, b, p.text.length)])
       ..dirty = true;
     _markContainer(_pos);
-    final at = a + segs.fold(0, (x, s) => x + s.text.length);
+    final at = a + segs.fold<int>(0, (x, s) => x + s.text.length);
     c.sync(sel: TextSelection.collapsed(offset: at + 1));
     setState(() {});
     node(p).requestFocus();
@@ -671,7 +672,7 @@ extension _Commands on WordEditorScreenState {
       ..segs = mergeSegs([...sliceSegs(p, 0, x), ...mid, ...sliceSegs(p, y, p.text.length)])
       ..dirty = true;
     _markContainer(_pos);
-    c.sync(sel: TextSelection.collapsed(offset: x + mid.fold(0, (a, s) => a + s.text.length) + 1));
+    c.sync(sel: TextSelection.collapsed(offset: x + mid.fold<int>(0, (a, s) => a + s.text.length) + 1));
     setState(() {});
   }
 

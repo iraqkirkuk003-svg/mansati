@@ -274,8 +274,10 @@ List<XmlElement> _watermarkRuns(DocxPkg pkg) => [
 
 String? watermarkText(DocxPkg pkg) {
   for (final k in pkg.parts.keys.where((k) => RegExp(r'^word/header\d*\.xml$').hasMatch(k))) {
-    final t = elems(pkg.xml(k)!, 'textpath').firstOrNull?.getAttribute('string');
-    if (t != null) return t;
+    for (final e in elems(pkg.xml(k)!, 'textpath')) {
+      // تعريف الشكل (shapetype) فيه textpath بلا نص
+      if (e.getAttribute('string') case final t?) return t;
+    }
   }
   return null;
 }

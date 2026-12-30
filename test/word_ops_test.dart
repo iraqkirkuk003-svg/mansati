@@ -38,7 +38,7 @@ void main() {
     }, 'page');
     for (final s in elems(p.body, 'sectPr')) {
       final x = PageSetup.of(s);
-      expect((x.top, x.left, x.columns, x.gap, x.line, x.vAlign), (closeTo(3, 0.01), closeTo(1.5, 0.01), 2, closeTo(1, 0.01), true, 'center'));
+      expect([x.top, x.left, x.columns, x.gap, x.line, x.vAlign], [closeTo(3, 0.01), closeTo(1.5, 0.01), 2, closeTo(1, 0.01), true, 'center']);
     }
     expect(() => const PageSetup(left: 12, right: 12).write(allSections(DocxPkg(look)).first), throwsFormatException);
     final src = simple(['أولى', 'ثانية', 'ثالثة', 'رابعة']);
@@ -82,7 +82,7 @@ void main() {
   test('السمة والأنماط: خط ولون وتباعد، نمط جديد، وتحديث نمط', () {
     var p = op(look, (p) => setDocTheme(p, font: 'Tahoma', headingColor: '375623', size: 13, line: 1.3, after: 6), 'theme');
     var d = WordDoc.parse(p.save());
-    expect((d.styleLook(null).font, d.styleLook(null).size, d.styleLook('Heading1').color, d.paraLook(null).p.line, d.paraLook(null).p.after), ('Tahoma', 13.0, '375623', closeTo(1.3, 0.01), 6.0));
+    expect([d.styleLook(null).font, d.styleLook(null).size, d.styleLook('Heading1').color, d.paraLook(null).p.line, d.paraLook(null).p.after], ['Tahoma', 13.0, '375623', closeTo(1.3, 0.01), 6.0]);
     String id = '';
     p = op(look, (p) => id = newStyle(p, 'عنوان خاص', const RStyle(bold: true, size: 17, color: 'C00000'), const PStyle(align: PAlign.center, before: 4)));
     d = WordDoc.parse(p.save());
@@ -146,7 +146,7 @@ void main() {
     final yes = op(p.save(), (p) => settleRevisions(p, accept: true)), no = op(p.save(), (p) => settleRevisions(p, accept: false));
     expect(texts(yes).where((t) => t.isNotEmpty), after);
     expect(texts(no).where((t) => t.isNotEmpty), before);
-    expect((revisionsOf(yes), revisionsOf(no)), (isEmpty, isEmpty));
+    expect([...revisionsOf(yes), ...revisionsOf(no)], isEmpty);
     final t = op(a, (p) => setTracking(p, true));
     expect((isTracking(t), isTracking(op(t.save(), (p) => setTracking(p, false)))), (true, false));
   });
