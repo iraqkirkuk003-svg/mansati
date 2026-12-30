@@ -270,7 +270,10 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
         }
       }
     }
-    (ar, ac, br, bc) = x.sel;
+    ar = x.sel.$1;
+    ac = x.sel.$2;
+    br = x.sel.$3;
+    bc = x.sel.$4;
     _after();
   }
 

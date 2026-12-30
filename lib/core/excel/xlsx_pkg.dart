@@ -291,7 +291,7 @@ class XSheet {
             final k = int.tryParse(v ?? '');
             final ok = k != null && k < pkg.sharedStrings.length;
             final rx = ok ? pkg.sharedRich[k] : null;
-            cell = XCell(XKind.str, ok ? pkg.sharedStrings[k] : '', style: s, rich: rx == null ? null : (rx, pkg.sharedStrings[k]));
+            cell = XCell(XKind.str, ok ? pkg.sharedStrings[k] : '', style: s, rich: rx == null ? null : (rx, pkg.sharedStrings[k!]));
           case 'inlineStr':
             final txt = c.descendants.whereType<XmlElement>().where((e) => e.localName == 't' && !e.ancestors.whereType<XmlElement>().any((a) => a.localName == 'rPh')).map((e) => e.innerText).join();
             final rx = _richXml(c.childElements.where((e) => e.localName == 'is').firstOrNull);
