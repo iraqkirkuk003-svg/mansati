@@ -9,7 +9,6 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/normalize.dart';
 import '../../core/tables/table_source.dart';
-import '../../core/tables/table_writer.dart';
 import '../checker/checker_screen.dart' show applyInBackground;
 import '../common/output.dart';
 import '../common/hint.dart';

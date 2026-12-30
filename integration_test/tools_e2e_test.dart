@@ -13,7 +13,6 @@ import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/convert/pdf_tools.dart' show pdfToText;
 import 'package:nexa/core/excel/excel_build.dart' as xb;
 import 'package:nexa/core/excel/xlsx_pkg.dart' as xp;
-import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/file_store.dart';
 import 'package:nexa/core/image/image_tools.dart';
 import 'package:nexa/core/media/media_commands.dart';

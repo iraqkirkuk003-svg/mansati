@@ -168,10 +168,15 @@ void main() {
     var ok = 0, busy = 0;
     await Future.wait([
       for (var i = 0; i < 60; i++)
-        sendFile(addr, rx.pin, 'f$i.bin', data).then((_) => ok++, onError: (Object e) {
-          expect('$e', contains('يستقبل ملفات كثيرة'));
-          busy++;
-        }),
+        () async {
+          try {
+            await sendFile(addr, rx.pin, 'f$i.bin', data);
+            ok++;
+          } catch (e) {
+            expect('$e', contains('يستقبل ملفات كثيرة'));
+            busy++;
+          }
+        }(),
     ]);
     expect(ok + busy, 60);
     expect(got.length, ok);

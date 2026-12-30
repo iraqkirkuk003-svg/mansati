@@ -113,7 +113,7 @@ Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> s
                   icon: const Icon(Icons.undo_rounded),
                   label: const Text('تراجع عن هذه العملية'),
                   onPressed: () async {
-                    if (await undoEntry(ctx, entry!) && ctx.mounted) Navigator.pop(ctx);
+                    if (await undoEntry(ctx, entry) && ctx.mounted) Navigator.pop(ctx);
                   },
                 ),
               ),
