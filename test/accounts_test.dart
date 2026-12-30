@@ -16,6 +16,7 @@ import 'fake_license.dart' show MapStore;
 class FakeAccounts implements AccountBackend {
   final users = <String, (String, String)>{}; // email ← (uid, password)
   final resets = <String>[];
+  final names = <String, String>{}; // uid ← الاسم المحفوظ على النت
   bool offline = false;
   var _n = 0;
 
@@ -37,7 +38,29 @@ class FakeAccounts implements AccountBackend {
     _net();
     final u = users[email];
     if (u == null || u.$2 != password) throw DeniedError('البريد الإلكتروني أو كلمة المرور خاطئة');
-    return AuthSession('t', 'r${u.$1}', u.$1);
+    return AuthSession('t${u.$1}', 'r${u.$1}', u.$1, name: names[u.$1] ?? '');
+  }
+
+  @override
+  Future<AuthSession> refresh(String refreshToken) async {
+    _net();
+    final uid = refreshToken.substring(1);
+    return AuthSession('t$uid', refreshToken, uid);
+  }
+
+  @override
+  Future<AuthSession> changePassword(String idToken, String newPassword) async {
+    _net();
+    final uid = idToken.substring(1);
+    final e = users.entries.firstWhere((x) => x.value.$1 == uid).key;
+    users[e] = (uid, newPassword);
+    return AuthSession('t$uid', 'r$uid', uid);
+  }
+
+  @override
+  Future<void> setDisplayName(String idToken, String name) async {
+    _net();
+    names[idToken.substring(1)] = name;
   }
 
   @override
@@ -99,6 +122,34 @@ void main() {
     // بدون نت: رسالة واضحة
     be.offline = true;
     await expectLater(acc.signIn('a@x.com', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('الإنترنت'))));
+  });
+
+  test('تغيير كلمة السر، والاسم يرجع مع الدخول من جهاز آخر', () async {
+    final be = FakeAccounts();
+    final acc = Accounts(be, MapStore());
+    final a = await acc.register('a@x.com', '12345678', name: 'عباس');
+    Matcher says(String m) => throwsA(isA<AccountError>().having((e) => e.message, 'm', contains(m)));
+    await expectLater(acc.changePassword(a.uid, '', 'newpass99', 'newpass99'), says('الحالية'));
+    await expectLater(acc.changePassword(a.uid, '12345678', 'short', 'short'), says('8'));
+    await expectLater(acc.changePassword(a.uid, '12345678', 'newpass99', 'newpass98'), says('غير متطابقتين'));
+    await expectLater(acc.changePassword(a.uid, '12345678', '12345678', '12345678'), says('نفسها'));
+    await expectLater(acc.changePassword(a.uid, 'wrongpass', 'newpass99', 'newpass99'), says('الحالية غير صحيحة'));
+    expect(be.users['a@x.com']!.$2, '12345678', reason: 'المحاولات الخاطئة لا تغيّر شيئاً');
+    await acc.changePassword(a.uid, '12345678', 'newpass99', 'newpass99');
+    expect(acc.active?.uid, a.uid, reason: 'يبقى داخلاً بعد التغيير');
+    // جهاز آخر: الكلمة القديمة لا تعمل، والجديدة تعمل، والاسم يرجع
+    final other = Accounts(be, MapStore());
+    await expectLater(other.signIn('a@x.com', '12345678'), says('خاطئة'));
+    expect((await other.signIn('a@x.com', 'newpass99')).name, 'عباس');
+    await other.rename(a.uid, 'عباس محمد');
+    expect(be.names[a.uid], 'عباس محمد');
+    // حساب Google: كلمة السر من Google، وبدون نت رسالة واضحة، والاسم يتغير على الجهاز
+    final g = await acc.signInGoogle('google:b@gmail.com');
+    await expectLater(acc.changePassword(g.uid, 'x', 'newpass99', 'newpass99'), says('Google'));
+    be.offline = true;
+    await expectLater(acc.changePassword(a.uid, 'newpass99', 'another99', 'another99'), says('الإنترنت'));
+    await acc.rename(a.uid, 'بدون نت');
+    expect(acc.all.firstWhere((x) => x.uid == a.uid).name, 'بدون نت');
   });
 
   test('كل حساب أرشيفه: يتعلّم باسمه، أرشيف حساب ثاني ما ينفتح ولا يندمج، والقديم ينتقل لأول حساب', () async {

@@ -6,6 +6,8 @@ import '../features/common/ui.dart' show wideLayoutWidth;
 import '../app_state.dart';
 import '../glass.dart';
 import '../features/archive/archive_screen.dart';
+import '../features/account/avatar_ui.dart';
+import '../features/account/profile_screen.dart';
 import '../features/ai/ai_screen.dart';
 import '../features/backup/backup_screen.dart';
 import '../features/batch/batch_screen.dart';
@@ -104,7 +106,19 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
-          const SizedBox(width: 4),
+          if (state.accounts != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: IconButton(
+                key: const Key('home_profile'),
+                tooltip: 'الملف الشخصي',
+                padding: const EdgeInsets.all(4),
+                icon: AccountAvatar(account: state.accounts!.active, radius: 17),
+                onPressed: () => openProfile(context),
+              ),
+            )
+          else
+            const SizedBox(width: 4),
         ],
       ),
       body: _sheets(context),
@@ -260,18 +274,12 @@ class _SideBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                  key: const Key('home_profile'),
+                  onTap: () => openProfile(context),
                   child: Padding(
                     padding: const EdgeInsets.all(10),
                     child: Row(children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor: acc == null ? cs.surfaceContainerHighest : cs.primary,
-                        child: acc == null
-                            ? Icon(Icons.person_outline_rounded, color: cs.onSurfaceVariant)
-                            : Text(acc.label.trim().isEmpty ? '?' : acc.label.trim().characters.first.toUpperCase(),
-                                style: TextStyle(color: cs.onPrimary, fontWeight: FontWeight.w700)),
-                      ),
+                      AccountAvatar(account: acc, radius: 18),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

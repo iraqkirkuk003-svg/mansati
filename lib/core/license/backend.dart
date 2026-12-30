@@ -6,8 +6,11 @@ import 'package:http/http.dart' as http;
 
 /// جلسة دخول (Firebase Auth).
 class AuthSession {
-  AuthSession(this.idToken, this.refreshToken, this.uid);
+  AuthSession(this.idToken, this.refreshToken, this.uid, {this.name = ''});
   final String idToken, refreshToken, uid;
+
+  /// الاسم المحفوظ مع الحساب على النت (يرجع مع الدخول من أي جهاز).
+  final String name;
 }
 
 /// ما يوصل للنت (أو السيرفر ما يرد): الجهاز يكمل بدون نت لمدة محددة.
@@ -56,6 +59,14 @@ abstract class AccountBackend {
 
   /// الدخول بحساب Google (هوية الحساب من Google). يرجع الجلسة والإيميل.
   Future<(AuthSession, String)> signInGoogle(String idToken);
+
+  Future<AuthSession> refresh(String refreshToken);
+
+  /// يغيّر كلمة السر لحساب داخل ([idToken] من دخول جديد بالكلمة الحالية)، ويرجع جلسة جديدة.
+  Future<AuthSession> changePassword(String idToken, String newPassword);
+
+  /// الاسم الظاهر للحساب، حتى يرجع مع الدخول من جهاز آخر.
+  Future<void> setDisplayName(String idToken, String name);
 }
 
 /// Firebase (Auth + Firestore) عن طريق REST: نفس الكود للأندرويد والويندوز، بدون مكتبات Firebase.
@@ -112,7 +123,8 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   }
 
   AuthSession _session(Map<String, dynamic> j) => AuthSession(
-      '${j['idToken'] ?? j['id_token']}', '${j['refreshToken'] ?? j['refresh_token']}', '${j['localId'] ?? j['user_id']}');
+      '${j['idToken'] ?? j['id_token']}', '${j['refreshToken'] ?? j['refresh_token']}', '${j['localId'] ?? j['user_id']}',
+      name: '${j['displayName'] ?? ''}');
 
   @override
   Future<AuthSession> signUpAnon() async => _session(_json(await _send(() => _http.post(
@@ -142,6 +154,17 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   Future<void> sendPasswordReset(String email) async {
     _json(await _send(() => _http.post(Uri.parse('$authBase/v1/accounts:sendOobCode?key=$apiKey'),
         headers: {'content-type': 'application/json'}, body: jsonEncode({'requestType': 'PASSWORD_RESET', 'email': email.trim()}))));
+  }
+
+  Future<Map<String, dynamic>> _update(Map<String, Object?> body) async => _json(await _send(() =>
+      _http.post(Uri.parse('$authBase/v1/accounts:update?key=$apiKey'), headers: {'content-type': 'application/json'}, body: jsonEncode({...body, 'returnSecureToken': true}))));
+
+  @override
+  Future<AuthSession> changePassword(String idToken, String newPassword) async => _session(await _update({'idToken': idToken, 'password': newPassword}));
+
+  @override
+  Future<void> setDisplayName(String idToken, String name) async {
+    await _update(name.isEmpty ? {'idToken': idToken, 'deleteAttribute': ['DISPLAY_NAME']} : {'idToken': idToken, 'displayName': name});
   }
 
   @override

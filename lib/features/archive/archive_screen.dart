@@ -14,6 +14,7 @@ import '../../core/archive/folder_refs.dart';
 import '../../app_state.dart';
 import '../../core/errors.dart';
 import '../account/account_screen.dart';
+import '../account/profile_screen.dart';
 import '../../glass.dart';
 import '../common/recent_files.dart';
 import '../common/output.dart';
@@ -801,7 +802,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       tooltip: a == null ? 'الحساب' : 'الحساب: ${a.label}',
       icon: const Icon(Icons.account_circle_rounded),
       onPressed: () async {
-        final changed = await showAccountsSheet(context);
+        final changed = await openProfile(context);
         if (changed && mounted) _reopen();
       },
     );

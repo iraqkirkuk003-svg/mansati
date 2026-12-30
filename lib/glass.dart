@@ -40,7 +40,7 @@ List<Color> glassColors({required bool dark, bool warm = false, bool gold = fals
 double _mix(double a, double b, double t) => a + (b - a) * t;
 
 /// شفافية البطاقات واللوحات عند الدرجة [t].
-double glassAlpha(double t, {required bool dark}) => dark ? _mix(0.86, 0.20, t) : _mix(0.92, 0.30, t);
+double glassAlpha(double t, {required bool dark}) => dark ? _mix(0.97, 0.08, t) : _mix(0.97, 0.18, t);
 
 /// لون البطاقة الزجاجية: يفتح قليلاً في الداكن كلما زادت الشفافية حتى تبقى حدودها مفهومة.
 Color glassCard(Color base, double t, {required bool dark}) => Color.lerp(base, Colors.white, dark ? 0.10 * t : 0.6)!.withValues(alpha: glassAlpha(t, dark: dark));
@@ -57,7 +57,7 @@ ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
   final t = level.clamp(0.0, 1.0);
   final cs = base.colorScheme;
   final dark = cs.brightness == Brightness.dark;
-  final edge = BorderSide(color: dark ? Colors.white.withValues(alpha: _mix(0.08, 0.20, t)) : Colors.white.withValues(alpha: _mix(0.7, 0.95, t)));
+  final edge = BorderSide(color: dark ? Colors.white.withValues(alpha: _mix(0.08, 0.26, t)) : Colors.white.withValues(alpha: _mix(0.7, 0.95, t)));
   final popup = _mix(1, dark ? 0.90 : 0.92, t);
   final bar = base.appBarTheme.backgroundColor;
   return base.copyWith(

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../app_state.dart';
 import '../../core/account/accounts.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
@@ -8,17 +7,20 @@ import '../../core/errors.dart';
 /// دخول حساب نيكسا: إيميل وكلمة سر (أو حساب جديد)، أو حساب Google، و«نسيت كلمة السر» بالإيميل.
 /// كل حساب أرشيفه ودرايفه الخاص. [onDone] بعد الدخول.
 class AccountForm extends StatefulWidget {
-  const AccountForm({super.key, required this.accounts, required this.onDone, this.title = 'حسابك في نيكسا'});
+  const AccountForm({super.key, required this.accounts, required this.onDone, this.title = 'حسابك في نيكسا', this.register = false});
   final Accounts accounts;
   final VoidCallback onDone;
   final String title;
+
+  /// يبدأ على «حساب جديد».
+  final bool register;
 
   @override
   State<AccountForm> createState() => _AccountFormState();
 }
 
 class _AccountFormState extends State<AccountForm> {
-  bool _register = false;
+  late bool _register = widget.register;
   bool _busy = false;
   bool _show = false;
   String? _err;
@@ -172,90 +174,4 @@ class _AccountFormState extends State<AccountForm> {
       ),
     );
   }
-}
-
-/// حسابات الجهاز: الشغّال، التبديل للثاني، إضافة حساب (لحد ٢)، وتسجيل الخروج. يرجع true إذا تغيّر الحساب.
-Future<bool> showAccountsSheet(BuildContext context) async {
-  final st = AppScope.maybeRead(context);
-  final acc = st?.accounts;
-  if (st == null || acc == null) return false;
-  final before = acc.active?.uid;
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setS) {
-        final list = acc.all, cur = acc.active;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Padding(padding: EdgeInsets.all(8), child: Text('الحسابات في هذا الجهاز (لكل حساب أرشيفه ومساحة Drive الخاصة به)', textAlign: TextAlign.center)),
-              for (final a in list)
-                ListTile(
-                  key: Key('acc_item_${a.uid}'),
-                  leading: Icon(a.provider == 'google' ? Icons.g_mobiledata_rounded : Icons.person_rounded),
-                  title: Text(a.label),
-                  subtitle: Text(a.email, textDirection: TextDirection.ltr),
-                  trailing: a.uid == cur?.uid ? const Icon(Icons.check_circle_rounded) : const Text('تبديل'),
-                  onTap: a.uid == cur?.uid
-                      ? null
-                      : () async {
-                          await acc.switchTo(a.uid);
-                          st.applyAccount();
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        },
-                ),
-              if (list.length < Accounts.maxAccounts)
-                OutlinedButton.icon(
-                  key: const Key('acc_add'),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('إضافة حساب آخر'),
-                  onPressed: () async {
-                    final ok = await Navigator.push<bool>(
-                      ctx,
-                      MaterialPageRoute(
-                        builder: (pctx) => Scaffold(
-                          appBar: AppBar(title: const Text('إضافة حساب')),
-                          body: AccountForm(accounts: acc, title: 'حساب آخر في هذا الجهاز', onDone: () => Navigator.pop(pctx, true)),
-                        ),
-                      ),
-                    );
-                    if (ok == true) {
-                      st.applyAccount();
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    }
-                  },
-                ),
-              if (cur != null)
-                TextButton.icon(
-                  key: const Key('acc_logout'),
-                  icon: const Icon(Icons.logout_rounded),
-                  label: Text('تسجيل خروج ${cur.label}'),
-                  onPressed: () async {
-                    final ok = await showDialog<bool>(
-                      context: ctx,
-                      builder: (d) => AlertDialog(
-                        title: const Text('تسجيل خروج؟'),
-                        content: const Text('سيُزال الحساب من هذا الجهاز. ويبقى أرشيفه في مكانه على الجهاز ولا يُحذف، ويعود إذا سجّلت الدخول بالحساب نفسه.'),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
-                          FilledButton(key: const Key('acc_logout_ok'), onPressed: () => Navigator.pop(d, true), child: const Text('تسجيل خروج')),
-                        ],
-                      ),
-                    );
-                    if (ok != true) return;
-                    await acc.signOut(cur.uid);
-                    st.applyAccount();
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
-                ),
-            ]),
-          ),
-        );
-      },
-    ),
-  );
-  return acc.active?.uid != before;
 }

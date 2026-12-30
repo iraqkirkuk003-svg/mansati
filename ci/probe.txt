@@ -5,3 +5,4 @@ test/theme_test.dart
 test/widget_test.dart
 test/settings_profile_test.dart
 test/ui_shots_test.dart
+test/accounts_test.dart

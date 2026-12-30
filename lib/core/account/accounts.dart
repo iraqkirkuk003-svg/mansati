@@ -95,7 +95,9 @@ class Accounts {
         if (confirm != null && confirm != password) throw AccountError('الكلمتان غير متطابقتين');
         if (all.length >= maxAccounts) throw AccountError('في الجهاز $maxAccounts حسابات: سجّل خروج أحدها أولاً');
         final s = await backend.signUpEmail(e, password);
-        return _add(NexaAccount(uid: s.uid, email: e, name: name.trim(), refresh: s.refreshToken));
+        final a = await _add(NexaAccount(uid: s.uid, email: e, name: name.trim(), refresh: s.refreshToken));
+        if (a.name.isNotEmpty) await _pushName(a);
+        return a;
       });
 
   /// دخول بإيميل وكلمة سر.
@@ -105,14 +107,14 @@ class Accounts {
         if (password.isEmpty) throw AccountError('اكتب كلمة السر');
         final s = await backend.signIn(e, password);
         _checkRoom(s.uid);
-        return _add(NexaAccount(uid: s.uid, email: e, refresh: s.refreshToken));
+        return _add(NexaAccount(uid: s.uid, email: e, name: s.name, refresh: s.refreshToken));
       });
 
   /// دخول بحساب Google ([idToken] من Google).
   Future<NexaAccount> signInGoogle(String idToken, {String email = ''}) => _guard(() async {
         final (s, mail) = await backend.signInGoogle(idToken);
         _checkRoom(s.uid);
-        return _add(NexaAccount(uid: s.uid, email: (mail.isEmpty ? email : mail).toLowerCase(), provider: 'google', refresh: s.refreshToken));
+        return _add(NexaAccount(uid: s.uid, email: (mail.isEmpty ? email : mail).toLowerCase(), provider: 'google', name: s.name, refresh: s.refreshToken));
       });
 
   /// «نسيت كلمة السر»: رابط تغييرها يوصل للإيميل.
@@ -141,6 +143,46 @@ class Accounts {
       if (a.uid == uid) a.name = name.trim();
     }
     await _save(l);
+    final a = l.where((x) => x.uid == uid).firstOrNull;
+    if (a != null) await _pushName(a);
+  }
+
+  /// يحفظ الاسم مع الحساب على النت (إذا ماكو نت يبقى على الجهاز بس، ولا يوقف شيئاً).
+  Future<void> _pushName(NexaAccount a) async {
+    if (a.refresh.isEmpty) return;
+    try {
+      final s = await backend.refresh(a.refresh);
+      await backend.setDisplayName(s.idToken, a.name);
+    } catch (_) {}
+  }
+
+  /// تغيير كلمة السر: نتأكد من الحالية أولاً.
+  Future<void> changePassword(String uid, String current, String next, String confirm) async {
+    final a = all.where((x) => x.uid == uid).firstOrNull;
+    if (a == null) throw AccountError('الحساب غير موجود في الجهاز');
+    if (a.provider == 'google') throw AccountError('كلمة سر هذا الحساب تُدار من Google');
+    if (current.isEmpty) throw AccountError('اكتب كلمة السر الحالية');
+    if (next.length < 8) throw AccountError('يجب أن تكون كلمة السر الجديدة 8 أحرف أو أكثر');
+    if (next != confirm) throw AccountError('الكلمتان الجديدتان غير متطابقتين');
+    if (next == current) throw AccountError('الكلمة الجديدة هي الحالية نفسها');
+    try {
+      final AuthSession s;
+      try {
+        s = await backend.signIn(a.email, current);
+      } on DeniedError catch (e) {
+        throw AccountError(e.message.contains('خاطئة') ? 'كلمة السر الحالية غير صحيحة' : e.message);
+      }
+      final n = await backend.changePassword(s.idToken, next);
+      final l = all;
+      for (final x in l) {
+        if (x.uid == uid) x.refresh = n.refreshToken;
+      }
+      await _save(l);
+    } on OfflineError {
+      throw AccountError('يحتاج إلى الإنترنت: اتصل ثم حاول');
+    } on DeniedError catch (e) {
+      throw AccountError(e.message);
+    }
   }
 
   /// يشيل الحساب من الجهاز (أرشيفه يبقى على الجهاز، ويرجع إذا رجع سجّل دخول).

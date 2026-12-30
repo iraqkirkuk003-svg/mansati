@@ -13,8 +13,8 @@ import '../features/backup/backup_screen.dart';
 import '../features/transfer/transfer_screen.dart';
 import '../core/errors.dart';
 import '../features/history/history_screen.dart';
-import '../core/account/accounts.dart';
-import '../features/account/account_screen.dart';
+import '../features/account/avatar_ui.dart';
+import '../features/account/profile_screen.dart';
 import '../features/common/update_ui.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
@@ -115,133 +115,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// بطاقة الملف الشخصي: الاسم والإيميل وطريقة الدخول، وأزرار تعديل الاسم والحسابات.
+  /// بطاقة الملف الشخصي: ضغطة عليها تفتح كل ما يخص الحساب (الصورة، الاسم، كلمة السر، الحسابات، الخروج).
   Widget _profile(BuildContext context, AppState state) {
-    final t = Theme.of(context);
     final acc = state.accounts;
     if (acc == null) {
-      return const ListTile(
-        leading: Icon(Icons.cloud_off_rounded),
-        title: Text('الحسابات غير متوفرة بهذه النسخة'),
-      );
+      return const ListTile(leading: Icon(Icons.cloud_off_rounded), title: Text('الحسابات غير متوفرة في هذه النسخة'));
     }
     final a = acc.active;
+    final t = Theme.of(context);
     if (a == null) {
       return Padding(
         key: const Key('settings_profile'),
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-        child: Row(children: [
-          CircleAvatar(radius: 28, child: Icon(Icons.person_outline_rounded, size: 30, color: t.colorScheme.primary)),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('غير مسجّل الدخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-              SizedBox(height: 2),
-              Text('سجّل الدخول ليكون لك أرشيفك ومساحة Drive الخاصة بك'),
-            ]),
-          ),
-          FilledButton(
-            key: const Key('settings_login'),
-            onPressed: () => _login(context, acc, state, 'حسابك في نيكسا'),
-            child: const Text('دخول'),
-          ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Row(children: [
+            AccountAvatar(account: null, radius: 28),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('غير مسجّل الدخول', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                SizedBox(height: 2),
+                Text('بحسابك يكون لك أرشيفك ومساحة Drive الخاصة بك'),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: FilledButton(key: const Key('settings_login'), onPressed: () => openAccountForm(context, state), child: const Text('تسجيل الدخول'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(key: const Key('settings_register'), onPressed: () => openAccountForm(context, state, register: true), child: const Text('إنشاء حساب'))),
+          ]),
         ]),
       );
     }
-    final google = a.provider == 'google';
-    final initial = a.label.trim().isEmpty ? '?' : a.label.trim().characters.first.toUpperCase();
-    return Padding(
+    return InkWell(
       key: const Key('settings_profile'),
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          CircleAvatar(
-            radius: 28,
-            backgroundColor: t.colorScheme.primary,
-            child: Text(initial, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: t.colorScheme.onPrimary)),
-          ),
+      onTap: () => openProfile(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+        child: Row(children: [
+          AccountAvatar(account: a, radius: 30),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.label, key: const Key('settings_profile_name'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 2),
+              Text(a.label, key: const Key('settings_profile_name'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(a.email, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
-              const SizedBox(height: 6),
-              Row(children: [
-                Icon(google ? Icons.g_mobiledata_rounded : Icons.mail_outline_rounded, size: 18, color: t.colorScheme.primary),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(google ? 'دخول بحساب Google' : 'حساب نيكسا (بريد إلكتروني وكلمة سر)',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.labelMedium),
-                ),
-              ]),
+              const SizedBox(height: 4),
+              Text('الصورة، الاسم، كلمة السر، الحسابات، وتسجيل الخروج', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.primary, fontWeight: FontWeight.w600)),
             ]),
           ),
+          const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
         ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('settings_rename'),
-              icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('تعديل الاسم'),
-              onPressed: () => _rename(context, acc, a),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('settings_accounts'),
-              icon: const Icon(Icons.manage_accounts_rounded, size: 18),
-              label: Text(acc.all.length > 1 ? 'تبديل / خروج' : 'الحسابات'),
-              onPressed: () async {
-                await showAccountsSheet(context);
-                if (mounted) setState(() {});
-              },
-            ),
-          ),
-        ]),
-      ]),
-    );
-  }
-
-  Future<void> _login(BuildContext context, Accounts acc, AppState state, String title) async {
-    final ok = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (pctx) => Scaffold(
-          appBar: AppBar(title: const Text('تسجيل الدخول')),
-          body: AccountForm(accounts: acc, title: title, onDone: () => Navigator.pop(pctx, true)),
-        ),
       ),
     );
-    if (ok == true) state.applyAccount();
-  }
-
-  Future<void> _rename(BuildContext context, Accounts acc, NexaAccount a) async {
-    final c = TextEditingController(text: a.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('تعديل الاسم'),
-        content: TextField(
-          key: const Key('settings_rename_field'),
-          controller: c,
-          autofocus: true,
-          maxLength: 40,
-          decoration: const InputDecoration(labelText: 'الاسم الذي يظهر في الحساب'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('إلغاء')),
-          FilledButton(key: const Key('settings_rename_ok'), onPressed: () => Navigator.pop(d, c.text), child: const Text('حفظ')),
-        ],
-      ),
-    );
-    if (name == null) return;
-    await acc.rename(a.uid, name);
-    if (!mounted) return;
-    AppScope.maybeRead(this.context)?.applyAccount(); // اسم النسخ يتبع الاسم الجديد
-    setState(() {});
   }
 
   @override

@@ -59,6 +59,9 @@ class AppState extends ChangeNotifier {
     applyAccount();
   }
 
+  /// تغيّر الحساب أو اسمه: الواجهة كلها تتحدث (الشريط الجانبي، الإعدادات).
+  void accountChanged() => notifyListeners();
+
   /// الحساب الشغّال ← مكان أرشيفه ودرايفه.
   void applyAccount() {
     final a = accounts?.active;

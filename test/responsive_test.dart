@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:nexa/app_state.dart';
+import 'package:nexa/core/account/avatar.dart';
+import 'package:nexa/features/account/profile_screen.dart';
 import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/file_store.dart';
 import 'package:nexa/core/tables/table_source.dart';
@@ -19,6 +22,7 @@ import 'package:nexa/screens/settings_screen.dart';
 import 'package:nexa/sections.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'accounts_test.dart' show FakeAccounts;
 import 'screens_test.dart' show loadFonts;
 
 /// كل قسم وكل تبويب بخمس شاشات (هاتف صغير، هاتف، آيباد عمودي وبالعرض، لابتوب): صورة لكل وحدة حتى تنراجع بالعين،
@@ -151,7 +155,31 @@ void main() {
           await _settle(tester);
         }
         {
+          final st = AppScope.read(tester.element(find.byType(HomeScreen)));
+          final be = FakeAccounts();
+          await tester.runAsync(() async {
+            st.initAccounts(backend: be);
+            final a = await st.accounts!.register('saad@example.com', 'pass12345', name: 'سعد حسن');
+            final im = img.Image(width: 128, height: 128)..clear(img.ColorRgb8(70, 130, 180));
+            img.fillCircle(im, x: 64, y: 50, radius: 24, color: img.ColorRgb8(245, 222, 200));
+            img.fillCircle(im, x: 64, y: 128, radius: 46, color: img.ColorRgb8(240, 240, 250));
+            await AvatarStore.save(a.uid, img.encodeJpg(im));
+          });
+          st.accountChanged();
+          await _settle(tester);
           final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+          nav.push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+          await _settle(tester);
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+          await _settle(tester);
+          await _shot(tester, '${tag}_xprofile');
+          await tester.runAsync(() => st.accounts!.signOut(st.accounts!.active!.uid));
+          st.applyAccount();
+          st.accountChanged();
+          await _settle(tester);
+          await _shot(tester, '${tag}_xprofile_guest');
+          nav.pop();
+          await _settle(tester);
           nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
           await _settle(tester);
           await tester.scrollUntilVisible(find.byKey(const Key('glass_level')), 200, scrollable: find.byType(Scrollable).last, maxScrolls: 60);

@@ -91,6 +91,15 @@ void main() {
     await acc.signOut(a.uid);
     await expectLater(acc.signIn(mail, 'غلط غلط غلط'), throwsA(isA<AccountError>()));
     expect((await acc.signIn(mail, 'كلمة سر طويلة 1')).uid, a.uid);
+    // الاسم يُحفظ مع الحساب ويرجع من جهاز آخر، وتغيير كلمة السر يحتاج الحالية
+    await acc.rename(a.uid, 'سعد حسن');
+    final phone2 = Accounts(be(), MapStore());
+    expect((await phone2.signIn(mail, 'كلمة سر طويلة 1')).name, 'سعد حسن');
+    await expectLater(acc.changePassword(a.uid, 'غلط غلط غلط', 'كلمة جديدة 22', 'كلمة جديدة 22'), throwsA(isA<AccountError>()));
+    await acc.changePassword(a.uid, 'كلمة سر طويلة 1', 'كلمة جديدة 22', 'كلمة جديدة 22');
+    await expectLater(phone2.signIn(mail, 'كلمة سر طويلة 1'), throwsA(isA<AccountError>()), reason: 'القديمة توقفت');
+    expect((await phone2.signIn(mail, 'كلمة جديدة 22')).uid, a.uid);
+    await acc.changePassword(a.uid, 'كلمة جديدة 22', 'كلمة سر طويلة 1', 'كلمة سر طويلة 1');
     await acc.resetPassword(mail); // رابط تغيير الكلمة (المحاكي يسجله)
     await acc.resetPassword('nobody-${DateTime.now().microsecondsSinceEpoch}@example.com'); // ما ينكشف
     // Google: المحاكي يقبل هوية وهمية

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -229,6 +230,63 @@ String cell(Uint8List b, int sheet, int r, int c) => xp.XlsxPkg(b).sheet(sheet).
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('السلاسة: تمرير وتنقل بالشكل الزجاجي، وزمن الإطارات', (tester) async {
+    await run(tester, 'السلاسة', () async {
+      final times = <FrameTiming>[];
+      void collect(List<FrameTiming> l) => times.addAll(l);
+      Future<void> measure(String name, Future<void> Function() body) async {
+        times.clear();
+        WidgetsBinding.instance.addTimingsCallback(collect);
+        await body();
+        await wait(1200); // التوقيتات تصل على دفعات كل ثانية
+        WidgetsBinding.instance.removeTimingsCallback(collect);
+        if (times.isEmpty) return;
+        final build = [for (final f in times) f.buildDuration.inMicroseconds / 1000]..sort();
+        final raster = [for (final f in times) f.rasterDuration.inMicroseconds / 1000]..sort();
+        String p(List<double> v, double q) => v[((v.length - 1) * q).round()].toStringAsFixed(1);
+        step('PERF $name: إطارات ${times.length} | بناء وسط ${p(build, 0.5)} و90٪ ${p(build, 0.9)} ms | رسم وسط ${p(raster, 0.5)} و90٪ ${p(raster, 0.9)} ms');
+        if (build[((build.length - 1) * 0.5).round()] > 60) fails.add('$name: بناء الإطار بطيء ${p(build, 0.5)} ms');
+      }
+
+      for (final page in const ['أدوات PDF', 'إكسل']) {
+        await openSection(page);
+        final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().last;
+        await measure('تمرير $page', () async {
+          for (var i = 0; i < 4; i++) {
+            await tester.fling(list, Offset(0, i.isEven ? -700 : 700), 2500);
+            for (var k = 0; k < 40; k++) {
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+          }
+        });
+      }
+      await home();
+      await measure('التنقل بين الأوراق', () async {
+        for (final i in const [1, 2, 0, 1, 0]) {
+          await tester.tap(k('sheet_$i').hitTestable().first);
+          for (var j = 0; j < 25; j++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+      });
+      await measure('فتح وإغلاق 8 أقسام متتالية', () async {
+        for (final s in const ['أدوات الصور', 'الفيديو', 'الصوت', 'وورد', 'المحوّل', 'القارئ', 'الطباعة', 'المدقق الذكي']) {
+          appNavigatorKey.currentState!.push(MaterialPageRoute<void>(builder: (_) => pageFor(s)));
+          for (var j = 0; j < 35; j++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          appNavigatorKey.currentState!.pop();
+          for (var j = 0; j < 20; j++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+        }
+      });
+      final mem = ProcessInfo.currentRss / 1048576;
+      step('PERF الذاكرة ${mem.toStringAsFixed(0)} ميغابايت');
+      passed++;
+    });
+  });
 
   testWidgets('الصور: كل الأدوات من الشاشة', (tester) async {
     await run(tester, 'الصور', () async {
