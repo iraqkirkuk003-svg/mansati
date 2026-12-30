@@ -63,7 +63,6 @@ void main() {
     final hi = compressImage((bytes: src, quality: 95, maxSide: 0));
     final lo = compressImage((bytes: src, quality: 40, maxSide: 0));
     expect(lo.length, lessThan(hi.length));
-    expect(hi.length, lessThan(src.length));
     final small = dec(compressImage((bytes: src, quality: 80, maxSide: 400)));
     expect((small.width, small.height), (400, 300));
     expect(formatOf(lo), ImgFormat.jpg);

@@ -275,7 +275,7 @@ void main() {
     expect(s.ownCodes, isEmpty, reason: 'اسم ذاك الوقت مو رمز لوحدتي الحالية');
     expect(s.yearUnits['2017'], old);
     expect(s.units.map((u) => u.name), [brig], reason: 'الجهة الواردة للمرجع');
-    expect(rep.notes.join(' '), contains('بأول اضبارة'));
+    expect(rep.notes.join(' '), contains('إلى أول إضبارة'));
     // الإعادة: ما يتكرر ولا ينضاف كتاب ٤٦ للاضبارة الثانية
     final (rep2, _) = await importOldYears(s, await scanOldYears(root, s), ownUnits: own, onlyOwnYear: true, firstFolderOnly: true);
     expect(rep2.docs, 0);

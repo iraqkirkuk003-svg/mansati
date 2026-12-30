@@ -62,7 +62,7 @@ void main() {
     final acc = Accounts(be, MapStore());
     expect(acc.active, isNull);
     // التحقق قبل ما يروح للسيرفر
-    await expectLater(acc.register('مو إيميل', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('الإيميل'))));
+    await expectLater(acc.register('مو إيميل', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('البريد الإلكتروني'))));
     await expectLater(acc.register('a@x.com', 'قصيرة'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('8'))));
     await expectLater(acc.register('a@x.com', '12345678', confirm: '1234567x'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('مو نفس'))));
     final a = await acc.register(' A@X.com ', '12345678', name: 'عباس', confirm: '12345678');
