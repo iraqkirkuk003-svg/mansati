@@ -363,6 +363,8 @@ void main() {
       }
       expect(find.byType(PrintOptionsScreen), findsOneWidget);
       t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(const Duration(seconds: 1));
       await t.pump(const Duration(seconds: 1));
       await back(t);
       expect(find.text('تغييرات غير محفوظة'), findsOneWidget);
@@ -629,6 +631,8 @@ void main() {
       }
       expect(find.byType(PrintOptionsScreen), findsOneWidget);
       t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(const Duration(seconds: 1));
       await t.pump(const Duration(seconds: 1));
       Future<void> save() async {
         await t.runAsync(() async {
@@ -653,8 +657,6 @@ void main() {
       expect(find.text('تغييرات غير محفوظة'), findsOneWidget);
       await t.tap(find.text('البقاء'));
       await t.pumpAndSettle();
-      // ignore: avoid_print
-      print('DBG ${[for (final w in t.widgetList<Text>(find.byType(Text).hitTestable())) w.data].take(30).toList()} | ${t.getCenter(k('xed_save'))}');
       await save();
       final last = (await t.runAsync(() async => XlsxPkg(await File((await FileStore.instance()).files.firstWhere((f) => f.name.startsWith('كشف')).path).readAsBytes())))!;
       expect(last.sheet(0).text(2, 2), '777');

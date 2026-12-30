@@ -481,6 +481,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       blocks.removeAt(_pos.block);
       _pos = EdPos((_pos.block - 1).clamp(0, blocks.length - 1));
     });
+    if (current case final p?) _focusPara(p, p.text.length);
   }
 
   // ---------------- الجداول ----------------
@@ -510,6 +511,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       final at = cellAtGrid(t.rows[nr], g.clamp(0, t.cols - 1));
       _pos = EdPos(_pos.block, cell: t.rows.take(nr).fold(0, (a, e) => a + e.length) + (at?.$1 ?? 0));
     });
+    // الخلية القديمة لم تعد حقل كتابة: بلا هذا يرجع المؤشر لفقرة خارج الجدول وتختفي أدواته
+    if (current case final p?) _focusPara(p, p.text.length);
   }
 
   void addRow(bool below) => tableOp((t, r, g) => tableInsertRow(t, below ? r + 1 : r, r));
