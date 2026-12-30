@@ -45,6 +45,8 @@ void main() {
   Finder k(String key) => find.byKey(Key(key));
   Future<void> press(WidgetTester t, String key) async {
     expect(k(key), findsOneWidget, reason: key);
+    await t.ensureVisible(k(key));
+    await t.pumpAndSettle();
     await t.tap(k(key));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull, reason: key);

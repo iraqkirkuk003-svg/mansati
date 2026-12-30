@@ -13,6 +13,7 @@ import '../excel/sheet_pdf.dart' show PdfPad;
 import '../output_style.dart';
 import 'docx_model.dart' show highlightHex;
 import 'docx_pkg.dart';
+import 'numbering.dart';
 
 /// وورد ← PDF بصفحاته الحقيقية: حجم الورق والهوامش والأقسام والأعمدة، الأنماط وما ترثه، المحاذاة والضبط والمسافات،
 /// القوائم بترقيمها، الجداول بدمجها وحدودها وتقسيمها على الصفحات وتكرار عناوينها، الصور والأشكال والرسوم البيانية،
@@ -68,12 +69,17 @@ class _Side {
 /// تنسيق الحروف بعد جمع كل ما ترثه.
 class _Run {
   _Run();
+  /// العريض والمائل للعربي ([boldCs]) غير اللاتيني، و[cs] تشغيل عربي كله (rtl).
+  bool boldCs = false, italicCs = false, cs = false;
   bool bold = false, italic = false, underline = false, dblUnder = false, strike = false, caps = false, hidden = false;
   String? color, back, font, latin, vert;
   double size = 10, sizeCs = 10, spacing = 0;
   _Run copy() => _Run()
     ..bold = bold
     ..italic = italic
+    ..boldCs = boldCs
+    ..italicCs = italicCs
+    ..cs = cs
     ..underline = underline
     ..dblUnder = dblUnder
     ..strike = strike
@@ -94,10 +100,16 @@ class _Run {
       final v = wAttr(e, 'val');
       final on = !(v == '0' || v == 'false' || v == 'off');
       switch (e.localName) {
-        case 'b' || 'bCs':
+        case 'b':
           bold = on;
-        case 'i' || 'iCs':
+        case 'bCs':
+          boldCs = on;
+        case 'i':
           italic = on;
+        case 'iCs':
+          italicCs = on;
+        case 'rtl' || 'cs':
+          cs = on;
         case 'strike' || 'dstrike':
           strike = on;
         case 'caps' || 'smallCaps':
@@ -258,6 +270,9 @@ class _Item {
   final double w, h;
   final void Function(_Ctx c, double x, double y)? paint;
   final String? url, note, field;
+
+  /// يأخذ مقاس العربي وخطه (الفراغ يتبع الكلمة قبله).
+  bool cs = false;
 }
 
 /// سياق رسم صفحة.
@@ -326,11 +341,13 @@ class _Engine {
   String? _normal, _tableDefault;
   final _baseRun = _Run();
   final _basePara = _Para();
-  final _nums = <String, (Map<int, XmlElement>, Map<int, int>)>{};
-  final _numAbs = <String, String>{};
-  final _counters = <String, List<int>>{};
+  late final _numbering = WNumbering(pkg);
   final _notes = <String, XmlElement>{};
   final _noteNo = <String, int>{};
+  bool _sumGaps = false;
+
+  /// مسافة «بعد» لآخر فقرة بُنيت.
+  double _after = 0;
   final pages = <_Page>[];
   final marks = <String, int>{};
   String? _pageColor;
@@ -388,24 +405,6 @@ class _Engine {
         if (isDef && wAttr(s, 'type') == 'table') _tableDefault = id;
       }
     }
-    final n = pkg.has('word/numbering.xml') ? pkg.xml('word/numbering.xml')!.rootElement : null;
-    if (n != null) {
-      final abs = <String, Map<int, XmlElement>>{};
-      for (final a in n.childElements.where((e) => e.localName == 'abstractNum')) {
-        abs[wAttr(a, 'abstractNumId') ?? ''] = {for (final l in a.childElements.where((e) => e.localName == 'lvl')) int.tryParse(wAttr(l, 'ilvl') ?? '') ?? 0: l};
-      }
-      for (final x in n.childElements.where((e) => e.localName == 'num')) {
-        final id = wAttr(x, 'numId') ?? '', a = child(x, 'abstractNumId'), aid = a == null ? '' : wAttr(a, 'val') ?? '';
-        final lv = {...?abs[aid]}, start = <int, int>{};
-        for (final o in x.childElements.where((e) => e.localName == 'lvlOverride')) {
-          final i = int.tryParse(wAttr(o, 'ilvl') ?? '') ?? 0;
-          if (child(o, 'lvl') case final l?) lv[i] = l;
-          if (child(o, 'startOverride') case final s?) start[i] = int.tryParse(wAttr(s, 'val') ?? '') ?? 1;
-        }
-        _nums[id] = (lv, start);
-        _numAbs[id] = start.isEmpty ? 'a$aid' : 'n$id';
-      }
-    }
     for (final (part, tag, k) in const [('word/footnotes.xml', 'footnote', 'f'), ('word/endnotes.xml', 'endnote', 'e')]) {
       if (!pkg.has(part)) continue;
       for (final e in pkg.xml(part)!.rootElement.childElements.where((e) => e.localName == tag)) {
@@ -418,6 +417,8 @@ class _Engine {
     final set = pkg.has('word/settings.xml') ? pkg.xml('word/settings.xml')!.rootElement : null;
     if (set != null) {
       _evenOdd = _on(set, 'evenAndOddHeaders');
+      final compat = child(set, 'compat');
+      _sumGaps = compat != null && _on(compat, 'doNotUseHTMLParagraphAutoSpacing');
       if (child(set, 'defaultTabStop') case final t?) _defTab = math.max(8, _tw(wAttr(t, 'val'), 36));
     }
   }
@@ -510,7 +511,7 @@ class _Engine {
     final direct = _Para()..read(pPr);
     final num = pPr != null && child(pPr, 'numPr') != null ? direct.num : para.num;
     final lvl = pPr != null && child(pPr, 'numPr') != null ? direct.lvl : para.lvl;
-    final l = num == null ? null : _nums[num]?.$1[lvl];
+    final l = _numbering.level(num, lvl);
     if (l != null) para.read(child(l, 'pPr'));
     para.read(pPr);
     para
@@ -519,79 +520,14 @@ class _Engine {
     return (para, run);
   }
 
-  static const _roman = [(1000, 'm'), (900, 'cm'), (500, 'd'), (400, 'cd'), (100, 'c'), (90, 'xc'), (50, 'l'), (40, 'xl'), (10, 'x'), (9, 'ix'), (5, 'v'), (4, 'iv'), (1, 'i')];
-
-  static String number(int n, String fmt) {
-    String letters(String abc) {
-      if (n < 1) return '$n';
-      final l = abc.split(' ');
-      return l[(n - 1) % l.length] * (abc.length > 60 ? 1 : (n - 1) ~/ l.length + 1);
-    }
-
-    String roman() {
-      var v = n;
-      final b = StringBuffer();
-      for (final (k, s) in _roman) {
-        while (v >= k) {
-          b.write(s);
-          v -= k;
-        }
-      }
-      return '$b';
-    }
-
-    return switch (fmt) {
-      'lowerLetter' => letters('a b c d e f g h i j k l m n o p q r s t u v w x y z'),
-      'upperLetter' => letters('A B C D E F G H I J K L M N O P Q R S T U V W X Y Z'),
-      'lowerRoman' => roman(),
-      'upperRoman' => roman().toUpperCase(),
-      'arabicAlpha' => letters('أ ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'),
-      'arabicAbjad' => letters('أ ب ج د ه و ز ح ط ي ك ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ'),
-      'hindiNumbers' || 'arabicIndic' => '$n'.replaceAllMapped(RegExp('[0-9]'), (m) => String.fromCharCode(0x660 + int.parse(m[0]!))),
-      'decimalZero' => n < 10 ? '0$n' : '$n',
-      'none' => '',
-      _ => '$n',
-    };
-  }
-
-  static String _bullet(String t) => switch (t.runes.isEmpty ? 0 : t.runes.first) {
-        0xF0B7 || 0xB7 || 0x2022 => '•',
-        0xF0A7 || 0x25AA || 0xA7 => '▪',
-        0xF0D8 || 0xF0E8 => '›',
-        0xF0FC => '✓',
-        0xF076 => '❖',
-        0x6F => 'o',
-        final u when u >= 0xF000 && u <= 0xF0FF => '•',
-        _ => t,
-      };
-
   /// نص علامة القائمة للفقرة، ويعدّ.
   (String, _Run, String)? _marker(_Para p, _Run base) {
-    final def = p.num == null ? null : _nums[p.num];
-    final l = def?.$1[p.lvl];
-    if (def == null || l == null) return null;
-    final c = _counters[_numAbs[p.num]!] ??= List.filled(9, 0);
-    int startOf(int i) {
-      final s = def.$1[i] == null ? null : child(def.$1[i]!, 'start');
-      return def.$2[i] ?? (s == null ? 1 : int.tryParse(wAttr(s, 'val') ?? '') ?? 1);
-    }
-
-    final lvl = p.lvl.clamp(0, 8);
-    c[lvl] = c[lvl] == 0 ? startOf(lvl) : c[lvl] + 1;
-    for (var i = lvl + 1; i < 9; i++) {
-      c[i] = 0;
-    }
-    final fmtEl = child(l, 'numFmt'), textEl = child(l, 'lvlText'), suff = child(l, 'suff');
-    final fmt = fmtEl == null ? 'decimal' : wAttr(fmtEl, 'val') ?? 'decimal', text = textEl == null ? '' : wAttr(textEl, 'val') ?? '';
-    final r = base.copy()..read(child(l, 'rPr'));
+    final m = _numbering.next(p.num, p.lvl);
+    if (m == null) return null;
+    final r = base.copy()..read(child(m.lvl, 'rPr'));
     r.underline = false;
-    if (fmt == 'bullet') return (_bullet(text), r..font = null, suff == null ? 'tab' : wAttr(suff, 'val') ?? 'tab');
-    final shown = text.replaceAllMapped(RegExp('%([1-9])'), (m) {
-      final i = int.parse(m[1]!) - 1;
-      final f = def.$1[i] == null ? null : child(def.$1[i]!, 'numFmt');
-      return number(c[i] == 0 ? startOf(i) : c[i], i == lvl ? fmt : (f == null ? 'decimal' : wAttr(f, 'val') ?? 'decimal'));
-    });
-    return (outDigits(shown), r, suff == null ? 'tab' : wAttr(suff, 'val') ?? 'tab');
+    // خطوط الرموز (Symbol) تُستبدل علاماتها بحروف عادية
+    return m.bullet ? (m.text, r..font = null, m.suff) : (outDigits(m.text), r, m.suff);
   }
 
   /// محتوى الفقرة قطعاً بترتيب الكتابة. ما يُرسم فوق الصفحة بلا مكان في السطر (صور عائمة) يضاف إلى [floats].
@@ -650,7 +586,7 @@ class _Engine {
                   out.add(_Item.text('-', run));
                 case 'sym':
                   final v = int.tryParse(wAttr(k, 'char') ?? '', radix: 16);
-                  if (v != null) out.add(_Item.text(_bullet(String.fromCharCode(v)), run));
+                  if (v != null) out.add(_Item.text(bulletText(String.fromCharCode(v)), run));
                 case 'footnoteReference' || 'endnoteReference':
                   final id = '${k.localName[0]}${wAttr(k, 'id')}';
                   if (_notes.containsKey(id)) {
@@ -854,9 +790,10 @@ class _Engine {
 
   // ───────────── الأسطر ─────────────
 
-  double _sizeOf(_Run r, String t) => (_arabic.hasMatch(t) ? r.sizeCs : r.size) * (r.vert == null ? 1 : 0.65);
+  double _sizeOf(_Run r, bool cs) => (cs ? r.sizeCs : r.size) * (r.vert == null ? 1 : 0.65);
   static final _arabic = RegExp('[\u0590-\u08FF\uFB1D-\uFEFC]');
-  bool _naskh(_Run r, String t) => PdfTextKit.isNaskh(_arabic.hasMatch(t) ? r.font ?? r.latin : r.latin ?? r.font);
+  bool _naskh(_Run r, bool cs) => PdfTextKit.isNaskh(cs ? r.font ?? r.latin : r.latin ?? r.font);
+  static bool _csOf(_Run r, String t) => r.cs || _arabic.hasMatch(t);
 
   /// ارتفاع السطر المفرد نسبة لحجم الخط، حسب الخط الأصلي.
   static double _lineOf(String? font) {
@@ -868,14 +805,10 @@ class _Engine {
     return 1.15;
   }
 
-  double _wordW(String t, _Run r) {
-    if (t.isEmpty) return 0;
-    final s = _sizeOf(r, t);
-    return kit.width(kit.visual(t, rtl: _arabic.hasMatch(t)), s, bold: r.bold, naskh: _naskh(r, t), scale: PdfTextKit.latinScale(r.latin ?? r.font)) + r.spacing * t.length;
-  }
+  double _wordW(String t, _Run r, [bool? cs]) => t.isEmpty ? 0 : _runW(t, r, _arabic.hasMatch(t), cs ?? _csOf(r, t));
 
   /// أسطر الفقرة كصناديق.
-  List<_Box> _paragraph(XmlElement p, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR, String? prevStyle}) {
+  List<_Box> _paragraph(XmlElement p, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR, String? prevStyle, String? nextStyle, double prevAfter = 0}) {
     final was = _part;
     _part = part;
     final (pp, base) = _paraProps(p, tableP: tableP, tableR: tableR);
@@ -888,9 +821,10 @@ class _Engine {
     final mark = _marker(pp, _markRun(p, base));
     final align = switch (pp.jc) { 'center' => 0, 'both' || 'distribute' || 'lowKashida' || 'mediumKashida' || 'highKashida' || 'thaiDistribute' => 2, 'end' || 'right' => 1, _ => -1 };
     // -1 بداية السطر، 0 وسط، 1 نهايته، 2 ضبط. و left/right بفقرة من اليمين معناهما البداية والنهاية كما في وورد
-    final lines = _break(items, inner, pp);
+    final lines = _break(items, inner, pp, mark == null ? pp.first : _afterMark(mark, pp));
     final same = pp.contextual && prevStyle == pp.styleId;
-    final before = same ? 0.0 : pp.before;
+    // وورد يأخذ الأكبر من «بعد» الفقرة السابقة و«قبل» هذه، لا مجموعهما (إلا بخيار توافق قديم)
+    final before = same ? 0.0 : (_sumGaps ? pp.before : math.max(0.0, pp.before - prevAfter));
     if (before > 0) out.add(_Box(before, null, gap: true, keep: true));
     final blockFloats = <(XmlElement, _Item)>[];
     for (final f in floats) {
@@ -912,9 +846,9 @@ class _Engine {
     for (var i = 0; i < lines.length; i++) {
       final ln = lines[i];
       var asc = 0.0, desc = 0.0, text = 0.0;
-      void grow(_Run r, String t) {
-        final s = (_arabic.hasMatch(t) ? r.sizeCs : r.size);
-        text = math.max(text, s * _lineOf(_arabic.hasMatch(t) ? r.font ?? r.latin : r.latin ?? r.font));
+      void grow(_Run r, bool cs) {
+        final s = cs ? r.sizeCs : r.size;
+        text = math.max(text, s * _lineOf(cs ? r.font ?? r.latin : r.latin ?? r.font));
         asc = math.max(asc, s);
       }
 
@@ -924,11 +858,11 @@ class _Engine {
           desc = math.max(desc, 2);
           text = math.max(text, q.h + 2);
         } else {
-          grow(q.run, q.text);
+          grow(q.run, q.cs);
         }
       }
-      if (ln.items.isEmpty) grow(base, rtl ? 'ع' : 'a');
-      if (i == 0 && mark != null) grow(mark.$2, mark.$1);
+      if (ln.items.isEmpty) grow(base, rtl);
+      if (i == 0 && mark != null) grow(mark.$2, _csOf(mark.$2, mark.$1));
       final hasObj = ln.items.any((q) => q.kind == 'o');
       var h = switch (pp.rule) { 'exact' => pp.line, 'atLeast' => math.max(pp.line, text), _ => hasObj ? math.max(text, text * math.min(pp.line, 1.15)) : text * pp.line };
       if (h < 1) h = 1;
@@ -960,7 +894,8 @@ class _Engine {
         marks: i == 0 ? here : const [],
       ));
     }
-    final after = pp.after;
+    final after = pp.contextual && nextStyle == pp.styleId ? 0.0 : pp.after;
+    _after = after;
     if (after > 0) out.add(_Box(after, null, gap: true));
     if (pp.breakBefore) out.insert(0, _Box(0, null, breakAfter: 'pageBefore'));
     return out;
@@ -1006,9 +941,9 @@ class _Engine {
   }
 
   /// يقسم القطع إلى أسطر. موقع الجدولة يُحسب عند الرسم أيضاً بنفس القاعدة.
-  List<_Line> _break(List<_Item> items, double inner, _Para pp) {
+  List<_Line> _break(List<_Item> items, double inner, _Para pp, double first) {
     final lines = <_Line>[];
-    var cur = _Line(), used = math.max(-pp.left, pp.first), start = used;
+    var cur = _Line(), used = math.max(-pp.left, first), start = used;
     void next({bool hard = false, String? brk}) {
       cur
         ..hard = hard
@@ -1037,7 +972,9 @@ class _Engine {
     }
 
     final word = <_Item>[];
+    var lastCs = pp.bidi;
     for (final it in items) {
+      if (it.kind == 't') it.cs = _csOf(it.run, it.text);
       if (it.kind != 't') {
         flush(word);
         atoms.add(([it], it.w));
@@ -1049,7 +986,9 @@ class _Engine {
       }
       for (final m in RegExp(r'[^ \u200B]+|[ \u200B]+').allMatches(it.text.replaceAll('\n', ' '))) {
         final q = _Item.text(outDigits(m[0]!), it.run, url: it.url);
-        if (m[0]!.codeUnitAt(0) == 0x20 || m[0]!.codeUnitAt(0) == 0x200B) {
+        final blank = m[0]!.codeUnitAt(0) == 0x20 || m[0]!.codeUnitAt(0) == 0x200B;
+        q.cs = lastCs = it.run.cs || (blank ? lastCs : _arabic.hasMatch(q.text));
+        if (blank) {
           flush(word);
           atoms.add(([q], _itemW(q)));
         } else {
@@ -1089,10 +1028,10 @@ class _Engine {
           var rest = q.text;
           while (rest.isNotEmpty) {
             var k = rest.length;
-            while (k > 1 && used + _wordW(rest.substring(0, k), q.run) > inner) {
+            while (k > 1 && used + _wordW(rest.substring(0, k), q.run, q.cs) > inner) {
               k--;
             }
-            final piece = _Item.text(rest.substring(0, k), q.run, url: q.url);
+            final piece = _Item.text(rest.substring(0, k), q.run, url: q.url)..cs = q.cs;
             put(piece, _itemW(piece));
             rest = rest.substring(k);
             if (rest.isNotEmpty) next();
@@ -1111,7 +1050,7 @@ class _Engine {
     return lines;
   }
 
-  double _itemW(_Item q) => q.kind == 'o' ? q.w : (q.kind == 't' ? _wordW(q.field == null ? q.text : '00', q.run) : 0);
+  double _itemW(_Item q) => q.kind == 'o' ? q.w : (q.kind == 't' ? _wordW(q.field == null ? q.text : '00', q.run, q.cs) : 0);
 
   /// أول توقف جدولة بعد [at] (من هامش البداية): مكانه ونوعه ونقاطه.
   (double, String, String) _tabStop(_Para p, double at) {
@@ -1122,6 +1061,12 @@ class _Engine {
     return (((at + 0.5) / _defTab).floor() * _defTab + _defTab, 'left', 'none');
   }
 
+  /// بداية نص الفقرة بعد علامة القائمة (من هامش البداية للنص).
+  double _afterMark((String, _Run, String) m, _Para pp) {
+    final end = pp.first + _wordW(m.$1, m.$2);
+    return switch (m.$3) { 'nothing' => end, 'space' => end + _wordW(' ', m.$2), _ => end <= 0.01 ? 0 : _tabStop(pp, end + pp.left).$1 - pp.left };
+  }
+
   void _paintLine(_Ctx c, _Line ln, double x, double baseY, double width, double inner, _Para pp, bool rtl, int align, (String, _Run, String)? mark, bool firstLine) {
     // الإحداثي من جهة البداية: 0 = هامش البداية للنص
     double px(double from, double w) => rtl ? x + width - pp.left - from - w : x + pp.left + from;
@@ -1129,9 +1074,7 @@ class _Engine {
     if (mark != null && mark.$1.isNotEmpty) {
       final w = _wordW(mark.$1, mark.$2);
       _paintText(c, mark.$1, mark.$2, px(at, w), baseY, w, rtl, null);
-      final end = at + w;
-      at = switch (mark.$3) { 'nothing' => end, 'space' => end + _wordW(' ', mark.$2), _ => end <= 0.01 ? 0.0 : _tabStop(pp, end + pp.left).$1 - pp.left };
-      if (mark.$3 == 'tab' && end <= 0.01) at = 0;
+      at = _afterMark(mark, pp);
     }
     // المقاطع بين الجدولات
     final segs = <List<_Item>>[[]];
@@ -1140,10 +1083,10 @@ class _Engine {
     }
     for (final s in segs.take(segs.length)) {
       for (final q in s) {
-        if (q.field != null) q.text = outDigits(q.field == 'PAGE' ? number(c.number, _paintSection.fmt) : '${c.total}');
+        if (q.field != null) q.text = outDigits(q.field == 'PAGE' ? numberText(c.number, _paintSection.fmt) : '${c.total}');
       }
     }
-    double segW(List<_Item> s) => s.fold(0.0, (a, q) => a + (q.kind == 'o' ? q.w : _wordW(q.text, q.run)));
+    double segW(List<_Item> s) => s.fold(0.0, (a, q) => a + (q.kind == 'o' ? q.w : _wordW(q.text, q.run, q.cs)));
     for (var i = 0; i < segs.length; i++) {
       final s = segs[i];
       var w = segW(s);
@@ -1163,7 +1106,7 @@ class _Engine {
         var tail = 0.0;
         for (final q in s.reversed) {
           if (q.kind != 't' || q.text.trim().isNotEmpty) break;
-          tail += _wordW(q.text, q.run);
+          tail += _wordW(q.text, q.run, q.cs);
         }
         final slack = inner - at - (w - tail);
         if (align == 0) at += slack / 2;
@@ -1195,7 +1138,7 @@ class _Engine {
     // الكلمات المتجاورة بنفس التنسيق تُرسم معاً (بلا ضبط): حروفها متصلة والملف أصغر
     if (extra == 0) {
       for (var i = 1; i < s.length; i++) {
-        if (s[i].kind == 't' && s[i - 1].kind == 't' && identical(s[i].run, s[i - 1].run) && s[i].url == s[i - 1].url) cuts.remove(owner.indexOf(i));
+        if (s[i].kind == 't' && s[i - 1].kind == 't' && identical(s[i].run, s[i - 1].run) && s[i].cs == s[i - 1].cs && s[i].url == s[i - 1].url) cuts.remove(owner.indexOf(i));
       }
     }
     var at = x;
@@ -1207,22 +1150,22 @@ class _Engine {
         continue;
       }
       final t = text.substring(r.start, r.end);
-      var w = _runW(t, q.run, r.rtl);
+      var w = _runW(t, q.run, r.rtl, q.cs);
       if (extra > 0 && t.trim().isEmpty) w += extra * t.length;
-      _paintText(c, t, q.run, at, baseY, w, r.rtl, q.url);
+      _paintText(c, t, q.run, at, baseY, w, r.rtl, q.url, q.cs);
       at += w;
     }
   }
 
-  double _runW(String t, _Run r, bool rtl) => kit.width(kit.visual(t, rtl: rtl), _sizeOf(r, t), bold: r.bold, naskh: _naskh(r, t), scale: PdfTextKit.latinScale(r.latin ?? r.font)) + r.spacing * t.length;
+  double _runW(String t, _Run r, bool rtl, bool cs) => kit.width(kit.visual(t, rtl: rtl), _sizeOf(r, cs), bold: cs ? r.boldCs : r.bold, naskh: _naskh(r, cs), scale: PdfTextKit.latinScale(r.latin ?? r.font)) + r.spacing * t.length;
 
-  void _paintText(_Ctx c, String t, _Run r, double x, double baseY, double w, bool rtl, String? url) {
-    final size = _sizeOf(r, t);
+  void _paintText(_Ctx c, String t, _Run r, double x, double baseY, double w, bool rtl, String? url, [bool? csIn]) {
+    final cs = csIn ?? _csOf(r, t), size = _sizeOf(r, cs);
     if (r.back != null) c.pad.rect(x, baseY - size * 0.95, w, size * 1.3, r.back!);
     final up = r.vert == 'superscript' ? size * 0.5 : (r.vert == 'subscript' ? -size * 0.2 : 0.0);
     final color = pdfHex(r.color != null && r.color!.length == 6 ? r.color! : '000000');
     if (t.trim().isNotEmpty) {
-      kit.draw(c.g, kit.visual(t, rtl: rtl), x, c.h - baseY + up, size, bold: r.bold, italic: r.italic, color: color, naskh: _naskh(r, t), scale: PdfTextKit.latinScale(r.latin ?? r.font));
+      kit.draw(c.g, kit.visual(t, rtl: rtl), x, c.h - baseY + up, size, bold: cs ? r.boldCs : r.bold, italic: cs ? r.italicCs : r.italic, color: color, naskh: _naskh(r, cs), scale: PdfTextKit.latinScale(r.latin ?? r.font));
     }
     if (r.underline || r.strike) {
       final hex = r.color ?? '000000';
@@ -1237,18 +1180,27 @@ class _Engine {
 
   // ───────────── الجداول ─────────────
 
+  String? _styleOf(XmlElement? p) {
+    if (p == null || p.localName != 'p') return null;
+    final pr = child(p, 'pPr'), s = pr == null ? null : child(pr, 'pStyle');
+    return (s == null ? null : wAttr(s, 'val')) ?? _normal;
+  }
+
   List<_Box> _blocks(Iterable<XmlElement> els, double width, {String part = 'word/document.xml', _Para? tableP, _Run? tableR}) {
     final out = <_Box>[];
     String? prev;
-    for (final e in els) {
+    var gap = 0.0;
+    final list = els.toList();
+    for (final (i, e) in list.indexed) {
       switch (e.localName) {
         case 'p':
-          out.addAll(_paragraph(e, width, part: part, tableP: tableP, tableR: tableR, prevStyle: prev));
-          final ps = elems(e, 'pStyle').firstOrNull;
-          prev = (ps == null ? null : wAttr(ps, 'val')) ?? _normal;
+          out.addAll(_paragraph(e, width, part: part, tableP: tableP, tableR: tableR, prevStyle: prev, prevAfter: gap, nextStyle: _styleOf(list.elementAtOrNull(i + 1))));
+          prev = _styleOf(e);
+          gap = _after;
         case 'tbl':
           out.addAll(_table(e, width, part));
           prev = null;
+          gap = 0;
         case 'sdt':
           out.addAll(_blocks(child(e, 'sdtContent')?.childElements ?? const <XmlElement>[], width, part: part, tableP: tableP, tableR: tableR));
         case 'customXml' || 'ins' || 'moveTo':
@@ -1506,10 +1458,22 @@ class _Engine {
       out.add(b);
     }
     if (heads.isNotEmpty && heads.length < n) _tableHeads.addAll({for (final b in out.skip(heads.length)) b: heads});
-    // صفوف الدمج العمودي تبقى معاً
+    // صفوف الدمج العمودي تبقى معاً (إذا مجموعها أقل من صفحة)
+    double groupH(int r) {
+      bool cont(int i) => i < n && cellsOf[i].any((c) => c.merge == 'continue');
+      var a = r, b = r;
+      while (cont(a) && a > 0) {
+        a--;
+      }
+      while (cont(b + 1)) {
+        b++;
+      }
+      return heights.sublist(a, b + 1).fold(0.0, (x, y) => x + y);
+    }
+
     return [
       for (final (r, b) in out.indexed)
-        r + 1 < n && cellsOf[r + 1].any((c) => c.merge == 'continue') && heights.fold(0.0, (a, b) => a + b) < 600
+        r + 1 < n && cellsOf[r + 1].any((c) => c.merge == 'continue') && groupH(r) < 500
             ? (_Box(b.h, b.paint, keep: true, notes: b.notes, split: b.split, marks: b.marks)..also((k) {
                 final h = _tableHeads.remove(b);
                 if (h != null) _tableHeads[k] = h;
@@ -1573,10 +1537,12 @@ class _Engine {
 
     final boxes = <_Box>[];
     String? prev;
-    for (final (i, e) in els) {
-      final list = e.localName == 'p' ? _paragraph(e, colW, prevStyle: prev) : _blocks([e], colW);
-      final ps = e.localName == 'p' ? child(e, 'pPr') : null, st = ps == null ? null : child(ps, 'pStyle');
-      prev = e.localName == 'p' ? (st == null ? null : wAttr(st, 'val')) ?? _normal : null;
+    var gap = 0.0;
+    for (final (k, (i, e)) in els.indexed) {
+      final p = e.localName == 'p';
+      final list = p ? _paragraph(e, colW, prevStyle: prev, prevAfter: gap, nextStyle: _styleOf(els.elementAtOrNull(k + 1)?.$2)) : _blocks([e], colW);
+      prev = _styleOf(e);
+      gap = p ? _after : 0;
       if (list.isEmpty) list.add(_Box(0, null));
       list.first.block = i;
       boxes.addAll(list);
@@ -1683,12 +1649,12 @@ class _Engine {
         return _blocks(_notes[id]!.childElements, w, part: id.startsWith('f') ? 'word/footnotes.xml' : 'word/endnotes.xml');
       }();
 
-  final _hf = <XmlElement, List<_Box>>{};
+  final _hf = <(XmlElement, int), List<_Box>>{};
   List<_Box> _part2(_Page p, bool head) {
     final k = head ? 'h' : 'f';
     final root = (p.s.titlePg && p.first) ? p.s.refs['${k}first'] : ((_evenOdd && p.number.isEven) ? p.s.refs['${k}even'] : null) ?? p.s.refs['${k}default'];
     if (root == null) return const [];
-    return _hf[root] ??= () {
+    return _hf[(root, (p.s.w - p.s.left - p.s.right).round())] ??= () {
       final part = pkg.parts.keys.firstWhere((x) => RegExp(r'^word/(header|footer)[^/]*\.xml$').hasMatch(x) && identical(pkg.xml(x)?.rootElement, root), orElse: () => 'word/document.xml');
       return _blocks(root.childElements, p.s.w - p.s.left - p.s.right, part: part);
     }();

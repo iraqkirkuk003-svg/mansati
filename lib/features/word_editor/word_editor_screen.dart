@@ -1056,7 +1056,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final border = doc!.pageBorder;
     final side = border == null ? BorderSide.none : BorderSide(color: hexColor(border.color), width: border.widthPt.clamp(1, 6));
     final items = _items;
-    final numbers = doc!.listNumbers();
+    _marks = doc!.markers();
     final cs = Theme.of(context).colorScheme;
     return ColoredBox(
       color: cs.surfaceContainerHigh,
@@ -1081,7 +1081,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
                   margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: border != null && last ? 5 : 0),
                   decoration: border == null ? null : BoxDecoration(border: Border(left: side, right: side, top: first ? side : BorderSide.none, bottom: last ? side : BorderSide.none)),
                   padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), first ? 22 : 0, math.max(0, _pad - (border == null ? 0 : 5)), last ? 60 : 0),
-                  child: b is ETable ? _tableRow(it.block, b, it.row) : _blockView(it.block, b, numbers[it.block] ?? 0),
+                  child: b is ETable ? _tableRow(it.block, b, it.row) : _blockView(it.block, b),
                 ),
               ),
             );
@@ -1109,8 +1109,10 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     _tabs.animateTo(4);
   }
 
-  Widget _blockView(int i, EBlock b, int number) => switch (b) {
-        EPara() => _paraView(b, EdPos(i), number: number),
+  Map<EPara, ({String text, int start, int hang})> _marks = const {};
+
+  Widget _blockView(int i, EBlock b) => switch (b) {
+        EPara() => _paraView(b, EdPos(i)),
         ETable() => const SizedBox(),
         ETextBox() => Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1161,7 +1163,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
   /// مسافة بداية السطر الأول بالبكسل (للفقرات العادية، القوائم لها مسافتها).
   double _lead(EPara p) => p.p.list == PList.none && p.p.firstLine > 0 ? p.p.firstLine * _k : 0;
 
-  Widget _paraView(EPara p, EdPos pos, {int number = 0}) {
+  Widget _paraView(EPara p, EdPos pos) {
     if (_isPageBreak(p)) {
       return _objFrame(
         pos.block,
@@ -1208,10 +1210,11 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     } else {
       text = _StaticPara(spans: [leadSpan(_lead(p)), ...paraSpans(p, doc!, base)], style: base, align: align, dir: dir, onTap: (o) => _focusPara(p, o));
     }
-    final list = p.p.list != PList.none;
-    final marker = switch (p.p.list) { PList.bullet => '•', PList.number => '$number.', PList.none => null };
-    final start = list ? math.max(p.p.indStart, 720) : p.p.indStart;
-    final hang = list ? 360 : 0;
+    final m = _marks[p], list = m != null;
+    final marker = m?.text;
+    // مسافة القائمة من تعريفها، إلا إذا غيّرها المستخدم للفقرة نفسها
+    final start = list && p.p.indStart == 0 ? m.start : p.p.indStart;
+    final hang = list ? math.min(start, m.hang == 0 ? 360 : m.hang) : 0;
     return Directionality(
       textDirection: dir,
       child: Focus(

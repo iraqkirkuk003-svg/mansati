@@ -28,6 +28,14 @@ Future<void> loadFonts() async {
     naskh.addFont(Future.value(ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-$w.ttf').readAsBytesSync())));
   }
   await naskh.load();
+  // خطوط أوفيس غير موجودة على جهاز الاختبار: بديل يُظهر الأرقام واللاتيني بالصور بدل المربعات
+  for (final n in ['Arial', 'Calibri', 'Times New Roman', 'Simplified Arabic', 'Tahoma']) {
+    final l = FontLoader(n);
+    for (final w in ['Regular', 'Bold']) {
+      l.addFont(Future.value(ByteData.sublistView(File('assets/fonts/IBMPlexSansArabic-$w.ttf').readAsBytesSync())));
+    }
+    await l.load();
+  }
   // خط الأيقونات
   final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   if (icons.existsSync()) {

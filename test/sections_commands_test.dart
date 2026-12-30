@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -63,6 +64,20 @@ void main() {
     }
     expect(ok(), isTrue, reason: ok() ? why : '$why — الظاهر: ${[for (final e in find.byType(Text).evaluate()) (e.widget as Text).data ?? '…'].join(' | ')}');
     await t.pump(const Duration(milliseconds: 400));
+  }
+
+  /// اتصال حقيقي بخادم داخل الشاشة: الطلب خارج ساعة الاختبار، والشاشة تتحرك معه.
+  Future<T> live<T>(WidgetTester t, Future<T> Function() f) async {
+    T? out;
+    Object? err;
+    var done = false;
+    Zone.root.run(() => f().then((v) => out = v, onError: (Object e) => err = e).whenComplete(() => done = true));
+    for (var i = 0; i < 600 && !done; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 5));
+    }
+    if (err != null) throw err!;
+    return out as T;
   }
 
   Future<void> settle(WidgetTester t, [int n = 8]) async {
@@ -411,20 +426,18 @@ void main() {
     await host(t, const TransferScreen());
     await until(t, () => k('rx_code').evaluate().isNotEmpty || find.textContaining('لم نجد شبكة').evaluate().isNotEmpty, 'الاستقبال يعمل');
     final pin = [for (final e in find.byType(SelectableText).evaluate()) (e.widget as SelectableText).data ?? ''].firstWhere((x) => RegExp(r'^\d{6}$').hasMatch(x));
-    expect(await t.runAsync(() => ping('127.0.0.1:$defaultPort')), isTrue);
+    expect(await live(t, () => ping('127.0.0.1:$defaultPort')), isTrue);
     final data = Uint8List.fromList([for (var i = 0; i < 200000; i++) i & 0xFF]);
-    await t.runAsync(() => sendFile('127.0.0.1:$defaultPort', pin, 'مرسل 50%.bin', data));
+    await live(t, () => sendFile('127.0.0.1:$defaultPort', pin, 'مرسل 50%.bin', data));
     await until(t, () => find.textContaining('✅ مرسل').evaluate().isNotEmpty, 'وصل');
     final got = newest('مرسل 50%');
     expect(File(got.path).readAsBytesSync(), data);
     Object? err;
-    await t.runAsync(() async {
-      try {
-        await sendFile('127.0.0.1:$defaultPort', '000000', 'x', data);
-      } catch (e) {
-        err = e;
-      }
-    });
+    try {
+      await live(t, () => sendFile('127.0.0.1:$defaultPort', '000000', 'x', data));
+    } catch (e) {
+      err = e;
+    }
     expect('$err', 'الرمز خاطئ');
     // من تبويب الإرسال: بلا بيانات ← رسالة واضحة
     await t.tap(find.text('إرسال'));
@@ -433,14 +446,14 @@ void main() {
     await until(t, () => find.textContaining('اختر الجهاز').evaluate().isNotEmpty, 'رسالة ناقصة');
     await t.pageBack();
     await settle(t, 12);
-    expect(await t.runAsync(() => ping('127.0.0.1:$defaultPort')), isFalse, reason: 'الاستقبال يتوقف عند الخروج');
+    expect(await live(t, () => ping('127.0.0.1:$defaultPort')), isFalse, reason: 'الاستقبال يتوقف عند الخروج');
     // خروج سريع أثناء التشغيل: لا يبقى المنفذ مفتوحاً
     await t.tap(find.text('افتح'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     await t.pageBack();
     await settle(t, 25);
-    expect(await t.runAsync(() => ping('127.0.0.1:$defaultPort')), isFalse, reason: 'خروج أثناء بدء التشغيل');
+    expect(await live(t, () => ping('127.0.0.1:$defaultPort')), isFalse, reason: 'خروج أثناء بدء التشغيل');
   });
 
   group('الإعدادات والقفل', () {
@@ -590,6 +603,7 @@ void main() {
       await t.tap(k('pin_current_ok'));
       await until(t, () => !s.lockEnabled, 'توقف القفل');
       debugPrint('رمز: خطوة 17');
+      await t.pump(const Duration(seconds: 2));
       expect(t.takeException(), isNull);
     });
   });

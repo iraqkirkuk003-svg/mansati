@@ -22,7 +22,7 @@ void main() {
   String order(String s, {bool rtl = true}) => [for (final r in bidiRuns(s, rtl: rtl)) r.rtl ? String.fromCharCodes(s.substring(r.start, r.end).codeUnits.reversed) : s.substring(r.start, r.end)].join();
 
   test('ترتيب السطر المختلط كما يظهر بالعين', () {
-    expect(order('سعر 45% من'), 'نم 45% رعس');
+    expect(order('سعر 45% من'), 'نم %45 رعس', reason: 'العلامة بعد رقم في سياق عربي تظهر يساره، كما في وورد');
     expect(order('كلمة Excel 2026 هنا'), 'انه Excel 2026 ةملك');
     expect(order('تاريخ 31/12/2026 تم'), 'مت 31/12/2026 خيرات');
     expect(order('Total علي 5 end', rtl: false), 'Total 5 يلع end');

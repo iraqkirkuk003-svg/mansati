@@ -34,7 +34,7 @@ class CompareResult {
 String _norm(String s) => s.replaceAll(RegExp(r'[\s\u200E\u200F]+'), ' ').trim();
 
 /// أطول تسلسل مشترك: يرجع أزواج (i، j) المتطابقة. القوائم الطويلة جداً تُقارن بأجزاء.
-List<(int, int)> _lcs(List<String> a, List<String> b) {
+List<(int, int)> lcsPairs(List<String> a, List<String> b) {
   // البادئة واللاحقة المشتركتان أولاً (أغلب الحالات: تغيير صغير)
   var s = 0;
   while (s < a.length && s < b.length && a[s] == b[s]) {
@@ -91,7 +91,7 @@ List<(int, int)> _lcs(List<String> a, List<String> b) {
 
 List<WordOp> diffWords(String a, String b) {
   final wa = _norm(a).split(' ').where((w) => w.isNotEmpty).toList(), wb = _norm(b).split(' ').where((w) => w.isNotEmpty).toList();
-  final pairs = _lcs(wa, wb);
+  final pairs = lcsPairs(wa, wb);
   final out = <WordOp>[];
   var i = 0, j = 0;
   void push(DiffKind k, String t) {
@@ -122,7 +122,7 @@ List<WordOp> diffWords(String a, String b) {
 double _similar(String a, String b) {
   final wa = _norm(a).split(' '), wb = _norm(b).split(' ');
   if (wa.isEmpty || wb.isEmpty) return 0;
-  final common = _lcs(wa, wb).length;
+  final common = lcsPairs(wa, wb).length;
   return 2 * common / (wa.length + wb.length);
 }
 
@@ -131,7 +131,7 @@ CompareResult compareParagraphs(List<String> a0, List<String> b0) {
   final ia = [for (var i = 0; i < a0.length; i++) if (_norm(a0[i]).isNotEmpty) i];
   final ib = [for (var i = 0; i < b0.length; i++) if (_norm(b0[i]).isNotEmpty) i];
   final a = [for (final i in ia) _norm(a0[i])], b = [for (final i in ib) _norm(b0[i])];
-  final pairs = _lcs(a, b);
+  final pairs = lcsPairs(a, b);
   final out = <ParaDiff>[];
   var i = 0, j = 0;
   void gap(int toI, int toJ) {

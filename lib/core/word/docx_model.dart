@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:xml/xml.dart';
 
 import 'docx_pkg.dart';
+import 'numbering.dart';
 
 /// نموذج تحرير مستند وورد: فقرات بتنسيق كل جزء منها، جداول، ومربعات نص، وما لا يُحرَّر (صور، أقسام، محتوى خاص)
 /// يبقى كما هو بالضبط. عند الحفظ: ما لم يتغير يُكتب XML الأصلي نفسه، وما تغيّر يُبنى من جديد.
@@ -15,9 +16,18 @@ import 'docx_pkg.dart';
 const objChar = '\uFFFC';
 
 class RStyle {
-  const RStyle({this.bold = false, this.italic = false, this.underline = false, this.strike = false, this.color, this.highlight, this.font, this.size, this.base});
+  const RStyle({this.bold = false, this.italic = false, this.underline = false, this.strike = false, this.offBold = false, this.offItalic = false, this.dbl = false, this.script, this.color, this.highlight, this.font, this.size, this.base});
 
   final bool bold, italic, underline, strike;
+
+  /// إلغاء صريح لعريض أو مائل يأتي من النمط (كلمة عادية داخل عنوان عريض).
+  final bool offBold, offItalic;
+
+  /// التسطير مزدوج.
+  final bool dbl;
+
+  /// superscript (مرتفع) أو subscript (منخفض) أو null.
+  final String? script;
 
   /// لون الخط RRGGBB.
   final String? color;
@@ -33,7 +43,11 @@ class RStyle {
   /// (خط لاتيني مختلف عن العربي، نوع التسطير، ألوان السمة، اللغة…).
   final String? base;
 
-  RStyle copyWith({bool? bold, bool? italic, bool? underline, bool? strike, String? color, String? highlight, String? font, double? size, bool clearColor = false, bool clearHighlight = false}) => RStyle(
+  RStyle copyWith({bool? bold, bool? italic, bool? underline, bool? strike, bool? offBold, bool? offItalic, bool? dbl, String? script, String? color, String? highlight, String? font, double? size, bool clearColor = false, bool clearHighlight = false}) => RStyle(
+        offBold: offBold ?? (bold == true ? false : this.offBold),
+        offItalic: offItalic ?? (italic == true ? false : this.offItalic),
+        dbl: dbl ?? (underline == false ? false : this.dbl),
+        script: script == null ? this.script : (script.isEmpty ? null : script),
         bold: bold ?? this.bold,
         italic: italic ?? this.italic,
         underline: underline ?? this.underline,
@@ -47,10 +61,10 @@ class RStyle {
 
   @override
   bool operator ==(Object o) =>
-      o is RStyle && o.bold == bold && o.italic == italic && o.underline == underline && o.strike == strike && o.color == color && o.highlight == highlight && o.font == font && o.size == size && o.base == base;
+      o is RStyle && o.offBold == offBold && o.offItalic == offItalic && o.dbl == dbl && o.script == script && o.bold == bold && o.italic == italic && o.underline == underline && o.strike == strike && o.color == color && o.highlight == highlight && o.font == font && o.size == size && o.base == base;
 
   @override
-  int get hashCode => Object.hash(bold, italic, underline, strike, color, highlight, font, size, base);
+  int get hashCode => Object.hash(bold, italic, underline, strike, color, highlight, font, size, base, offBold, offItalic, dbl, script);
 }
 
 /// جزء من نص الفقرة بتنسيق واحد. [obj] تشغيل أصلي لكائن (نصه [objChar]).
@@ -68,10 +82,25 @@ class RSeg {
 
 enum PAlign { start, center, end, justify }
 
-enum PList { none, bullet, number }
+enum PList {
+  none(0),
+  bullet(9101),
+  number(9102),
+  alpha(9103),
+  roman(9104),
+  multi(9105),
+  check(9106),
+  dash(9107);
+
+  const PList(this.numId);
+
+  /// رقم القائمة في ملف الترقيم عند إنشائها هنا.
+  final int numId;
+  bool get isBullet => this == bullet || this == check || this == dash;
+}
 
 class PStyle {
-  const PStyle({this.align, this.indStart = 0, this.indEnd = 0, this.firstLine = 0, this.before, this.after, this.line, this.list = PList.none, this.styleId, this.rtl});
+  const PStyle({this.align, this.indStart = 0, this.indEnd = 0, this.firstLine = 0, this.before, this.after, this.line, this.list = PList.none, this.numId, this.lvl = 0, this.styleId, this.rtl, this.fill, this.borders, this.pageBefore = false, this.keepNext = false});
 
   final PAlign? align;
 
@@ -82,11 +111,21 @@ class PStyle {
   final double? before, after, line;
   final PList list;
 
+  /// قائمة محددة من ملف الترقيم (قوائم الملف الأصلية، أو ترقيم بدأ من جديد)، ومستوى الفقرة فيها (0 إلى 8).
+  final String? numId;
+  final int lvl;
+
+  /// تظليل الفقرة RRGGBB، وحدودها (XML العنصر pBdr كما هو).
+  final String? fill, borders;
+
+  /// تبدأ بصفحة جديدة، وتبقى مع الفقرة التي بعدها.
+  final bool pageBefore, keepNext;
+
   /// النمط: Title، Heading1..3، Quote، أو null للعادي.
   final String? styleId;
   final bool? rtl;
 
-  PStyle copyWith({PAlign? align, int? indStart, int? indEnd, int? firstLine, double? before, double? after, double? line, PList? list, String? styleId, bool clearStyle = false, bool? rtl}) => PStyle(
+  PStyle copyWith({PAlign? align, int? indStart, int? indEnd, int? firstLine, double? before, double? after, double? line, PList? list, String? numId, int? lvl, String? styleId, bool clearStyle = false, bool? rtl, String? fill, String? borders, bool? pageBefore, bool? keepNext}) => PStyle(
         align: align ?? this.align,
         indStart: indStart ?? this.indStart,
         indEnd: indEnd ?? this.indEnd,
@@ -95,16 +134,23 @@ class PStyle {
         after: after ?? this.after,
         line: line ?? this.line,
         list: list ?? this.list,
+        // تغيير نوع القائمة يلغي ارتباطها بقائمة الملف القديمة
+        numId: numId ?? (list == null ? this.numId : null),
+        lvl: lvl ?? (list == PList.none ? 0 : this.lvl),
+        fill: fill == null ? this.fill : (fill.isEmpty ? null : fill),
+        borders: borders == null ? this.borders : (borders.isEmpty ? null : borders),
+        pageBefore: pageBefore ?? this.pageBefore,
+        keepNext: keepNext ?? this.keepNext,
         styleId: clearStyle ? null : (styleId ?? this.styleId),
         rtl: rtl ?? this.rtl,
       );
 
   @override
   bool operator ==(Object o) =>
-      o is PStyle && o.align == align && o.indStart == indStart && o.indEnd == indEnd && o.firstLine == firstLine && o.before == before && o.after == after && o.line == line && o.list == list && o.styleId == styleId && o.rtl == rtl;
+      o is PStyle && o.align == align && o.indStart == indStart && o.indEnd == indEnd && o.firstLine == firstLine && o.before == before && o.after == after && o.line == line && o.list == list && o.numId == numId && o.lvl == lvl && o.fill == fill && o.borders == borders && o.pageBefore == pageBefore && o.keepNext == keepNext && o.styleId == styleId && o.rtl == rtl;
 
   @override
-  int get hashCode => Object.hash(align, indStart, indEnd, firstLine, before, after, line, list, styleId, rtl);
+  int get hashCode => Object.hash(align, indStart, indEnd, firstLine, before, after, line, list, styleId, rtl, numId, lvl, fill, borders, pageBefore, keepNext);
 }
 
 /// الأنماط الجاهزة: المعرّف، الاسم، الحجم، عريض.
@@ -114,6 +160,9 @@ const builtinStyles = <(String?, String, double, bool)>[
   ('Heading1', 'عنوان 1', 18, true),
   ('Heading2', 'عنوان 2', 15, true),
   ('Heading3', 'عنوان 3', 13, true),
+  ('Subtitle', 'عنوان فرعي', 14, false),
+  ('NoSpacing', 'بلا تباعد', 12, false),
+  ('Caption', 'تسمية توضيحية', 10, true),
   ('Quote', 'اقتباس', 12, false),
 ];
 
@@ -192,9 +241,13 @@ class ETextBox extends EBlock {
   ETextBox copy() => ETextBox(para.copy(), widthCm: widthCm, heightCm: heightCm, border: border, fill: fill, orig: orig)..dirty = dirty;
 }
 
-/// صورة جديدة (رسم باليد أو صورة) تُضاف كفقرة.
+/// صورة وحدها في فقرتها: جديدة (رسم باليد أو صورة)، أو من الملف ([orig]، تبقى كما هي حتى يُغيَّر حجمها أو مكانها).
 class EImage extends EBlock {
-  EImage(this.png, {this.widthCm = 10, this.align = PAlign.center, this.strokes});
+  EImage(this.png, {this.widthCm = 10, this.align = PAlign.center, this.strokes, this.orig, this.alt = ''});
+  final XmlElement? orig;
+
+  /// النص البديل (وصف الصورة لقارئ الشاشة).
+  String alt;
   final Uint8List png;
   double widthCm;
   PAlign align;
@@ -203,7 +256,7 @@ class EImage extends EBlock {
   final Object? strokes;
 
   @override
-  EImage copy() => EImage(png, widthCm: widthCm, align: align, strokes: strokes)..dirty = true;
+  EImage copy() => EImage(png, widthCm: widthCm, align: align, strokes: strokes, orig: orig, alt: alt)..dirty = dirty;
 }
 
 /// ما لا يُحرَّر: يبقى كما هو.
@@ -253,7 +306,7 @@ class WordDoc {
     for (final e in body.childElements) {
       switch (e.localName) {
         case 'p':
-          blocks.add(_readBlockPara(e, bullets));
+          blocks.add(_readImage(pkg, e) ?? _readBlockPara(e, bullets));
         case 'tbl':
           blocks.add(_readTable(e, bullets));
         case 'sectPr':
@@ -284,9 +337,27 @@ class WordDoc {
     return WordDoc._(pkg, blocks, sect, border, pw, (ml, mr));
   }
 
+  /// فقرة ليس فيها إلا صورة واحدة ← صورة يمكن تغيير حجمها ومحاذاتها.
+  static EImage? _readImage(DocxPkg pkg, XmlElement p) {
+    final draw = elems(p, 'drawing').toList();
+    if (draw.length != 1 || elems(p, 'blip').length != 1 || elems(p, 'inline').length != 1 || elems(p, 'wsp').isNotEmpty || elems(p, 'fldChar').isNotEmpty) return null;
+    if (paraText(p).trim().isNotEmpty || elems(p, 'br').isNotEmpty || elems(p, 'AlternateContent').isNotEmpty || (child(p, 'pPr') != null && child(child(p, 'pPr')!, 'sectPr') != null)) return null;
+    final id = elems(p, 'blip').first.attributes.where((a) => a.name.local == 'embed').firstOrNull?.value;
+    final r = id == null ? null : pkg.relMap('word/document.xml')[id];
+    if (r == null || r.$3) return null;
+    final d = pkg.parts[r.$2.startsWith('/') ? r.$2.substring(1) : 'word/${r.$2}'];
+    if (d == null || d.length < 8) return null;
+    // PNG أو JPEG أو GIF أو BMP أو WebP: غيرها (EMF) يُعرض كشكل ثابت
+    final ok = (d[0] == 0x89 && d[1] == 0x50) || (d[0] == 0xFF && d[1] == 0xD8) || (d[0] == 0x47 && d[1] == 0x49) || (d[0] == 0x42 && d[1] == 0x4D) || (d[0] == 0x52 && d[1] == 0x49 && d.length > 12 && d[8] == 0x57);
+    if (!ok) return null;
+    final cx = int.tryParse(elems(p, 'extent').firstOrNull?.getAttribute('cx') ?? '') ?? 0;
+    final a = _readPStyle(child(p, 'pPr'), const {});
+    return EImage(d, widthCm: cx <= 0 ? 8 : cx / 360000, align: a.align ?? PAlign.start, orig: p, alt: elems(p, 'docPr').firstOrNull?.getAttribute('descr') ?? '');
+  }
+
   /// أرقام القوائم النقطية (numId) من ملف الترقيم.
   static Set<String> _bulletNumIds(DocxPkg pkg) {
-    final out = <String>{'$bulletNumId'};
+    final out = <String>{for (final l in PList.values) if (l.isBullet) '${l.numId}'};
     final d = pkg.has('word/numbering.xml') ? pkg.xml('word/numbering.xml') : null;
     if (d == null) return out;
     final absBullet = <String>{};
@@ -393,20 +464,85 @@ class WordDoc {
     return n.copyWith(size: b.$3, bold: b.$4, italic: id == 'Quote', color: id == 'Quote' ? '404040' : '1F3864');
   }
 
-  /// أرقام الفقرات المرقّمة (كتلة ← رقمها): الفقرات المتتالية بنفس القائمة.
-  Map<int, int> listNumbers() {
-    final out = <int, int>{};
-    var n = 0;
-    for (var i = 0; i < blocks.length; i++) {
-      final b = blocks[i];
-      if (b is EPara && b.p.list == PList.number) {
-        out[i] = ++n;
-      } else {
-        n = 0;
-      }
+  /// علامات القوائم كما تظهر في وورد: كل فقرة (بما فيها فقرات الجداول) ← نص علامتها ومسافتها البادئة بالتوِب.
+  Map<EPara, ({String text, int start, int hang})> markers() {
+    final all = [
+      for (final b in blocks)
+        if (b is EPara) b else if (b is ETable) ...tableParas(b),
+    ];
+    if (all.any((p) => _numIdOf(p.p) != null)) ensureNumbering();
+    final num = WNumbering(pkg), out = LinkedHashMap<EPara, ({String text, int start, int hang})>.identity();
+    for (final p in all) {
+      final (id, lvl) = switch (p.p.list) { PList.none => paraLook(p.p.styleId).num ?? (null, 0), _ => (_numIdOf(p.p), p.p.lvl) };
+      if (id == null || (p.p.list == PList.none && p.baseP != null && p.baseP!.list != PList.none)) continue;
+      final m = num.next(id, lvl);
+      if (m == null) continue;
+      final pr = child(m.lvl, 'pPr'), ind = pr == null ? null : child(pr, 'ind');
+      int v(String a, String b) => int.tryParse(ind == null ? '' : wAttr(ind, a) ?? wAttr(ind, b) ?? '') ?? 0;
+      out[p] = (text: m.text, start: v('start', 'left'), hang: v('hanging', 'hanging'));
     }
     return out;
   }
+
+  static String? _numIdOf(PStyle p) => p.list == PList.none ? null : p.numId ?? '${p.list.numId}';
+
+  /// أنماط الفقرات الموجودة في الملف (المعرّف، الاسم الظاهر)، ومعها الجاهزة.
+  late final List<(String?, String)> styleNames = () {
+    final out = <(String?, String)>[for (final b in builtinStyles) (b.$1, b.$2)];
+    final d = pkg.has('word/styles.xml') ? pkg.xml('word/styles.xml') : null;
+    if (d == null) return out;
+    for (final e in d.rootElement.childElements.where((e) => e.localName == 'style' && wAttr(e, 'type') == 'paragraph')) {
+      final id = wAttr(e, 'styleId'), n = child(e, 'name');
+      if (id == null || out.any((x) => x.$1 == id) || wAttr(e, 'default') == '1' || child(e, 'semiHidden') != null) continue;
+      if (child(e, 'qFormat') == null && wAttr(e, 'customStyle') != '1') continue;
+      final name = (n == null ? null : wAttr(n, 'val')) ?? id;
+      final h = RegExp(r'^heading (\d)$', caseSensitive: false).firstMatch(name);
+      out.add((id, h != null ? 'عنوان ${h[1]}' : (name == 'List Paragraph' ? 'فقرة قائمة' : name)));
+    }
+    return out;
+  }();
+
+  /// ما يعطيه نمط الفقرة من محاذاة ومسافات وقائمة (مع ما يرثه): للعرض فقط.
+  ({PStyle p, (String?, int)? num, int outline}) paraLook(String? id) => _pLooks[id] ??= () {
+        final d = pkg.has('word/styles.xml') ? pkg.xml('word/styles.xml')!.rootElement : null;
+        if (d == null) return (p: const PStyle(), num: null, outline: headingLevel(id));
+        final styles = [for (final e in d.childElements) if (e.localName == 'style' && wAttr(e, 'type') == 'paragraph') e];
+        XmlElement? byId(String? k) => k == null
+            ? styles.where((e) => wAttr(e, 'default') == '1' || wAttr(e, 'default') == 'true').firstOrNull
+            : styles.where((e) => wAttr(e, 'styleId') == k).firstOrNull;
+        final chain = <XmlElement>[];
+        for (var s = byId(id); s != null && chain.length < 15 && !chain.contains(s);) {
+          chain.insert(0, s);
+          final b = child(s, 'basedOn');
+          s = b == null ? null : byId(wAttr(b, 'val'));
+        }
+        final def = elems(d, 'pPrDefault').firstOrNull, dp = def == null ? null : child(def, 'pPr');
+        var out = _readPStyle(dp, const {});
+        String? num;
+        var lvl = 0, outline = 0;
+        for (final s in chain) {
+          final pr = child(s, 'pPr');
+          if (pr == null) continue;
+          final x = _readPStyle(pr, const {});
+          final ind = child(pr, 'ind') != null;
+          out = out.copyWith(align: x.align, before: x.before, after: x.after, line: x.line, rtl: x.rtl, fill: x.fill, borders: x.borders, indStart: ind ? x.indStart : null, indEnd: ind ? x.indEnd : null, firstLine: ind ? x.firstLine : null, list: PList.none);
+          final np = child(pr, 'numPr'), ni = np == null ? null : child(np, 'numId'), il = np == null ? null : child(np, 'ilvl'), ol = child(pr, 'outlineLvl');
+          if (ni != null) num = wAttr(ni, 'val') == '0' ? null : wAttr(ni, 'val');
+          if (il != null) lvl = int.tryParse(wAttr(il, 'val') ?? '') ?? 0;
+          if (ol != null) outline = (int.tryParse(wAttr(ol, 'val') ?? '') ?? 8) + 1;
+        }
+        return (p: out, num: num == null ? null : (num, lvl), outline: outline > 0 && outline < 10 ? outline : headingLevel(id));
+      }();
+  final _pLooks = <String?, ({PStyle p, (String?, int)? num, int outline})>{};
+
+  static int headingLevel(String? id) => id == null ? 0 : (id == 'Title' ? 0 : int.tryParse(RegExp(r'^[Hh]eading ?(\d)$').firstMatch(id)?[1] ?? '') ?? 0);
+
+  /// عناوين المستند: (رقم الكتلة، المستوى 1 إلى 9، النص).
+  List<(int, int, String)> headings() => [
+        for (final (i, b) in blocks.indexed)
+          if (b is EPara && b.text.trim().isNotEmpty)
+            if (paraLook(b.p.styleId).outline case final l when l > 0) (i, l, b.text.replaceAll(objChar, '').trim()),
+      ];
 
   // ---------------- القراءة ----------------
 
@@ -593,6 +729,8 @@ class WordDoc {
     final sz = child(rPr, 'szCs') ?? child(rPr, 'sz');
     final size = sz == null ? null : (int.tryParse(wAttr(sz, 'val') ?? '') ?? 0) / 2;
     final u = child(rPr, 'u');
+    final bEl = child(rPr, 'b') ?? child(rPr, 'bCs'), iEl = child(rPr, 'i') ?? child(rPr, 'iCs'), va = child(rPr, 'vertAlign');
+    final script = va == null ? null : wAttr(va, 'val');
     final base = rPr.copy();
     base.children.removeWhere((n) => n is! XmlElement || const {'ins', 'del', 'moveFrom', 'moveTo', 'rPrChange'}.contains(n.localName));
     return RStyle(
@@ -600,6 +738,10 @@ class WordDoc {
       italic: _on(rPr, 'i') || _on(rPr, 'iCs'),
       underline: u != null && (wAttr(u, 'val') ?? 'single') != 'none',
       strike: _on(rPr, 'strike') || _on(rPr, 'dstrike'),
+      offBold: bEl != null && !_on(rPr, 'b') && !_on(rPr, 'bCs'),
+      offItalic: iEl != null && !_on(rPr, 'i') && !_on(rPr, 'iCs'),
+      dbl: u != null && wAttr(u, 'val') == 'double',
+      script: script == 'baseline' ? null : script,
       color: col,
       highlight: hi,
       font: font,
@@ -640,6 +782,8 @@ class WordDoc {
     final numPr = child(pPr, 'numPr');
     final numId = numPr == null ? null : child(numPr, 'numId');
     final nid = numId == null ? null : wAttr(numId, 'val');
+    final il = numPr == null ? null : child(numPr, 'ilvl'), shd = child(pPr, 'shd'), fill = shd == null ? null : wAttr(shd, 'fill');
+    final own = PList.values.where((l) => l != PList.none && '${l.numId}' == nid).firstOrNull;
     return PStyle(
       align: align,
       indStart: iv('start', 'left'),
@@ -648,15 +792,19 @@ class WordDoc {
       before: pt('before'),
       after: pt('after'),
       line: line,
-      list: nid == null || nid == '0' ? PList.none : (bullets.contains(nid) ? PList.bullet : PList.number),
+      list: nid == null || nid == '0' ? PList.none : own ?? (bullets.contains(nid) ? PList.bullet : PList.number),
+      numId: nid == null || nid == '0' || own != null ? null : nid,
+      lvl: int.tryParse(il == null ? '' : wAttr(il, 'val') ?? '') ?? 0,
+      fill: fill == null || fill == 'auto' ? null : fill.toUpperCase(),
+      borders: child(pPr, 'pBdr')?.toXmlString(),
+      pageBefore: _on(pPr, 'pageBreakBefore'),
+      keepNext: _on(pPr, 'keepNext'),
       styleId: ps == null ? null : wAttr(ps, 'val'),
       rtl: child(pPr, 'bidi') == null ? null : bidi,
     );
   }
 
   // ---------------- الكتابة ----------------
-
-  static const bulletNumId = 9101, numberNumId = 9102;
 
   bool _needsNumbering = false;
 
@@ -678,7 +826,7 @@ class WordDoc {
         case ETextBox():
           body.children.add(b.dirty || b.orig == null ? _textBoxEl(b, docPr++) : b.orig!.copy());
         case EImage():
-          body.children.add(_imageEl(b, docPr++));
+          body.children.add(!b.dirty && b.orig != null ? b.orig!.copy() : _imageEl(b, docPr++));
         case EOpaque():
           body.children.add(b.xml.copy());
       }
@@ -689,7 +837,7 @@ class WordDoc {
       body.children.add(s);
     }
     _ensureNamespaces();
-    if (_needsNumbering) _ensureNumbering();
+    if (_needsNumbering) ensureNumbering();
     _ensureStyles();
     return pkg.save();
   }
@@ -730,7 +878,8 @@ class WordDoc {
     }
   }
 
-  void _ensureNumbering() {
+  /// يضيف قوائم المحرر لملف الترقيم إن لم تكن فيه.
+  void ensureNumbering() {
     const path = 'word/numbering.xml';
     if (!pkg.has(path)) {
       pkg.parts[path] = Uint8List.fromList(utf8.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="${DocxPkg.nsW}"></w:numbering>'));
@@ -740,14 +889,28 @@ class WordDoc {
     final root = pkg.xml(path)!.rootElement;
     _declareW(root);
     bool hasNum(int id) => root.childElements.any((e) => e.localName == 'num' && wAttr(e, 'numId') == '$id');
-    String lvl(bool bullet) => [
-          for (var i = 0; i < 3; i++)
-            '<w:lvl w:ilvl="$i"><w:start w:val="1"/><w:numFmt w:val="${bullet ? 'bullet' : 'decimal'}"/><w:lvlText w:val="${bullet ? ['•', '◦', '▪'][i] : '%${i + 1}.'}"/>'
-                '<w:lvlJc w:val="start"/><w:pPr><w:ind w:start="${720 * (i + 1)}" w:hanging="360"/></w:pPr></w:lvl>',
-        ].join();
-    for (final (id, bullet) in const [(bulletNumId, true), (numberNumId, false)]) {
+    String lvl(PList l) {
+      final sb = StringBuffer();
+      for (var i = 0; i < 9; i++) {
+        final (fmt, text) = switch (l) {
+          PList.bullet => ('bullet', const ['•', '◦', '▪'][i % 3]),
+          PList.check => ('bullet', '✓'),
+          PList.dash => ('bullet', '-'),
+          PList.alpha => (const ['arabicAlpha', 'decimal', 'lowerLetter'][i % 3], '%${i + 1})'),
+          PList.roman => (const ['upperRoman', 'upperLetter', 'decimal'][i % 3], '%${i + 1}.'),
+          PList.multi => ('decimal', '${[for (var k = 1; k <= i + 1; k++) '%$k'].join('.')}${i == 0 ? '.' : ''}'),
+          _ => (const ['decimal', 'arabicAlpha', 'lowerRoman'][i % 3], '%${i + 1}.'),
+        };
+        final hang = l == PList.multi ? 360 + i * 140 : 360, at = l == PList.multi ? 360 + i * 560 + (i == 0 ? 0 : 200) : 720 * (i + 1);
+        sb.write('<w:lvl w:ilvl="$i"><w:start w:val="1"/><w:numFmt w:val="$fmt"/><w:lvlText w:val="$text"/><w:lvlJc w:val="start"/><w:pPr><w:ind w:start="$at" w:hanging="$hang"/></w:pPr></w:lvl>');
+      }
+      return '$sb';
+    }
+
+    for (final l in PList.values.where((l) => l != PList.none)) {
+      final id = l.numId;
       if (hasNum(id)) continue;
-      final abs = parseEl('<w:abstractNum w:abstractNumId="$id"><w:multiLevelType w:val="hybridMultilevel"/>${lvl(bullet)}</w:abstractNum>');
+      final abs = parseEl('<w:abstractNum w:abstractNumId="$id"><w:multiLevelType w:val="${l == PList.multi ? 'multilevel' : 'hybridMultilevel'}"/>${lvl(l)}</w:abstractNum>');
       final num = parseEl('<w:num w:numId="$id"><w:abstractNumId w:val="$id"/></w:num>');
       final firstNum = root.children.indexWhere((n) => n is XmlElement && n.localName == 'num');
       if (firstNum < 0) {
@@ -757,6 +920,18 @@ class WordDoc {
       }
       root.children.add(num);
     }
+  }
+
+  /// قائمة جديدة بنفس شكل [numId] تبدأ من [start]: ترجع رقمها.
+  String restartNumbering(String numId, {int start = 1, int lvl = 0}) {
+    ensureNumbering();
+    final root = pkg.xml('word/numbering.xml')!.rootElement;
+    final nums = root.childElements.where((e) => e.localName == 'num').toList();
+    final src = nums.firstWhere((e) => wAttr(e, 'numId') == numId);
+    final id = nums.fold(0, (m, e) => math.max(m, int.tryParse(wAttr(e, 'numId') ?? '') ?? 0)) + 1;
+    root.children.insert(root.children.indexOf(nums.last) + 1,
+        parseEl('<w:num w:numId="$id"><w:abstractNumId w:val="${wAttr(child(src, 'abstractNumId')!, 'val')}"/><w:lvlOverride w:ilvl="$lvl"><w:startOverride w:val="$start"/></w:lvlOverride></w:num>'));
+    return '$id';
   }
 
   static void _declareW(XmlElement root) {
@@ -788,18 +963,18 @@ class WordDoc {
       if (root.childElements.any((e) => e.localName == 'style' && wAttr(e, 'styleId') == id)) continue;
       final def = builtinStyles.where((s) => s.$1 == id).firstOrNull;
       if (def == null) continue;
-      final name = switch (id) { 'Title' => 'Title', 'Quote' => 'Quote', _ => 'heading ${id.substring(7)}' };
+      final name = switch (id) { 'Title' || 'Quote' || 'Subtitle' => id, 'NoSpacing' => 'No Spacing', 'Caption' => 'caption', _ => 'heading ${id.substring(7)}' };
       final out = id.startsWith('Heading') ? '<w:outlineLvl w:val="${int.parse(id.substring(7)) - 1}"/>' : '';
       final quote = id == 'Quote' ? '<w:ind w:start="720" w:end="720"/>' : '';
       final half = (def.$3 * 2).round();
       root.children.add(parseEl('<w:style w:type="paragraph" w:styleId="$id"><w:name w:val="$name"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>'
-          '<w:pPr>${id == 'Quote' ? '' : '<w:keepNext/>'}<w:spacing w:before="${def.$4 ? 240 : 0}" w:after="120"/>$quote$out</w:pPr>'
-          '<w:rPr>${def.$4 ? '<w:b/><w:bCs/>' : ''}${id == 'Quote' ? '<w:i/><w:iCs/><w:color w:val="404040"/>' : '<w:color w:val="1F3864"/>'}<w:sz w:val="$half"/><w:szCs w:val="$half"/></w:rPr></w:style>'));
+          '<w:pPr>${def.$4 && id != 'Caption' ? '<w:keepNext/>' : ''}${id == 'NoSpacing' ? '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' : '<w:spacing w:before="${def.$4 && id != 'Caption' ? 240 : 0}" w:after="120"/>'}$quote$out</w:pPr>'
+          '<w:rPr>${def.$4 ? '<w:b/><w:bCs/>' : ''}${id == 'Quote' ? '<w:i/><w:iCs/><w:color w:val="404040"/>' : (id == 'NoSpacing' ? '' : '<w:color w:val="${id == 'Subtitle' ? '595959' : '1F3864'}"/>')}<w:sz w:val="$half"/><w:szCs w:val="$half"/></w:rPr></w:style>'));
     }
   }
 
-  /// عنصر الفقرة.
-  XmlElement paraEl(EPara b) {
+  /// عنصر الفقرة. [marks] عناصر تُوضع عند مكان محدد من نصها (بداية تعليق ونهايته، إشارة مرجعية).
+  XmlElement paraEl(EPara b, {Map<int, List<XmlElement>> marks = const {}}) {
     final p = XmlElement(XmlName.fromString('w:p'));
     final pPr = b.basePr?.copy() ?? XmlElement(XmlName.fromString('w:pPr'));
     pPr.children.removeWhere((n) => n is XmlElement && n.localName == 'pPrChange');
@@ -808,9 +983,35 @@ class WordDoc {
     _applyPStyle(pPr, b.p, b.baseP, autoBidi);
     if (pPr.children.isNotEmpty) p.children.add(pPr);
     // إشارات المستند (يعتمد عليها الفهرس والروابط الداخلية) تبقى
-    if (b.orig != null) p.children.addAll([for (final m in _marks(b.orig!, 'bookmarkStart')) m.copy()]);
+    if (b.orig != null) p.children.addAll([for (final n in const ['bookmarkStart', 'commentRangeStart']) for (final m in _marks(b.orig!, n)) m.copy()]);
     XmlElement? wrapSrc, wrapOut;
-    for (final s in b.segs) {
+    final cuts = marks.keys.toList()..sort();
+    var at = 0, nextCut = 0;
+    void place({bool all = false}) {
+      while (nextCut < cuts.length && (all || cuts[nextCut] <= at)) {
+        wrapSrc = wrapOut = null;
+        p.children.addAll([for (final m in marks[cuts[nextCut++]]!) m.copy()]);
+      }
+    }
+
+    Iterable<RSeg> pieces() sync* {
+      var pos = 0;
+      for (final s in b.segs) {
+        var from = 0;
+        for (final c in cuts) {
+          final k = c - pos;
+          if (s.obj != null || k <= from || k >= s.text.length) continue;
+          yield s.part(s.text.substring(from, k));
+          from = k;
+        }
+        yield from == 0 ? s : s.part(s.text.substring(from));
+        pos += s.text.length;
+      }
+    }
+
+    for (final s in pieces()) {
+      place();
+      at += s.text.length;
       final els = <XmlNode>[];
       if (s.obj != null) {
         if (s.obj!.localName == groupName) {
@@ -834,7 +1035,8 @@ class WordDoc {
       }
       wrapOut!.children.addAll(els);
     }
-    if (b.orig != null) p.children.addAll([for (final m in _marks(b.orig!, 'bookmarkEnd')) m.copy()]);
+    place(all: true);
+    if (b.orig != null) p.children.addAll([for (final n in const ['commentRangeEnd', 'bookmarkEnd']) for (final m in _marks(b.orig!, n)) m.copy()]);
     return p;
   }
 
@@ -865,12 +1067,27 @@ class WordDoc {
     } else if (s.rtl != o.rtl && s.rtl == false) {
       put(_w('bidi', {'val': '0'}));
     }
-    if (s.list != o.list) {
+    if (s.fill != o.fill) {
+      drop('shd');
+      if (s.fill != null) put(_w('shd', {'val': 'clear', 'color': 'auto', 'fill': s.fill!}));
+    }
+    if (s.borders != o.borders) {
+      drop('pBdr');
+      if (s.borders != null) put(parseEl(s.borders!));
+    }
+    for (final (now, was, n) in [(s.pageBefore, o.pageBefore, 'pageBreakBefore'), (s.keepNext, o.keepNext, 'keepNext')]) {
+      if (now == was) continue;
+      drop(n);
+      put(now ? _w(n) : _w(n, {'val': '0'}));
+    }
+    if (s.list != o.list || s.numId != o.numId || (s.lvl != o.lvl && s.list != PList.none)) {
       if (s.list == PList.none) {
+        // النمط نفسه قد يعطي قائمة: الإلغاء صريح
         drop('numPr');
+        if (paraLook(s.styleId).num != null) put(_w('numPr')..children.addAll([_w('ilvl', {'val': '0'}), _w('numId', {'val': '0'})]));
       } else {
         _needsNumbering = true;
-        put(_w('numPr')..children.addAll([_w('ilvl', {'val': '0'}), _w('numId', {'val': '${s.list == PList.bullet ? bulletNumId : numberNumId}'})]));
+        put(_w('numPr')..children.addAll([_w('ilvl', {'val': '${s.lvl}'}), _w('numId', {'val': _numIdOf(s)!})]));
       }
     }
     if (s.before != o.before || s.after != o.after || s.line != o.line) {
@@ -923,6 +1140,8 @@ class WordDoc {
     if (st.font == null && o.font != null) drop('rFonts');
     flag(st.bold, o.bold, const ['b', 'bCs']);
     flag(st.italic, o.italic, const ['i', 'iCs']);
+    if (st.offBold && !o.offBold) flag(false, true, const ['b', 'bCs']);
+    if (st.offItalic && !o.offItalic) flag(false, true, const ['i', 'iCs']);
     if (st.strike != o.strike) drop('dstrike');
     flag(st.strike, o.strike, const ['strike']);
     if (st.color != o.color) put(_w('color', {'val': st.color ?? 'auto'}));
@@ -934,7 +1153,11 @@ class WordDoc {
         put(_w('szCs', {'val': '${(st.size! * 2).round()}'}));
       }
     }
-    if (st.underline != o.underline) put(_w('u', {'val': st.underline ? 'single' : 'none'}));
+    if (st.underline != o.underline || st.dbl != o.dbl) put(_w('u', {'val': !st.underline ? 'none' : (st.dbl ? 'double' : 'single')}));
+    if (st.script != o.script) {
+      drop('vertAlign');
+      if (st.script != null) put(_w('vertAlign', {'val': st.script!}));
+    }
     if (st.highlight != o.highlight) {
       drop('highlight');
       drop('shd');
@@ -1070,6 +1293,25 @@ class WordDoc {
   final _media = LinkedHashMap<Uint8List, (String, String, int, int)>.identity();
 
   XmlElement _imageEl(EImage b, int id) {
+    if (b.orig case final o?) {
+      // صورة من الملف: يتغير حجمها ومحاذاتها ووصفها فقط، ويبقى قصّها وتأثيراتها
+      final p = o.copy();
+      final e = elems(p, 'extent').first;
+      final cx0 = int.tryParse(e.getAttribute('cx') ?? '') ?? 1, cy0 = int.tryParse(e.getAttribute('cy') ?? '') ?? 1;
+      final cx = (b.widthCm * 360000).round(), cy = (cy0 * cx / math.max(1, cx0)).round();
+      for (final x in [e, ...elems(p, 'ext').where((x) => x.getAttribute('cx') != null)]) {
+        x.setAttribute('cx', '$cx');
+        x.setAttribute('cy', '$cy');
+      }
+      if (b.alt.isNotEmpty) elems(p, 'docPr').firstOrNull?.setAttribute('descr', b.alt);
+      final pr = child(p, 'pPr') ?? () {
+        final n = _w('pPr');
+        p.children.insert(0, n);
+        return n;
+      }();
+      putOrdered(pr, _w('jc', {'val': switch (b.align) { PAlign.start => 'start', PAlign.end => 'end', _ => 'center' }}), pPrOrder);
+      return p;
+    }
     var m = _media[b.png];
     if (m == null) {
       final d = b.png;
@@ -1086,7 +1328,7 @@ class WordDoc {
     final cx = (b.widthCm * 360000).round(), cy = (cx * ih / iw).round();
     final jc = switch (b.align) { PAlign.start => 'start', PAlign.end => 'end', _ => 'center' };
     return parseEl('<w:p><w:pPr><w:jc w:val="$jc"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="$cx" cy="$cy"/>'
-        '<wp:docPr id="$id" name="رسم $id"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+        '<wp:docPr id="$id" name="رسم $id"${b.alt.isEmpty ? '' : ' descr="${xmlEsc(b.alt)}"'}/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="${name.split('/').last}"/><pic:cNvPicPr/></pic:nvPicPr>'
         '<pic:blipFill><a:blip r:embed="$rid"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
         '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>');

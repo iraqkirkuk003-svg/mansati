@@ -111,8 +111,8 @@ void main() {
     final pkg = DocxPkg(b);
     expect(pkg.has('word/numbering.xml'), isTrue);
     final num = pkg.xml('word/numbering.xml')!.toXmlString();
-    expect(num, contains('w:numId="${WordDoc.bulletNumId}"'));
-    expect(num, contains('w:numId="${WordDoc.numberNumId}"'));
+    expect(num, contains('w:numId="${PList.bullet.numId}"'));
+    expect(num, contains('w:numId="${PList.number.numId}"'));
     expect(pkg.xml('word/styles.xml')!.toXmlString(), contains('w:styleId="Heading2"'));
     final again = WordDoc.parse(b);
     final p2 = again.blocks.whereType<EPara>().firstWhere((x) => x.text.startsWith('هذه فقرة'));

@@ -94,15 +94,26 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// ضغطة فأرة بوقتها الحقيقي (وقت الأحداث في الاختبار صفر دائماً فتُحسب كل ضغطتين مزدوجتين).
+  var clock = 0;
+  Duration later([int ms = 1000]) => Duration(milliseconds: clock += ms);
+  Future<void> click(WidgetTester t, Offset p, {int after = 1000}) async {
+    final g = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await g.down(p, timeStamp: later(after));
+    await t.pump(const Duration(milliseconds: 20));
+    await g.up(timeStamp: later(20));
+  }
+
   Future<void> cell(WidgetTester t, int r, int c) async {
-    await t.tapAt(t.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen)).grid.cellCenter(r, c), kind: PointerDeviceKind.mouse);
+    await click(t, t.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen)).grid.cellCenter(r, c));
     await t.pump(const Duration(milliseconds: 400));
   }
 
   /// تحديد بسحب الفأرة كما يفعل المستخدم.
   Future<void> range(WidgetTester t, int r1, int c1, int r2, int c2) async {
     final g = t.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen)).grid;
-    final p = await t.startGesture(g.cellCenter(r1, c1), kind: PointerDeviceKind.mouse);
+    final p = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await p.down(g.cellCenter(r1, c1), timeStamp: later());
     await t.pump(const Duration(milliseconds: 30));
     await p.moveTo(Offset.lerp(g.cellCenter(r1, c1), g.cellCenter(r2, c2), 0.5)!);
     await p.moveTo(g.cellCenter(r2, c2));
@@ -251,6 +262,12 @@ void main() {
 
   testWidgets('التنسيق الشرطي: كل قاعدة تُكتب وتُلوّن، ثم تُمسح', (t) async {
     final s = await open(t, ops);
+    // الملف فيه قاعدة من قبل: تُمسح أولاً من الشاشة نفسها
+    expect(condLooks(s.sheet, s.st), isNotEmpty);
+    await press(t, 'xed_cond');
+    await press(t, 'xcond_clear_all');
+    await press(t, 'xdlg_ok');
+    expect(condLooks(s.sheet, s.st), isEmpty);
     Future<int> marked(String kind, {String? a, String? b}) async {
       await range(t, 2, 2, 8, 2);
       await press(t, 'xed_cond');
@@ -641,7 +658,8 @@ void main() {
     expect(k('xsheet_2'), findsOneWidget);
     await press(t, 'xsheet_add');
     expect(s.pkg.sheets.length, 5);
-    await press(t, 'xsheet_2');
+    await press(t, 'xsheet_2'); // تنتقل إليها
+    await press(t, 'xsheet_2'); // قائمتها
     await press(t, 'xsm_delete');
     await press(t, 'xsheet_del_ok');
     expect([for (final x in s.pkg.sheets) x.name].contains('رواتب 2026 (2)'), isFalse);
@@ -667,7 +685,8 @@ void main() {
     await press(t, 'xsaveas_ok');
     expect(find.text('اكتب اسم الملف'), findsOneWidget);
     await t.tap(find.text('إلغاء'));
-    await t.pumpAndSettle();
+    await t.pumpAndSettle(const Duration(seconds: 2));
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('السحب: عرض العمود من حافته، والتحديد بدوائر الهاتف، والتكبير بإصبعين، والقائمة بضغطة مطوّلة', (t) async {

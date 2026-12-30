@@ -11,6 +11,7 @@ import 'package:nexa/core/excel/excel_build.dart';
 import 'package:nexa/core/word/docx_model.dart';
 import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
+import 'package:nexa/features/excel_editor/excel_grid.dart';
 import 'package:nexa/features/word_editor/drawing_screen.dart';
 import 'package:nexa/features/word_editor/word_editor_screen.dart';
 import 'package:nexa/theme.dart';
@@ -202,7 +203,8 @@ void main() {
       w.reset();
       s.select(4900, 19);
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('xcell_4900_19')), findsOneWidget, reason: 'القفز لخلية بعيدة يُظهرها');
+      final at = s.grid.cellCenter(4900, 19);
+      expect(t.getRect(find.byType(SheetGridView)).contains(at), isTrue, reason: 'القفز لخلية بعيدة يُظهرها: $at');
       under('قفز لآخر الجدول', w.elapsedMilliseconds, 2000);
       s.undo();
       expect(s.sheet.text(10, 2), '${9 * 2 % 977}');
