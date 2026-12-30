@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/core/ai/summarize.dart';
 import 'package:nexa/core/convert/pdf_builder.dart' show PdfFonts;
+import 'package:nexa/core/convert/pdf_tools.dart' show pdfToText;
 import 'package:nexa/core/pdf/pdf_crypt.dart';
 import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/pdf/pdf_pages.dart';
@@ -273,5 +274,28 @@ void main() {
     expect(parts.length, greaterThan(5));
     expect(parts.every((p) => p.length <= 10001), isTrue);
     expect(parts.join().replaceAll('\n', ''), text.replaceAll('\n', ''));
+  });
+
+  test('لام الألف: «الأول» و«الإدارة» و«الآن» و«لا» تُقرأ صحيحة، حتى بعد إزالة الحماية', () async {
+    const lines = ['كشف المخازن الأول', 'الإدارة العامة الآن', 'لا إله إلا الله', 'ملاحظات الأقسام'];
+    final d = pw.Document();
+    d.addPage(pw.Page(
+      theme: fonts.theme,
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+        for (final l in lines) pw.Text(l, textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 26)),
+      ]),
+    ));
+    final src = await d.save();
+    Future<String> read(String n, Uint8List b) async {
+      final f = File('${out.path}/$n.pdf')..writeAsBytesSync(b);
+      return (await pdfToText(f.path)).join('\n');
+    }
+
+    final a = await read('lamalef', src);
+    final c = await read('lamalef_open', await decryptPdf(await encryptPdf(src, 'pw12'), 'pw12'));
+    for (final l in lines) {
+      expect(a, contains(l));
+      expect(c, contains(l), reason: 'بعد إزالة الحماية');
+    }
   });
 }

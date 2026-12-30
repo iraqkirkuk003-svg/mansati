@@ -1221,6 +1221,7 @@ Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutCh
     final g = _geom(p, page);
     final out = <LayoutCharData>[];
     final colorOf = <int, int>{};
+    var prevObj = 0;
     final n = p.FPDFText_CountChars(tp);
     for (var i = 0; i < n; i++) {
       final c = p.FPDFText_GetUnicode(tp, i);
@@ -1245,7 +1246,15 @@ Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutCh
       final o = p.FPDFText_GetTextObject(tp, i);
       final color = colorOf[o.address] ??= _fillColor(p, o);
       final rect = g.rectToDisplay(l.value, math.min(b.value, t.value), r.value, math.max(b.value, t.value));
-      out.add((code: c, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom, size: size, bold: bold, color: color));
+      final ch = (code: c, l: rect.left, t: rect.top, r: rect.right, b: rect.bottom, size: size, bold: bold, color: color);
+      final pair = o.address == prevObj && out.isNotEmpty ? orderLamAlef(out.last, ch) : null;
+      if (pair != null) {
+        out.last = pair.$1;
+        out.add(pair.$2);
+      } else {
+        out.add(ch);
+      }
+      prevObj = o.address;
     }
     return (width: g.displayWidth, height: g.displayHeight, chars: dropInnerZeroWidth(out));
   } finally {
@@ -1259,6 +1268,22 @@ Future<({double width, double height, List<LayoutCharData> chars})> loadLayoutCh
     p.FPDFText_ClosePage(tp);
     p.FPDF_ClosePage(page);
   }
+}
+
+/// شكل «لا/لأ/لإ/لآ» المدموج يخرج حرفين: إما بالمكان نفسه (بأي ترتيب)، أو اللام يسار الألف (LibreOffice).
+/// اللام في العربية دائماً يمين الألف، فيُعطى كل حرف مكانه الصحيح حتى يُقرأ «الأول» لا «األول».
+/// يرجع null إذا لم يكن الحرفان من هذا الشكل.
+(LayoutCharData, LayoutCharData)? orderLamAlef(LayoutCharData a, LayoutCharData b) {
+  LayoutCharData at(LayoutCharData c, double l, double r) => (code: c.code, l: l, t: c.t, r: r, b: c.b, size: c.size, bold: c.bold, color: c.color);
+  final same = (a.l - b.l).abs() < 0.01 && (a.r - b.r).abs() < 0.01 && (a.t - b.t).abs() < 0.01 && (a.b - b.b).abs() < 0.01;
+  if (same && ((_isLam(a.code) && _isAlef(b.code)) || (_isAlef(a.code) && _isLam(b.code)))) {
+    final lam = _isLam(a.code) ? a : b, alef = _isLam(a.code) ? b : a, mid = (a.l + a.r) / 2;
+    return (at(lam, mid, a.r), at(alef, a.l, mid));
+  }
+  if (!same && _isLam(a.code) && _isAlef(b.code) && a.l + a.r < b.l + b.r && b.l - a.r < a.size * 0.2 && (a.b - b.b).abs() < a.size * 0.6) {
+    return (at(a, b.l, b.r), at(b, a.l, a.r));
+  }
+  return null;
 }
 
 /// بعض البرامج (مثل LibreOffice بالعربي) تكتب حروف فارغة بلا عرض (cid بلا معنى) جوه كلمة عربية:

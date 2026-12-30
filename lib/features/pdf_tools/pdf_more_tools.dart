@@ -9,7 +9,7 @@ import 'package:image/image.dart' as img;
 import '../../core/ai/groq_client.dart';
 import '../../core/ai/summarize.dart';
 import '../../core/archive/archive_text.dart' show showNumber;
-import '../../core/archive/reader.dart' show readPageOcr;
+import '../../core/convert/full_ocr.dart';
 import '../../core/convert/fonts.dart';
 import '../../core/convert/pdf_tools.dart' show pdfToText;
 import '../../core/file_kind.dart';
@@ -925,7 +925,7 @@ Future<void> ocrPdfOffline(BuildContext context) async {
       task.check();
       task.update(i, n, 'صفحة ${showNumber('${i + 1}')} من ${showNumber('$n')}');
       final im = (await renderPdfPages(bytes, pages: [i], dpi: 300)).first;
-      out.add((await readPageOcr(engine, im)).text.trim());
+      out.add(await readWholePage(engine, im));
     }
     task.update(n, n);
     return out;

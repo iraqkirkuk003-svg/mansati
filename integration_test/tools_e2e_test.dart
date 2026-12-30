@@ -71,7 +71,18 @@ Future<void> see(Finder f, {int seconds = 30}) => until(() => f.evaluate().isNot
 
 /// يضغط بعد أن يجعل العنصر ظاهراً فعلاً (مثل السحب بالإصبع).
 Future<void> tap(Finder f, {int seconds = 30}) async {
-  await see(f, seconds: seconds);
+  // ما هو أسفل القائمة لا يُبنى حتى يصل إليه التمرير: ننزل كما يفعل المستخدم
+  final sw = Stopwatch()..start();
+  var swipes = 0;
+  while (f.evaluate().isEmpty && sw.elapsed.inSeconds < seconds) {
+    await wait(200);
+    if (sw.elapsed.inMilliseconds < 2500 || swipes >= 25) continue;
+    final list = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable();
+    if (list.evaluate().isEmpty) continue;
+    await t.drag(list.last, const Offset(0, -260), warnIfMissed: false);
+    swipes++;
+  }
+  await see(f, seconds: 2);
   await wait(300);
   if (f.hitTestable().evaluate().isEmpty) {
     await t.ensureVisible(f.first);
@@ -88,8 +99,9 @@ Future<void> tapText(String s) => tap(find.text(s));
 Future<void> type(String key, String text) async {
   await see(k(key));
   final w = t.widget<TextField>(k(key));
-  w.controller!.text = text;
+  w.controller?.text = text;
   w.onChanged?.call(text);
+  if (w.controller == null && w.onChanged == null) throw 'خانة $key لا تستقبل الكتابة';
   await wait(200);
 }
 

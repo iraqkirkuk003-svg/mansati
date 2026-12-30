@@ -9,7 +9,7 @@ import 'package:image/image.dart' as img;
 import '../../core/ai/groq_client.dart';
 import '../../core/ai/summarize.dart';
 import '../../core/archive/archive_text.dart' show showNumber;
-import '../../core/archive/reader.dart' show readPageOcr;
+import '../../core/convert/full_ocr.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/word/word_ai.dart';
@@ -182,7 +182,7 @@ Future<void> _imagesToWord(BuildContext context) async {
         out.add('');
         continue;
       }
-      out.add((await readPageOcr(engine, img.bakeOrientation(im))).text.trim());
+      out.add(await readWholePage(engine, img.bakeOrientation(im)));
     }
     return out;
   });
