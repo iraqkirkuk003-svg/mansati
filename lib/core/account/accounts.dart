@@ -125,7 +125,7 @@ class Accounts {
       throw AccountError('يحتاج إلى الإنترنت: اتصل ثم حاول');
     } on DeniedError catch (x) {
       // ما نكشف إذا الإيميل إله حساب أو لا (أمان)
-      if (x.message.contains('خطأ') || x.message.contains('EMAIL_NOT_FOUND')) return;
+      if (x.message.contains('خاطئ') || x.message.contains('EMAIL_NOT_FOUND')) return;
       throw AccountError(x.message);
     }
   }

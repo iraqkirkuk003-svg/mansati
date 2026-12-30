@@ -325,7 +325,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
     if (firstFolderOnly) regs.sort((a, b) => compareFolderNumbers(a.number, b.number));
     for (final r in regs) {
       if (r.problem != null) {
-        rep.notes.add('${r.file.uri.pathSegments.last}: ${r.problem!.startsWith('وورد قديم') ? r.problem : 'ما انقرا'}');
+        rep.notes.add('${r.file.uri.pathSegments.last}: ${r.problem!.contains('.doc') ? r.problem : 'لم يُقرأ'}');
         continue;
       }
       ArchiveFolder? f;
