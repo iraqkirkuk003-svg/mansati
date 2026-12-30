@@ -122,7 +122,7 @@ Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? secti
 class _Row {
   _Row(String name, String number, this.note)
       : name = TextEditingController(text: name),
-        number = TextEditingController(text: rtlNumber(number));
+        number = TextEditingController(text: showNumber(number));
   final TextEditingController name, number;
   String note;
   bool on = true;
@@ -198,7 +198,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
           return;
         }
         if (seen.containsKey(k)) {
-          _snack('الرقم ${rtlNumber(r.number.text)} مكرر («${seen[k]}» و«${r.name.text.trim()}»)');
+          _snack('الرقم ${showNumber(r.number.text)} مكرر («${seen[k]}» و«${r.name.text.trim()}»)');
           return;
         }
         seen[k] = r.name.text.trim();

@@ -17,7 +17,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
     context: context,
     builder: (_) => _RenameDialog(
       name: f.name,
-      number: rtlNumber(f.number),
+      number: showNumber(f.number),
       what: 'يُعدَّل في كل مكان: سجل الترحيل، سجل أرقام الكتب، فهرس الأضابير'
           '${docs > 0 ? '، ورقم الإضبارة في $docs وثيقة' : ''}'
           '${inRef ? '، ومرجع أضابير قسم «${sec.name}»' : ''}.',
@@ -33,7 +33,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   final problem = newName.isEmpty || numberKey(n).isEmpty
       ? 'اكتب اسم الإضبارة ورقمها'
       : clash != null
-          ? 'الرقم ${rtlNumber(n)} مستخدم لـ «${clash.name}» في قسم «${s.sectionOf(clash).name}»'
+          ? 'الرقم ${showNumber(n)} مستخدم لـ «${clash.name}» في قسم «${s.sectionOf(clash).name}»'
           : null;
   if (problem != null) {
     ScaffoldMessenger.of(context)
@@ -51,7 +51,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   if (context.mounted) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('عُدّلت: «${f.name}» ${rtlNumber(f.number)} في كل النماذج')));
+      ..showSnackBar(SnackBar(content: Text('عُدّلت: «${f.name}» ${showNumber(f.number)} في كل النماذج')));
   }
   return true;
 }

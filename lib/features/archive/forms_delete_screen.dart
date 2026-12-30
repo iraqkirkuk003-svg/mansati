@@ -15,7 +15,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
     context: context,
     builder: (ctx) => AlertDialog(
       icon: const Icon(Icons.delete_sweep_rounded),
-      title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${rtlNumber(docs.first.number)}؟' : 'حذف ${docs.length} وثيقة؟')),
+      title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${showNumber(docs.first.number)}؟' : 'حذف ${docs.length} وثيقة؟')),
       content: Text([
         if (inForms > 0) '${docs.length == 1 ? 'ستُحذف' : 'ستُحذف $inForms مرحّلة'} من كل النماذج: سجل الترحيل وسجل أرقام الكتب والفهرس، ويُعاد التسلسل.',
         'تُنقل إلى سلة المحذوفات ويمكنك استرجاعها خلال 30 يوماً.',
@@ -41,7 +41,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),
-      content: Text(docs.length == 1 ? 'حُذفت ${rtlNumber(docs.first.number)} وأُزيلت من النماذج' : 'حُذفت ${docs.length} وثيقة وأُزيلت من النماذج'),
+      content: Text(docs.length == 1 ? 'حُذفت ${showNumber(docs.first.number)} وأُزيلت من النماذج' : 'حُذفت ${docs.length} وثيقة وأُزيلت من النماذج'),
       action: SnackBarAction(
         label: 'تراجع',
         onPressed: () async {
@@ -129,8 +129,8 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
       child: ListTile(
         key: Key('forms_hit_${d.id}'),
         leading: Icon(d.pages.isEmpty ? Icons.edit_note_rounded : Icons.description_rounded),
-        title: Text('${d.kind.label} ${rtlNumber(d.number)} • ${d.date}'),
-        subtitle: Text('${d.subject}\nإضبارة «${f.name}» ${rtlNumber(f.number)} • ${d.status == DocStatus.approved ? 'مرحّلة في النماذج' : 'جديدة (ليست في النماذج)'}',
+        title: Text('${d.kind.label} ${showNumber(d.number)} • ${d.date}'),
+        subtitle: Text('${d.subject}\nإضبارة «${f.name}» ${showNumber(f.number)} • ${d.status == DocStatus.approved ? 'مرحّلة في النماذج' : 'جديدة (ليست في النماذج)'}',
             maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
         trailing: IconButton(
@@ -218,7 +218,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
                 initialValue: _folderId,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'الإضبارة'),
-                items: [for (final f in folders) DropdownMenuItem(value: f.id, child: Text('${f.name} ${rtlNumber(f.number)}', overflow: TextOverflow.ellipsis))],
+                items: [for (final f in folders) DropdownMenuItem(value: f.id, child: Text('${f.name} ${showNumber(f.number)}', overflow: TextOverflow.ellipsis))],
                 onChanged: (v) => setState(() => _folderId = v),
               ),
             ),

@@ -313,7 +313,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                       contentPadding: const EdgeInsetsDirectional.only(start: 8),
                       leading: const Icon(Icons.folder_rounded, size: 20),
                       title: Text(f.name),
-                      subtitle: Text('رقم ${rtlNumber(f.number)}'),
+                      subtitle: Text('رقم ${showNumber(f.number)}'),
                       trailing: Text('${s.approvedOf(f).length} وثيقة'),
                       onTap: () => _editFolder(f),
                     ),
@@ -363,7 +363,7 @@ class _TrashScreenState extends State<TrashScreen> {
           : ListView(children: [
               for (final d in list)
                 ListTile(
-                  title: Text('${d.kind.label} رقم ${d.number.isEmpty ? '؟' : rtlNumber(d.number)} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  title: Text('${d.kind.label} رقم ${d.number.isEmpty ? '؟' : showNumber(d.number)} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${s.describe(s.folderOf(d))}\nيُحذف نهائياً بعد ${ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays} يوم'),
                   isThreeLine: true,
                   trailing: Wrap(children: [

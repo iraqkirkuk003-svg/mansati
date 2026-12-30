@@ -213,14 +213,14 @@ RefApplyResult applyFolderRefs(ArchiveStore s, ArchiveSection sec, [RefApplyResu
       if (have.sectionId == sec.id) {
         res.existing++;
       } else {
-        res.skipped.add('«${r.name}» ${rtlNumber(r.number)}: الرقم مستخدم لـ «${have.name}» بقسم «${s.sectionOf(have).name}»');
+        res.skipped.add('«${r.name}» ${showNumber(r.number)}: الرقم مستخدم لـ «${have.name}» بقسم «${s.sectionOf(have).name}»');
       }
       continue;
     }
     try {
       res.added.add(s.addFolder(sec.id, r.name, r.number));
     } on StateError catch (e) {
-      res.skipped.add('«${r.name}» ${rtlNumber(r.number)}: ${e.message}');
+      res.skipped.add('«${r.name}» ${showNumber(r.number)}: ${e.message}');
     }
   }
   return res;

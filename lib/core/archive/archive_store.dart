@@ -522,10 +522,10 @@ class ArchiveStore {
     final sec = sections.firstWhere((s) => s.id == sectionId);
     // رقم الاضبارة ما يتكرر بنفس السنة (حتى المطابقة بالرقم ما تلتبس)
     final clash = foldersOfYear(sec.yearId).where((f) => numberKey(f.number) == numberKey(number));
-    if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${rtlNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
+    if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${showNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
     final dirName = safeName('$name - $number').toLowerCase();
     final twin = foldersOf(sectionId).where((o) => safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
-    if (twin != null) throw StateError('الإضبارة «$name» ${rtlNumber(number)} يتطابق مجلدها مع «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
+    if (twin != null) throw StateError('الإضبارة «$name» ${showNumber(number)} يتطابق مجلدها مع «${twin.name}» ${showNumber(twin.number)}: غيّر الاسم أو الرقم');
     final f = ArchiveFolder(id: newId(), sectionId: sectionId, name: name, number: number);
     folders.add(f);
     _log('إضافة اضبارة', '$name - $number (${sec.name}، ${yearOf(sec).year})');
@@ -555,7 +555,7 @@ class ArchiveStore {
   /// وصف كامل للاضبارة (يمنع الالتباس بين المتشابهة).
   String describe(ArchiveFolder f) {
     final s = sectionOf(f);
-    return '${f.name} — ${rtlNumber(f.number)} — ${s.name} — ${yearOf(s).year}';
+    return '${f.name} — ${showNumber(f.number)} — ${s.name} — ${yearOf(s).year}';
   }
 
   // ───────── المجلدات ─────────
@@ -605,7 +605,7 @@ class ArchiveStore {
     );
     docs.add(d);
     await _storePages(d, pages);
-    _log('إضافة وثيقة ${kind.label}', '${describe(folder)} — ${d.number.isEmpty ? 'بدون رقم' : rtlNumber(d.number)}');
+    _log('إضافة وثيقة ${kind.label}', '${describe(folder)} — ${d.number.isEmpty ? 'بدون رقم' : showNumber(d.number)}');
     return d;
   }
 
@@ -956,7 +956,7 @@ class ArchiveStore {
         ..clear()
         ..addAll(fixed);
       if (missing) hurt.add(d);
-      _log('إصلاح صور كتاب', '${rtlNumber(d.number)}: ${missing ? 'صورة ما انلگت' : 'رجعت الصورة'}');
+      _log('إصلاح صور كتاب', '${showNumber(d.number)}: ${missing ? 'صورة ما انلگت' : 'رجعت الصورة'}');
     }
     return hurt;
   }
@@ -1298,7 +1298,7 @@ class ArchiveStore {
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
     final dirName = safeName('$name - $number').toLowerCase();
     final twin = foldersOf(f.sectionId).where((o) => o.id != f.id && safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
-    if (twin != null) throw StateError('يتطابق مجلدها مع «${twin.name}» ${rtlNumber(twin.number)}: غيّر الاسم أو الرقم');
+    if (twin != null) throw StateError('يتطابق مجلدها مع «${twin.name}» ${showNumber(twin.number)}: غيّر الاسم أو الرقم');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
     final oldNumber = f.number;
@@ -1570,7 +1570,7 @@ class ArchiveStore {
     if (files.isEmpty) return 0;
     await putPages(d, files);
     _touch(d);
-    _log('إضافة مرفق', '${d.number.isEmpty ? d.id : rtlNumber(d.number)}: ${files.length}');
+    _log('إضافة مرفق', '${d.number.isEmpty ? d.id : showNumber(d.number)}: ${files.length}');
     return files.length;
   }
 
@@ -1670,12 +1670,12 @@ class ArchiveStore {
     d.status = DocStatus.approved;
     // وقت الاعتماد يتصاعد دائماً (دفعة كتب تنعتمد بنفس اللحظة على ويندوز): تسلسل السجل يبقى بنفس ترتيب الإضافة
     d.approvedAt = _nextApprovedAt();
-    _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+    _log('اعتماد وثيقة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
   /// يأكد حقل مشكوك بيه بدون تغيير قيمته.
   void confirmField(ArchiveDoc d, String field) {
-    if (d.doubts.remove(field)) _log('تأكيد حقل', '${rtlNumber(d.number)}: $field');
+    if (d.doubts.remove(field)) _log('تأكيد حقل', '${showNumber(d.number)}: $field');
   }
 
   // ───────── أسماء وحدتي (لمعرفة الكتاب الأصلي من «إلى/» و«نسخة إلى») ─────────
@@ -1868,7 +1868,7 @@ class ArchiveStore {
     // حتى لو نفس الصنف: اختياره = تأكيد (يرفع الشك)
     d.doubts.remove('grade');
     if (d.grade == grade) return;
-    _log('تغيير الصنف', '${rtlNumber(d.number)}: «${d.grade}» ← «$grade»');
+    _log('تغيير الصنف', '${showNumber(d.number)}: «${d.grade}» ← «$grade»');
     d.grade = grade;
     _touch(d);
   }
@@ -1896,7 +1896,7 @@ class ArchiveStore {
   void trash(ArchiveDoc d) {
     if (d.isDeleted) return; // محذوفة من قبل: وقت حذفها (عدّاد الـ 30 يوم) ما يتغير
     d.deletedAt = DateTime.now();
-    _log('حذف وثيقة (للسلة)', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+    _log('حذف وثيقة (للسلة)', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
   /// تراجع عن الاعتماد: ترجع «جديدة» للمراجعة وتطلع من سجل الترحيل (التسلسل يتعاد).
@@ -1904,7 +1904,7 @@ class ArchiveStore {
     if (d.status != DocStatus.approved) return;
     d.status = DocStatus.pending;
     d.approvedAt = null;
-    _log('إرجاع للمراجعة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+    _log('إرجاع للمراجعة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
   void restore(ArchiveDoc d) {
@@ -1913,7 +1913,7 @@ class ArchiveStore {
     d.deletedAt = null;
     // ترجع بآخر التسلسل (وقت الاسترجاع)
     if (d.status == DocStatus.approved) d.approvedAt = _nextApprovedAt();
-    _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${rtlNumber(d.number)}');
+    _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
   List<ArchiveDoc> get trashed => docs.where((d) => d.isDeleted).toList();
@@ -1928,7 +1928,7 @@ class ArchiveStore {
       // الصور تنشال بعد ما تنحفظ البيانات بدونها
       _drops.addAll(d.pages);
       docs.remove(d);
-      _log('حذف نهائي', d.number.isEmpty ? d.id : rtlNumber(d.number));
+      _log('حذف نهائي', d.number.isEmpty ? d.id : showNumber(d.number));
     }
     if (gone.isNotEmpty) await save();
     return gone.length;

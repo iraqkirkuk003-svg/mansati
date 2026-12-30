@@ -98,20 +98,20 @@ bool incomingNewer(ArchiveDoc local, ArchiveDoc d) {
 }
 
 String _docTitle(ArchiveDoc d) =>
-    '${d.kind.label} ${d.number.isEmpty ? 'بدون رقم' : rtlNumber(d.number)}${d.date.isEmpty ? '' : ' • ${d.date}'}${d.isDeleted ? ' (محذوفة)' : ''}';
+    '${d.kind.label} ${d.number.isEmpty ? 'بدون رقم' : showNumber(d.number)}${d.date.isEmpty ? '' : ' • ${d.date}'}${d.isDeleted ? ' (محذوفة)' : ''}';
 
 /// الفروقات بين وثيقتين (القديم ← الجديد)، بالحقول الي تبين بالنماذج.
 List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, String? inFolder}) {
   String st(ArchiveDoc x) => x.isDeleted ? 'محذوفة' : (x.status == DocStatus.approved ? 'مرحّلة' : 'جديدة');
   return [
     if (local.kind != d.kind) 'النوع: ${local.kind.label} ← ${d.kind.label}',
-    if (numberKey(local.number) != numberKey(d.number)) 'الرقم: ${rtlNumber(local.number)} ← ${rtlNumber(d.number)}',
+    if (numberKey(local.number) != numberKey(d.number)) 'الرقم: ${showNumber(local.number)} ← ${showNumber(d.number)}',
     if (local.date != d.date) 'التاريخ: ${local.date} ← ${d.date}',
     if (local.subject.trim() != d.subject.trim()) 'الموضوع: «${local.subject}» ← «${d.subject}»',
     if (arabicKey(local.unit) != arabicKey(d.unit)) 'الوحدة: «${local.unit}» ← «${d.unit}»',
-    if (numberKey(local.fileRef) != numberKey(d.fileRef)) 'رقم الإضبارة: ${rtlNumber(local.fileRef)} ← ${rtlNumber(d.fileRef)}',
+    if (numberKey(local.fileRef) != numberKey(d.fileRef)) 'رقم الإضبارة: ${showNumber(local.fileRef)} ← ${showNumber(d.fileRef)}',
     if ((local.grade.isEmpty ? 'ج' : local.grade) != (d.grade.isEmpty ? 'ج' : d.grade)) 'الصنف: ${local.grade} ← ${d.grade}',
-    if (numberKey(local.inRef) != numberKey(d.inRef)) 'رقم الوارد: ${rtlNumber(local.inRef)} ← ${rtlNumber(d.inRef)}',
+    if (numberKey(local.inRef) != numberKey(d.inRef)) 'رقم الوارد: ${showNumber(local.inRef)} ← ${showNumber(d.inRef)}',
     if (local.series != d.series) 'السلسلة: «${ArchiveStore.seriesLabel(local.series)}» ← «${ArchiveStore.seriesLabel(d.series)}»',
     if (st(local) != st(d)) 'الحالة: ${st(local)} ← ${st(d)}',
     if (d.pages.length > local.pages.length) 'صفحات زائدة في الوارد: ${d.pages.length - local.pages.length}',
@@ -176,7 +176,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     // نفس الدمج: برقمها داخل السنة، وإلا بالمعرّف
     final local = (yid == null ? null : s.foldersOfYear(yid).where((l) => numberKey(l.number) == numberKey(f.number)).firstOrNull) ??
         s.folders.where((l) => l.id == f.id).firstOrNull;
-    final n = DiffNode('folder', 'إضبارة «${f.name}» ${rtlNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same);
+    final n = DiffNode('folder', 'إضبارة «${f.name}» ${showNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same);
     if (local != null) {
       if (arabicKey(local.name) != arabicKey(f.name)) {
         n.status = DiffStatus.keep;

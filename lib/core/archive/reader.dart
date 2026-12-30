@@ -555,7 +555,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
     }
     if (fileRef.isNotEmpty) {
       if (r.fileRef.isNotEmpty && numberKey(r.fileRef) != numberKey(fileRef)) {
-        r.notes['fileRef'] = 'رقم الإضبارة بخط اليد (${rtlNumber(fileRef)}) يختلف عن العدد (${rtlNumber(r.fileRef)}): اعتُمد خط اليد';
+        r.notes['fileRef'] = 'رقم الإضبارة بخط اليد (${showNumber(fileRef)}) يختلف عن العدد (${showNumber(r.fileRef)}): اعتُمد خط اليد';
       }
       r.fileRef = fileRef;
       r.inRef = rest;

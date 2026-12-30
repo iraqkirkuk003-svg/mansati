@@ -117,7 +117,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       final s = c.store;
       final lines = [
         for (final d in c.missingImages.take(20))
-          '• ${d.kind.label} ${rtlNumber(d.number)} — اضبارة «${s.folders.where((f) => f.id == d.folderId).firstOrNull?.name ?? ''}»',
+          '• ${d.kind.label} ${showNumber(d.number)} — اضبارة «${s.folders.where((f) => f.id == d.folderId).firstOrNull?.name ?? ''}»',
       ];
       await showDialog<void>(
         context: context,
@@ -1190,7 +1190,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               constraints: const BoxConstraints(minWidth: 58),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(12)),
-              child: Text(rtlNumber(f.number), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
+              child: Text(showNumber(f.number), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1221,8 +1221,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           child: ListTile(
             key: Key('archive_hit_${d.id}'),
             leading: Icon(d.kind == DocKind.outgoing ? Icons.north_east_rounded : Icons.south_west_rounded),
-            title: Text('${d.kind.label} ${rtlNumber(indicDigits(d.number))} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text('${s.describe(s.folderOf(d))} • ${indicDigits(d.date)}${d.status == DocStatus.approved ? '' : ' • جديدة'}'),
+            title: Text('${d.kind.label} ${showNumber(indicDigits(d.number))} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${s.describe(s.folderOf(d))} • ${westernDigits(d.date)}${d.status == DocStatus.approved ? '' : ' • جديدة'}'),
             onTap: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: _ctx!, doc: d)));
               if (mounted) setState(() {});
@@ -1397,7 +1397,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 constraints: const BoxConstraints(minWidth: 52),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
-                child: Text(rtlNumber(f.number),
+                child: Text(showNumber(f.number),
                     textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
               ),
               title: Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),

@@ -463,7 +463,7 @@ class _FolderScreenState extends State<FolderScreen> {
               ],
             )
           : AppBar(
-        title: Text('${f.name} — ${rtlNumber(f.number)}'),
+        title: Text('${f.name} — ${showNumber(f.number)}'),
         actions: [
           IconButton(key: const Key('archive_template'), tooltip: 'نموذج الترحيل', icon: const Icon(Icons.table_chart_rounded), onPressed: _template),
           IconButton(key: const Key('archive_export'), tooltip: 'سجل الترحيل', icon: const Icon(Icons.ios_share_rounded), onPressed: _exportRegister),
@@ -695,7 +695,7 @@ class _FolderScreenState extends State<FolderScreen> {
             ? const CircleAvatar(child: Icon(Icons.check_rounded))
             : CircleAvatar(child: Text(pending ? 'جديدة' : '${_seq[d.id] ?? s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
         title: Text(d.subject.isEmpty ? '(بدون موضوع بعد)' : d.subject, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text('${d.kind.label} • رقم ${d.number.isEmpty ? '؟' : rtlNumber(d.number)} • ${d.date.isEmpty ? 'بدون تاريخ' : d.date}'
+        subtitle: Text('${d.kind.label} • رقم ${d.number.isEmpty ? '؟' : showNumber(d.number)} • ${d.date.isEmpty ? 'بدون تاريخ' : d.date}'
             '${d.unit.isEmpty ? '' : ' • ${d.unit}'}'
             '${d.doubts.isEmpty ? '' : '\n⚠️ تحتاج مراجعة: ${d.doubts.map(fieldName).join('، ')}'}'),
         isThreeLine: d.doubts.isNotEmpty,
@@ -1114,11 +1114,11 @@ Future<({Set<ArchiveFolder> touched, int approved, int routed, List<String> aler
           await s.updateDoc(d, folder: target);
           if (!gradeFromLetter) d.grade = s.defaultGrade(target, d.kind);
           routed++;
-          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} لا يخص هذه الإضبارة ← حُفظ في إضبارته «${target.name}»');
+          alerts.add('الكتاب ${showNumber(d.number)}: رقم اضبارته ${showNumber(d.fileRef)} لا يخص هذه الإضبارة ← حُفظ في إضبارته «${target.name}»');
         } else if (target == null) {
           // اضبارته ما موجودة: يبقى هنا موقوف (ما يترحّل) لحد ما تسويها أو تنقله
           d.doubts.add('folder');
-          alerts.add('الكتاب ${rtlNumber(d.number)}: رقم اضبارته ${rtlNumber(d.fileRef)} ولا توجد لديك إضبارة بهذا الرقم ← أُوقف هنا ولن يُرحَّل حتى تُنشئ الإضبارة وتنقله إليها');
+          alerts.add('الكتاب ${showNumber(d.number)}: رقم اضبارته ${showNumber(d.fileRef)} ولا توجد لديك إضبارة بهذا الرقم ← أُوقف هنا ولن يُرحَّل حتى تُنشئ الإضبارة وتنقله إليها');
         }
       }
       touched.add(s.folderOf(d));

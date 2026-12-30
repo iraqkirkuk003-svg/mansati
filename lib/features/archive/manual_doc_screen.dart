@@ -36,7 +36,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
   final _unit = TextEditingController();
   final _subject = TextEditingController();
   final _inRef = TextEditingController();
-  late final _fileRef = TextEditingController(text: widget.folder == null ? '' : rtlNumber(widget.folder!.number));
+  late final _fileRef = TextEditingController(text: widget.folder == null ? '' : showNumber(widget.folder!.number));
   final _folderName = TextEditingController();
   final _newSection = TextEditingController();
   String? _section; // القسم المختار للاضبارة الجديدة
@@ -95,7 +95,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
         section = (_section == _newKey ? _newSection.text : _section ?? '').trim();
         name = _folderName.text.trim();
         if (name.isEmpty || section.isEmpty) {
-          _snack(name.isEmpty ? 'الإضبارة ${rtlNumber(fileRef)} غير موجودة: اكتب اسمها' : 'اختر قسم الإضبارة أو اكتب قسماً جديداً');
+          _snack(name.isEmpty ? 'الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسمها' : 'اختر قسم الإضبارة أو اكتب قسماً جديداً');
           return;
         }
       }
@@ -109,13 +109,13 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       await s.ensureFolders();
       await widget.ctx.commit(registers: [folder]);
       if (!mounted) return;
-      final where = '${created ? 'إضبارة جديدة ' : 'إضبارة '}«${folder.name}» ${rtlNumber(folder.number)} في قسم «${s.sectionOf(folder).name}»';
+      final where = '${created ? 'إضبارة جديدة ' : 'إضبارة '}«${folder.name}» ${showNumber(folder.number)} في قسم «${s.sectionOf(folder).name}»';
       setState(() {
         _last = r.doc;
         _doneOk = r.approved;
         _done = r.approved
-            ? '✅ الوثيقة ${rtlNumber(r.doc.number)} حُفظت في $where ورُحّلت إلى النماذج (التسلسل ${s.seqOf(r.doc)})'
-            : '⚠ الوثيقة ${rtlNumber(r.doc.number)} حُفظت في $where لكنها لم تُرحَّل: ${r.why}';
+            ? '✅ الوثيقة ${showNumber(r.doc.number)} حُفظت في $where ورُحّلت إلى النماذج (التسلسل ${s.seqOf(r.doc)})'
+            : '⚠ الوثيقة ${showNumber(r.doc.number)} حُفظت في $where لكنها لم تُرحَّل: ${r.why}';
         // للوثيقة الجاية: النوع والتاريخ والوحدة والاضبارة يبقون، والرقم والموضوع يتصفّرون
         _number.clear();
         _subject.clear();
@@ -179,14 +179,14 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
                                     if (mounted) {
                                       setState(() {
                                         _doneOk = true;
-                                        _done = 'أُعيدت الوثيقة ${rtlNumber(d.number)} إلى النماذج (تراجع).';
+                                        _done = 'أُعيدت الوثيقة ${showNumber(d.number)} إلى النماذج (تراجع).';
                                       });
                                     }
                                   }) &&
                                   mounted) {
                                 setState(() {
                                   _doneOk = false;
-                                  _done = 'حُذفت الوثيقة ${rtlNumber(d.number)} وأُزيلت من النماذج (في السلة).';
+                                  _done = 'حُذفت الوثيقة ${showNumber(d.number)} وأُزيلت من النماذج (في السلة).';
                                 });
                               }
                             },

@@ -112,14 +112,14 @@ class _DocScreenState extends State<DocScreen> {
       final yearId = s.sectionOf(from).yearId;
       final target = s.foldersOfYear(yearId).where((f) => matchFolderNumber(ref, [f.number]) != null).firstOrNull;
       if (target == null) {
-        _snack('لا توجد إضبارة بالرقم ${rtlNumber(ref)} في هذه السنة: بقيت الوثيقة في إضبارتها «${from.name}»');
+        _snack('لا توجد إضبارة بالرقم ${showNumber(ref)} في هذه السنة: بقيت الوثيقة في إضبارتها «${from.name}»');
       } else if (mounted) {
         setState(() => _asking = true);
         final go = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('رقم إضبارة أخرى'),
-            content: Text('الرقم ${rtlNumber(ref)} لإضبارة «${target.name}» في قسم «${s.sectionOf(target).name}».\n'
+            content: Text('الرقم ${showNumber(ref)} لإضبارة «${target.name}» في قسم «${s.sectionOf(target).name}».\n'
                 'هل تُنقل الوثيقة إليها؟ (تخرج من سجل «${from.name}» وتُضاف إلى سجلها)'),
             actions: [
               TextButton(key: const Key('archive_move_no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('تبقى هنا')),
@@ -641,7 +641,7 @@ class _DocScreenState extends State<DocScreen> {
         context: context,
         builder: (ctx) => SimpleDialog(
           key: const Key('archive_series_ask'),
-          title: Text('رقم ${rtlNumber(d.number)} مستخدم لكتاب صادر آخر في هذه السنة. هذا الصادر:'),
+          title: Text('رقم ${showNumber(d.number)} مستخدم لكتاب صادر آخر في هذه السنة. هذا الصادر:'),
           children: [
             for (final (i, x) in ArchiveStore.outgoingSeries.indexed)
               SimpleDialogOption(
@@ -711,7 +711,7 @@ class _DocScreenState extends State<DocScreen> {
           const Text('⚠️ احتمال تكرار', style: TextStyle(fontWeight: FontWeight.w700)),
           for (final h in dups) ...[
             const SizedBox(height: 6),
-            Text('${h.reason}\nالسابقة: ${h.doc.kind.label} رقم ${rtlNumber(h.doc.number)} • ${h.doc.date} • ${h.doc.subject}'),
+            Text('${h.reason}\nالسابقة: ${h.doc.kind.label} رقم ${showNumber(h.doc.number)} • ${h.doc.date} • ${h.doc.subject}'),
             Wrap(spacing: 6, children: [
               TextButton(
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc))),
@@ -736,7 +736,7 @@ class _DocScreenState extends State<DocScreen> {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('⚠️ رقم الإضبارة في الوثيقة ${rtlNumber(d.fileRef)} يختلف عن رقم هذه الإضبارة ${rtlNumber(s.folderOf(d).number)}',
+          Text('⚠️ رقم الإضبارة في الوثيقة ${showNumber(d.fileRef)} يختلف عن رقم هذه الإضبارة ${showNumber(s.folderOf(d).number)}',
               style: const TextStyle(fontWeight: FontWeight.w700)),
           Wrap(spacing: 6, children: [
             TextButton(
@@ -876,7 +876,7 @@ class _DocScreenState extends State<DocScreen> {
         ),
     ]);
     return Scaffold(
-      appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : rtlNumber(d.number)}')),
+      appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : showNumber(d.number)}')),
       body: wide
           ? Row(children: [
               // بدون صورة: لوحة صغيرة بالجنب والحقول تاخذ أغلب الشاشة

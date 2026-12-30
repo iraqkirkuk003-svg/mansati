@@ -215,7 +215,7 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
     if (r.fileRef.isEmpty) {
       doubt('fileRef', 'لم يُقرأ رقم الإضبارة من العدد: اكتبه');
     } else if (m == null) {
-      doubt('fileRef', 'رقم الإضبارة المقروء «${rtlNumber(r.fileRef)}» ليس من أضابيرك: صحّحه');
+      doubt('fileRef', 'رقم الإضبارة المقروء «${showNumber(r.fileRef)}» ليس من أضابيرك: صحّحه');
     } else if (a.unclear.contains('fileRef')) {
       doubt('fileRef', 'رقم الإضبارة غير واضح في الصورة: تأكد منه');
     }

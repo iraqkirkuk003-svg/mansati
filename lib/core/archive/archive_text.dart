@@ -18,6 +18,9 @@ String rtlNumber(String s) {
   return clean.split('/').map((p) => p.trim()).join('$_rlm/$_rlm');
 }
 
+/// رقم للعرض بالشاشات: أرقام 123 (مو ١٢٣) وبترتيب الورقة. النماذج والملفات تبقى على [rtlNumber] و[indicDigits].
+String showNumber(String s) => rtlNumber(westernDigits(s));
+
 /// أرقام عربية (هندية) ٠١٢…٩ مثل الوورد والكتب الرسمية.
 String indicDigits(String s) => s.replaceAllMapped(RegExp('[0-9\u06F0-\u06F9]'), (m) {
       final c = m[0]!.codeUnitAt(0);

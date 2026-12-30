@@ -52,7 +52,7 @@ Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind 
     return (
       doc: d,
       approved: false,
-      why: 'مكررة: نفس الوثيقة ${rtlNumber(o.number)} بتاريخ ${o.date} موجودة باضبارة «${s.folderOf(o).name}». بقت جديدة: راجعها',
+      why: 'مكررة: نفس الوثيقة ${showNumber(o.number)} بتاريخ ${o.date} موجودة باضبارة «${s.folderOf(o).name}». بقت جديدة: راجعها',
     );
   }
   s.approve(d);
