@@ -87,7 +87,12 @@ Future<List<StoredFile>> pickStoredFiles(
     final picked = await FilePicker.pickFiles(dialogTitle: title);
     final out = <StoredFile>[];
     for (final pf in picked) {
-      out.add(await store.add(pf.name, await pf.readAsBytes()));
+      // الفيديو والصوت كبيرة: تُنسخ من مسارها بدون تحميلها بالذاكرة
+      final dot = pf.name.lastIndexOf('.');
+      final ext = dot < 0 ? '' : pf.name.substring(dot + 1).toLowerCase();
+      final big = videoExts.contains(ext) || audioExts.contains(ext);
+      final path = pf.path ?? '';
+      out.add(big && path.isNotEmpty ? await store.addFile(pf.name, path) : await store.add(pf.name, await pf.readAsBytes()));
       if (!multiple) break;
     }
     final filtered = kinds == null ? out : out.where((f) => kinds.contains(f.kind)).toList();

@@ -62,6 +62,37 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
   await _showOutputs(context, title, saved, entry);
 }
 
+/// مثل [deliverOutputs] لكن للملفات الكبيرة (فيديو، صوت) الموجودة على القرص: تُنقل إلى نيكسا بدون تحميلها بالذاكرة.
+Future<void> deliverOutputFiles(BuildContext context, List<(String name, String path)> outputs,
+    {String title = 'تم ✅', String? op, List<String> changes = const []}) async {
+  final background = TaskHub.instance.takeBackgroundDone() || !context.mounted;
+  if (outputs.isEmpty) {
+    appMessengerKey.currentState?.showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
+    return;
+  }
+  final store = await FileStore.instance();
+  final saved = <StoredFile>[for (final (name, path) in outputs) await store.addFile(name, path, move: true)];
+  OpEntry? entry;
+  try {
+    entry = await (await OpLog.instance()).add(op ?? title.replaceAll('✅', '').trim(), [for (final f in saved) (f.id, f.name)], changes: changes);
+  } catch (_) {}
+  if (background || !context.mounted) {
+    appMessengerKey.currentState?.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: Text('$title (${saved.length == 1 ? saved.first.name : '${saved.length} ملفات'}) — محفوظ بالقارئ'),
+      action: SnackBarAction(
+        label: 'عرض',
+        onPressed: () {
+          final c = appNavigatorKey.currentContext;
+          if (c != null) unawaited(_showOutputs(c, title, saved, entry));
+        },
+      ),
+    ));
+    return;
+  }
+  await _showOutputs(context, title, saved, entry);
+}
+
 Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> saved, OpEntry? entry) async {
   await showModalBottomSheet<void>(
     context: context,

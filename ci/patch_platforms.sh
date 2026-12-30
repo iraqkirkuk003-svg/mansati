@@ -18,6 +18,7 @@ perms = '''    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS"/>
 '''
 if 'android.permission.INTERNET' not in s:
@@ -81,6 +82,8 @@ print('manifest patched')
 g = pathlib.Path('android/app/build.gradle.kts')
 gs = g.read_text(encoding='utf-8')
 gs = gs.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = maxOf(flutter.compileSdkVersion, 37)')
+# أدوات الفيديو والصوت (FFmpeg) تحتاج أندرويد 7 (API 24) أو أحدث
+gs = gs.replace('minSdk = flutter.minSdkVersion', 'minSdk = maxOf(flutter.minSdkVersion, 24)')
 g.write_text(gs, encoding='utf-8')
 print('compileSdk patched' if 'maxOf(' in gs else 'compileSdk NOT patched')
 # قارئ العربي بدون إنترنت (قسم الأرشفة): Tesseract للأندرويد

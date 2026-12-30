@@ -26,6 +26,9 @@ dependencies:
   pdf: ^3.13.1
   printing: ^5.15.1
   image: ^4.13.1
+  # أدوات الفيديو والصوت على الجهاز (أندرويد وويندوز): FFmpeg مع x264 وLAME وOpus وVorbis وVP9
+  ffmpeg_kit_flutter_new_converter_gpl: ^2.0.2
+  record: ^7.1.2
   image_picker: ^1.2.4
   receive_sharing_intent: ^1.9.0
   google_sign_in: ^7.2.0

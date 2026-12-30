@@ -120,6 +120,42 @@ class FileStore {
     return f;
   }
 
+  /// يضيف ملفاً كبيراً (فيديو، صوت) من مسار بدون تحميله بالذاكرة. مع [move] يُنقل بدل النسخ (أسرع).
+  Future<StoredFile> addFile(String name, String source, {bool move = false}) async {
+    final id = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(1 << 32)}';
+    final dot = name.lastIndexOf('.');
+    var ext = dot < 0 ? '' : name.substring(dot).toLowerCase();
+    if (!RegExp(r'^\.[a-z0-9]{1,10}$').hasMatch(ext)) ext = '';
+    final path = '$_base${Platform.pathSeparator}$id$ext';
+    final src = File(source);
+    if (move) {
+      try {
+        await src.rename(path);
+      } catch (_) {
+        await src.copy(path);
+        try {
+          await src.delete();
+        } catch (_) {}
+      }
+    } else {
+      await src.copy(path);
+    }
+    final head = await _head(path);
+    final f = StoredFile(id: id, name: name, kind: detectKind(name, head), size: await File(path).length(), added: DateTime.now(), path: path);
+    _files.add(f);
+    await _save();
+    return f;
+  }
+
+  static Future<Uint8List> _head(String path) async {
+    final r = await File(path).open();
+    try {
+      return await r.read(4096);
+    } finally {
+      await r.close();
+    }
+  }
+
   Future<void> markOpened(StoredFile f) async {
     f.lastOpened = DateTime.now();
     await _save();

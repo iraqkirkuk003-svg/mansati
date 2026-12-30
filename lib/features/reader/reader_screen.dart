@@ -312,6 +312,11 @@ class ViewerScreen extends StatelessWidget {
               'يدعم القارئ: docx / pptx، وكل صيغ الإكسل (xlsx و xls القديم).\n'
               'افتح الملف في وورد أو بوربوينت واحفظه بالصيغة الحديثة.',
         ),
+      FileKind.video || FileKind.audio => _Message(
+          icon: file.kind.icon,
+          text: '${file.kind == FileKind.video ? 'مقطع فيديو' : 'ملف صوتي'} (${formatSize(file.size)}).\n'
+              'لمعالجته افتح «${file.kind == FileKind.video ? 'أدوات الفيديو' : 'أدوات الصوت'}»، ولتشغيله شاركه إلى مشغّل الوسائط في جهازك.',
+        ),
       FileKind.unknown => const _Message(
           icon: Icons.help_outline_rounded,
           text: 'نوع هذا الملف غير مدعوم في القارئ حالياً.\nيمكنك مشاركته أو فتحه بتطبيق آخر.',

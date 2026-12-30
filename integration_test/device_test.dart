@@ -25,6 +25,10 @@ import 'package:nexa/core/convert/conversions.dart';
 import 'package:nexa/core/work/background_work.dart';
 import 'package:nexa/core/convert/fonts.dart';
 import 'package:nexa/core/file_kind.dart';
+import 'package:nexa/core/media/media_commands.dart';
+import 'package:nexa/core/media/media_runner.dart';
+import 'package:nexa/features/image_tools/watermark.dart';
+import 'package:nexa/features/video_tools/video_tools_screen.dart' show blankOverlay;
 import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/update/android_update.dart';
 import 'package:nexa/core/update/installer.dart';
@@ -771,5 +775,151 @@ void main() {
     expect({for (final f in again.folders) again.folderPath(f).toLowerCase()}.length, again.folders.length);
     step('archive: weird names ok on ${Platform.operatingSystem}');
     await root.delete(recursive: true);
+  });
+
+  testWidgets('أدوات الفيديو على الجهاز: FFmpeg حقيقي لكل أداة، والنتيجة تنفحص بالمدة والأبعاد', (tester) async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/nexa_video_it')..createSync(recursive: true);
+    String p(String n) => '${dir.path}${Platform.pathSeparator}$n';
+    Future<MediaInfo> make(String name, List<String> args, {double total = 0}) async {
+      step('video: $name');
+      var last = 0.0;
+      await runFfmpeg(args, total: total, onProgress: (v) => last = v, output: p(name));
+      expect(File(p(name)).existsSync(), isTrue, reason: name);
+      expect(File(p(name)).lengthSync(), greaterThan(100), reason: name);
+      if (total > 0) expect(last, greaterThan(0.3), reason: 'التقدّم يتحرك: $name');
+      return probeMedia(p(name));
+    }
+
+    // مقطع اختبار عربي الاسم: 4 ثوانٍ 320×240 مع صوت
+    final src = await make('مقطع تجريبي.mp4', testClip(p('مقطع تجريبي.mp4'), seconds: 4));
+    expect(src.hasVideo && src.hasAudio, isTrue);
+    expect((src.width, src.height), (320, 240));
+    expect(src.duration, closeTo(4, 0.3));
+    final noAudio = await make('بلا صوت.mp4', testClip(p('بلا صوت.mp4'), seconds: 2, withAudio: false));
+    expect(noAudio.hasAudio, isFalse);
+    final s = p('مقطع تجريبي.mp4');
+
+    for (final f in VideoFormat.values) {
+      final i = await make('تحويل.${f.ext}', convertVideo(s, p('تحويل.${f.ext}'), f), total: 4);
+      expect(i.duration, closeTo(4, 0.4), reason: f.label);
+      expect(i.hasAudio, isTrue, reason: f.label);
+    }
+    final cut = await make('قص.mp4', trimVideo(s, p('قص.mp4'), 1, 3, VideoFormat.mp4), total: 2);
+    expect(cut.duration, closeTo(2, 0.3));
+    step('video: split');
+    final parts = Directory(p('أجزاء'))..createSync();
+    await runFfmpeg(splitVideo(s, '${parts.path}${Platform.pathSeparator}جزء %03d.mp4', 1.5, VideoFormat.mp4), total: 4);
+    expect(parts.listSync().whereType<File>().length, 3, reason: '4 ثوانٍ ÷ 1.5 = 3 أجزاء');
+    final merged = await make('دمج.mp4', mergeVideos([s, p('بلا صوت.mp4')], [true, false], [src.duration, noAudio.duration], p('دمج.mp4'), 320, 240, VideoFormat.mp4), total: 6);
+    expect(merged.duration, closeTo(6, 0.5), reason: 'مقطع بصوت + مقطع بلا صوت');
+    expect(merged.hasAudio, isTrue);
+    final small = await make('ضغط.mp4', compressVideo(s, p('ضغط.mp4'), 3, maxHeight: 120), total: 4);
+    expect(small.height, 120);
+    final r = await make('دقة.mp4', resizeVideo(s, p('دقة.mp4'), 480), total: 4);
+    expect(r.height, 480);
+    expect(r.width, 640);
+    for (final a in AudioFormat.values) {
+      final i = await make('صوت.${a.ext}', extractAudio(s, p('صوت.${a.ext}'), a), total: 4);
+      expect(i.hasAudio && !i.hasVideo, isTrue, reason: a.label);
+      expect(i.duration, closeTo(4, 0.4), reason: a.label);
+    }
+    final muted = await make('كتم.mp4', muteVideo(s, p('كتم.mp4')));
+    expect(muted.hasAudio, isFalse);
+    final rep = await make('صوت جديد.mp4', replaceAudio(p('بلا صوت.mp4'), p('صوت.mp3'), p('صوت جديد.mp4')));
+    expect(rep.hasAudio, isTrue);
+    expect(rep.duration, closeTo(2, 0.4), reason: 'الأقصر يحدد الطول');
+    final fast = await make('سرعة.mp4', speedVideo(s, p('سرعة.mp4'), 2), total: 2);
+    expect(fast.duration, closeTo(2, 0.4));
+    final slow = await make('بطء.mp4', speedVideo(s, p('بطء.mp4'), 0.25), total: 16);
+    expect(slow.duration, closeTo(16, 1));
+    final rot = await make('تدوير.mp4', rotateVideo(s, p('تدوير.mp4'), 1, flipH: true), total: 4);
+    expect((rot.width, rot.height), (240, 320));
+    step('video: frames');
+    await runFfmpeg(frameAt(s, p('صورة.jpg'), 1.5), output: p('صورة.jpg'));
+    expect(img.decodeImage(File(p('صورة.jpg')).readAsBytesSync())!.width, 320);
+    final frames = Directory(p('صور'))..createSync();
+    await runFfmpeg(extractFrames(s, '${frames.path}${Platform.pathSeparator}صورة %03d.jpg', 1), total: 4);
+    expect(frames.listSync().whereType<File>().length, inInclusiveRange(4, 5));
+    final png = await addMark(blankOverlay(320, 240), text: 'نيكسا', place: MarkPlace.bottomRight, opacity: 0.8, sizePct: 8);
+    await File(p('علامة.png')).writeAsBytes(png);
+    final marked = await make('علامة.mp4', overlayVideo(s, p('علامة.png'), p('علامة.mp4')), total: 4);
+    expect((marked.width, marked.height), (320, 240));
+    await File(p('ترجمة.srt')).writeAsString('1\n00:00:00,000 --> 00:00:02,000\nمرحباً\n\n2\n00:00:02,000 --> 00:00:04,000\nنيكسا\n');
+    await make('مترجم.mp4', addSubtitles(s, p('ترجمة.srt'), p('مترجم.mp4')));
+    await make('مترجم.mkv', addSubtitles(s, p('ترجمة.srt'), p('مترجم.mkv')));
+    step('video: gif');
+    await runFfmpeg(videoToGif(s, p('متحركة.gif'), start: 1, duration: 2, width: 160), total: 2, output: p('متحركة.gif'));
+    final gif = img.decodeGif(File(p('متحركة.gif')).readAsBytesSync())!;
+    expect(gif.width, 160);
+    expect(gif.numFrames, greaterThan(10));
+    final col = await make('ألوان.mp4', colorVideo(s, p('ألوان.mp4'), brightness: 0.1, contrast: 1.2, saturation: 0.5), total: 4);
+    expect(col.duration, closeTo(4, 0.4));
+    // ملف تالف: رسالة مفهومة
+    await File(p('تالف.mp4')).writeAsString('ليس فيديو');
+    await expectLater(runFfmpeg(convertVideo(p('تالف.mp4'), p('ناتج.mp4'), VideoFormat.mp4), output: p('ناتج.mp4')), throwsA(isA<MediaError>()));
+    expect(File(p('ناتج.mp4')).existsSync(), isFalse, reason: 'الناتج الناقص ينحذف');
+    step('video: all tools ok on ${Platform.operatingSystem}');
+    await dir.delete(recursive: true);
+  });
+
+  testWidgets('أدوات الصوت على الجهاز: FFmpeg حقيقي لكل أداة، والنتيجة تنفحص بالمدة', (tester) async {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/nexa_audio_it')..createSync(recursive: true);
+    String p(String n) => '${dir.path}${Platform.pathSeparator}$n';
+    Future<MediaInfo> make(String name, List<String> args, {double total = 0}) async {
+      step('audio: $name');
+      await runFfmpeg(args, total: total, output: p(name));
+      expect(File(p(name)).existsSync(), isTrue, reason: name);
+      expect(File(p(name)).lengthSync(), greaterThan(100), reason: name);
+      return probeMedia(p(name));
+    }
+
+    final src = await make('نغمة.wav', testTone(p('نغمة.wav'), seconds: 6));
+    expect(src.hasAudio && !src.hasVideo, isTrue);
+    expect(src.duration, closeTo(6, 0.2));
+    final s = p('نغمة.wav');
+    for (final f in AudioFormat.values) {
+      final i = await make('تحويل.${f.ext}', convertAudio(s, p('تحويل.${f.ext}'), f), total: 6);
+      expect(i.hasAudio, isTrue, reason: f.label);
+      if (f != AudioFormat.aac) expect(i.duration, closeTo(6, 0.4), reason: f.label);
+    }
+    final cut = await make('قص.mp3', trimAudio(s, p('قص.mp3'), 1, 4, AudioFormat.mp3), total: 3);
+    expect(cut.duration, closeTo(3, 0.3));
+    step('audio: split');
+    final parts = Directory(p('أجزاء'))..createSync();
+    await runFfmpeg(splitAudio(s, '${parts.path}${Platform.pathSeparator}جزء %03d.wav', 2, AudioFormat.wav), total: 6);
+    expect(parts.listSync().whereType<File>().length, 3, reason: '6 ثوانٍ ÷ 2 = 3 أجزاء');
+    final merged = await make('دمج.mp3', mergeAudio([s, p('قص.mp3')], p('دمج.mp3'), AudioFormat.mp3), total: 9);
+    expect(merged.duration, closeTo(9, 0.5));
+    final small = await make('ضغط.mp3', compressAudio(s, p('ضغط.mp3'), 32, mono: true), total: 6);
+    expect(File(p('ضغط.mp3')).lengthSync(), lessThan(File(p('تحويل.mp3')).lengthSync()));
+    expect(small.duration, closeTo(6, 0.4));
+    for (final n in [true, false]) {
+      final v = await make('علو $n.mp3', volumeAudio(s, p('علو $n.mp3'), AudioFormat.mp3, db: -6, normalize: n), total: 6);
+      expect(v.duration, closeTo(6, 0.5));
+    }
+    for (final l in [1, 2, 3]) {
+      await make('ضوضاء $l.wav', denoiseAudio(s, p('ضوضاء $l.wav'), AudioFormat.wav, l), total: 6);
+    }
+    final fast = await make('سرعة.mp3', speedAudio(s, p('سرعة.mp3'), 1.5, AudioFormat.mp3), total: 4);
+    expect(fast.duration, closeTo(4, 0.4));
+    final slow = await make('بطء.mp3', speedAudio(s, p('بطء.mp3'), 0.5, AudioFormat.mp3), total: 12);
+    expect(slow.duration, closeTo(12, 0.6));
+    for (final st in [-5.0, 7.0]) {
+      final i = await make('نبرة $st.wav', pitchAudio(s, p('نبرة $st.wav'), st, AudioFormat.wav), total: 6);
+      expect(i.duration, closeTo(6, 0.4), reason: 'النبرة لا تغيّر المدة');
+    }
+    final gap = await make('بصمت.wav', testTone(p('بصمت.wav'), seconds: 4, silenceGap: 3));
+    expect(gap.duration, closeTo(7, 0.3));
+    final ns = await make('بدون صمت.wav', removeSilence(p('بصمت.wav'), p('بدون صمت.wav'), AudioFormat.wav), total: 7);
+    expect(ns.duration, lessThan(5.5), reason: 'الصمت 3 ثوانٍ انحذف');
+    for (final v in [true, false]) {
+      final i = await make('فصل $v.wav', separateVocals(s, p('فصل $v.wav'), AudioFormat.wav, vocals: v), total: 6);
+      expect(i.duration, closeTo(6, 0.4));
+    }
+    await File(p('تالف.mp3')).writeAsString('ليس صوتاً');
+    await expectLater(runFfmpeg(convertAudio(p('تالف.mp3'), p('ناتج.wav'), AudioFormat.wav), output: p('ناتج.wav')), throwsA(isA<MediaError>()));
+    expect(File(p('ناتج.wav')).existsSync(), isFalse);
+    step('audio: all tools ok on ${Platform.operatingSystem}');
+    await dir.delete(recursive: true);
   });
 }

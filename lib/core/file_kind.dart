@@ -13,6 +13,8 @@ enum FileKind {
   csv('CSV', Icons.table_rows_rounded, Color(0xFF0D9488)),
   image('صورة', Icons.image_rounded, Color(0xFFDB2777)),
   text('نص', Icons.notes_rounded, Color(0xFF64748B)),
+  video('فيديو', Icons.movie_rounded, Color(0xFF7C3AED)),
+  audio('صوت', Icons.audiotrack_rounded, Color(0xFF0891B2)),
   legacyOffice('أوفيس قديم', Icons.history_rounded, Color(0xFFA16207)),
   unknown('ملف', Icons.insert_drive_file_rounded, Color(0xFF6B7280));
 
@@ -24,6 +26,8 @@ enum FileKind {
 
 const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff'};
 const _texts = {'txt', 'log', 'md', 'json', 'xml', 'html', 'htm'};
+const videoExts = {'mp4', 'm4v', 'mov', 'mkv', 'avi', 'webm', '3gp', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts'};
+const audioExts = {'mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'oga', 'opus', 'wma', 'amr', 'aiff', 'aif'};
 
 /// يحدد نوع الملف من الامتداد، ويتأكد من محتواه إذا الامتداد مفقود أو غلط.
 FileKind detectKind(String fileName, Uint8List head) {
@@ -45,6 +49,8 @@ FileKind detectKind(String fileName, Uint8List head) {
   }
   if (_images.contains(ext)) return FileKind.image;
   if (_texts.contains(ext)) return FileKind.text;
+  if (videoExts.contains(ext)) return FileKind.video;
+  if (audioExts.contains(ext)) return FileKind.audio;
   return sniffKind(head);
 }
 

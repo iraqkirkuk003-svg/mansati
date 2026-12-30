@@ -15,6 +15,8 @@ import '../features/converter/converter_screen.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/image_edit/image_edit_screen.dart';
 import '../features/image_tools/image_tools_screen.dart';
+import '../features/audio_tools/audio_tools_screen.dart';
+import '../features/video_tools/video_tools_screen.dart';
 import '../features/persons/persons_screen.dart';
 import '../features/ids/ids_screen.dart';
 import '../features/ids/scanner_screen.dart';
@@ -613,6 +615,8 @@ Widget _page(String title) => switch (title) {
       'المحرر' => const EditorScreen(),
       'تعديل الصور' => const ImageEditScreen(),
       'أدوات الصور' => const ImageToolsScreen(),
+      'الفيديو' => const VideoToolsScreen(),
+      'الصوت' => const AudioToolsScreen(),
       'ملفات الأشخاص' => const PersonsScreen(),
       'الأرشفة والترحيل' => const ArchiveScreen(),
       _ => throw ArgumentError('قسم غير معروف: $title'),

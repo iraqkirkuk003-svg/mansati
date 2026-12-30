@@ -63,6 +63,20 @@ const sectionGroups = <SectionGroup>[
       tabs: ['أدوات الصور', 'تعديل الصور', 'الماسح'],
     ),
     Section(
+      title: 'الفيديو',
+      subtitle: 'تحويل، قص، دمج، ضغط، صوت، سرعة، صور، علامة مائية، وGIF',
+      icon: Icons.movie_rounded,
+      color: Color(0xFF7C3AED),
+      phase: 9,
+    ),
+    Section(
+      title: 'الصوت',
+      subtitle: 'تحويل، قص، دمج، ضغط، تسجيل، ضوضاء، سرعة، نبرة، وتحويل بين الصوت والنص',
+      icon: Icons.graphic_eq_rounded,
+      color: Color(0xFF0891B2),
+      phase: 9,
+    ),
+    Section(
       title: 'المستمسكات',
       subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
       icon: Icons.badge_rounded,
