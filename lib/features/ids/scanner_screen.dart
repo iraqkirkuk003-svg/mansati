@@ -175,7 +175,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                         IconButton(
                           tooltip: 'حذف',
                           icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () => setState(() => _pages.removeAt(i)),
+                          onPressed: () => removeWithUndo(context, _pages, i, () => setState(() {}), message: 'حُذفت الصفحة'),
                         ),
                         ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle_rounded)),
                       ]),

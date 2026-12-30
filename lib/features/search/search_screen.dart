@@ -117,7 +117,7 @@ class _SearchScreenState extends State<SearchScreen> {
             decoration: InputDecoration(
               hintText: 'اسم، رقم إحصائي، رقم هيكل، أي كلمة...',
               prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: _search),
+              suffixIcon: IconButton(tooltip: 'رجوع', icon: const Icon(Icons.arrow_back_rounded), onPressed: _search),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),

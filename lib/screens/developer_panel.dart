@@ -202,7 +202,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
           if (d.loggedOut && !d.blocked) '🚪 مسجّل الخروج (يطلب كلمة السر)',
         ].join('\n')),
         isThreeLine: true,
-        trailing: PopupMenuButton<String>(
+        trailing: PopupMenuButton<String>(tooltip: 'إجراءات الجهاز', 
           onSelected: (v) async {
             switch (v) {
               case 'rename':
@@ -252,8 +252,8 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     final d = _devices;
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة المطور'), actions: [
-        IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_rounded)),
-        PopupMenuButton<String>(
+        IconButton(tooltip: 'تحديث قائمة الأجهزة', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_rounded)),
+        PopupMenuButton<String>(tooltip: 'المزيد', 
           onSelected: (v) async {
             if (v == 'logout') {
               await _lic.adminLogout();

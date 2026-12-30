@@ -152,7 +152,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
                     labelText: 'كلمة المرور',
                     errorText: _error,
                     border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
+                    suffixIcon: IconButton(tooltip: 'إظهار كلمة المرور أو إخفاؤها', 
                       icon: Icon(_hide ? Icons.visibility_rounded : Icons.visibility_off_rounded),
                       onPressed: () => setState(() => _hide = !_hide),
                     ),

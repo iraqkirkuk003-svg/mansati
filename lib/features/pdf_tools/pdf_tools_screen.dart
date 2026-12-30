@@ -201,9 +201,9 @@ class _MergeScreenState extends State<_MergeScreen> {
                 leading: CircleAvatar(child: Text('${i + 1}')),
                 title: Text(_files[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(
+                  IconButton(tooltip: 'إزالة الملف من القائمة', 
                     icon: const Icon(Icons.close_rounded),
-                    onPressed: () => setState(() => _files.removeAt(i)),
+                    onPressed: () => removeWithUndo(context, _files, i, () => setState(() {}), message: 'أُزيل الملف من القائمة'),
                   ),
                   ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle_rounded)),
                 ]),

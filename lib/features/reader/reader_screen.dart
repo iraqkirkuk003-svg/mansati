@@ -135,7 +135,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     icon: const Icon(Icons.share_rounded),
                     onPressed: () => shareFiles(context, [for (final f in _selected) (f.name, f.path)])),
                 IconButton(key: const Key('sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
-                PopupMenuButton<String>(
+                PopupMenuButton<String>(tooltip: 'خيارات الملف', 
                   key: const Key('sel_more'),
                   onSelected: (v) => _saveSelected(move: v == 'move'),
                   itemBuilder: (_) => const [
@@ -216,7 +216,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               await openStoredFile(context, f);
                               if (mounted) setState(() {});
                             },
-                            trailing: _sel.active ? null : PopupMenuButton<String>(
+                            trailing: _sel.active ? null : PopupMenuButton<String>(tooltip: 'خيارات', 
                               onSelected: (v) {
                                 if (v == 'share') shareStoredFile(context, f);
                                 if (v == 'delete') _delete(f);

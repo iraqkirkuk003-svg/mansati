@@ -293,9 +293,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
                     leading: Icon(f.kind == SourceKind.image ? Icons.image_rounded : Icons.table_chart_rounded),
                     title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(_describe(f)),
-                    trailing: IconButton(
+                    trailing: IconButton(tooltip: 'إزالة الملف من القائمة', 
                       icon: const Icon(Icons.close_rounded),
-                      onPressed: () => setState(() => files.remove(f)),
+                      onPressed: () => removeWithUndo(context, files, files.indexOf(f), () => setState(() {}), message: 'أُزيل الملف من القائمة'),
                     ),
                   ),
                 Wrap(spacing: 8, runSpacing: 6, children: actions),

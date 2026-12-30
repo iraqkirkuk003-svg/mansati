@@ -227,7 +227,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
             labelText: 'التاريخ',
             hintText: 'سنة/شهر/يوم',
             prefixIcon: const Icon(Icons.event_rounded),
-            suffixIcon: IconButton(key: const Key('manual_pick_date'), icon: const Icon(Icons.calendar_month_rounded), onPressed: _pickDate),
+            suffixIcon: IconButton(tooltip: 'اختيار التاريخ من التقويم', key: const Key('manual_pick_date'), icon: const Icon(Icons.calendar_month_rounded), onPressed: _pickDate),
           ),
         )),
         const SizedBox(height: 10),

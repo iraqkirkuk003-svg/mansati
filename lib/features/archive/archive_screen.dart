@@ -865,7 +865,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             },
           ),
           IconButton(key: const Key('archive_sync'), tooltip: 'المزامنة والنسخ', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
-          PopupMenuButton<String>(
+          PopupMenuButton<String>(tooltip: 'المزيد: الفهرس، الحذف، السلة، السجل، النقل والنسخ', 
             key: const Key('archive_menu'),
             onSelected: (v) async {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));

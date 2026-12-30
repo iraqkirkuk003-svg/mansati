@@ -148,7 +148,7 @@ class _BatchScreenState extends State<BatchScreen> {
                     ),
                   ),
                   if (_changes.length > 1)
-                    IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _changes.removeAt(i))),
+                    IconButton(tooltip: 'حذف هذا التعديل', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _changes, i, () => setState(() {}), message: 'حُذف التعديل')),
                 ]),
               ),
             ),
@@ -213,7 +213,7 @@ class _BatchScreenState extends State<BatchScreen> {
                     leading: const Icon(Icons.table_chart_rounded),
                     title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${prev[f]?.length ?? 0} تطابق'),
-                    trailing: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _files.remove(f))),
+                    trailing: IconButton(tooltip: 'إزالة الملف من القائمة', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _files, _files.indexOf(f), () => setState(() {}), message: 'أُزيل الملف من القائمة')),
                   ),
                 ),
             ]),

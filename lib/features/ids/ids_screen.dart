@@ -138,19 +138,19 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
                     Text(e.template.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text(e.template.sizeLabel, style: Theme.of(context).textTheme.bodySmall),
                     Row(children: [
-                      IconButton(
+                      IconButton(tooltip: 'إنقاص عدد النسخ', 
                         icon: const Icon(Icons.remove_circle_outline_rounded),
                         onPressed: e.copies > 1 ? () => setState(() => e.copies--) : null,
                       ),
                       Text('${e.copies} نسخة'),
-                      IconButton(
+                      IconButton(tooltip: 'زيادة عدد النسخ', 
                         icon: const Icon(Icons.add_circle_outline_rounded),
                         onPressed: e.copies < 20 ? () => setState(() => e.copies++) : null,
                       ),
                     ]),
                   ]),
                 ),
-                IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: () => setState(() => _entries.remove(e))),
+                IconButton(tooltip: 'حذف المستمسك من القائمة', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => removeWithUndo(context, _entries, _entries.indexOf(e), () => setState(() {}), message: 'حُذف المستمسك من القائمة')),
               ]),
             ),
           ),
@@ -304,9 +304,9 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
         if (photo != null && t != null) ...[
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            IconButton(icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: _copies > 1 ? () => setState(() => _copies--) : null),
+            IconButton(tooltip: 'إنقاص عدد النسخ', icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: _copies > 1 ? () => setState(() => _copies--) : null),
             Text('$_copies نسخة', style: const TextStyle(fontSize: 18)),
-            IconButton(icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _copies < 60 ? () => setState(() => _copies++) : null),
+            IconButton(tooltip: 'زيادة عدد النسخ', icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _copies < 60 ? () => setState(() => _copies++) : null),
           ]),
           SegmentedButton<String>(
             segments: const [

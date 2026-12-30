@@ -439,12 +439,12 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
             Directionality(
               textDirection: TextDirection.ltr,
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton(
+                IconButton(tooltip: 'الصفحة السابقة', 
                   onPressed: _page > 0 && !_loading ? () => _goto(_page - 1) : null,
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 Text('صفحة ${_page + 1} من $pages'),
-                IconButton(
+                IconButton(tooltip: 'الصفحة التالية', 
                   onPressed: _page < pages - 1 && !_loading ? () => _goto(_page + 1) : null,
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),

@@ -346,3 +346,22 @@ class WideColumns extends StatelessWidget {
         ]);
       });
 }
+
+/// يحذف عنصراً من قائمة ويعرض «تراجع» يعيده إلى مكانه نفسه (التراجع خطوة خطوة في كل الشاشات).
+void removeWithUndo<T>(BuildContext context, List<T> list, int index, VoidCallback refresh, {String message = 'أُزيل من القائمة'}) {
+  if (index < 0 || index >= list.length) return;
+  final item = list.removeAt(index);
+  refresh();
+  final m = ScaffoldMessenger.maybeOf(context);
+  m?.hideCurrentSnackBar();
+  m?.showSnackBar(SnackBar(
+    content: Text(message),
+    action: SnackBarAction(
+      label: 'تراجع',
+      onPressed: () {
+        list.insert(index.clamp(0, list.length), item);
+        refresh();
+      },
+    ),
+  ));
+}
