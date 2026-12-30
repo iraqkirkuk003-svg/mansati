@@ -544,7 +544,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     }
     final base = baseName(widget.name);
     await deliverOutputs(context, [('$base (معدّل).docx', bytes)], op: 'تحرير مستند وورد', changes: ['${showNumber('${blocks.length}')} عنصر']);
-    _changed = false;
+    // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
+    if (mounted) setState(() => _changed = false);
   }
 
   /// طباعة المستند بحالته الحالية، أو النص المحدد.

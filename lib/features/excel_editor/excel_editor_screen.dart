@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:xml/xml.dart' show XmlElement;
 
 import '../../core/archive/archive_text.dart' show showNumber;
+import '../../core/batch/batch_edit.dart' show replaceNormalized;
 import '../../core/errors.dart';
 import '../../core/excel/excel_build.dart' show XBuildSheet, buildStyledXlsx;
 import '../../core/excel/excel_ops.dart';
@@ -363,6 +364,12 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     if (_formula.text != was) setCell(ar, ac, _formula.text);
   }
 
+  /// كتابة في شريط المعادلات لم تُدخل بعد.
+  bool get _pending {
+    final c = sheet.cell(ar, ac);
+    return _formula.text != (c == null ? '' : (c.formula != null ? '=${c.formula}' : c.text));
+  }
+
   void select(int r, int c, {bool extend = false}) {
     // أثناء كتابة معادلة: لمس خلية يضيف مرجعها
     final f = _formula.text;
@@ -515,8 +522,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   // ---------------- النسخ واللصق ----------------
 
-  /// آخر نسخة: نصها، وخلاياها بتنسيقها ومعادلاتها ومكانها الأصلي.
-  (String, List<List<XCell?>>, int, int)? _clip;
+  /// آخر نسخة: نصها، وخلاياها بتنسيقها ومعادلاتها ومكانها الأصلي، وهل هي قص (المقصوص تبقى مراجع معادلاته كما هي، مثل إكسل).
+  (String, List<List<XCell?>>, int, int, bool)? _clip;
 
   void copySel({bool cut = false}) {
     final rows = [
@@ -524,7 +531,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     ];
     final t = [for (final row in rows) [for (final x in row) (x?.text ?? '').replaceAll(RegExp('[\t\n]'), ' ')].join('\t')].join('\n');
     Clipboard.setData(ClipboardData(text: t));
-    _clip = (t, rows, r1, c1);
+    _clip = (t, rows, r1, c1, cut);
     if (cut) {
       clearSel();
     } else {
@@ -550,7 +557,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
           if (own != null) {
             final x = own.$2[r][c]?.copy() ?? XCell(XKind.empty, '', style: old?.style);
             // المراجع النسبية تتبع المكان الجديد
-            if (x.formula != null) x.formula = shiftFormula(x.formula!, top - own.$3, left - own.$4);
+            if (x.formula != null && !own.$5) x.formula = shiftFormula(x.formula!, top - own.$3, left - own.$4);
             sheet.set(top + r, left + c, x);
           } else if (c < grid![r].length) {
             sheet.set(top + r, left + c, _parse(grid[r][c], XCell(XKind.empty, '', style: old?.style)));
@@ -740,17 +747,18 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   void replaceAll() {
     if (_find.text.isEmpty) return;
-    final hits = [
+    // نفس قواعد البحث (الهمزات والتشكيل والأرقام العربية)، فما يجده البحث يُستبدل
+    final hits = <(int, int), String>{
       for (final r in sheet.rows.entries)
         for (final c in r.value.cells.entries)
-          if (c.value.formula == null && c.value.kind != XKind.empty && c.value.text.contains(_find.text)) (r.key, c.key),
-    ];
+          if (c.value.formula == null && c.value.kind != XKind.empty)
+            if (replaceNormalized(c.value.text, _find.text, _repl.text) case final t?) (r.key, c.key): t,
+    };
     if (hits.isEmpty) return _snack('لا توجد نتائج');
-    snapshot(hits);
+    snapshot(hits.keys);
     setState(() {
-      for (final (r, c) in hits) {
+      for (final MapEntry(key: (r, c), value: t) in hits.entries) {
         final old = sheet.cell(r, c)!;
-        final t = old.text.replaceAll(_find.text, _repl.text);
         // الرقم يبقى رقماً إذا بقي الناتج رقماً
         sheet.set(r, c, old.kind == XKind.num && num.tryParse(t) != null ? XCell(XKind.num, t, style: old.style) : XCell.ofText(t, style: old.style));
       }
@@ -776,7 +784,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       pkg.invalidateCalc();
       final b = _bytes();
       await deliverOutputs(context, [('${baseName(widget.name)} (معدّل).xlsx', b)], op: 'تحرير جدول إكسل');
-      _changed = false;
+      // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
+      if (mounted) setState(() => _changed = false);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
     }
@@ -790,7 +799,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     final l = look(sheet.cell(ar, ac)?.style);
     final narrow = MediaQuery.sizeOf(context).width < 480;
     return PopScope(
-      canPop: !_changed,
+      canPop: !_changed && !_pending,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final leave = await showDialog<bool>(
@@ -952,6 +961,9 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
               controller: _formula,
               focusNode: _formulaFocus,
               decoration: const InputDecoration(isDense: true, hintText: 'قيمة أو =معادلة', hintMaxLines: 1),
+              onChanged: (_) {
+                if (!_changed) setState(() {});
+              },
               onSubmitted: (v) {
                 setCell(ar, ac, v);
                 setState(() {

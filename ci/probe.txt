@@ -1,3 +1,1 @@
-test/speech_test.dart
-test/speech_live_test.dart
-test/audio_tools_screen_test.dart
+test/editor_commands_test.dart
