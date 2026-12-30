@@ -142,7 +142,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       cards: [
                         InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف والميلان', text: 'يكتشف الحواف ويصحح الميلان تلقائياً'),
                         InfoTile(icon: Icons.contrast_rounded, title: 'وضوح الكتابة', text: 'يوضح الكتابة، وتعدّل الوضوح والإطار لكل صفحة'),
-                        InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF أو صور', text: 'عدة صفحات بـ PDF واحد، أو مشاركتها مباشرة'),
+                        InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF أو صور', text: 'عدة صفحات في PDF واحد، أو مشاركتها مباشرة'),
                       ],
                     )
               : ReorderableListView.builder(

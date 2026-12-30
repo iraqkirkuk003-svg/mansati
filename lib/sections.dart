@@ -42,6 +42,7 @@ const sectionGroups = <SectionGroup>[
       color: Color(0xFF3B82F6),
       phase: 3,
       tabs: ['القارئ', 'المحرر', 'الطباعة'],
+      points: [(Icons.menu_book_rounded, 'قراءة كل الصيغ'), (Icons.edit_note_rounded, 'تعديل'), (Icons.print_rounded, 'طباعة')],
     ),
     Section(
       title: 'التحويل',
@@ -50,6 +51,7 @@ const sectionGroups = <SectionGroup>[
       color: Color(0xFF8B5CF6),
       phase: 3,
       tabs: ['المحوّل', 'مستخرج الجداول'],
+      points: [(Icons.picture_as_pdf_rounded, 'PDF ووورد'), (Icons.grid_on_rounded, 'إكسل وCSV'), (Icons.photo_camera_rounded, 'جداول من الصور')],
     ),
     Section(
       title: 'أدوات PDF',
@@ -57,6 +59,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.picture_as_pdf_rounded,
       color: Color(0xFFEF4444),
       phase: 6,
+      points: [(Icons.merge_rounded, 'دمج وتقسيم'), (Icons.draw_rounded, 'توقيع وختم'), (Icons.lock_rounded, 'حماية')],
     ),
     Section(
       title: 'وورد',
@@ -64,6 +67,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.description_rounded,
       color: Color(0xFF2563EB),
       phase: 9,
+      points: [(Icons.edit_note_rounded, 'محرر متكامل'), (Icons.spellcheck_rounded, 'تدقيق إملائي'), (Icons.merge_rounded, 'دمج وتقسيم')],
     ),
     Section(
       title: 'إكسل',
@@ -71,6 +75,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.table_chart_rounded,
       color: Color(0xFF16A34A),
       phase: 9,
+      points: [(Icons.functions_rounded, 'معادلات'), (Icons.bar_chart_rounded, 'رسوم بيانية'), (Icons.filter_alt_rounded, 'فرز وتصفية')],
     ),
     Section(
       title: 'الصور',
@@ -79,6 +84,7 @@ const sectionGroups = <SectionGroup>[
       color: Color(0xFFE11D48),
       phase: 6,
       tabs: ['أدوات الصور', 'تعديل الصور', 'الماسح'],
+      points: [(Icons.compress_rounded, 'ضغط وتحويل'), (Icons.wallpaper_rounded, 'إزالة الخلفية'), (Icons.document_scanner_rounded, 'ماسح')],
     ),
     Section(
       title: 'الفيديو',
@@ -86,6 +92,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.movie_rounded,
       color: Color(0xFF7C3AED),
       phase: 9,
+      points: [(Icons.content_cut_rounded, 'قص ودمج'), (Icons.compress_rounded, 'ضغط'), (Icons.subtitles_rounded, 'ترجمة')],
     ),
     Section(
       title: 'الصوت',
@@ -93,6 +100,7 @@ const sectionGroups = <SectionGroup>[
       icon: Icons.graphic_eq_rounded,
       color: Color(0xFF0891B2),
       phase: 9,
+      points: [(Icons.mic_rounded, 'تسجيل'), (Icons.noise_aware_rounded, 'تنقية'), (Icons.record_voice_over_rounded, 'صوت إلى نص')],
     ),
     Section(
       title: 'المستمسكات',
@@ -101,6 +109,7 @@ const sectionGroups = <SectionGroup>[
       color: Color(0xFFF97316),
       phase: 4,
       tabs: ['المستمسكات', 'ملفات الأشخاص'],
+      points: [(Icons.print_rounded, 'طباعة بالقياس'), (Icons.portrait_rounded, 'صور شخصية'), (Icons.folder_shared_rounded, 'ملفات أشخاص')],
     ),
   ]),
   SectionGroup('التدقيق والذكاء', [

@@ -311,11 +311,9 @@ class _CheckerScreenState extends State<CheckerScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('المدقق الذكي')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // بالحاسبة: الخطوتين جنب بعض
-          TileGrid(minWidth: 420, even: true, children: [
+      body: WideSplit(
+        sideWidth: 440,
+        side: [
           list('١. المراجع (الصحيحة)', _refs, [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded),
@@ -328,13 +326,13 @@ class _CheckerScreenState extends State<CheckerScreen> {
               onPressed: _addImageRef,
             ),
           ]),
+          const SizedBox(height: 8),
           list('٢. الملفات التي تريد تدقيقها', _targets, [
             FilledButton.tonalIcon(
               icon: const Icon(Icons.add_rounded),
               label: const Text('إضافة ملفات'),
               onPressed: () => _addFiles(_targets),
             ),
-          ]),
           ]),
           const SizedBox(height: 8),
           Card(
@@ -370,14 +368,19 @@ class _CheckerScreenState extends State<CheckerScreen> {
             label: const Text('التالي: إعداد التدقيق', style: TextStyle(fontSize: 18)),
             onPressed: (_refs.isEmpty || _targets.isEmpty) ? null : _run,
           ),
-          const SizedBox(height: 16),
-          const TileGrid(minWidth: 260, even: true, children: [
+        ],
+        main: const [],
+        empty: const EmptyPanel(
+          icon: Icons.fact_check_rounded,
+          title: 'تدقيق الملفات على مرجع صحيح',
+          subtitle: 'اختر المرجع ثم الملفات، فتظهر الفروق خلية بخلية مع التصحيح المقترح.',
+          cards: [
             InfoTile(icon: Icons.palette_rounded, title: 'الألوان', text: '🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك'),
             InfoTile(icon: Icons.spellcheck_rounded, title: 'يفهم الكتابات المختلفة', text: 'حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123'),
             InfoTile(icon: Icons.content_copy_rounded, title: 'لا يتغير الأصل', text: 'التصحيح ينشئ نسخ جديدة مظللة بالأصفر'),
             InfoTile(icon: Icons.privacy_tip_rounded, title: 'الخصوصية', text: 'لا ترسل صور مستمسكات للذكاء الاصطناعي'),
-          ]),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -258,7 +258,7 @@ class _PersonPageState extends State<_PersonPage> {
                     final n = await copyToDeviceFolder(context, [for (final f in _picked) (f.name, f.path)]);
                     if (n != null && context.mounted) {
                       setState(_sel.clear);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('انحفظت $n ملفات بالمجلد ✅')));
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حُفظت $n ملفات في المجلد ✅')));
                     }
                   },
                 ),

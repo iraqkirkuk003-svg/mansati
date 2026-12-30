@@ -119,7 +119,11 @@ class StartPanel extends StatelessWidget {
     this.onFile,
     this.color,
     this.points = const [],
+    this.more = const [],
   });
+
+  /// أزرار إضافية تحت الزر الرئيسي.
+  final List<Widget> more;
   final IconData icon;
   final String title, text, action;
   final VoidCallback? onAction;
@@ -158,6 +162,7 @@ class StartPanel extends StatelessWidget {
                 Text(text, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, height: 1.7)),
                 const SizedBox(height: 16),
                 Center(child: FilledButton.icon(key: actionKey, icon: Icon(actionIcon), label: Text(action), onPressed: onAction)),
+                for (final w in more) Padding(padding: const EdgeInsets.only(top: 10), child: Center(child: w)),
                 if (points.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 10, children: [

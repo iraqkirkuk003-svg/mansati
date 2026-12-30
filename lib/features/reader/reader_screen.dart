@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../common/fill_layout.dart';
 import '../common/recent_files.dart';
 import '../common/selection.dart';
 import 'viewers.dart';
@@ -208,11 +209,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         ),
                       ),
                     Expanded(
-                      child: ListView.separated(
-                        padding: const EdgeInsets.only(bottom: 96),
-                        itemCount: files.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-                        itemBuilder: (context, i) {
+                      child: LayoutBuilder(builder: (context, box) {
+                        Widget item(BuildContext context, int i) {
                           final f = files[i];
                           final picked = _sel.has(f.id);
                           return ListTile(
@@ -246,8 +244,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               ],
                             ),
                           );
-                        },
-                      ),
+                        }
+                        // الحاسبة: عمودان أو أكثر يملآن العرض
+                        if (box.maxWidth >= 900) {
+                          return GridView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columnsFor(box.maxWidth, 400), mainAxisExtent: 46 + 30 * MediaQuery.textScalerOf(context).scale(1), crossAxisSpacing: 12, mainAxisSpacing: 10),
+                            itemCount: files.length,
+                            itemBuilder: (context, i) => Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias, child: Center(child: item(context, i))),
+                          );
+                        }
+                        return ListView.separated(
+                          padding: const EdgeInsets.only(bottom: 96),
+                          itemCount: files.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
+                          itemBuilder: item,
+                        );
+                      }),
                     ),
                   ],
                 ),

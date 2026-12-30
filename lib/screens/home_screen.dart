@@ -143,7 +143,7 @@ class _Sheet extends StatelessWidget {
               count: secs.length,
               cols: cols,
               gap: gap,
-              builder: (i, inRow) => big ? _FeatureCard(section: secs[i], list: desk || secs.length == 1, grid: secs.length == 1 && width >= 640) : _SectionCard(section: secs[i], wide: inRow == 1),
+              builder: (i, inRow) => big ? _FeatureCard(section: secs[i], list: desk || secs.length == 1, grid: secs.length == 1 && width >= 640, desk: desk) : _SectionCard(section: secs[i], desk: desk),
             ),
           ],
         );
@@ -466,39 +466,52 @@ class _SectionShell extends StatelessWidget {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.section, this.wide = false});
+  const _SectionCard({required this.section, this.desk = false});
   final Section section;
 
-  /// وحيدة في سطرها: الأيقونة بجانب الاسم والوصف.
-  final bool wide;
+  /// على الحاسبة تظهر أبرز الأدوات أسفل البطاقة.
+  final bool desk;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final arrow = Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6));
-    final texts = [
-      Text(section.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontSize: 17)),
-      const SizedBox(height: 2),
-      Text(section.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4)),
-    ];
+    final c = accentOn(context, section.color);
     return _SectionShell(
       section: section,
-      padding: const EdgeInsets.all(13),
-      child: wide
-          ? Row(children: [
-              AccentIcon(section.icon, section.color, size: 24, solid: true),
-              const SizedBox(width: 14),
-              Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: texts)),
-              const SizedBox(width: 8),
-              arrow,
-            ])
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [AccentIcon(section.icon, section.color, size: 22, solid: true), const Spacer(), arrow]),
-              const SizedBox(height: 8),
-              const Spacer(),
-              ...texts,
-            ]),
+      padding: EdgeInsets.all(desk ? 16 : 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
+        Row(children: [
+          AccentIcon(section.icon, section.color, size: desk ? 26 : 21, solid: true),
+          SizedBox(width: desk ? 14 : 10),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(section.title, maxLines: 1, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontSize: desk ? 19 : 16.5)),
+            ),
+          ),
+          if (desk) Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
+        ]),
+        SizedBox(height: desk ? 10 : 7),
+        Text(section.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45, fontSize: desk ? 13 : 12)),
+        if (desk && section.points.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          const Spacer(),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final (icon, label) in section.points)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(color: section.color.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.09), borderRadius: BorderRadius.circular(9)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 15, color: c),
+                  const SizedBox(width: 5),
+                  Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+          ]),
+        ],
+      ]),
     );
   }
 }
@@ -506,9 +519,9 @@ class _SectionCard extends StatelessWidget {
 /// بطاقة كبيرة لأوراق أقسامها قليلة: الاسم والوصف، وأبرز ما في القسم، وأزرار تفتح تبويباته مباشرة.
 /// [list] = قائمة بالطول، وإلا شارات صغيرة. [grid] = شبكة (قسم واحد على الحاسبة).
 class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({required this.section, required this.list, this.grid = false});
+  const _FeatureCard({required this.section, required this.list, this.grid = false, this.desk = false});
   final Section section;
-  final bool list, grid;
+  final bool list, grid, desk;
 
   @override
   Widget build(BuildContext context) {
@@ -517,13 +530,19 @@ class _FeatureCard extends StatelessWidget {
     final c = accentOn(context, section.color);
     final points = section.points;
     Widget point((IconData, String) p, {bool boxed = false}) => Container(
-          padding: EdgeInsets.symmetric(horizontal: boxed ? 16 : 12, vertical: boxed ? 12 : 9),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(color: section.color.withValues(alpha: theme.brightness == Brightness.dark ? 0.10 : 0.07), borderRadius: BorderRadius.circular(14)),
-          child: Row(children: [
-            Icon(p.$1, size: boxed ? 26 : 20, color: c),
-            SizedBox(width: boxed ? 14 : 10),
-            Expanded(child: Text(p.$2, style: TextStyle(fontWeight: FontWeight.w600, fontSize: boxed ? 15.5 : 13.5, height: 1.4))),
-          ]),
+          child: boxed
+              ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  AccentIcon(p.$1, section.color, size: grid ? 32 : 22),
+                  const SizedBox(height: 10),
+                  Text(p.$2, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: grid ? 16 : 13.5, height: 1.4)),
+                ])
+              : Row(children: [
+                  Icon(p.$1, size: 20, color: c),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(p.$2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, height: 1.4))),
+                ]),
         );
     final head = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       AccentIcon(section.icon, section.color, size: list ? 30 : 24, solid: true),
@@ -543,9 +562,9 @@ class _FeatureCard extends StatelessWidget {
         head,
         SizedBox(height: list ? 16 : 12),
         if (grid)
-          ...fillRows(count: points.length, cols: 3, builder: (i, _) => point(points[i], boxed: true))
+          ...fillRows(count: points.length, cols: 3, gap: 12, builder: (i, _) => point(points[i], boxed: true))
         else if (list)
-          for (var i = 0; i < points.length; i++) Expanded(child: Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: point(points[i])))
+          for (var i = 0; i < points.length; i++) Expanded(child: Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: point(points[i], boxed: desk)))
         else
           Expanded(
             child: Align(

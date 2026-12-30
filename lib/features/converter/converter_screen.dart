@@ -132,7 +132,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
             InfoTile(icon: Icons.image_rounded, title: 'صور', text: '← PDF'),
             InfoTile(icon: Icons.table_rows_rounded, title: 'CSV', text: '← إكسل، وورد، بوربوينت، PDF'),
             InfoTile(icon: Icons.notes_rounded, title: 'نص', text: '← وورد، إكسل، بوربوينت، PDF'),
-            InfoTile(icon: Icons.layers_rounded, title: 'أدوات PDF', text: 'الدمج والتقسيم والتدوير والترتيب بقسم «أدوات PDF»'),
+            InfoTile(icon: Icons.layers_rounded, title: 'أدوات PDF', text: 'الدمج والتقسيم والتدوير والترتيب في قسم «أدوات PDF»'),
           ],
         ),
       ),

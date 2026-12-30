@@ -14,6 +14,7 @@ import '../../core/archive/folder_refs.dart';
 import '../../app_state.dart';
 import '../../core/errors.dart';
 import '../account/account_screen.dart';
+import '../common/recent_files.dart';
 import '../common/output.dart';
 import '../common/pick.dart' show runWithProgress;
 import 'archive_auto_sync.dart';
@@ -1448,41 +1449,34 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   Widget _welcome() => Scaffold(
         appBar: AppBar(title: const Text('الأرشفة والترحيل'), actions: [if (_accountButton() != null) _accountButton()!]),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.inventory_2_rounded, size: 56),
-                const SizedBox(height: 12),
-                const Text('أرشفة الوثائق الرسمية وترحيلها لنماذج الإكسل أو الوورد', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                const Text('السنة ← القسم ← الإضبارة ← الوثائق الصادرة والواردة.\nيعمل بدون إنترنت.', textAlign: TextAlign.center),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  key: const Key('archive_choose_root'),
-                  icon: const Icon(Icons.folder_rounded),
-                  label: const Text('اختر مكان الأرشيف'),
-                  onPressed: _chooseRoot,
-                ),
-                const SizedBox(height: 8),
-                FilledButton.tonalIcon(
-                  key: const Key('archive_move_in'),
-                  icon: const Icon(Icons.move_down_rounded),
-                  label: const Text('نقل أرشيفي من جهاز آخر'),
-                  onPressed: _moveIn,
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('archive_find_old'),
-                  icon: const Icon(Icons.manage_search_rounded),
-                  label: const Text('لديّ أرشيف سابق (بعد إعادة التثبيت)'),
-                  onPressed: _openOld,
-                ),
-              ]),
+        body: StartPanel(
+          icon: Icons.inventory_2_rounded,
+          color: const Color(0xFF0F766E),
+          title: 'أرشفة الوثائق الرسمية',
+          text: 'السنة ← القسم ← الإضبارة ← الوثائق الصادرة والواردة، مع الترحيل إلى نماذج الإكسل أو الوورد. يعمل بدون إنترنت.',
+          action: 'اختر مكان الأرشيف',
+          actionKey: const Key('archive_choose_root'),
+          onAction: _chooseRoot,
+          more: [
+            FilledButton.tonalIcon(
+              key: const Key('archive_move_in'),
+              icon: const Icon(Icons.move_down_rounded),
+              label: const Text('نقل أرشيفي من جهاز آخر'),
+              onPressed: _moveIn,
             ),
-          ),
+            OutlinedButton.icon(
+              key: const Key('archive_find_old'),
+              icon: const Icon(Icons.manage_search_rounded),
+              label: const Text('لديّ أرشيف سابق (بعد إعادة التثبيت)'),
+              onPressed: _openOld,
+            ),
+          ],
+          points: const [
+            (Icons.document_scanner_rounded, 'مسح وقراءة الكتاب'),
+            (Icons.table_view_rounded, 'ترحيل إلى النموذج'),
+            (Icons.manage_search_rounded, 'بحث برقم الكتاب'),
+            (Icons.cloud_sync_rounded, 'مزامنة ونسخ يومية'),
+          ],
         ),
       );
 }

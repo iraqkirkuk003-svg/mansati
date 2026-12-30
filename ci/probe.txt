@@ -9,3 +9,7 @@ test/audio_tools_screen_test.dart
 test/widget_test.dart
 test/theme_test.dart
 test/media_commands_test.dart
+test/archive_wide_test.dart
+test/archive_screen_flow_test.dart
+test/checker_names_test.dart
+test/pdf_tools_more_test.dart

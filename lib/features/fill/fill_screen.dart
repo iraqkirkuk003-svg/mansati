@@ -193,9 +193,9 @@ class _FillScreenState extends State<FillScreen> {
         empty: const EmptyPanel(
           icon: Icons.dynamic_feed_rounded,
           title: 'تعبئة قالب وورد من جدول',
-          subtitle: 'ملف وورد لكل صف بالجدول، أو PDF واحد بكل الصفوف للطباعة.',
+          subtitle: 'ملف وورد لكل صف في الجدول، أو PDF واحد فيه كل الصفوف للطباعة.',
           cards: [
-            InfoTile(icon: Icons.description_rounded, title: '١. القالب', text: 'اكتب بالوورد مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}'),
+            InfoTile(icon: Icons.description_rounded, title: '١. القالب', text: 'اكتب في الوورد مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}'),
             InfoTile(icon: Icons.grid_on_rounded, title: '٢. البيانات', text: 'إكسل أو CSV بصف عناوين، وكل الأوراق أو ورقة وحدة'),
             InfoTile(icon: Icons.task_alt_rounded, title: '٣. املأ', text: 'تعرض ربط كل حقل بعموده وعدد الملفات قبل التعبئة'),
           ],
