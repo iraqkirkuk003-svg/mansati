@@ -12,7 +12,7 @@ void main() {
     await t.pump();
     expect(t.takeException(), isNull);
     final all = [for (final (_, tools) in wordToolGroups) ...tools];
-    expect(all.length, 19);
+    expect(all.length, 20);
     expect(all.map((x) => x.id).toSet().length, all.length);
     for (final x in all) {
       expect(find.byKey(Key('wordtool_${x.id}')), findsOneWidget, reason: x.title);

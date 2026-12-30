@@ -711,4 +711,45 @@ if (we / 'expected.json').exists():
                     print('  libreoffice', name, pages, 'pages')
         print('word_editor', name, 'OK' if not bad else 'FAIL', bad[:6])
         ok &= not bad
+# محرر إكسل: openpyxl يقرأ التنسيقات والمعادلات والصفوف المخفية والتصفية والتنسيق الشرطي كما كُتبت، وليبر أوفيس يفتحه
+xe = out / 'excel_editor'
+if (xe / 'expected.json').exists():
+    import openpyxl as _ox2
+    lo = _sh.which('soffice') or _sh.which('libreoffice')
+    for name, e in _js.load(open(xe / 'expected.json', encoding='utf-8')).items():
+        bad = []
+        f = xe / name
+        try:
+            wb = _ox2.load_workbook(str(f))
+            for c in e.get('cells', []):
+                x = wb[c['sheet']][c['ref']]
+                got = {'bold': bool(x.font.b), 'italic': bool(x.font.i), 'font': x.font.name, 'size': x.font.sz,
+                       'color': (x.font.color.rgb or '')[-6:] if x.font.color is not None and isinstance(x.font.color.rgb, str) else None,
+                       'fill': (x.fill.fgColor.rgb or '')[-6:] if x.fill is not None and x.fill.fill_type == 'solid' else None,
+                       'halign': x.alignment.horizontal, 'numfmt': x.number_format}
+                for k, v in c.items():
+                    if k in ('sheet', 'ref'): continue
+                    if got.get(k) != v and not (isinstance(v, (int, float)) and got.get(k) is not None and abs(float(got[k]) - v) < 1e-9):
+                        bad.append((c['ref'], k, got.get(k)))
+            for c in e.get('values', []):
+                x = wb[c['sheet']][c['ref']].value
+                if 'formula' in c and x != c['formula']: bad.append((c['ref'], x))
+                if 'value' in c and x != c['value']: bad.append((c['ref'], x))
+            ws = wb.worksheets[0]
+            for r in e.get('hidden', []):
+                if not ws.row_dimensions[r].hidden: bad.append(('not hidden', r))
+            if 'autofilter' in e and ws.auto_filter.ref != e['autofilter']: bad.append(('autofilter', ws.auto_filter.ref))
+            if 'cf' in e:
+                found = False
+                for rng in ws.conditional_formatting:
+                    if str(rng.sqref) == e['cf'] and any(rule.type == 'duplicateValues' for rule in rng.rules): found = True
+                if not found: bad.append('cf')
+        except Exception as ex:  # noqa
+            bad.append(repr(ex))
+        if lo and not bad:
+            with _tf.TemporaryDirectory() as td:
+                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
+                if not list(pathlib.Path(td).glob('*.pdf')): bad.append(('libreoffice', q.stderr[-200:]))
+        print('excel_editor', name, 'OK' if not bad else 'FAIL', bad[:6])
+        ok &= not bad
 sys.exit(0 if ok else 1)

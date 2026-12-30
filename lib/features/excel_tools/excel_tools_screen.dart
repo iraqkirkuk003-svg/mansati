@@ -20,9 +20,9 @@ import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../print/print_options_screen.dart' show printFile;
+import '../excel_editor/excel_editor_screen.dart' show openExcelEditor;
 import '../common/ui.dart';
 import '../converter/converter_screen.dart';
-import '../editor/editor_screen.dart';
 import '../video_tools/video_tools_screen.dart' show MediaToolCard;
 import 'excel_new_screen.dart';
 
@@ -46,7 +46,10 @@ final excelToolGroups = <(String, List<ExcelTool>)>[
     ExcelTool('images', Icons.photo_camera_rounded, 'الجداول المصوّرة إلى إكسل', 'صورة كشف أو جدول تصير ملف إكسل قابلاً للتعديل (يحتاج إنترنت).', (c) => _push(c, const AiScreen(tools: AiScreen.tableTools, title: 'جداول الصور'))),
   ]),
   ('التعديل والتنسيق', [
-    ExcelTool('edit', Icons.edit_note_rounded, 'تحرير الجدول', 'عدّل أي خلية مع بقاء تنسيقها ومعادلاتها، وتراجع وإعادة.', (c) => _push(c, const EditorScreen())),
+    ExcelTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والأحجام والألوان وتظليل الخلايا والحدود والمحاذاة وتنسيق الأرقام، الدمج، الفرز والتصفية، تمييز المكرر، البحث والاستبدال، إدراج وحذف صفوف وأعمدة، والمعادلات.', (c) async {
+      final f = await _pickExcel(c, multiple: false, title: 'اختر الجدول للتحرير');
+      if (f.isNotEmpty && c.mounted) await openExcelEditor(c, file: f.first);
+    }),
     ExcelTool('format', Icons.format_paint_rounded, 'تنسيق الجدول', 'عناوين عريضة بخلفية، حدود، عرض أعمدة مناسب، تثبيت العناوين، وزر تصفية.', _format, batch: true),
     ExcelTool('totals', Icons.functions_rounded, 'المعادلات التلقائية', 'صف إجمالي و/أو عمود إجمالي (مجموع، معدل، عدد، أصغر، أكبر) بمعادلات حقيقية.', _totals, batch: true),
     ExcelTool('chart', Icons.bar_chart_rounded, 'رسم بياني', 'أعمدة أو أشرطة أو خطوط أو دائرة داخل الملف، ويتحدث مع البيانات.', _chart),

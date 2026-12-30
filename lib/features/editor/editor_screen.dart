@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../word_editor/word_editor_screen.dart' show WordEditorScreen;
+import '../excel_editor/excel_editor_screen.dart' show ExcelEditorScreen;
+import '../../core/excel/excel_ops.dart' show ensureXlsx;
 
 import '../../core/checker/checker.dart' show CellEdit;
 import '../../core/file_kind.dart';
@@ -28,7 +30,8 @@ class EditorScreen extends StatelessWidget {
     final file = f.first;
     final Widget page = switch (file.kind) {
       FileKind.word => WordEditorScreen(bytes: File(file.path).readAsBytesSync(), name: file.name),
-      FileKind.excel || FileKind.csv => _TableEditor(file: file),
+      FileKind.excel => ExcelEditorScreen(bytes: ensureXlsx(File(file.path).readAsBytesSync()), name: file.name),
+      FileKind.csv => _TableEditor(file: file),
       _ => _TextEditor(file: file),
     };
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
