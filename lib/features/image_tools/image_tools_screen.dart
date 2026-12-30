@@ -440,7 +440,12 @@ class _OptionsState extends State<_Options> {
             _slider('الحدّة', _sh, 0, 1, (v) => setState(() => _sh = v), end: _refresh),
             TextButton.icon(
               onPressed: () {
-                setState(() => (_b, _c, _s, _sh) = (1.0, 1.0, 1.0, 0.0));
+                setState(() {
+                  _b = 1;
+                  _c = 1;
+                  _s = 1;
+                  _sh = 0;
+                });
                 _refresh();
               },
               icon: const Icon(Icons.restart_alt_rounded),
@@ -495,7 +500,12 @@ class _OptionsState extends State<_Options> {
             OutlinedButton.icon(
               onPressed: () async {
                 final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر الشعار');
-                if (f.isNotEmpty) setState(() => (_logo, _logoName) = (f.first.path, f.first.name));
+                if (f.isNotEmpty) {
+                  setState(() {
+                    _logo = f.first.path;
+                    _logoName = f.first.name;
+                  });
+                }
               },
               icon: const Icon(Icons.image_rounded),
               label: Text(_logoName == null ? 'إضافة شعار (اختياري)' : 'الشعار: $_logoName'),
