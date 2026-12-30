@@ -22,6 +22,14 @@ class DeviceFolder {
     return (docs: (await getApplicationDocumentsDirectory()).path, granted: true);
   }
 
+  /// يخبر معرض الهاتف بصور حُذفت أو رجعت.
+  static Future<void> scan(List<String> paths) async {
+    if (!Platform.isAndroid || paths.isEmpty) return;
+    try {
+      await _ch.invokeMethod('scan', {'paths': paths});
+    } catch (_) {}
+  }
+
   /// يفتح شاشة إذن «الوصول لكل الملفات» بالهاتف.
   static Future<void> request() async {
     if (!Platform.isAndroid) return;

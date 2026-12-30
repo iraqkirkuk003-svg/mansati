@@ -11,6 +11,7 @@ import '../../core/image/cutout.dart';
 import '../../core/image/cutout_model.dart';
 import '../../core/image/image_tools.dart';
 import 'cutout_screen.dart';
+import 'duplicates_screen.dart';
 import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
@@ -43,12 +44,13 @@ const imageTools = <ImageTool>[
   ImageTool('mark', Icons.branding_watermark_rounded, 'نص أو شعار أو علامة مائية', 'يكتب نصاً (بالعربية أيضاً) أو يضع شعاراً في مكان تختاره، أو علامة مائية متكررة.'),
   ImageTool('enhance', Icons.hd_rounded, 'تحسين الجودة', 'يكبّر الصورة ×2 بتنعيم عالي الجودة ثم يزيل التشويش ويزيد الحدّة. يعمل على الجهاز بدون إنترنت.'),
   ImageTool('edit', Icons.edit_rounded, 'تعديل الصور وتحريرها', 'القص الحر والتدوير الدقيق والإضاءة وإزالة الكتابة، مع التراجع خطوة خطوة.', batch: false),
+  ImageTool('duplicates', Icons.difference_rounded, 'الصور المكررة', 'يجد الصور المكررة في الهاتف أو في مجلد تختاره: المتطابقة تماماً، ونفس الصورة بحجم أو جودة أخرى، وتحذف الزائد بعد مراجعتك.'),
   ImageTool('info', Icons.info_outline_rounded, 'معلومات الصورة', 'الصيغة والأبعاد والدقة (ميغابكسل) والحجم والنسبة والكاميرا وتاريخ التصوير.', batch: false),
 ];
 
 /// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
 const imageToolGroups = <(String, List<String>)>[
-  ('الصيغة والحجم', ['convert', 'compress', 'resize', 'pdf', 'info']),
+  ('الصيغة والحجم', ['convert', 'compress', 'resize', 'pdf', 'duplicates', 'info']),
   ('التعديل والتحسين', ['edit', 'adjust', 'enhance', 'transform', 'background', 'erase']),
   ('الدمج والكتابة', ['merge', 'mark', 'ocr']),
 ];
@@ -83,6 +85,9 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
       return;
     case 'erase' || 'edit':
       await Navigator.push(context, MaterialPageRoute(builder: (_) => const ImageEditScreen()));
+      return;
+    case 'duplicates':
+      await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const DuplicatesScreen()));
       return;
     case 'pdf':
       await Navigator.push(context, MaterialPageRoute(builder: (_) => const ConverterScreen()));

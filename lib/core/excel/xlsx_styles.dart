@@ -1,5 +1,6 @@
 import 'package:xml/xml.dart';
 
+import 'xlsx_edit.dart' show themeColors;
 import 'xlsx_pkg.dart';
 
 /// تعديل تنسيقات إكسل (styles.xml): خط عريض، تعبئة، حدود، ونسخ تنسيق خلية مع تغيير جزء منه.
@@ -18,6 +19,9 @@ class XStyles {
   final XlsxPkg pkg;
   late final XmlDocument doc;
   final _cache = <String, int>{};
+
+  /// ألوان سمة المصنف (تُقرأ مرة واحدة).
+  late final List<String> theme = themeColors(pkg);
 
   XmlElement _list(String local) {
     final root = doc.rootElement;

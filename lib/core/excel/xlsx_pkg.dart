@@ -47,6 +47,12 @@ class XlsxPkg {
     _xml[p] = d;
   }
 
+  /// يحذف جزءاً من الملف (مع نسخته المقروءة).
+  void dropPart(String p) {
+    parts.remove(p);
+    _xml.remove(p);
+  }
+
   XmlDocument get workbook => xml('xl/workbook.xml')!;
 
   static String relsOf(String part) {
@@ -423,3 +429,4 @@ String _esc(String s) => s
     .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
 
 String xesc(String s) => _esc(s);
+Uint8List xmlBytes(String s) => Uint8List.fromList(utf8.encode(s));

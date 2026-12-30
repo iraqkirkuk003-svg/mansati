@@ -200,6 +200,12 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("perm", e.message, null)
                     }
                 }
+                // بعد حذف صورة أو إرجاعها: المعرض يحدّث نفسه فلا تبقى صورة فارغة
+                "scan" -> {
+                    val paths = call.argument<List<String>>("paths") ?: emptyList()
+                    if (paths.isNotEmpty()) android.media.MediaScannerConnection.scanFile(this, paths.toTypedArray(), null, null)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }

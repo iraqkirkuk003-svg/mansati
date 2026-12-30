@@ -55,7 +55,7 @@ class WorkbookCalc implements FxSource {
     if (x.formula == null) return stored(x);
     final k = (i, r, c);
     if (_vals.containsKey(k)) return _vals[k];
-    if (_busy.contains(k)) throw const FxUnsupported('مرجع دائري');
+    if (_busy.contains(k)) throw _Cycle(k);
     if (_depth > 60) throw _Need(k);
     return _compute(k, x);
   }
@@ -80,6 +80,12 @@ class WorkbookCalc implements FxSource {
     } on FxSyntax {
       kept.add(k);
       return _vals[k] = stored(x);
+    } on _Cycle catch (e) {
+      // كل خلايا الدائرة تبقى على قيمها، وما يعتمد عليها من خارجها يُحسب
+      kept.add(k);
+      _vals[k] = stored(x);
+      if (e.k != k) rethrow;
+      return _vals[k];
     } finally {
       _depth--;
       _busy.remove(k);
@@ -100,9 +106,12 @@ class WorkbookCalc implements FxSource {
         try {
           v = _compute(k, x);
         } on _Need catch (n) {
-          if (stack.contains(n.k)) {
-            kept.add(k);
-            _vals[k] = stored(x);
+          final at = stack.indexOf(n.k);
+          if (at >= 0) {
+            for (final q in stack.sublist(at)) {
+              kept.add(q);
+              _vals[q] = stored(_sheet(q.$1).rows[q.$2]!.cells[q.$3]!);
+            }
             continue;
           }
           stack.add(n.k);
@@ -154,6 +163,8 @@ class WorkbookCalc implements FxSource {
       kept.add((i, r, c));
     } on _Need {
       kept.add((i, r, c));
+    } on _Cycle {
+      kept.add((i, r, c));
     }
     return n;
   }
@@ -173,6 +184,11 @@ class WorkbookCalc implements FxSource {
       ..text = t;
     return true;
   }
+}
+
+class _Cycle implements Exception {
+  const _Cycle(this.k);
+  final (int, int, int) k;
 }
 
 class _Need implements Exception {

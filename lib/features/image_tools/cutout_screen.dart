@@ -6,6 +6,7 @@ import '../../core/image/cutout.dart';
 import '../../core/image/cutout_model.dart';
 import '../../core/image/image_tools.dart' show outName, ImgFormat;
 import '../common/output.dart';
+import '../common/pick.dart' show runTask;
 
 /// ألوان الخلفية الجاهزة.
 const cutoutColors = <(int, String)>[(0xFFFFFF, 'أبيض'), (0x1E66D0, 'أزرق'), (0xD32F2F, 'أحمر'), (0x000000, 'أسود'), (0xEEEEEE, 'رمادي فاتح'), (0x2E7D32, 'أخضر')];

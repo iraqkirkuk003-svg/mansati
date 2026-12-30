@@ -68,7 +68,7 @@ void main() {
     expect(dataRows(s), [2, 3, 5, 6, 7, 8]);
   });
 
-  test('إعادة حساب القيم المحفوظة للمعادلات البسيطة فقط', () {
+  test('إعادة حساب القيم المحفوظة للمعادلات (والبحث الذي لا يجد يعطي ‎#N/A مثل إكسل، والدالة المجهولة تبقى قيمتها)', () {
     final b = buildStyledXlsx([
       XBuildSheet('أ', const [
         ['أ', 'ب', 'ج'],
@@ -77,13 +77,16 @@ void main() {
         ['', '', '=AVERAGE(A2,A3)+C2'],
         ['', '', '=VLOOKUP(1,A2:B3,2,0)'],
         ['', '', '=A3+B3'],
+        ['', '', '=دالة_غريبة(1)'],
       ]),
     ]);
     final pkg = XlsxPkg(b);
     final s = pkg.sheet(0);
     s.cell(4, 2)!.text = '99';
+    s.cell(6, 2)!.text = '99';
     refreshCachedValues(s);
-    expect([for (var r = 1; r <= 5; r++) s.cell(r, 2)!.text], ['6.5', '9', '9.5', '99', s.cell(5, 2)!.text]);
+    expect([for (var r = 1; r <= 5; r++) s.cell(r, 2)!.text], ['6.5', '9', '9.5', '#N/A', s.cell(5, 2)!.text]);
+    expect(s.cell(6, 2)!.text, '99');
     expect(s.cell(5, 2)!.text, isNot('4'), reason: 'جمع رقم مع نص لا يُحسب');
   });
 

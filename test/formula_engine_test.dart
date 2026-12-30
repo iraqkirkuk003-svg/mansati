@@ -11,6 +11,7 @@ import 'package:nexa/core/excel/excel_build.dart';
 /// محرك المعادلات مقابل برنامج مستقل: القيم المحفوظة في formulas.xlsx حسبها LibreOffice
 /// (ci/tools/make_formula_fixture.py)، والمحرك لازم يطابقها كلها. ما يختلف فيه LibreOffice عن إكسل قيمته مكتوبة هنا من وثائق إكسل.
 const _excelSays = <int, Object>{
+  18: 22, // COUNT لا يعد TRUE/FALSE داخل نطاق
   15: 8120258.75, // SUM يحوّل النص المكتوب مباشرة
   70: FxErr.num,
   120: 870250.25, 121: 'غير موجود', 122: 'جيد', 123: 'جيد جداً', // XLOOKUP

@@ -306,8 +306,8 @@ void keepOnlySheets(XlsxPkg pkg, Set<int> keep) {
     sheetsEl.children.remove(ref.element);
     final rid = ref.element.attributes.where((a) => a.name.local == 'id').map((a) => a.value).firstOrNull;
     rels.children.removeWhere((r) => r is XmlElement && r.getAttribute('Id') == rid);
-    pkg.parts.remove(ref.path);
-    pkg.parts.remove(XlsxPkg.relsOf(ref.path));
+    pkg.dropPart(ref.path);
+    pkg.dropPart(XlsxPkg.relsOf(ref.path));
     pkg.removeOverride(ref.path);
   }
   // الأسماء المعرّفة التي تخص الأوراق المحذوفة
