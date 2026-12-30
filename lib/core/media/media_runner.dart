@@ -39,6 +39,19 @@ class MediaError implements Exception {
 
 double? _num(Object? v) => v == null ? null : double.tryParse('$v');
 
+/// زاوية عرض المسار (من side_data_list أو الوسم القديم rotate). 0 إذا غير موجودة.
+int streamRotation(Map<dynamic, dynamic>? props) {
+  if (props == null) return 0;
+  final side = props['side_data_list'];
+  if (side is List) {
+    for (final d in side) {
+      if (d is Map && d['rotation'] != null) return (_num(d['rotation']) ?? 0).round().abs();
+    }
+  }
+  final tags = props['tags'];
+  return tags is Map ? (_num(tags['rotate']) ?? 0).round().abs() : 0;
+}
+
 /// يقرأ مدة الملف وأبعاده ومساراته.
 Future<MediaInfo> probeMedia(String path) async {
   final session = await FFprobeKit.getMediaInformation(path);
@@ -56,6 +69,8 @@ Future<MediaInfo> probeMedia(String path) async {
       hasV = true;
       w = s.getWidth() ?? 0;
       h = s.getHeight() ?? 0;
+      // مقطع الهاتف العمودي: الصورة مخزّنة بالعرض ومعها «تدوير 90»، فالأبعاد الظاهرة معكوسة
+      if (streamRotation(s.getAllProperties()) % 180 != 0) (w, h) = (h, w);
       vc = s.getCodec();
       final r = s.getAverageFrameRate();
       if (r != null && r.contains('/')) {

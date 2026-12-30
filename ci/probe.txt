@@ -8,3 +8,4 @@ test/excel_tools_screen_test.dart
 test/audio_tools_screen_test.dart
 test/widget_test.dart
 test/theme_test.dart
+test/media_commands_test.dart

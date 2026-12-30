@@ -57,6 +57,7 @@ Future<List<StoredFile>> pickStoredFiles(
             leading: const Icon(Icons.inventory_2_rounded),
             title: const Text('من ملفاتي في نيكسا'),
             subtitle: Text(inStore == 0 ? 'لا توجد ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
+            key: const Key('pick_store'),
             enabled: inStore > 0,
             onTap: () => Navigator.pop(ctx, 'store'),
           ),
@@ -125,7 +126,10 @@ Future<List<StoredFile>> pickStoredFiles(
               for (final f in files)
                 CheckboxListTile(
                   value: selected.contains(f),
-                  secondary: Icon(f.kind.icon, color: f.kind.color),
+                  key: Key('pick_${f.id}'),
+                  secondary: multiple && selected.contains(f)
+                      ? CircleAvatar(radius: 14, child: Text('${selected.toList().indexOf(f) + 1}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)))
+                      : Icon(f.kind.icon, color: f.kind.color),
                   title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(f.kind.label),
                   onChanged: (v) => setD(() {
@@ -139,6 +143,7 @@ Future<List<StoredFile>> pickStoredFiles(
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
+            key: const Key('pick_ok'),
             onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, true),
             child: Text('اختيار (${selected.length})'),
           ),
@@ -146,7 +151,8 @@ Future<List<StoredFile>> pickStoredFiles(
       ),
     ),
   );
-  return ok == true ? [for (final f in files) if (selected.contains(f)) f] : [];
+  // بترتيب الاختيار (الدمج يعتمد عليه)، مو بترتيب القائمة
+  return ok == true ? selected.toList() : [];
 }
 
 /// اسم الملف بدون الامتداد.

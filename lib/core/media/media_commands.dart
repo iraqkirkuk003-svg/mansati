@@ -20,6 +20,9 @@ extension AudioFormatText on AudioFormat {
   String get label => name.toUpperCase();
 }
 
+/// أبعاد زوجية: ترميز H.264 يرفض العرض أو الارتفاع الفردي (تسجيلات الشاشة ومقاطع بعض البرامج).
+const evenSize = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
+
 const _x264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p'];
 
 /// ترميز الفيديو والصوت المناسب لكل صيغة. [crf] أقل = جودة أعلى وحجم أكبر.
@@ -71,18 +74,20 @@ List<String> _io(String input, String output, List<String> mid) => ['-y', '-hide
 
 // ── الفيديو ──
 List<String> convertVideo(String input, String output, VideoFormat f, {bool hasAudio = true}) =>
-    _io(input, output, videoCodecs(f, audio: hasAudio));
+    _io(input, output, ['-vf', evenSize, ...videoCodecs(f, audio: hasAudio)]);
 
 /// قص من [start] إلى [end] (بالثواني) بإعادة ترميز حتى يكون القص دقيقاً على الإطار.
 List<String> trimVideo(String input, String output, double start, double end, VideoFormat f, {bool hasAudio = true}) {
   if (end <= start) throw ArgumentError('نهاية القص يجب أن تكون بعد بدايته');
-  return ['-y', '-hide_banner', '-ss', secs(start), '-to', secs(end), '-i', input, ...videoCodecs(f, audio: hasAudio), output];
+  return ['-y', '-hide_banner', '-ss', secs(start), '-to', secs(end), '-i', input, '-vf', evenSize, ...videoCodecs(f, audio: hasAudio), output];
 }
 
 /// تقسيم إلى أجزاء كل [every] ثانية: [pattern] مثل «.../جزء %03d.mp4».
 List<String> splitVideo(String input, String pattern, double every, VideoFormat f, {bool hasAudio = true}) {
   if (every < 1) throw ArgumentError('طول الجزء ثانية واحدة على الأقل');
   return _io(input, pattern, [
+    '-vf',
+    evenSize,
     ...videoCodecs(f, audio: hasAudio),
     '-force_key_frames',
     'expr:gte(t,n_forced*${secs(every)})',
@@ -121,7 +126,8 @@ List<String> mergeVideos(List<String> inputs, List<bool> hasAudio, List<double> 
 List<String> compressVideo(String input, String output, int level, {int maxHeight = 0, bool hasAudio = true}) {
   final crf = switch (level) { 1 => 26, 2 => 30, _ => 34 };
   return _io(input, output, [
-    if (maxHeight > 0) ...['-vf', "scale=-2:'min($maxHeight,ih)'"],
+    '-vf',
+    if (maxHeight > 0) "scale=-2:'trunc(min($maxHeight,ih)/2)*2'" else evenSize,
     ...videoCodecs(VideoFormat.mp4, crf: crf, audioKbps: level >= 3 ? 64 : 96, audio: hasAudio),
   ]);
 }
@@ -161,7 +167,7 @@ List<String> speedVideo(String input, String output, double factor, {bool hasAud
   if (factor < 0.25 || factor > 4) throw ArgumentError('السرعة بين ×0.25 و×4');
   return _io(input, output, [
     '-filter:v',
-    'setpts=${(1 / factor).toStringAsFixed(4)}*PTS',
+    'setpts=${(1 / factor).toStringAsFixed(4)}*PTS,$evenSize',
     if (hasAudio) ...['-filter:a', atempo(factor)],
     ...videoCodecs(VideoFormat.mp4, audio: hasAudio),
   ]);
@@ -178,7 +184,7 @@ List<String> rotateVideo(String input, String output, int quarters, {bool flipH 
     if (flipV) 'vflip',
   ];
   if (f.isEmpty) throw ArgumentError('اختر تدويراً أو قلباً');
-  return _io(input, output, ['-vf', f.join(','), ...videoCodecs(VideoFormat.mp4, audio: hasAudio)]);
+  return _io(input, output, ['-vf', [...f, evenSize].join(','), ...videoCodecs(VideoFormat.mp4, audio: hasAudio)]);
 }
 
 /// صور من الفيديو: صورة كل [every] ثانية، بنمط [pattern] مثل «.../إطار %03d.jpg».
@@ -192,14 +198,15 @@ List<String> frameAt(String input, String output, double at) =>
 /// صورة شفافة (نص أو شعار) بنفس أبعاد الفيديو فوقه كله.
 List<String> overlayVideo(String input, String overlayPng, String output, {bool hasAudio = true}) => [
       '-y', '-hide_banner', '-i', input, '-i', overlayPng,
-      '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto',
+      '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,$evenSize',
       ...videoCodecs(VideoFormat.mp4, audio: hasAudio), output,
     ];
 
 /// ترجمة (ملف SRT) مضافة كمسار يُشغَّل ويُطفأ من المشغّل.
 List<String> addSubtitles(String input, String srt, String output) => [
       '-y', '-hide_banner', '-i', input, '-i', srt,
-      '-map', '0', '-map', '1:0', '-c', 'copy', '-c:s', output.toLowerCase().endsWith('.mkv') ? 'srt' : 'mov_text',
+      // الصورة والصوت فقط: مقاطع الهاتف فيها مسارات بيانات لا يقبلها MP4
+      '-map', '0:v:0', '-map', '0:a?', '-map', '1:0', '-c', 'copy', '-c:s', output.toLowerCase().endsWith('.mkv') ? 'srt' : 'mov_text',
       '-metadata:s:s:0', 'language=ara', output,
     ];
 
@@ -217,7 +224,7 @@ List<String> videoToGif(String input, String output, {double start = 0, double? 
 List<String> colorVideo(String input, String output, {double brightness = 0, double contrast = 1, double saturation = 1, bool hasAudio = true}) =>
     _io(input, output, [
       '-vf',
-      'eq=brightness=${brightness.toStringAsFixed(3)}:contrast=${contrast.toStringAsFixed(3)}:saturation=${saturation.toStringAsFixed(3)}',
+      'eq=brightness=${brightness.toStringAsFixed(3)}:contrast=${contrast.toStringAsFixed(3)}:saturation=${saturation.toStringAsFixed(3)},$evenSize',
       ...videoCodecs(VideoFormat.mp4, audio: hasAudio),
     ]);
 

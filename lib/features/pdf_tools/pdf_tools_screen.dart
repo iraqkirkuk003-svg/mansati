@@ -1,10 +1,12 @@
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../common/ui.dart';
 import 'package:image/image.dart' as img;
 
-import '../../core/convert/pdf_builder.dart';
+import '../../core/pdf/pdf_pages.dart';
 import '../../core/convert/pdf_tools.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
@@ -109,10 +111,11 @@ class PdfToolsScreen extends StatelessWidget {
       );
 }
 
-/// يفك نص مثل "1-3, 5, 8-9" إلى أرقام صفحات (من 0).
+/// يفك نص مثل "1-3, 5, 8-9" إلى أرقام صفحات (من 0). يقبل الأرقام العربية ١٢٣، والمكتوب خطأ أو خارج الصفحات يُتجاهل.
 List<List<int>> parseRanges(String text, int pageCount) {
   final out = <List<int>>[];
-  for (final part in text.split(RegExp(r'[,،;]'))) {
+  final t = text.replaceAllMapped(RegExp('[\u0660-\u0669\u06F0-\u06F9]'), (m) => '${m[0]!.codeUnitAt(0) & 0xF}').replaceAll(RegExp('[–—]'), '-');
+  for (final part in t.split(RegExp(r'[,،;؛]'))) {
     final p = part.trim();
     if (p.isEmpty) continue;
     final m = RegExp(r'^(\d+)\s*-\s*(\d+)$').firstMatch(p);
@@ -139,6 +142,7 @@ Future<void> _split(BuildContext context, StoredFile f) async {
       title: Text('تقسيم ($n صفحة)'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
+          key: const Key('pdf_split_ranges'),
           controller: c,
           decoration: const InputDecoration(
             labelText: 'النطاقات (اختياري)',
@@ -149,7 +153,7 @@ Future<void> _split(BuildContext context, StoredFile f) async {
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, 'ok'), child: const Text('تقسيم')),
+        FilledButton(key: const Key('pdf_split_go'), onPressed: () => Navigator.pop(ctx, 'ok'), child: const Text('تقسيم')),
       ],
     ),
   );
@@ -159,16 +163,20 @@ Future<void> _split(BuildContext context, StoredFile f) async {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('النطاقات غير صحيحة')));
     return;
   }
-  final res = await runWithProgress(context, 'جارٍ التقسيم...', () async {
+  final res = await runTask<List<(String, Uint8List)>>(context, 'جارٍ التقسيم...', (task) async {
     final out = <(String, Uint8List)>[];
-    for (final r in ranges) {
+    for (final (i, r) in ranges.indexed) {
+      task.check();
+      task.update(i, ranges.length, 'الملف ${i + 1} من ${ranges.length}');
       final label = r.length == 1 ? '${r.first + 1}' : '${r.first + 1}-${r.last + 1}';
       out.add(('${baseName(f.name)} - $label.pdf', await assemblePdf([f.path], [for (final p in r) PageRef(0, p)])));
     }
     return out;
   });
-  if (res != null && context.mounted) await deliverOutputs(context, res);
+  if (res != null && context.mounted) await deliverOutputs(context, res, op: 'تقسيم PDF', changes: ['${res.length} ملف']);
 }
+
+Future<Uint8List> _toJpgIso(img.Image im, int q) => Isolate.run(() => img.encodeJpg(im, quality: q));
 
 Future<void> _compress(BuildContext context, StoredFile f) async {
   final level = await showDialog<int>(
@@ -185,21 +193,26 @@ Future<void> _compress(BuildContext context, StoredFile f) async {
   if (level == null || !context.mounted) return;
   final dpi = [150.0, 110.0, 80.0][level];
   final quality = [80, 65, 50][level];
-  final res = await runWithProgress(context, 'جارٍ الضغط...', () async {
-    final pngs = await pdfToPngs(f.path, dpi: dpi);
-    final jpgs = [
-      for (final p in pngs) Uint8List.fromList(img.encodeJpg(img.decodePng(p)!, quality: quality)),
-    ];
-    final pdf = await imagesToPdf(jpgs, fit: ImageFit.a4Full);
-    return [('${baseName(f.name)} (مضغوط).pdf', pdf)];
+  final out = await runTask<Uint8List>(context, 'جارٍ الضغط...', (task) async {
+    final src = await File(f.path).readAsBytes();
+    final sizes = await pdfPageSizes(src);
+    final jpgs = <Uint8List>[];
+    for (var i = 0; i < sizes.length; i++) {
+      task.check();
+      task.update(i, sizes.length, 'صفحة ${i + 1} من ${sizes.length}');
+      jpgs.add(await _toJpgIso((await renderPdfPages(src, pages: [i], dpi: dpi)).first, quality));
+    }
+    // كل صفحة تبقى بقياسها الأصلي (A4 أو A5 أو أفقي)
+    return pagesFromImages(jpgs, sizes);
   });
-  if (res != null && context.mounted) {
-    final before = f.size, after = res.first.$2.length;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('الحجم: ${formatSize(before)} ← ${formatSize(after)}'),
-    ));
-    await deliverOutputs(context, res);
+  if (out == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  if (out.length >= f.size) {
+    messenger.showSnackBar(const SnackBar(content: Text('الملف مضغوط أصلاً: الناتج لن يكون أصغر، فلم يُحفظ شيء. جرّب مستوى أقوى.')));
+    return;
   }
+  messenger.showSnackBar(SnackBar(content: Text('الحجم: ${formatSize(f.size)} ← ${formatSize(out.length)}')));
+  await deliverOutputs(context, [('${baseName(f.name)} (مضغوط).pdf', out)], op: 'ضغط PDF', changes: ['${formatSize(f.size)} ← ${formatSize(out.length)}']);
 }
 
 // ---------------- الدمج ----------------
@@ -219,12 +232,13 @@ class _MergeScreenState extends State<_MergeScreen> {
       floatingActionButton: _files.length < 2
           ? null
           : FloatingActionButton.extended(
+              key: const Key('pdf_merge_go'),
               icon: const Icon(Icons.merge_rounded),
               label: Text('دمج ${_files.length} ملفات'),
               onPressed: () async {
                 final res = await runWithProgress(context, 'جارٍ الدمج...',
                     () async => [('مدموج (${_files.length} ملفات).pdf', await mergePdfs([for (final f in _files) f.path]))]);
-                if (res != null && context.mounted) await deliverOutputs(context, res);
+                if (res != null && context.mounted) await deliverOutputs(context, res, op: 'دمج PDF', changes: [for (final f in _files) prettyName(f.name)]);
               },
             ),
       body: Column(
@@ -232,11 +246,12 @@ class _MergeScreenState extends State<_MergeScreen> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: FilledButton.icon(
+              key: const Key('pdf_merge_add'),
               icon: const Icon(Icons.add_rounded),
               label: const Text('إضافة ملفات'),
               onPressed: () async {
                 final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, title: 'اختر ملفات PDF');
-                setState(() => _files.addAll(f));
+                if (mounted) setState(() => _files.addAll(f));
               },
             ),
           ),
@@ -289,6 +304,19 @@ class _PagesScreenState extends State<_PagesScreen> {
   List<_Page>? _pages;
   String? _error;
 
+  // تراجع خطوة خطوة: ترتيب الصفحات وتدويرها قبل كل تعديل
+  final _undo = <List<(_Page, int)>>[];
+
+  void _change(VoidCallback f) {
+    _undo.add([for (final p in _pages!) (p, p.rotate)]);
+    setState(f);
+  }
+
+  void _undoOne() => setState(() {
+        final last = _undo.removeLast();
+        _pages = [for (final (p, r) in last) p..rotate = r];
+      });
+
   @override
   void initState() {
     super.initState();
@@ -300,9 +328,9 @@ class _PagesScreenState extends State<_PagesScreen> {
       final n = await pdfPageCount(widget.file.path);
       // مصغرات للملفات الي صفحاتها قليلة، والكبيرة بدون مصغرات حتى ما يثقل
       final thumbs = n <= 80 ? await pdfToPngs(widget.file.path, dpi: 28) : <Uint8List>[];
-      setState(() => _pages = [for (var i = 0; i < n; i++) _Page(i, i < thumbs.length ? thumbs[i] : null)]);
+      if (mounted) setState(() => _pages = [for (var i = 0; i < n; i++) _Page(i, i < thumbs.length ? thumbs[i] : null)]);
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
@@ -314,7 +342,7 @@ class _PagesScreenState extends State<_PagesScreen> {
       final suffix = onlySelected ? 'صفحات مختارة' : 'معدّل';
       return [('${baseName(widget.file.name)} ($suffix).pdf', pdf)];
     });
-    if (res != null && mounted) await deliverOutputs(context, res);
+    if (res != null && mounted) await deliverOutputs(context, res, op: onlySelected ? 'استخراج صفحات PDF' : 'ترتيب صفحات PDF', changes: ['${pages.length} صفحة']);
   }
 
   @override
@@ -325,6 +353,8 @@ class _PagesScreenState extends State<_PagesScreen> {
       appBar: AppBar(
         title: Text(sel == 0 ? 'الصفحات' : 'محدد $sel'),
         actions: [
+          if (pages != null)
+            IconButton(key: const Key('pages_undo'), tooltip: 'تراجع خطوة واحدة', icon: const Icon(Icons.undo_rounded), onPressed: _undo.isEmpty ? null : _undoOne),
           if (pages != null)
             IconButton(
               tooltip: 'تحديد الكل',
@@ -351,7 +381,7 @@ class _PagesScreenState extends State<_PagesScreen> {
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.rotate_right_rounded),
                       label: const Text('تدوير المحدد'),
-                      onPressed: sel == 0 ? null : () => setState(() {
+                      onPressed: sel == 0 ? null : () => _change(() {
                         for (final p in pages.where((p) => p.selected)) {
                           p.rotate = (p.rotate + 1) % 4;
                         }
@@ -362,7 +392,7 @@ class _PagesScreenState extends State<_PagesScreen> {
                       label: const Text('حذف المحدد'),
                       onPressed: sel == 0 || sel == pages.length
                           ? null
-                          : () => setState(() => pages.removeWhere((p) => p.selected)),
+                          : () => _change(() => pages.removeWhere((p) => p.selected)),
                     ),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.file_copy_rounded),
@@ -390,7 +420,7 @@ class _PagesScreenState extends State<_PagesScreen> {
                   Expanded(
                     child: ReorderableListView.builder(
                       itemCount: pages.length,
-                      onReorder: (a, b) => setState(() {
+                      onReorder: (a, b) => _change(() {
                         if (b > a) b--;
                         pages.insert(b, pages.removeAt(a));
                       }),

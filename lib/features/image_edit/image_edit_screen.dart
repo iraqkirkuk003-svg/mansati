@@ -146,8 +146,8 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
     setState(() {
       _busy = false;
       _img = b;
-      _name = baseName(f.first.name);
-      _jpg = RegExp(r'\.(jpe?g)$', caseSensitive: false).hasMatch(f.first.name);
+      _name = baseName(file.name);
+      _jpg = RegExp(r'\.(jpe?g)$', caseSensitive: false).hasMatch(file.name);
       _history.clear();
       _strokes = [];
       _dirty = false;

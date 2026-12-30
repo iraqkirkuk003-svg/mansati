@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/media/media_commands.dart';
+import 'package:nexa/core/media/media_runner.dart' show streamRotation;
 
 /// أوامر FFmpeg تنبني صح (التشغيل الحقيقي بالاختبار على الأجهزة: integration_test/device_test.dart).
 void main() {
@@ -33,7 +34,7 @@ void main() {
 
   test('الضغط والدقة والصوت والكتم والسرعة والتدوير', () {
     expect(compressVideo('a', 'b', 1), containsAllInOrder(['-crf', '26']));
-    expect(compressVideo('a', 'b', 3, maxHeight: 720), containsAllInOrder(['-vf', "scale=-2:'min(720,ih)'", '-crf', '34']));
+    expect(compressVideo('a', 'b', 3, maxHeight: 720), containsAllInOrder(['-vf', "scale=-2:'trunc(min(720,ih)/2)*2'", '-crf', '34']));
     expect(resizeVideo('a', 'b', 480), containsAllInOrder(['-vf', 'scale=-2:480']));
     expect(extractAudio('a', 'b.mp3', AudioFormat.mp3), containsAllInOrder(['-vn', '-c:a', 'libmp3lame']));
     expect(muteVideo('a', 'b'), containsAllInOrder(['-an', '-c:v', 'copy']));
@@ -42,26 +43,41 @@ void main() {
     expect(atempo(4), 'atempo=2.0,atempo=2.0000');
     expect(atempo(0.25), 'atempo=0.5,atempo=0.5000');
     final sp = speedVideo('a', 'b', 2);
-    expect(sp, containsAllInOrder(['-filter:v', 'setpts=0.5000*PTS', '-filter:a', 'atempo=2.0000']));
+    expect(sp, containsAllInOrder(['-filter:v', 'setpts=0.5000*PTS,$evenSize', '-filter:a', 'atempo=2.0000']));
     expect(speedVideo('a', 'b', 2, hasAudio: false), isNot(contains('-filter:a')));
     expect(() => speedVideo('a', 'b', 5), throwsArgumentError);
-    expect(rotateVideo('a', 'b', 1), containsAllInOrder(['-vf', 'transpose=1']));
-    expect(rotateVideo('a', 'b', 2, flipH: true), containsAllInOrder(['-vf', 'transpose=1,transpose=1,hflip']));
-    expect(rotateVideo('a', 'b', 3, flipV: true), containsAllInOrder(['-vf', 'transpose=2,vflip']));
+    expect(rotateVideo('a', 'b', 1), containsAllInOrder(['-vf', 'transpose=1,$evenSize']));
+    expect(rotateVideo('a', 'b', 2, flipH: true), containsAllInOrder(['-vf', 'transpose=1,transpose=1,hflip,$evenSize']));
+    expect(rotateVideo('a', 'b', 3, flipV: true), containsAllInOrder(['-vf', 'transpose=2,vflip,$evenSize']));
     expect(() => rotateVideo('a', 'b', 0), throwsArgumentError);
   });
 
   test('الصور والعلامة والترجمة وGIF والألوان', () {
     expect(extractFrames('a', 'p%03d.jpg', 2), containsAllInOrder(['-vf', 'fps=1/2.000']));
     expect(frameAt('a', 'o.jpg', 5), containsAllInOrder(['-ss', '5.000', '-i', 'a', '-frames:v', '1']));
-    expect(overlayVideo('a', 'o.png', 'b'), containsAllInOrder(['-i', 'a', '-i', 'o.png', '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto']));
+    expect(overlayVideo('a', 'o.png', 'b'), containsAllInOrder(['-i', 'a', '-i', 'o.png', '-filter_complex', '[0:v][1:v]overlay=0:0:format=auto,$evenSize']));
     expect(addSubtitles('a.mp4', 's.srt', 'o.mp4'), containsAllInOrder(['-c:s', 'mov_text']));
     expect(addSubtitles('a.mkv', 's.srt', 'o.mkv'), containsAllInOrder(['-c:s', 'srt']));
     final g = videoToGif('a', 'o.gif', start: 1, duration: 3, width: 320, fps: 10);
     expect(g, containsAllInOrder(['-ss', '1.000', '-t', '3.000', '-i', 'a']));
     expect(g[g.indexOf('-vf') + 1], startsWith('fps=10,scale=320:-1:flags=lanczos,split'));
     expect(colorVideo('a', 'b', brightness: 0.1, contrast: 1.2, saturation: 0.5),
-        containsAllInOrder(['-vf', 'eq=brightness=0.100:contrast=1.200:saturation=0.500']));
+        containsAllInOrder(['-vf', 'eq=brightness=0.100:contrast=1.200:saturation=0.500,$evenSize']));
+  });
+
+  test('الأبعاد الفردية وتدوير مقاطع الهاتف', () {
+    for (final a in [
+      convertVideo('a', 'b', VideoFormat.mp4),
+      trimVideo('a', 'b', 0, 1, VideoFormat.mp4),
+      splitVideo('a', 'p%03d', 2, VideoFormat.mp4),
+      compressVideo('a', 'b', 2),
+    ]) {
+      expect(a, containsAllInOrder(['-vf', evenSize]), reason: 'H.264 يرفض الأبعاد الفردية');
+    }
+    expect(streamRotation({'side_data_list': [{'side_data_type': 'Display Matrix', 'rotation': -90}]}), 90);
+    expect(streamRotation({'tags': {'rotate': '270'}}), 270);
+    expect(streamRotation({'tags': {'language': 'und'}}), 0);
+    expect(streamRotation(null), 0);
   });
 
   test('قراءة الأوقات', () {

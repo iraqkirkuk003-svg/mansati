@@ -72,9 +72,11 @@ class AudioToolsScreen extends StatelessWidget {
       );
 }
 
+/// اسم صالح لملف على القرص في كل الأنظمة (و% له معنى خاص في أنماط FFmpeg).
 String _base(String name) {
   final i = name.lastIndexOf('.');
-  return i > 0 ? name.substring(0, i) : name;
+  final b = (i > 0 ? name.substring(0, i) : name).replaceAll(RegExp(r'[\\/:*?"<>|%\x00-\x1F]'), '-').trim();
+  return b.isEmpty ? 'ملف' : (b.length > 120 ? b.substring(0, 120).trim() : b);
 }
 
 String _ext(String name) {
@@ -472,7 +474,7 @@ class _TtsScreenState extends State<TtsScreen> {
       final work = await _work();
       final w = '${work.path}${Platform.pathSeparator}كلام.wav';
       await File(w).writeAsBytes(wav, flush: true);
-      final first = widget.fileBase ?? t.split(RegExp(r'\s+')).take(4).join(' ');
+      final first = _base('${widget.fileBase ?? t.split(RegExp(r'\s+')).take(4).join(' ')}.x');
       if (!_mp3) return ('صوت - $first.wav', w);
       final m = '${work.path}${Platform.pathSeparator}كلام.mp3';
       await runFfmpeg(convertAudio(w, m, AudioFormat.mp3, kbps: 128), output: m);
@@ -565,7 +567,7 @@ class _AudioOptionsState extends State<_AudioOptions> {
             res = {'every': v};
           }
         } else {
-          final s = parseClock(_start.text), e = parseClock(_end.text);
+          final s = parseClock(_start.text), e = _end.text.trim() == clock(_dur) ? _dur : parseClock(_end.text);
           if (s == null || e == null) {
             bad = 'اكتب الوقت مثل 1:30 أو 90';
           } else if (e <= s) {

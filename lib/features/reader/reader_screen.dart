@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../common/recent_files.dart';
 import '../common/selection.dart';
 import 'viewers.dart';
 import '../print/print_options_screen.dart' show printFile;

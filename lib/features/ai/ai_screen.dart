@@ -216,6 +216,7 @@ Future<void> _translate(BuildContext context) async {
         ),
         actions: [
           TextButton.icon(
+            key: const Key('tr_files'),
             onPressed: () => Navigator.pop(ctx, 'file'),
             icon: const Icon(Icons.attach_file_rounded),
             label: const Text('ملفات'),
@@ -305,7 +306,7 @@ Future<void> _translate(BuildContext context) async {
             task.fraction(1, 'صفحة مصوّرة ${pages.length} من ${pages.length}');
             results.add(('$name - الصفحات المصورة.docx', buildDocx(paragraphs: paras)));
             notes.add('${f.name}: ${r.scannedPages.length} صفحة مصوّرة تُرجمت في ملف وورد بجانب الـ PDF'
-                '${failed.isEmpty ? '' : ' (ما انترجمت: ${failed.join('، ')} — جرّبها مرة ثانية)'}');
+                '${failed.isEmpty ? '' : ' (لم تُترجم: ${failed.join('، ')} — جرّبها مرة أخرى)'}');
           }
         case FileKind.image:
           task.fraction(fi / files.length, '$label (قراءة الصورة وترجمتها)');

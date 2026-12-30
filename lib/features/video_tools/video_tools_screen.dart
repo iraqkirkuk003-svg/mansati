@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +11,7 @@ import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/media/media_commands.dart';
 import '../../core/media/media_runner.dart';
+import '../../core/text_decode.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/tools_page.dart';
@@ -79,9 +79,11 @@ Future<Directory> _work() async {
   return d;
 }
 
+/// اسم صالح لملف على القرص في كل الأنظمة (و% له معنى خاص في أنماط FFmpeg).
 String _base(String name) {
   final i = name.lastIndexOf('.');
-  return i > 0 ? name.substring(0, i) : name;
+  final b = (i > 0 ? name.substring(0, i) : name).replaceAll(RegExp(r'[\\/:*?"<>|%\x00-\x1F]'), '-').trim();
+  return b.isEmpty ? 'ملف' : (b.length > 120 ? b.substring(0, 120).trim() : b);
 }
 
 String _ext(String name) {
@@ -184,7 +186,19 @@ Future<void> runVideoTool(BuildContext context, VideoTool t) async {
           case 'mute':
             final rep = opts['audio'] as String?;
             final name = rep == null ? '$b - بدون صوت.${_keepVideo(f.name).ext}' : '$b - صوت جديد.mp4';
-            await run(rep == null ? muteVideo(f.path, p(name)) : replaceAudio(f.path, rep, p(name)), dur, i, n, what, p(name));
+            // الكتم بلا إعادة ترميز سريع، لكنه يحتاج بقاء الصيغة نفسها (WMV أو 3GP تُحوَّل إلى MP4)
+            final same = _ext(f.name) == _keepVideo(f.name).ext;
+            await run(
+                rep != null
+                    ? replaceAudio(f.path, rep, p(name))
+                    : same
+                        ? muteVideo(f.path, p(name))
+                        : convertVideo(f.path, p(name), _keepVideo(f.name), hasAudio: false),
+                dur,
+                i,
+                n,
+                what,
+                p(name));
             out.add((name, p(name)));
           case 'speed':
             final k = opts['k'] as double;
@@ -215,7 +229,10 @@ Future<void> runVideoTool(BuildContext context, VideoTool t) async {
               final to = _ext(f.name) == 'mkv' ? 'mkv' : 'mp4';
               final name = '$b - مترجم.$to';
               // الترجمة ما تحتاج إعادة ترميز: سريعة
-              await run(addSubtitles(f.path, srt, p(name)), 0, i, n, what, p(name));
+              // ملفات الترجمة العربية القديمة بترميز ويندوز: تُحوَّل إلى UTF-8 أولاً
+              final utf = p('subs_$i.srt');
+              await File(utf).writeAsString(decodeText(await File(srt).readAsBytes()), flush: true);
+              await run(addSubtitles(f.path, utf, p(name)), 0, i, n, what, p(name));
               out.add((name, p(name)));
             } else {
               final w = info.width > 0 ? info.width : 1280, h = info.height > 0 ? info.height : 720;
@@ -310,12 +327,6 @@ class _VideoOptionsState extends State<_VideoOptions> {
         SizedBox(width: 56, child: Text(shown, textAlign: TextAlign.center)),
       ]);
 
-  Future<String?> _pickPath(String title, List<String> exts) async {
-    final r = await FilePicker.pickFiles(dialogTitle: title, type: FileType.custom, allowedExtensions: exts);
-    if (r.isEmpty) return null;
-    return r.first.path;
-  }
-
   Map<String, Object?>? _collect() {
     String? bad;
     Map<String, Object?>? res;
@@ -323,7 +334,8 @@ class _VideoOptionsState extends State<_VideoOptions> {
       case 'convert':
         res = {'to': _vf};
       case 'trim' || 'gif':
-        final s = parseClock(_start.text), e = parseClock(_end.text);
+        // النهاية المكتوبة تلقائياً مقرّبة لأقرب ثانية: إذا لم تُغيَّر تعني آخر المقطع بالضبط
+        final s = parseClock(_start.text), e = _end.text.trim() == clock(_dur) ? _dur : parseClock(_end.text);
         if (s == null || e == null) {
           bad = 'اكتب الوقت مثل 1:30 (دقيقة وثلاثون ثانية) أو 90';
         } else if (e <= s) {
@@ -361,10 +373,11 @@ class _VideoOptionsState extends State<_VideoOptions> {
       case 'frames':
         if (_single) {
           final a = parseClock(_at.text);
-          if (a == null || a > _dur) {
+          if (a == null || a > _dur + 0.5) {
             bad = 'اكتب وقتاً داخل المقطع (حتى ${clock(_dur)})';
           } else {
-            res = {'at': a};
+            // آخر لحظة في المقطع بعد آخر إطار: نأخذ آخر إطار فعلي
+            res = {'at': a > _dur - 0.1 ? (_dur - 0.1).clamp(0.0, _dur) : a};
           }
         } else {
           final v = parseClock(_every.text);
@@ -475,14 +488,15 @@ class _VideoOptionsState extends State<_VideoOptions> {
                   _audioName = null;
                 }), title: const Text('كتم الصوت (بدون صوت)')),
             RadioListTile<bool>(
+              key: const Key('vid_new_audio'),
               value: false,
               groupValue: _audio == null,
               onChanged: (_) async {
-                final p = await _pickPath('اختر الملف الصوتي الجديد', const ['mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'opus']);
-                if (p != null) {
+                final f = await pickStoredFiles(context, kinds: {FileKind.audio}, multiple: false, title: 'اختر الملف الصوتي الجديد');
+                if (f.isNotEmpty && mounted) {
                   setState(() {
-                    _audio = p;
-                    _audioName = p.split(RegExp(r'[\\/]')).last;
+                    _audio = f.first.path;
+                    _audioName = f.first.name;
                   });
                 }
               },
@@ -525,16 +539,20 @@ class _VideoOptionsState extends State<_VideoOptions> {
             const SizedBox(height: 8),
             if (_sub) ...[
               OutlinedButton.icon(
+                key: const Key('vid_srt'),
                 icon: const Icon(Icons.subtitles_rounded),
                 label: Text(_srtName ?? 'اختر ملف الترجمة (SRT)'),
                 onPressed: () async {
-                  final p = await _pickPath('اختر ملف الترجمة', const ['srt']);
-                  if (p != null) {
+                  final f = await pickStoredFiles(context, kinds: {FileKind.text}, multiple: false, title: 'اختر ملف الترجمة (SRT)');
+                  if (f.isEmpty || !mounted) return;
+                  final ok = f.first.name.toLowerCase().endsWith('.srt');
                   setState(() {
-                    _srt = p;
-                    _srtName = p.split(RegExp(r'[\\/]')).last;
+                    _err = ok ? null : 'هذا ليس ملف ترجمة: اختر ملفاً ينتهي بـ .srt';
+                    if (ok) {
+                      _srt = f.first.path;
+                      _srtName = f.first.name;
+                    }
                   });
-                }
                 },
               ),
               note('تُضاف الترجمة مساراً يمكن إظهاره أو إخفاؤه من المشغّل، دون إعادة ترميز الفيديو.'),
@@ -546,10 +564,12 @@ class _VideoOptionsState extends State<_VideoOptions> {
                 label: Text(_logoName == null ? 'إضافة شعار (اختياري)' : 'الشعار: $_logoName'),
                 onPressed: () async {
                   final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر الشعار');
-                  if (f.isNotEmpty) setState(() {
-                  _logo = f.first.path;
-                  _logoName = f.first.name;
-                });
+                  if (f.isNotEmpty && mounted) {
+                    setState(() {
+                      _logo = f.first.path;
+                      _logoName = f.first.name;
+                    });
+                  }
                 },
               ),
               const SizedBox(height: 8),

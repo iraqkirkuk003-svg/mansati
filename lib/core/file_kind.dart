@@ -28,7 +28,7 @@ enum FileKind {
 }
 
 const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff'};
-const _texts = {'txt', 'log', 'md', 'json', 'xml', 'html', 'htm'};
+const _texts = {'txt', 'log', 'md', 'json', 'xml', 'html', 'htm', 'srt'};
 const videoExts = {'mp4', 'm4v', 'mov', 'mkv', 'avi', 'webm', '3gp', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts'};
 const audioExts = {'mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'oga', 'opus', 'wma', 'amr', 'aiff', 'aif'};
 
