@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../word_editor/word_editor_screen.dart' show WordEditorScreen;
+
 import '../../core/checker/checker.dart' show CellEdit;
-import '../../core/edit/docx_edit.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
@@ -26,7 +27,7 @@ class EditorScreen extends StatelessWidget {
     if (f.isEmpty || !context.mounted) return;
     final file = f.first;
     final Widget page = switch (file.kind) {
-      FileKind.word => _WordEditor(file: file),
+      FileKind.word => WordEditorScreen(bytes: File(file.path).readAsBytesSync(), name: file.name),
       FileKind.excel || FileKind.csv => _TableEditor(file: file),
       _ => _TextEditor(file: file),
     };
@@ -117,90 +118,6 @@ Future<String?> _editText(BuildContext context, String title, String initial) {
     ),
   );
 }
-
-// ---------------- وورد ----------------
-List<EditablePara> _parasIso(Uint8List b) => docxParagraphs(b);
-
-class _WordEditor extends StatefulWidget {
-  const _WordEditor({required this.file});
-  final StoredFile file;
-  @override
-  State<_WordEditor> createState() => _WordEditorState();
-}
-
-class _WordEditorState extends State<_WordEditor> {
-  Uint8List? _bytes;
-  List<EditablePara>? _paras;
-  final _changes = <int, String>{};
-  final _h = _History<int>();
-  String _q = '';
-
-  @override
-  void initState() {
-    super.initState();
-    () async {
-      final b = await File(widget.file.path).readAsBytes();
-      final p = await compute(_parasIso, b);
-      if (mounted) setState(() {
-        _bytes = b;
-        _paras = p;
-      });
-    }();
-  }
-
-  Future<void> _save() async {
-    final out = setDocxParagraphs(_bytes!, _changes);
-    await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).docx', out)], title: 'حُفظت النسخة ✅');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final paras = _paras;
-    final shown = paras?.where((p) => _q.isEmpty || (_changes[p.index] ?? p.text).contains(_q)).toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: _historyActions(_h, () => setState(() => _h.undo(_changes)), () => setState(() => _h.redo(_changes)),
-            _changes.isEmpty ? null : _save),
-      ),
-      body: paras == null
-          ? const Center(child: CircularProgressIndicator())
-          : Column(children: [
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: TextField(
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث عن فقرة...', isDense: true),
-                  onChanged: (v) => setState(() => _q = v),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: shown!.length,
-                  itemBuilder: (context, i) {
-                    final p = shown[i];
-                    final text = _changes[p.index] ?? p.text;
-                    final changed = _changes.containsKey(p.index);
-                    return ListTile(
-                      dense: true,
-                      tileColor: changed ? Colors.yellow.withValues(alpha: 0.2) : null,
-                      leading: Icon(p.inTable ? Icons.table_rows_rounded : Icons.notes_rounded, size: 18),
-                      title: Text(text.isEmpty ? '(سطر فارغ)' : text,
-                          textDirection: startsRtl(text) ? TextDirection.rtl : TextDirection.ltr),
-                      onTap: () async {
-                        final v = await _editText(context, p.inTable ? 'خلية جدول' : 'فقرة', text);
-                        if (v != null && v != text) setState(() => _h.record(_changes, p.index, v));
-                      },
-                    );
-                  },
-                ),
-              ),
-            ]),
-    );
-  }
-}
-
-// ---------------- إكسل / CSV ----------------
-TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
 
 class _TableEditor extends StatefulWidget {
   const _TableEditor({required this.file});

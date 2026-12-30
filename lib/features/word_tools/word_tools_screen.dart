@@ -22,9 +22,9 @@ import '../archive/archive_ctx.dart' show localOcrEngine;
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../print/print_options_screen.dart' show printFile;
+import '../word_editor/word_editor_screen.dart' show openWordEditor;
 import '../common/ui.dart';
 import '../converter/converter_screen.dart';
-import '../editor/editor_screen.dart';
 import '../video_tools/video_tools_screen.dart' show MediaToolCard;
 import 'word_compose_screen.dart';
 
@@ -49,7 +49,11 @@ final wordToolGroups = <(String, List<WordTool>)>[
     WordTool('convert', Icons.transform_rounded, 'النص إلى وورد ووورد إلى PDF', 'تحويل ملفات النص إلى وورد، والوورد إلى PDF أو إكسل أو بوربوينت.', (c) => _push(c, const ConverterScreen())),
   ]),
   ('التعديل والتنسيق', [
-    WordTool('edit', Icons.edit_note_rounded, 'تعديل المستند', 'عدّل نص أي فقرة أو خلية مع بقاء تنسيقها، وتراجع وإعادة.', (c) => _push(c, const EditorScreen())),
+    WordTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والأحجام والألوان والتظليل، الفقرات والتعداد والمسطرة، الجداول ومربع النص والرسم والممحاة والصور، حدود الصفحة، البحث والاستبدال، والأنماط.', (c) async {
+      final f = await _pickWord(c, multiple: false, title: 'اختر المستند للتحرير');
+      if (f.isNotEmpty && c.mounted) await openWordEditor(c, file: f.first);
+    }),
+    WordTool('blank', Icons.edit_document, 'مستند فارغ بالمحرر', 'صفحة جديدة تكتب فيها وتنسّق مثل وورد.', (c) => openWordEditor(c)),
     WordTool('replace', Icons.find_replace_rounded, 'البحث والاستبدال', 'في كل المستند ورؤوسه وتذييلاته، مع بقاء تنسيق الكلمات.', _findReplace, batch: true),
     WordTool('format', Icons.format_size_rounded, 'الخط والحجم واللون والفقرات', 'نوع الخط وحجمه ولونه، تباعد الأسطر، المحاذاة، وتنسيق العناوين.', _format, batch: true),
     WordTool('page', Icons.crop_portrait_rounded, 'الهوامش واتجاه الصفحة', 'الهوامش بالسنتيمتر، عمودي أو أفقي، وحجم الورق.', _pageSetup, batch: true),

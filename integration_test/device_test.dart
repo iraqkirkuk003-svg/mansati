@@ -1107,11 +1107,16 @@ void main() {
     expect(find.byKey(const Key('print_current')), findsOneWidget);
     expect(find.byKey(const Key('print_pick')), findsOneWidget);
     expect(find.byKey(const Key('print_range')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('print_pick')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('print_pick')));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byKey(const Key('print_thumb_0')));
-    await tester.tap(find.byKey(const Key('print_thumb_2')));
-    await tester.pump();
+    for (final k in const ['print_thumb_0', 'print_thumb_2']) {
+      await tester.ensureVisible(find.byKey(Key(k)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(Key(k)));
+      await tester.pump();
+    }
     expect(find.text('المختار: ٢ من ٣').evaluate().isNotEmpty || find.text('المختار: 2 من 3').evaluate().isNotEmpty, isTrue);
     expect(tester.takeException(), isNull);
     step('print: all ok on ${Platform.operatingSystem}');

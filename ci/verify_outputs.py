@@ -634,4 +634,81 @@ if (pr / 'expected.json').exists():
         if q.returncode not in (0, 3): bad.append(('qpdf', q.stdout[-200:]))
         print('print', name, 'OK' if not bad else 'FAIL', bad[:5])
         ok &= not bad
+# محرر وورد: python-docx يفتح الملف، والتنسيق والجداول والنصوص والأنماط والترقيم والصور وحدود الصفحة كما هو متوقع،
+# وليبر أوفيس يحوّله PDF.
+we = out / 'word_editor'
+if (we / 'expected.json').exists():
+    import zipfile as _zf3, re as _re3, tempfile as _tf3
+    W3 = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+    lo = _sh.which('soffice') or _sh.which('libreoffice')
+    for name, e in _js.load(open(we / 'expected.json', encoding='utf-8')).items():
+        bad = []
+        f = we / name
+        try:
+            d = docx.Document(str(f))
+            z = _zf3.ZipFile(f)
+            names = set(z.namelist())
+            ct = z.read('[Content_Types].xml').decode('utf-8')
+            for pn in _re3.findall(r'PartName="/([^"]+)"', ct):
+                if pn not in names: bad.append(('override without part', pn))
+            for rel in [x for x in names if x.endswith('.rels')]:
+                base = rel.replace('_rels/', '').rsplit('.rels', 1)[0]
+                bdir = base.rsplit('/', 1)[0] if '/' in base else ''
+                for tgt, mode in _re3.findall(r'Target="([^"]+)"(?: TargetMode="([^"]+)")?', z.read(rel).decode('utf-8')):
+                    if mode == 'External': continue
+                    full = tgt[1:] if tgt.startswith('/') else _os.path.normpath(_os.path.join(bdir, tgt)).replace('\\', '/')
+                    if full not in names: bad.append(('missing target', rel, tgt))
+            body = d.element.body
+            ptexts = [''.join(t.text or '' for t in p.iter(W3 + 't')) for p in body.iter(W3 + 'p')]
+            for t in e.get('texts', []) + e.get('paras', []) + e.get('cell', []):
+                if not any(t == x or t in x for x in ptexts): bad.append(('text', t))
+            if 'tables' in e:
+                want = e['tables']
+                if isinstance(want, int):
+                    if len(d.tables) != want: bad.append(('tables', len(d.tables)))
+                else:
+                    got = [[len(t.rows), len(t.columns)] for t in d.tables]
+                    if got != want: bad.append(('tables', got))
+            if 'shade' in e:
+                if ('w:fill="%s"' % e['shade']) not in z.read('word/document.xml').decode('utf-8'): bad.append('shade')
+            for r in e.get('runs', []):
+                found = [x for p in d.paragraphs for x in p.runs if x.text == r['text']]
+                if not found: bad.append(('run', r['text'])); continue
+                x = found[0]
+                rpr = x._r.rPr
+                fonts = rpr.find(W3 + 'rFonts') if rpr is not None else None
+                shd = rpr.find(W3 + 'shd') if rpr is not None else None
+                got = {
+                    'bold': bool(x.bold), 'color': str(x.font.color.rgb) if x.font.color and x.font.color.rgb else None,
+                    'font': fonts.get(W3 + 'cs') if fonts is not None else None, 'size': x.font.size.pt if x.font.size else None,
+                    'fill': shd.get(W3 + 'fill') if shd is not None else None,
+                }
+                for k in ('bold', 'color', 'font', 'size', 'fill'):
+                    if k in r and got[k] != r[k]: bad.append(('run', r['text'], k, got[k]))
+            if 'styles' in e:
+                ids = {s.style_id for s in d.styles}
+                for sid in e['styles']:
+                    if sid not in ids: bad.append(('style', sid))
+            if e.get('numbering') and 'word/numbering.xml' not in names: bad.append('numbering')
+            if 'images' in e:
+                n = len([x for x in names if x.startswith('word/media/')])
+                if n != e['images']: bad.append(('images', n))
+            if 'pageBorder' in e:
+                sect = body.find(W3 + 'sectPr')
+                pb = sect.find(W3 + 'pgBorders') if sect is not None else None
+                top = pb.find(W3 + 'top') if pb is not None else None
+                if top is None or top.get(W3 + 'val') != e['pageBorder']: bad.append('pageBorder')
+        except Exception as ex:  # noqa
+            bad.append(repr(ex))
+        if lo and not bad:
+            with _tf3.TemporaryDirectory() as td:
+                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
+                pdfs = list(pathlib.Path(td).glob('*.pdf'))
+                if not pdfs: bad.append(('libreoffice', q.stderr[-200:]))
+                else:
+                    pages = len(_pp.PdfReader(str(pdfs[0])).pages)
+                    if pages < e.get('minPages', 1): bad.append(('pages', pages))
+                    print('  libreoffice', name, pages, 'pages')
+        print('word_editor', name, 'OK' if not bad else 'FAIL', bad[:6])
+        ok &= not bad
 sys.exit(0 if ok else 1)
