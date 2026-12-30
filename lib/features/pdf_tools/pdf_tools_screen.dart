@@ -12,44 +12,101 @@ import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
 import '../pdf_edit/pdf_edit_screen.dart';
+import '../ai/ai_screen.dart';
+import '../converter/converter_screen.dart';
+import '../video_tools/video_tools_screen.dart' show MediaToolCard;
+import 'pdf_more_tools.dart';
 import '../../core/errors.dart';
+
+/// أداة في قسم PDF.
+class PdfTool {
+  const PdfTool(this.id, this.icon, this.title, this.help, this.run, {this.batch = false});
+  final String id;
+  final IconData icon;
+  final String title, help;
+  final Future<void> Function(BuildContext) run;
+  final bool batch;
+}
+
+Future<void> _open(BuildContext context, Widget Function(StoredFile f) page) async {
+  final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
+  if (f.isNotEmpty && context.mounted) await Navigator.push(context, MaterialPageRoute(builder: (_) => page(f.first)));
+}
+
+/// مجموعات أدوات PDF بالترتيب الظاهر.
+final pdfToolGroups = <(String, List<PdfTool>)>[
+  ('التحويل', [
+    PdfTool('to_pdf', Icons.picture_as_pdf_rounded, 'تحويل إلى PDF', 'من وورد وإكسل وبوربوينت والصور والنصوص، بالشكل نفسه.',
+        (c) => Navigator.push(c, MaterialPageRoute(builder: (_) => const ConverterScreen()))),
+    PdfTool('from_pdf', Icons.transform_rounded, 'تحويل PDF إلى وورد وإكسل', 'إلى وورد قابل للتعديل، أو إكسل، أو بوربوينت، أو نص.',
+        (c) => Navigator.push(c, MaterialPageRoute(builder: (_) => const ConverterScreen()))),
+    PdfTool('images', Icons.image_rounded, 'PDF إلى صور JPG وPNG', 'كل صفحة صورة بدقة تختارها، لكل الصفحات أو بعضها.', pdfToImages, batch: true),
+  ]),
+  ('الصفحات', [
+    PdfTool('merge', Icons.merge_rounded, 'دمج', 'عدة ملفات PDF في ملف واحد بالترتيب الذي تريده.', (c) => Navigator.push(c, MaterialPageRoute(builder: (_) => const _MergeScreen()))),
+    PdfTool('split', Icons.call_split_rounded, 'تقسيم', 'كل صفحة في ملف، أو نطاقات مثل 1-3، 5.', (c) async {
+      final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
+      if (f.isNotEmpty && c.mounted) await _split(c, f.first);
+    }),
+    PdfTool('pages', Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج', 'تعرض الصفحات فتختار، وترتّب، وتدوّر، وتحذف، أو تستخرج صفحات محددة.',
+        (c) => _open(c, (f) => _PagesScreen(file: f))),
+    PdfTool('compress', Icons.compress_rounded, 'ضغط (تصغير الحجم)', 'يحوّل الصفحات إلى صور بجودة أقل. يصغّر الحجم كثيراً، لكن النص لا يبقى قابلاً للنسخ.', (c) async {
+      final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
+      if (f.isNotEmpty && c.mounted) await _compress(c, f.first);
+    }),
+  ]),
+  ('التعديل والإضافات', [
+    PdfTool('edit', Icons.edit_note_rounded, 'تعديل وطباعة', 'عدّل أي نص بالملف، أضف نصاً أو صورة، امسح جزءاً، واطبع ما تختار من الصفحات.', (c) async {
+      final f = await pickStoredFiles(c, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
+      if (f.isNotEmpty && c.mounted) await PdfEditScreen.open(c, f.first.path, f.first.name);
+    }),
+    PdfTool('watermark', Icons.branding_watermark_rounded, 'علامة مائية', 'نص أو شعار شفاف على الصفحات، بالزاوية والحجم اللذين تختارهما.', watermarkPdf, batch: true),
+    PdfTool('numbers', Icons.format_list_numbered_rounded, 'ترقيم الصفحات', 'رقم كل صفحة في الموضع والشكل الذي تريده، مع خيار ترك الغلاف.', numberPdf, batch: true),
+    PdfTool('header', Icons.view_day_rounded, 'رأس وتذييل', 'نص أعلى وأسفل كل صفحة: عنوان، تاريخ، اسم الملف، ورقم الصفحة.', headerFooterPdf, batch: true),
+    PdfTool('sign', Icons.draw_rounded, 'توقيع وختم', 'ارسم توقيعك أو اختر صورة الختم، وضعه في الصفحات التي تريدها.', signPdf, batch: true),
+    PdfTool('note', Icons.sticky_note_2_rounded, 'ملاحظات وتعليقات', 'تعليق PDF حقيقي على صفحة، مع مربع ظاهر عند الطباعة إن أردت.', notePdf),
+  ]),
+  ('الحماية', [
+    PdfTool('protect', Icons.lock_rounded, 'حماية بكلمة مرور', 'تشفير AES-256: لا يُفتح الملف إلا بكلمة المرور، مع التحكم في الطباعة والنسخ.', protectPdf, batch: true),
+    PdfTool('unlock', Icons.lock_open_rounded, 'إزالة كلمة المرور', 'نسخة غير محمية من ملف تعرف كلمة مروره.', unlockPdf, batch: true),
+  ]),
+  ('الاستخراج والبحث', [
+    PdfTool('search', Icons.manage_search_rounded, 'البحث داخل PDF', 'كل سطر فيه الكلمة مع رقم صفحته، ويفتح الصفحة بضغطة.', searchPdf),
+    PdfTool('text', Icons.text_snippet_rounded, 'استخراج النص', 'نص الصفحات كما هو، إلى ملف نصي أو وورد.', (c) => Navigator.push(c, MaterialPageRoute(builder: (_) => const ConverterScreen()))),
+    PdfTool('extract_images', Icons.collections_rounded, 'استخراج الصور', 'الصور المضمّنة في الملف بدقتها الأصلية، والمكرر يُحفظ مرة واحدة.', extractPdfImages, batch: true),
+  ]),
+  ('الممسوح ضوئياً والذكاء', [
+    PdfTool('ocr', Icons.document_scanner_rounded, 'التعرف الضوئي (OCR)', 'يقرأ الكتابة العربية من الصفحات المصوّرة بدون إنترنت، إلى وورد ونص.', ocrPdfOffline),
+    PdfTool('enhance', Icons.auto_fix_high_rounded, 'تحسين الممسوح وتصحيح الميلان', 'يعدّل الصفحات المائلة ويرفع وضوح الكتابة ويبيّض الخلفية.', enhanceScannedPdf, batch: true),
+    PdfTool('translate', Icons.translate_rounded, 'ترجمة PDF', 'عربي ↔ إنجليزي مع الحفاظ على شكل الصفحات (يحتاج إنترنت).',
+        (c) => Navigator.push(c, MaterialPageRoute(builder: (_) => const AiScreen(tools: ['translate'], title: 'ترجمة الملفات')))),
+    PdfTool('summary', Icons.summarize_rounded, 'تلخيص PDF', 'ملخص قصير أو متوسط أو مفصّل بالذكاء الاصطناعي (يحتاج إنترنت).', summarizePdf),
+    PdfTool('aloud', Icons.record_voice_over_rounded, 'قراءة PDF صوتياً', 'يحوّل نص الملف إلى ملف صوتي بصوت طبيعي (يحتاج إنترنت).', readPdfAloud),
+  ]),
+];
 
 class PdfToolsScreen extends StatelessWidget {
   const PdfToolsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(IconData i, String t, String s, VoidCallback onTap) => ToolCard(icon: i, title: t, subtitle: s, onTap: onTap);
+    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('أدوات PDF')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-         TileGrid(minWidth: 340, children: [
-          tile(Icons.edit_note_rounded, 'تعديل وطباعة',
-              'عدّل أي نص بالملف، أضف نصاً أو صورة، امسح جزءاً، واطبع الصفحة الحالية', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
-            if (f.isNotEmpty && context.mounted) await PdfEditScreen.open(context, f.first.path, f.first.name);
-          }),
-          tile(Icons.merge_rounded, 'دمج', 'عدة ملفات PDF في ملف واحد وبالترتيب الذي تريده',
-              () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _MergeScreen()))),
-          tile(Icons.view_carousel_rounded, 'ترتيب وحذف وتدوير واستخراج',
-              'تعرض الصفحات فتختار، وترتّب، وتدوّر، وتحذف، أو تستخرج صفحات محددة', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
-            if (f.isNotEmpty && context.mounted) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => _PagesScreen(file: f.first)));
-            }
-          }),
-          tile(Icons.call_split_rounded, 'تقسيم', 'كل صفحة في ملف، أو نطاقات مثل 1-3، 5', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
-            if (f.isNotEmpty && context.mounted) await _split(context, f.first);
-          }),
-          tile(Icons.compress_rounded, 'ضغط (تصغير الحجم)',
-              'يحوّل الصفحات إلى صور بجودة أقل. يصغّر الحجم كثيراً، لكن النص لا يبقى قابلاً للنسخ', () async {
-            final f = await pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: false, title: 'اختر ملف PDF');
-            if (f.isNotEmpty && context.mounted) await _compress(context, f.first);
-          }),
-         ]),
+          for (final (group, tools) in pdfToolGroups) ...[
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 4, top: 8, bottom: 10),
+              child: Text(group, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: cs.primary)),
+            ),
+            TileGrid(minWidth: 300, children: [
+              for (final t in tools)
+                MediaToolCard(key: Key('pdftool_${t.id}'), icon: t.icon, title: t.title, help: t.help, batch: t.batch, onTap: () => t.run(context)),
+            ]),
+            const SizedBox(height: 10),
+          ],
         ],
       ),
     );

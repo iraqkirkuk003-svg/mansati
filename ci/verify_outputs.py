@@ -458,4 +458,39 @@ for name in ['multi_jard.xlsx', 'multi_mawqi.xlsx', 'multi_wajbat.xlsx']:
                 bad.append((kind, k, got, v))
     print('checker_multi', name, 'OK' if not bad else 'FAIL', bad)
     ok &= not bad
+# أدوات PDF: الملفات المحمية تنفتح بكلمة المرور ببرنامج مستقل (pypdf) ونصها مطابق للأصل، وبكلمة خاطئة ما تنفتح
+import json as _js, shutil as _sh, subprocess as _sp
+import pypdf as _pp
+pt = out / 'pdf_tools'
+if (pt / 'passwords.json').exists():
+    for name, pwd in _js.load(open(pt / 'passwords.json', encoding='utf-8')).items():
+        enc, plain = pt / (name + '.enc.pdf'), pt / (name + '.plain.pdf')
+        bad = []
+        try:
+            r = _pp.PdfReader(str(enc))
+            if not r.is_encrypted: bad.append('not encrypted')
+            if r.decrypt('wrong-password') != 0: bad.append('wrong password accepted')
+            r = _pp.PdfReader(str(enc))
+            if r.decrypt(pwd) == 0: bad.append('password rejected')
+            a = _pp.PdfReader(str(plain))
+            if len(a.pages) != len(r.pages): bad.append(('pages', len(a.pages), len(r.pages)))
+            for i, (x, y) in enumerate(zip(a.pages, r.pages)):
+                if (x.extract_text() or '') != (y.extract_text() or ''): bad.append(('text', i))
+            if r.metadata is not None and a.metadata is not None and r.metadata.get('/Producer') != a.metadata.get('/Producer'):
+                bad.append('metadata')
+        except Exception as e:  # noqa
+            bad.append(repr(e))
+        if _sh.which('qpdf'):
+            q = _sp.run(['qpdf', '--password=' + pwd, '--check', str(enc)], capture_output=True, text=True)
+            if q.returncode not in (0, 3): bad.append(('qpdf', q.stdout[-300:], q.stderr[-300:]))
+        print('pdf_encrypt', name, 'OK' if not bad else 'FAIL', bad)
+        ok &= not bad
+    nf = pt / 'notes.pdf'
+    if nf.exists():
+        r = _pp.PdfReader(str(nf))
+        notes = [a.get_object() for p in r.pages for a in (p.get('/Annots') or [])]
+        texts = [str(n.get('/Contents')) for n in notes if n.get('/Subtype') == '/Text']
+        good = any('ملاحظة تجريبية' in t for t in texts)
+        print('pdf_notes', 'OK' if good else 'FAIL', texts)
+        ok &= good
 sys.exit(0 if ok else 1)

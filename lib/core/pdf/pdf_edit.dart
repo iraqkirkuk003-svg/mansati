@@ -894,6 +894,187 @@ void _closeIn(({int doc, List<({int buf, int doc})> arg}) m) {
   }
 }
 
+/// طبقة كاملة فوق صفحات الملف (علامة مائية، ترقيم، رأس وتذييل، توقيع وختم).
+/// [build] يأخذ رقم الصفحة (من 0) وعددها وأبعادها كما تُعرض، ويرجع ويدجت بحجم الصفحة، أو null لتركها.
+/// المحتوى الأصلي يبقى كما هو (نص حقيقي قابل للبحث)، والطبقة تُضاف ككائن واحد فوقه.
+Future<Uint8List> overlayPages(Uint8List source, FutureOr<pw.Widget?> Function(int page, int count, double width, double height) build,
+    {pw.ThemeData? theme}) async {
+  final doc = await PdfDocument.openData(source, sourceName: 'nexa-stamp');
+  try {
+    final count = doc.pages.length;
+    final keep = <({int buf, int doc})>[];
+    final touched = <int>[];
+    try {
+      for (var i = 0; i < count; i++) {
+        final g = await _inWorker(doc, _geomIn, i);
+        final w = g.displayWidth, h = g.displayHeight;
+        final child = await build(i, count, w, h);
+        if (child == null) continue;
+        final layer = pw.Document();
+        layer.addPage(pw.Page(
+          pageFormat: PdfPageFormat(w, h, marginAll: 0),
+          margin: pw.EdgeInsets.zero,
+          theme: theme,
+          build: (_) => pw.SizedBox(width: w, height: h, child: child),
+        ));
+        final bytes = await layer.save();
+        final applied = await _inWorker(doc, _applyIn, (page: i, remove: <int>{}, overlay: (bytes, [g.overlayMatrix()]), coverCount: 0));
+        keep.addAll(applied.keep);
+        touched.add(i);
+      }
+      if (touched.isEmpty) return source;
+      await doc.reloadPages(pageNumbersToReload: [for (final i in touched) i + 1]);
+      return await doc.encodePdf();
+    } finally {
+      if (keep.isNotEmpty) await _inWorker(doc, _closeIn, keep);
+    }
+  } finally {
+    await doc.dispose();
+  }
+}
+
+PageGeom _geomIn(({int doc, int arg}) m) {
+  final p = _p;
+  final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(m.doc), m.arg);
+  if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${m.arg + 1}');
+  try {
+    return _geom(p, page);
+  } finally {
+    p.FPDF_ClosePage(page);
+  }
+}
+
+/// صورة مضمّنة في الملف بدقتها الأصلية (بكسلات خام من PDFium).
+class PdfRawImage {
+  const PdfRawImage(this.page, this.width, this.height, this.stride, this.format, this.pixels);
+  final int page, width, height, stride;
+
+  /// 1 رمادي، 2 BGR، 3 BGRx، 4 BGRA.
+  final int format;
+  final Uint8List pixels;
+}
+
+/// كل الصور المضمّنة بصفحات [pages] (null = الكل)، ومنها الي داخل النماذج المتداخلة.
+/// الصور الأصغر من [minSide] بكسل تُترك (أيقونات وخطوط).
+Future<List<PdfRawImage>> pdfEmbeddedImages(Uint8List source, {List<int>? pages, int minSide = 24}) async {
+  final doc = await PdfDocument.openData(source, sourceName: 'nexa-images');
+  try {
+    final out = <PdfRawImage>[];
+    for (final i in pages ?? List.generate(doc.pages.length, (i) => i)) {
+      out.addAll(await _inWorker(doc, _imagesIn, (page: i, minSide: minSide)));
+    }
+    return out;
+  } finally {
+    await doc.dispose();
+  }
+}
+
+List<PdfRawImage> _imagesIn(({int doc, ({int page, int minSide}) arg}) m) {
+  final p = _p;
+  final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(m.doc), m.arg.page);
+  if (page == ffi.nullptr) throw StateError('تعذّر فتح الصفحة ${m.arg.page + 1}');
+  final out = <PdfRawImage>[];
+  void visit(pb.FPDF_PAGEOBJECT o, int depth) {
+    final t = p.FPDFPageObj_GetType(o);
+    if (t == 5 && depth < 6) {
+      // نموذج (Form XObject): نفتش داخله
+      final n = p.FPDFFormObj_CountObjects(o);
+      for (var k = 0; k < n; k++) {
+        final c = p.FPDFFormObj_GetObject(o, k);
+        if (c != ffi.nullptr) visit(c, depth + 1);
+      }
+      return;
+    }
+    if (t != 3) return;
+    final bmp = p.FPDFImageObj_GetBitmap(o);
+    if (bmp == ffi.nullptr) return;
+    try {
+      final w = p.FPDFBitmap_GetWidth(bmp), h = p.FPDFBitmap_GetHeight(bmp), stride = p.FPDFBitmap_GetStride(bmp);
+      final fmt = p.FPDFBitmap_GetFormat(bmp);
+      final buf = p.FPDFBitmap_GetBuffer(bmp);
+      if (w < m.arg.minSide || h < m.arg.minSide || fmt < 1 || fmt > 4 || buf == ffi.nullptr || stride <= 0) return;
+      out.add(PdfRawImage(m.arg.page, w, h, stride, fmt, Uint8List.fromList(buf.cast<ffi.Uint8>().asTypedList(stride * h))));
+    } finally {
+      p.FPDFBitmap_Destroy(bmp);
+    }
+  }
+
+  try {
+    final n = p.FPDFPage_CountObjects(page);
+    for (var i = 0; i < n; i++) {
+      final o = p.FPDFPage_GetObject(page, i);
+      if (o != ffi.nullptr) visit(o, 0);
+    }
+    return out;
+  } finally {
+    p.FPDF_ClosePage(page);
+  }
+}
+
+/// ملاحظة (تعليق PDF حقيقي من نوع Text) عند نقطة بإحداثيات العرض.
+class PdfNote {
+  const PdfNote(this.page, this.x, this.y, this.text, {this.author = 'نيكسا'});
+  final int page;
+  final double x, y;
+  final String text, author;
+}
+
+/// يضيف الملاحظات كتعليقات حقيقية تظهر في برامج قراءة PDF (أيقونة تفتح النص).
+Future<Uint8List> addPdfNotes(Uint8List source, List<PdfNote> notes) async {
+  if (notes.isEmpty) return source;
+  final doc = await PdfDocument.openData(source, sourceName: 'nexa-notes');
+  try {
+    for (final n in notes) {
+      final ok = await _inWorker(doc, _noteIn, n);
+      if (!ok) throw StateError('تعذّرت إضافة الملاحظة في الصفحة ${n.page + 1}');
+    }
+    await doc.reloadPages(pageNumbersToReload: {for (final n in notes) n.page + 1}.toList());
+    return await doc.encodePdf();
+  } finally {
+    await doc.dispose();
+  }
+}
+
+bool _noteIn(({int doc, PdfNote arg}) m) {
+  final p = _p, n = m.arg;
+  final page = p.FPDF_LoadPage(pb.FPDF_DOCUMENT.fromAddress(m.doc), n.page);
+  if (page == ffi.nullptr) return false;
+  final r = calloc<pb.FS_RECTF>();
+  try {
+    final g = _geom(p, page);
+    final (x, y) = g.toPage(n.x, n.y);
+    final a = p.FPDFPage_CreateAnnot(page, 1); // FPDF_ANNOT_TEXT
+    if (a == ffi.nullptr) return false;
+    try {
+      r.ref
+        ..left = x
+        ..right = x + 20
+        ..top = y
+        ..bottom = y - 20;
+      if (p.FPDFAnnot_SetRect(a, r) == 0) return false;
+      bool put(String key, String value) {
+        final k = key.toNativeUtf8();
+        final units = [...value.codeUnits, 0];
+        final v = calloc<ffi.Uint16>(units.length);
+        v.asTypedList(units.length).setAll(0, units);
+        try {
+          return p.FPDFAnnot_SetStringValue(a, k.cast(), v.cast()) != 0;
+        } finally {
+          calloc.free(k);
+          calloc.free(v);
+        }
+      }
+
+      return put('Contents', n.text) && put('T', n.author);
+    } finally {
+      p.FPDFPage_CloseAnnot(a);
+    }
+  } finally {
+    calloc.free(r);
+    p.FPDF_ClosePage(page);
+  }
+}
+
 /// صفحة واحدة كملف PDF مستقل (لطباعة الصفحة الحالية).
 Future<Uint8List> singlePage(Uint8List source, int pageIndex) => pickPages(source, [pageIndex]);
 

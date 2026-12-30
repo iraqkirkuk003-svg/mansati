@@ -438,13 +438,17 @@ class _RecorderScreenState extends State<RecorderScreen> {
 
 /// النص إلى صوت (Gemini): نص، صوت، وحفظ WAV أو MP3.
 class TtsScreen extends StatefulWidget {
-  const TtsScreen({super.key});
+  const TtsScreen({super.key, this.initialText = '', this.title = 'النص إلى صوت', this.fileBase});
+  final String initialText, title;
+
+  /// اسم الملف الناتج (مثلاً اسم ملف PDF الذي قُرئ).
+  final String? fileBase;
   @override
   State<TtsScreen> createState() => _TtsScreenState();
 }
 
 class _TtsScreenState extends State<TtsScreen> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initialText);
   String _voice = ttsVoices.first.$1;
   bool _mp3 = true;
 
@@ -463,7 +467,7 @@ class _TtsScreenState extends State<TtsScreen> {
       final work = await _work();
       final w = '${work.path}${Platform.pathSeparator}كلام.wav';
       await File(w).writeAsBytes(wav, flush: true);
-      final first = t.split(RegExp(r'\s+')).take(4).join(' ');
+      final first = widget.fileBase ?? t.split(RegExp(r'\s+')).take(4).join(' ');
       if (!_mp3) return ('صوت - $first.wav', w);
       final m = '${work.path}${Platform.pathSeparator}كلام.mp3';
       await runFfmpeg(convertAudio(w, m, AudioFormat.mp3, kbps: 128), output: m);
@@ -475,7 +479,7 @@ class _TtsScreenState extends State<TtsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('النص إلى صوت')),
+        appBar: AppBar(title: Text(widget.title)),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           TextField(key: const Key('tts_text'), controller: _text, minLines: 6, maxLines: 14, decoration: const InputDecoration(labelText: 'النص', hintText: 'اكتب أو الصق النص العربي أو الإنكليزي')),
           const SizedBox(height: 12),

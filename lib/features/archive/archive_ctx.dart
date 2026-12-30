@@ -492,28 +492,7 @@ class ArchiveCtx {
   Future<OcrEngine?> engine() async {
     if (_engineTried) return _engine;
     _engineTried = true;
-    try {
-      final tessdata = await _tessdata();
-      if (Platform.isAndroid) {
-        _engine = ChannelTesseract(tessdata);
-      } else if (Platform.isWindows) {
-        // المرفق مع البرنامج أولاً، وإذا ما موجود (نسخة تطوير) المنصّب بالجهاز
-        for (final exe in [
-          File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}tesseract${Platform.pathSeparator}tesseract.exe'),
-          File('${Platform.environment['ProgramFiles'] ?? r'C:\Program Files'}\\Tesseract-OCR\\tesseract.exe'),
-        ]) {
-          if (await exe.exists()) {
-            _engine = ProcessTesseract(exe.path, tessdata);
-            break;
-          }
-        }
-      } else {
-        final r = await Process.run('which', ['tesseract']);
-        if (r.exitCode == 0) _engine = ProcessTesseract('${r.stdout}'.trim(), tessdata);
-      }
-    } catch (_) {
-      _engine = null;
-    }
+    _engine = await localOcrEngine();
     return _engine;
   }
 
@@ -530,6 +509,40 @@ class ArchiveCtx {
   }
 
   DigitReader get digits => digitsOf(store);
+}
+
+OcrEngine? _shared;
+bool _sharedTried = false;
+
+/// محرك قراءة العربي المحلي المشترك (للأرشفة ولأدوات PDF): بدون إنترنت.
+Future<OcrEngine?> localOcrEngine() async {
+  if (_sharedTried) return _shared;
+  _sharedTried = true;
+  OcrEngine? found;
+    try {
+      final tessdata = await ArchiveCtx._tessdata();
+      if (Platform.isAndroid) {
+        found = ChannelTesseract(tessdata);
+      } else if (Platform.isWindows) {
+        // المرفق مع البرنامج أولاً، وإذا ما موجود (نسخة تطوير) المنصّب بالجهاز
+        for (final exe in [
+          File('${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}tesseract${Platform.pathSeparator}tesseract.exe'),
+          File('${Platform.environment['ProgramFiles'] ?? r'C:\Program Files'}\\Tesseract-OCR\\tesseract.exe'),
+        ]) {
+          if (await exe.exists()) {
+            found = ProcessTesseract(exe.path, tessdata);
+            break;
+          }
+        }
+      } else {
+        final r = await Process.run('which', ['tesseract']);
+        if (r.exitCode == 0) found = ProcessTesseract('${r.stdout}'.trim(), tessdata);
+      }
+    } catch (_) {
+      found = null;
+    }
+  _shared = found;
+  return found;
 }
 
 /// الهاتف: المكتبة المدمجة (tesseract4android) عبر قناة.

@@ -14,13 +14,17 @@ import '../../core/text_decode.dart';
 import '../../core/errors.dart';
 import '../common/output.dart' show printPdfWithChoice;
 import '../pdf_edit/pdf_edit_screen.dart';
+import '../pdf_tools/pdf_search_screen.dart';
 import 'table_view.dart';
 
 // ---------------- PDF ----------------
 class PdfFileView extends StatefulWidget {
-  const PdfFileView({super.key, required this.path, this.name});
+  const PdfFileView({super.key, required this.path, this.name, this.initialPage = 0});
   final String path;
   final String? name;
+
+  /// الصفحة التي يفتح عليها (من 0)، مثلاً من نتيجة بحث.
+  final int initialPage;
 
   @override
   State<PdfFileView> createState() => _PdfFileViewState();
@@ -56,6 +60,9 @@ class _PdfFileViewState extends State<PdfFileView> {
             controller: _ctrl,
             params: PdfViewerParams(
               backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              onViewerReady: (document, controller) {
+                if (widget.initialPage > 0) controller.goToPage(pageNumber: widget.initialPage + 1);
+              },
               onInteractionStart: (_) {
                 if (!_compact) setState(() => _compact = true);
               },
@@ -70,6 +77,17 @@ class _PdfFileViewState extends State<PdfFileView> {
         bottom: 16,
         start: 16,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          FloatingActionButton.small(
+            heroTag: 'pdf_search',
+            key: const Key('pdf_search'),
+            tooltip: 'البحث عن كلمة أو نص داخل الملف',
+            onPressed: () async {
+              final page = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => PdfSearchScreen(path: widget.path, name: _name)));
+              if (page != null && _ctrl.isReady) await _ctrl.goToPage(pageNumber: page + 1);
+            },
+            child: const Icon(Icons.search_rounded),
+          ),
+          const SizedBox(height: 10),
           FloatingActionButton.small(
             heroTag: 'pdf_print_current',
             key: const Key('pdf_print_current'),

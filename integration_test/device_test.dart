@@ -29,7 +29,10 @@ import 'package:nexa/core/media/media_commands.dart';
 import 'package:nexa/core/media/media_runner.dart';
 import 'package:nexa/features/image_tools/watermark.dart';
 import 'package:nexa/features/video_tools/video_tools_screen.dart' show blankOverlay;
+import 'package:nexa/core/pdf/pdf_crypt.dart';
 import 'package:nexa/core/pdf/pdf_edit.dart';
+import 'package:nexa/core/pdf/pdf_pages.dart';
+import 'package:nexa/core/pdf/pdf_stamp.dart';
 import 'package:nexa/core/update/android_update.dart';
 import 'package:nexa/core/update/installer.dart';
 import 'package:nexa/core/update/update_check.dart';
@@ -927,5 +930,65 @@ void main() {
     expect(File(p('ناتج.wav')).existsSync(), isFalse);
     step('audio: all tools ok on ${Platform.operatingSystem}');
     await dir.delete(recursive: true);
+  });
+
+  testWidgets('أدوات PDF على الجهاز: حماية وإزالتها، ترقيم، علامة، توقيع، ملاحظة، صور، بحث، وتحسين الممسوح', (tester) async {
+    final fonts = await loadPdfFonts();
+    final logo = img.encodePng(img.Image(width: 80, height: 50)..clear(img.ColorRgb8(20, 120, 200)));
+    final d = pw.Document();
+    for (var i = 0; i < 3; i++) {
+      d.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        theme: fonts.theme,
+        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Text('كشف المخازن ${i + 1}', textDirection: pw.TextDirection.rtl, style: const pw.TextStyle(fontSize: 20)),
+          pw.Image(pw.MemoryImage(logo), width: 100),
+        ]),
+      ));
+    }
+    final src = await d.save();
+    Future<List<String>> texts(Uint8List b, [String? pwd]) async {
+      var n = 0;
+      final doc = await PdfDocument.openData(b, sourceName: 't', firstAttemptByEmptyPassword: pwd == null, passwordProvider: pwd == null ? null : () => n++ == 0 ? pwd : null);
+      try {
+        return [for (var i = 0; i < doc.pages.length; i++) (await loadTextBlocks(doc, i)).blocks.map((x) => x.text).join('\n')];
+      } finally {
+        await doc.dispose();
+      }
+    }
+
+    step('pdf: encrypt');
+    final enc = encryptPdf(src, 'سر ٢٠٢٦');
+    expect(isPdfEncrypted(enc), isTrue);
+    expect(await texts(enc, 'سر ٢٠٢٦'), await texts(src));
+    await expectLater(texts(enc, 'غلط'), throwsA(anything));
+    final un = await decryptPdf(enc, 'سر ٢٠٢٦');
+    expect(isPdfEncrypted(un), isFalse);
+    step('pdf: numbers + header + watermark + stamp');
+    var r = await addPageNumbers(src, const PageNumberSpec(), fonts);
+    r = await addHeaderFooter(r, const HeaderFooterSpec(headerRight: 'رأس تجريبي'), fonts);
+    r = await addWatermark(r, const WatermarkSpec(text: 'نسخة'), fonts);
+    r = await addStamp(r, StampSpec(image: logo), fonts);
+    final t = await texts(r);
+    expect(t[1], contains('صفحة 2 من 3'));
+    expect(t[1], contains('رأس تجريبي'));
+    expect(t[1], contains('كشف المخازن 2'));
+    step('pdf: notes');
+    final noted = await addPdfNotes(r, [const PdfNote(0, 40, 40, 'ملاحظة')]);
+    expect(String.fromCharCodes(noted).contains('/Annots'), isTrue);
+    step('pdf: images');
+    final raws = uniqueImages(await pdfEmbeddedImages(src));
+    expect(raws.length, 1);
+    final im = rawToImage(raws.first);
+    expect((im.width, im.height), (80, 50));
+    expect(im.getPixel(5, 5).b, 200);
+    step('pdf: search');
+    expect(searchPages(await texts(src), 'المخازن 3').single.page, 2);
+    step('pdf: enhance');
+    final page = (await renderPdfPages(src, pages: [0], dpi: 100)).first;
+    final (bytes, _) = await enhanceScanPage(page, look: ScanLook.bw);
+    final built = await pagesFromImages([bytes], [(PdfPageFormat.a4.width, PdfPageFormat.a4.height)]);
+    expect((await pdfPageSizes(built)).length, 1);
+    step('pdf: all tools ok on ${Platform.operatingSystem}');
   });
 }

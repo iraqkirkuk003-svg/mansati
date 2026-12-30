@@ -81,7 +81,8 @@ jobs:
           echo "== ara via default dir"; sudo apt-get install -y -q tesseract-ocr-ara > /dev/null; tesseract /tmp/g.png stdout -l ara --psm 6 2>&1 | head -2
       - name: التأكد إن الملفات الناتجة تنفتح ببرامج ثانية
         run: |
-          pip install -q openpyxl python-docx python-pptx xlrd pypdf pdfplumber
+          sudo apt-get install -y -qq qpdf >/dev/null || true
+          pip install -q openpyxl python-docx python-pptx xlrd pypdf pdfplumber cryptography
           python3 ci/verify_outputs.py
       - name: تحويل ملفات PDF الناتجة لصور (لفحص الخط بالعين)
         if: always()
