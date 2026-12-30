@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../ooxml/package.dart';
+import '../safe_zip.dart';
 
 /// فقرة قابلة للتعديل بملف وورد (تشمل فقرات الجداول).
 class EditablePara {
@@ -51,7 +52,7 @@ List<EditablePara> docxParagraphs(Uint8List bytes) {
 
 /// يغير نص فقرات معينة ويحافظ على تنسيق الفقرة وتنسيق أول كلمة بيها، والصور بالفقرة تبقى.
 Uint8List setDocxParagraphs(Uint8List bytes, Map<int, String> changes) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final doc = OoxmlPackage(bytes).xml('word/document.xml')!;
   final ps = _paras(doc);
   for (final e in changes.entries) {

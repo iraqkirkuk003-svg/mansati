@@ -87,7 +87,7 @@ class _ReceiveState extends State<_Receive> {
     try {
       final store = await FileStore.instance();
       final dir = await receiveFolder();
-      final rx = LanReceiver(onFile: (name, bytes, path) async {
+      final rx = LanReceiver(tempDir: await getTemporaryDirectory(), onFile: (name, file, path) async {
         // نسخة بالجهاز بنفس ترتيب المجلدات + نسخة بنيكسا (تنفتح بالقارئ)
         final rel = path ?? name;
         var f = File('${dir.path}/$rel'.replaceAll('/', Platform.pathSeparator));
@@ -103,8 +103,8 @@ class _ReceiveState extends State<_Receive> {
           }
           f = File('$stem ($k)$ext');
         }
-        await f.writeAsBytes(bytes, flush: true);
-        await store.add(name, bytes);
+        await file.copy(f.path);
+        await store.addFile(name, file.path, move: true);
         if (mounted) setState(() => _log.insert(0, '✅ $rel'));
       }, onIdle: () {
         // 15 دقيقة بدون إرسال: الاستقبال يتوقف وحده (أمان)، وترجع تفتحه إذا تحتاج
@@ -245,8 +245,8 @@ class _SendState extends State<_Send> {
   bool _busy = false;
   String _progress = '';
 
-  /// يرسل قائمة (الاسم، المسار داخل المجلد، القراءة).
-  Future<void> _sendAll(List<(String name, String? path, Future<List<int>> Function() read)> items) async {
+  /// يرسل قائمة (الاسم، المسار داخل المجلد، مسار الملف إن وُجد، والقراءة لما ليس له مسار).
+  Future<void> _sendAll(List<(String name, String? path, String? source, Future<List<int>> Function() read)> items) async {
     if (items.isEmpty) return;
     setState(() {
       _busy = true;
@@ -261,9 +261,14 @@ class _SendState extends State<_Send> {
       if (addr == null) {
         throw 'الجهاز الآخر لا يستجيب. تأكد أن شاشة الاستقبال مفتوحة، وأن الجهازين على الواي فاي نفسه أو نقطة الاتصال';
       }
-      for (final (name, path, read) in items) {
+      for (final (name, path, source, read) in items) {
         try {
-          await sendFile(addr, _pin.text.trim(), name, Uint8List.fromList(await read()), folderPath: path);
+          final f = source == null || source.isEmpty ? null : File(source);
+          if (f != null && await f.exists()) {
+            await sendFilePath(addr, _pin.text.trim(), name, f, folderPath: path);
+          } else {
+            await sendFile(addr, _pin.text.trim(), name, Uint8List.fromList(await read()), folderPath: path);
+          }
           ok++;
           if (mounted) setState(() => _log.insert(0, '✅ ${path ?? name}'));
         } catch (e) {
@@ -282,16 +287,16 @@ class _SendState extends State<_Send> {
 
   Future<void> _sendFiles() async {
     final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملفاً أو أكثر');
-    await _sendAll([for (final p in picked) (p.name, null, p.readAsBytes)]);
+    await _sendAll([for (final p in picked) (p.name, null, p.path, p.readAsBytes)]);
   }
 
   Future<void> _sendImages() async {
     if (Platform.isAndroid) {
       final xs = await ImagePicker().pickMultiImage();
-      await _sendAll([for (final x in xs) (x.name, null, x.readAsBytes)]);
+      await _sendAll([for (final x in xs) (x.name, null, x.path, x.readAsBytes)]);
     } else {
       final picked = await FilePicker.pickFiles(type: FileType.image, dialogTitle: 'اختر صوراً');
-      await _sendAll([for (final p in picked) (p.name, null, p.readAsBytes)]);
+      await _sendAll([for (final p in picked) (p.name, null, p.path, p.readAsBytes)]);
     }
   }
 
@@ -332,12 +337,12 @@ class _SendState extends State<_Send> {
       ),
     );
     if (go != true) return;
-    await _sendAll([for (final (rel, f) in files) (rel.split('/').last, rel, f.readAsBytes)]);
+    await _sendAll([for (final (rel, f) in files) (rel.split('/').last, rel, f.path, f.readAsBytes)]);
   }
 
   Future<void> _sendStored() async {
     final files = await pickStoredFiles(context, title: 'اختر من ملفاتي في نيكسا');
-    await _sendAll([for (final f in files) (f.name, null, () => File(f.path).readAsBytes())]);
+    await _sendAll([for (final f in files) (f.name, null, f.path, () => File(f.path).readAsBytes())]);
   }
 
   @override
@@ -385,7 +390,7 @@ class _SendState extends State<_Send> {
             key: const Key('send_initial'),
             icon: const Icon(Icons.send_rounded),
             label: Text('إرسال: ${widget.initialFiles.map((f) => f.uri.pathSegments.last).join('، ')}'),
-            onPressed: _busy ? null : () => _sendAll([for (final f in widget.initialFiles) (f.uri.pathSegments.last, null, f.readAsBytes)]),
+            onPressed: _busy ? null : () => _sendAll([for (final f in widget.initialFiles) (f.uri.pathSegments.last, null, f.path, f.readAsBytes)]),
           ),
           const SizedBox(height: 16),
         ],

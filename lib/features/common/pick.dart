@@ -155,6 +155,10 @@ Future<List<StoredFile>> pickStoredFiles(
   return ok == true ? selected.toList() : [];
 }
 
+/// يتخلص من خانة كتابة استُعملت في نافذة أُغلقت الآن. النافذة تبقى مرسومة لحظات أثناء الإغلاق،
+/// والتخلص الفوري كان يسبب خطأ لأن الخانة ما زالت معروضة.
+void disposeSoon(TextEditingController c) => Timer(const Duration(seconds: 1), c.dispose);
+
 /// اسم الملف بدون الامتداد.
 String baseName(String name) {
   final i = name.lastIndexOf('.');

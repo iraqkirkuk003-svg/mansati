@@ -346,7 +346,7 @@ void main() {
       });
       await tool(page, 'imgtool_mark', 'علامة مائية بنص عربي', use: [a], options: () async {
         await type('img_mark_text', 'نسخة نيكسا');
-        await tapText('أسود');
+        await tap(find.widgetWithText(ChoiceChip, 'أسود'));
         await tap(k('imgtool_go'));
       }, check: (o) async {
         final x = await im(o[0]);

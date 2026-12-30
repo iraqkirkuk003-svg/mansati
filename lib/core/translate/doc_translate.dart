@@ -9,6 +9,7 @@ import '../ai/groq_client.dart';
 import '../ole/xls_writer.dart';
 import '../ooxml/package.dart';
 import '../ooxml/spreadsheet.dart';
+import '../safe_zip.dart';
 
 /// ترجمة الملفات بنفسها (عربي ↔ إنجليزي) مع الحفاظ على تنسيقها:
 /// وورد، إكسل (xlsx و xls)، بوربوينت، CSV ونص. (الـ PDF بملف pdf_translate.dart)
@@ -188,7 +189,7 @@ const _wordParts = ['word/document.xml', 'word/footnotes.xml', 'word/endnotes.xm
 /// يترجم ملف وورد بمكانه: كل فقرة تترجم كاملة وتنكتب بأول قطعة نص بيها (بنفس خطها)،
 /// والصور والجداول والتنسيق يبقون. الاتجاه يتقلب حسب لغة الترجمة.
 Future<Uint8List> translateDocx(Uint8List bytes, LineTranslator tr, {required bool toArabic}) async {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final pkg = OoxmlPackage(bytes);
   final names = [
     ..._wordParts.where(pkg.has),
@@ -304,7 +305,7 @@ void _setTableRtl(XmlElement tbl, bool rtl) {
 
 // ======================= إكسل xlsx =======================
 Future<Uint8List> translateXlsx(Uint8List bytes, LineTranslator tr, {required bool toArabic}) async {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final pkg = OoxmlPackage(bytes);
   final replaced = <String, Uint8List>{};
   final sst = pkg.xml('xl/sharedStrings.xml');
@@ -378,7 +379,7 @@ Future<Uint8List> translateXls(Uint8List bytes, LineTranslator tr, {required boo
 
 // ======================= بوربوينت =======================
 Future<Uint8List> translatePptx(Uint8List bytes, LineTranslator tr, {required bool toArabic}) async {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final pkg = OoxmlPackage(bytes);
   final names = [
     for (final f in archive.files)

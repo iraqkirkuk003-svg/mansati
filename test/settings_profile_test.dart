@@ -99,6 +99,15 @@ void main() {
     expect(be.users['abbas@x.com']!.$2, 'newpass99');
 
     // الصورة: تظهر، تُحذف، والتراجع يعيدها
+    // القرص يعمل على عدة خطوات، وكل خطوة تحتاج وقتاً حقيقياً ثم رسماً
+    Future<void> io() async {
+      for (var i = 0; i < 15; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      await t.pumpAndSettle();
+    }
+
     final photo = img.encodeJpg(img.Image(width: 64, height: 64)..clear(img.ColorRgb8(10, 120, 200)));
     final uid = state.accounts!.active!.uid;
     await t.runAsync(() => AvatarStore.save(uid, photo));
@@ -106,15 +115,12 @@ void main() {
     bool shown() => t.widgetList<CircleAvatar>(find.descendant(of: find.byKey(const Key('profile_photo')), matching: find.byType(CircleAvatar))).any((c) => c.backgroundImage != null);
     expect(shown(), isTrue);
     await t.tap(find.byKey(const Key('profile_photo')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-    await t.pumpAndSettle();
+    await io();
     await t.tap(find.byKey(const Key('photo_remove')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await t.pumpAndSettle();
+    await io();
     expect(shown(), isFalse);
     await t.tap(find.text('تراجع'));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    await t.pumpAndSettle();
+    await io();
     expect(shown(), isTrue, reason: 'التراجع عن حذف الصورة');
 
     await t.pageBack();

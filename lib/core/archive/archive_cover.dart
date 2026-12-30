@@ -8,6 +8,7 @@ import 'package:xml/xml.dart';
 import '../ooxml/package.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
+import '../safe_zip.dart';
 
 /// «واجهة الاضبارة»: ورقة وورد لكل اضبارة (من نموذج المستخدم) بمجلدها، تنملي وحدها وتتحدّث ويا كل حفظ:
 /// اسم الدائرة (وحدتي من المرجع)، القسم، اسم الاضبارة ورقمها، عدد الوثائق، وعددها حسب كل صنف.
@@ -164,7 +165,7 @@ Uint8List fillCover(Uint8List tpl,
     }
     if (v != null) _setValue(ts, v);
   }
-  final archive = ZipDecoder().decodeBytes(tpl);
+  final archive = openZip(tpl);
   final out = Archive();
   for (final f in archive.files) {
     out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
@@ -214,7 +215,7 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
 bool _sameDoc(List<int>? a, List<int> b) {
   if (a == null) return false;
   try {
-    List<int>? doc(List<int> z) => ZipDecoder().decodeBytes(z).findFile('word/document.xml')?.content as List<int>?;
+    List<int>? doc(List<int> z) => openZip(z).findFile('word/document.xml')?.content as List<int>?;
     final x = doc(a), y = doc(b);
     if (x == null || y == null || x.length != y.length) return false;
     for (var i = 0; i < x.length; i++) {

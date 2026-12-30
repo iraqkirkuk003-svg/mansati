@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nexa/core/transfer/lan.dart';
@@ -9,7 +10,7 @@ import 'package:nexa/core/transfer/lan.dart';
 void main() {
   test('نقل ملف بالشبكة المحلية برمز، ورفض الرمز الغلط', () async {
     final got = <String, Uint8List>{};
-    final rx = LanReceiver(onFile: (n, b, p) async => got[n] = b);
+    final rx = LanReceiver(onFile: (n, f, p) async => got[n] = await f.readAsBytes());
     await rx.start(port: 0);
     final addr = '127.0.0.1:${rx.port}';
     expect(await ping(addr), isTrue);
@@ -111,7 +112,7 @@ void main() {
     final rx = LanReceiver(onFile: (n, b, p) async {
       final f = File('${dest.path}/${p ?? n}');
       await f.parent.create(recursive: true);
-      await f.writeAsBytes(b);
+      await b.copy(f.path);
     });
     await rx.start(port: 0);
     final addr = '127.0.0.1:${rx.port}';
@@ -123,5 +124,59 @@ void main() {
     expect(File('${dest.path}/أوراق الدائرة/2026/تقرير.docx').readAsBytesSync(), [4, 5]);
     expect(File('${dest.path}/أوراق الدائرة/2026/كانون/صورة.jpg').lengthSync(), 300000);
     tmp.deleteSync(recursive: true);
+  });
+
+  test('ملف كبير: يُستلم ويُرسل من القرص مباشرة بمحتواه نفسه، ولا يبقى ملف مؤقت', () async {
+    final tmp = Directory.systemTemp.createTempSync('nexa_lan_big');
+    final rxTmp = Directory('${tmp.path}/rx')..createSync();
+    final src = File('${tmp.path}/كبير.bin');
+    final block = Uint8List.fromList([for (var i = 0; i < 1 << 20; i++) (i * 31 + (i >> 9)) & 255]);
+    final w = src.openWrite();
+    for (var i = 0; i < 80; i++) {
+      w.add(block);
+    }
+    await w.close();
+    String? sum;
+    var size = 0;
+    final rx = LanReceiver(
+        tempDir: rxTmp,
+        onFile: (n, f, p) async {
+          size = await f.length();
+          sum = '${await sha256.bind(f.openRead()).first}';
+        });
+    await rx.start(port: 0);
+    final addr = '127.0.0.1:${rx.port}';
+    await sendFilePath(addr, rx.pin, 'كبير.bin', src);
+    expect(size, 80 << 20);
+    expect(sum, '${await sha256.bind(src.openRead()).first}');
+    // رمز خاطئ مع ملف كبير: رسالة واضحة، ولا يُكتب شيء
+    await expectLater(sendFilePath(addr, rx.pin == '111111' ? '222222' : '111111', 'x.bin', src), throwsA(anything));
+    expect(rxTmp.listSync(), isEmpty, reason: 'لا ملفات مؤقتة باقية');
+    await rx.stop();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('ضغط عالٍ: 60 إرسالاً معاً، لا انهيار، والاستقبال يبقى يعمل', () async {
+    final got = <String>[];
+    final rx = LanReceiver(onFile: (n, f, p) async {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      got.add(n);
+    });
+    await rx.start(port: 0);
+    final addr = '127.0.0.1:${rx.port}';
+    final data = Uint8List(200000);
+    var ok = 0, busy = 0;
+    await Future.wait([
+      for (var i = 0; i < 60; i++)
+        sendFile(addr, rx.pin, 'f$i.bin', data).then((_) => ok++, onError: (Object e) {
+          expect('$e', contains('يستقبل ملفات كثيرة'));
+          busy++;
+        }),
+    ]);
+    expect(ok + busy, 60);
+    expect(got.length, ok);
+    await sendFile(addr, rx.pin, 'بعد الضغط.bin', data);
+    expect(got.last, 'بعد الضغط.bin');
+    await rx.stop();
   });
 }

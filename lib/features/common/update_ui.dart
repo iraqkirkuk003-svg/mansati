@@ -51,6 +51,13 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
   if (Platform.isAndroid) {
     final apk = await _androidDownload(context, u, url);
     if (apk == null || !context.mounted) return;
+    try {
+      await verifyUpdate(apk, u.apkSha);
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      return;
+    }
+    if (!context.mounted) return;
     final r = await OpenFilex.open(apk.path, type: 'application/vnd.android.package-archive');
     if (r.type != ResultType.done && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -84,6 +91,7 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
   }
   if (!context.mounted) return;
   try {
+    await verifyUpdate(file, Platform.isWindows ? u.windowsSha : u.apkSha);
     if (Platform.isWindows) {
       final src = await extractUpdateZip(file, Directory('${dir.path}${Platform.pathSeparator}nexa-update'));
       if (!File('${src.path}${Platform.pathSeparator}NEXA.exe').existsSync()) {

@@ -161,7 +161,7 @@ class _Sheet extends StatelessWidget {
               count: secs.length,
               cols: cols,
               gap: gap,
-              builder: (i, inRow) => big ? _FeatureCard(section: secs[i], list: desk || secs.length == 1, grid: secs.length == 1 && width >= 640, desk: desk) : _SectionCard(section: secs[i], desk: desk),
+              builder: (i, inRow) => big ? _FeatureCard(section: secs[i], list: desk || secs.length == 1, grid: secs.length == 1 && width >= 640, desk: desk) : _SectionCard(section: secs[i], desk: desk, rich: desk || secs.length <= 6),
             ),
           ],
         );
@@ -307,6 +307,7 @@ class _SheetTabs extends StatelessWidget {
 
   static const _icons = [
     Icons.folder_copy_rounded,
+    Icons.perm_media_rounded,
     Icons.fact_check_rounded,
     Icons.inventory_2_rounded,
   ];
@@ -483,11 +484,13 @@ class _SectionShell extends StatelessWidget {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({required this.section, this.desk = false});
+  const _SectionCard({required this.section, this.desk = false, this.rich = false});
   final Section section;
 
-  /// على الحاسبة تظهر أبرز الأدوات أسفل البطاقة.
   final bool desk;
+
+  /// أبرز الأدوات أسفل البطاقة (الحاسبة، أو عندما تتسع البطاقات في الهاتف).
+  final bool rich;
 
   @override
   Widget build(BuildContext context) {
@@ -512,7 +515,7 @@ class _SectionCard extends StatelessWidget {
         ]),
         SizedBox(height: desk ? 10 : 7),
         Text(section.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45, fontSize: desk ? 13 : 12)),
-        if (desk && section.points.isNotEmpty) ...[
+        if (rich && section.points.isNotEmpty) ...[
           const SizedBox(height: 10),
           const Spacer(),
           Wrap(spacing: 6, runSpacing: 6, children: [

@@ -6,3 +6,11 @@ test/widget_test.dart
 test/settings_profile_test.dart
 test/ui_shots_test.dart
 test/accounts_test.dart
+
+test/security_test.dart
+test/lan_test.dart
+test/update_test.dart
+test/archive_test.dart
+test/archive_transfer_test.dart
+test/backup_restore_test.dart
+test/history_test.dart

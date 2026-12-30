@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../features/common/pick.dart';
 import '../features/common/ui.dart' show WideColumns;
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -98,6 +99,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// قبل إيقاف القفل أو تغيير الرمز: البصمة (إن كانت مفعّلة) أو الرمز الحالي.
+  Future<bool> _confirmOwner(AppState state) async {
+    if (state.biometricEnabled) {
+      try {
+        if (await _auth.authenticate(localizedReason: 'تأكيد صاحب الجهاز')) return true;
+      } on PlatformException catch (_) {
+        // البصمة غير متاحة الآن: يُطلب الرمز
+      }
+    }
+    if (!mounted) return false;
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        String? error;
+        var busy = false;
+        return StatefulBuilder(builder: (ctx, setD) {
+          Future<void> check() async {
+            if (busy) return;
+            busy = true;
+            final good = await state.checkPin(c.text);
+            busy = false;
+            if (!ctx.mounted) return;
+            if (good) return Navigator.pop(ctx, true);
+            final wait = state.pinWait();
+            setD(() => error = wait > Duration.zero ? 'محاولات خاطئة كثيرة. حاول بعد ${(wait.inMilliseconds / 1000).ceil()} ثانية' : 'الرمز خاطئ');
+          }
+
+          return AlertDialog(
+            title: const Text('الرمز الحالي'),
+            content: TextField(
+              key: const Key('pin_current'),
+              controller: c,
+              autofocus: true,
+              obscureText: true,
+              maxLength: 8,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(labelText: 'اكتب الرمز السري الحالي', errorText: error, errorMaxLines: 2),
+              onSubmitted: (_) => check(),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+              FilledButton(key: const Key('pin_current_ok'), onPressed: check, child: const Text('متابعة')),
+            ],
+          );
+        });
+      },
+    );
+    disposeSoon(c);
+    return ok == true;
   }
 
   Future<void> _toggleBio(AppState state, bool v) async {
@@ -285,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   state.unlock();
                 }
               } else {
-                await state.removeLock();
+                if (await _confirmOwner(state)) await state.removeLock();
               }
             },
           ),
@@ -294,6 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: const Icon(Icons.password_rounded),
               title: const Text('تغيير الرمز السري'),
               onTap: () async {
+                if (!await _confirmOwner(state) || !mounted) return;
                 final pin = await _askPin('تغيير الرمز');
                 if (pin != null) await state.setPin(pin);
               },

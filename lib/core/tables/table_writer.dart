@@ -13,6 +13,7 @@ import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colName, colIndexOfRef;
 import 'table_source.dart';
 import 'xlsx_builder.dart';
+import '../safe_zip.dart';
 
 /// لون التظليل للخلايا المعدّلة (أصفر).
 const highlightRgb = 'FFFF00';
@@ -122,7 +123,7 @@ Uint8List encodeCsv(List<List<String>> rows) {
 
 /// يعدّل خلايا ملف xlsx بمكانها (القيمة تصير نص، والخلية تتظلل).
 Uint8List editXlsx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true}) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final pkg = OoxmlPackage(bytes);
   const wbPath = 'xl/workbook.xml';
   final wb = pkg.xml(wbPath)!;
@@ -303,7 +304,7 @@ void _setAttr(XmlElement e, String local, String value) {
 /// يعدّل خلايا جداول وورد بمكانها: نفس تنسيق أول كلمة بالخلية، وتظليل أصفر.
 /// sheetIndex = رقم الجدول بترتيب ظهوره (نفس ترتيب [docxTables]).
 Uint8List editDocx(Uint8List bytes, List<CellEdit> edits, {bool highlight = true}) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path)!;

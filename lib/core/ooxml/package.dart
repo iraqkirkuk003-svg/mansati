@@ -3,10 +3,11 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+import '../safe_zip.dart';
 
 /// أدوات قراءة ملفات Office الحديثة (docx / xlsx / pptx): كلها ملفات zip بداخلها XML.
 class OoxmlPackage {
-  OoxmlPackage(Uint8List bytes) : _archive = ZipDecoder().decodeBytes(bytes);
+  OoxmlPackage(Uint8List bytes) : _archive = openZip(bytes);
 
   final Archive _archive;
 

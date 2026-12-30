@@ -403,6 +403,9 @@ class _VideoOptionsState extends State<_VideoOptions> {
         }
       case 'color':
         res = {'b': _b, 'c': _c, 's': _s};
+      default:
+        // الدمج بلا خيارات: يبدأ مباشرة
+        res = const {};
     }
     if (bad != null) setState(() => _err = bad);
     return res;

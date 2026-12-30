@@ -9,6 +9,8 @@ import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'zip_box.dart';
+import '../safe_path.dart';
+import '../safe_zip.dart';
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -24,6 +26,9 @@ String archiveZipName([DateTime? at]) {
 
 /// مسار نسبي بفواصل الجهاز الحالي (الويندوز «\» والأندرويد «/»).
 String localPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), Platform.pathSeparator);
+
+/// مسار جاء من حزمة جهاز آخر: يُقبل إذا كان داخل مجلد الأرشيف فقط، وإلا يصبح فارغاً (بلا ملف).
+String _insidePath(String rel) => isInsidePath(rel) ? localPath(rel) : '';
 
 /// مسار نسبي موحد داخل الحزمة (دائماً «/»).
 String zipPath(String rel) => rel.replaceAll(RegExp(r'[\\/]+'), '/');
@@ -67,7 +72,7 @@ class MergeReport {
 
 /// يدمج حزمة أرشيف من جهاز ثاني بالأرشيف الحالي. ما يحذف ولا يكتب فوق ملف موجود.
 Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
-  final zip = ZipDecoder().decodeBytes(bytes);
+  final zip = openZip(bytes);
   final dbEntry = zip.findFile('.nexa_archive/archive.json');
   if (dbEntry == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
   final j = jsonDecode(utf8.decode(dbEntry.readBytes()!)) as Map<String, dynamic>;
@@ -108,7 +113,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   final sep = Platform.pathSeparator;
 
   Future<bool> writeIfMissing(String relLocal, Uint8List? data) async {
-    if (data == null) return false;
+    // حزمة من جهاز آخر: لا تكتب أي ملف خارج مجلد الأرشيف
+    if (data == null || !isInsidePath(relLocal)) return false;
     final f = File('${s.root.path}$sep$relLocal');
     if (await f.exists()) return false;
     await f.parent.create(recursive: true);
@@ -159,13 +165,13 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       folderMap[f.id] = local.id;
       // نموذج خاص بالجهاز الثاني والمحلي بدونه: ينجاب
       if (local.template.file.isEmpty && f.template.file.isNotEmpty) {
-        final rel = localPath(f.template.file);
+        final rel = _insidePath(f.template.file);
         await writeIfMissing(rel, entry(f.template.file));
         f.template.file = rel;
         local.template = f.template;
       }
     } else {
-      f.template.file = localPath(f.template.file);
+      f.template.file = _insidePath(f.template.file);
       if (f.template.file.isNotEmpty) await writeIfMissing(f.template.file, entry(f.template.file));
       s.folders.add(ArchiveFolder(id: f.id, sectionId: sid, name: f.name, number: f.number, template: f.template));
       folderMap[f.id] = f.id;
@@ -299,7 +305,7 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   for (final x in Map<String, dynamic>.from(inc['gradeTemplates'] as Map? ?? {}).entries) {
     if (gt.containsKey(x.key)) continue;
     final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
-    final rel = localPath(m.file);
+    final rel = _insidePath(m.file);
     await write(rel, entry(m.file));
     m.file = rel;
     gt[x.key] = m.toJson();
@@ -308,7 +314,7 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   final it = Map<String, dynamic>.from(e['indexTemplates'] as Map? ?? {});
   for (final x in Map<String, dynamic>.from(inc['indexTemplates'] as Map? ?? {}).entries) {
     if (it.containsKey(x.key)) continue;
-    final rel = localPath('${x.value}');
+    final rel = _insidePath('${x.value}');
     await write(rel, entry('${x.value}'));
     it[x.key] = rel;
   }
@@ -318,7 +324,7 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   for (final x in Map<String, dynamic>.from(inc['bookTemplates'] as Map? ?? {}).entries) {
     if (bt.containsKey(x.key)) continue;
     final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
-    final rel = localPath(m.file);
+    final rel = _insidePath(m.file);
     await write(rel, entry(m.file));
     m.file = rel;
     bt[x.key] = m.toJson();

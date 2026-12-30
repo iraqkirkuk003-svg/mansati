@@ -596,7 +596,7 @@ Future<void> _split(BuildContext context) async {
       ),
     ),
   );
-  ctl.dispose();
+  disposeSoon(ctl);
   if (every == null || !context.mounted) return;
   final m = mode;
   final out = await runTask<List<Uint8List>>(context, 'جارٍ التقسيم…', (_) => _splitIso(b, m, every));
@@ -641,7 +641,7 @@ Future<void> _extractPages(BuildContext context) async {
       );
     },
   );
-  ctl.dispose();
+  disposeSoon(ctl);
   if (pages == null || !context.mounted) return;
   final out = await runTask<Uint8List>(context, 'جارٍ الاستخراج…', (_) => _pickIso(b, pages, mode));
   if (out == null || !context.mounted) return;

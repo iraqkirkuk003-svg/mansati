@@ -3,11 +3,12 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+import '../safe_zip.dart';
 
 /// حزمة وورد قابلة للتعديل: الأجزاء (ملفات داخل zip) تُقرأ وتُكتب، والعلاقات وأنواع المحتوى تُحدَّث.
 class DocxPkg {
   DocxPkg(Uint8List bytes) {
-    final a = ZipDecoder().decodeBytes(bytes);
+    final a = openZip(bytes);
     for (final f in a.files) {
       if (f.isFile) parts[f.name] = f.readBytes() ?? Uint8List(0);
     }

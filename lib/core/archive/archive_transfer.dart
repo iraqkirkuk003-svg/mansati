@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import 'archive_store.dart';
+import '../safe_zip.dart';
 
 /// اسم المجلد الرئيسي للأرشيف: ثابت بكل جهاز (هاتف أو لابتوب)، حتى البرنامج يلگاه وحده بعد النقل.
 const archiveFolderName = 'الأرشفة والترحيل';
@@ -25,7 +26,7 @@ class IncomingArchive {
   static IncomingArchive fromZip(Uint8List bytes) {
     final Archive z;
     try {
-      z = ZipDecoder().decodeBytes(bytes);
+      z = openZip(bytes);
     } catch (_) {
       throw const FormatException('الملف ليس حزمة أرشيف (ملف zip تالف أو ناقص)');
     }
@@ -72,7 +73,7 @@ Future<String?> verifyPackage(Uint8List zip, ArchiveStore s) async {
   } on FormatException catch (e) {
     return e.message;
   }
-  final z = ZipDecoder().decodeBytes(zip);
+  final z = openZip(zip);
   final files = z.files.where((f) => f.isFile).length;
   final want = await archiveFileCount(s.root);
   if (files != want) return 'في الحزمة $files ملف والأرشيف $want: غير مكتملة';

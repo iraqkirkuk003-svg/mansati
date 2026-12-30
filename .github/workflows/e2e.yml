@@ -27,10 +27,15 @@ jobs:
           flutter create --org com.nexa --project-name nexa --platforms windows .
           bash ci/patch_platforms.sh
           flutter pub get
+      - name: قارئ العربي بدون إنترنت (Tesseract)
+        shell: pwsh
+        run: ./ci/bundle_tesseract.ps1
+      - name: الحماية والنقل على ويندوز
+        shell: bash
+        run: flutter test test/security_test.dart test/lan_test.dart test/update_test.dart --reporter expanded
       - name: كل الأدوات من الشاشة
         shell: bash
         run: |
-          powershell -ExecutionPolicy Bypass -File ci/bundle_tesseract.ps1 || true
           mkdir -p build/windows/x64/runner/Debug && cp -r build/windows/x64/runner/Release/tesseract build/windows/x64/runner/Debug/ || true
           flutter test integration_test/tools_e2e_test.dart -d windows --reporter expanded --dart-define=GROQ_API_KEY=${{ secrets.GROQ_API_KEY }} --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
 

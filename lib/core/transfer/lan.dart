@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 /// نقل الملفات بين الهاتف واللابتوب على نفس الواي فاي أو نقطة اتصال الهاتف (بدون نت خارجي).
 /// المستقبل يشغل خادم صغير برمز سري، والمرسل يلگاه بالبحث أو يكتب رقمه القصير، ويكتب الرمز.
 class LanReceiver {
-  LanReceiver({required this.onFile, this.idle = const Duration(minutes: 15), this.onIdle});
+  LanReceiver({required this.onFile, this.tempDir, this.idle = const Duration(minutes: 15), this.onIdle});
 
   /// بدون أي إرسال لهذي المدة: الاستقبال يتوقف وحده (ما يبقى الجهاز مفتوح على الشبكة).
   final Duration idle;
@@ -19,8 +19,16 @@ class LanReceiver {
   /// أكبر ملف بالإرسال الواحد (حماية من ملف ضخم يخلّص ذاكرة الجهاز).
   static const maxBytes = 1536 << 20;
 
-  /// يستدعى لكل ملف يوصل (الاسم، البايتات، والمسار داخل المجلد إذا انرسل مجلد كامل).
-  final Future<void> Function(String name, Uint8List bytes, String? folderPath) onFile;
+  /// يستدعى لكل ملف يوصل (الاسم، ملف مؤقت بمحتواه، والمسار داخل المجلد إذا انرسل مجلد كامل).
+  /// الملف المؤقت يُحذف بعدها إذا بقي في مكانه.
+  final Future<void> Function(String name, File file, String? folderPath) onFile;
+
+  /// مكان الملفات المؤقتة أثناء الاستلام.
+  final Directory? tempDir;
+
+  /// أكثر ما يُستلم في الوقت نفسه (حماية من إغراق الجهاز بالطلبات).
+  static const maxParallel = 4;
+  int _active = 0, _seq = 0;
 
   HttpServer? _server;
   /// رمز من ٦ أرقام (عشوائي آمن) لكل جلسة استقبال.
@@ -84,19 +92,39 @@ class LanReceiver {
             res.write('too large');
             return;
           }
-          final builder = BytesBuilder(copy: false);
-          await for (final chunk in req) {
-            builder.add(chunk);
-            if (builder.length > maxBytes) {
-              res.statusCode = HttpStatus.requestEntityTooLarge;
-              res.write('too large');
-              return;
-            }
+          if (_active >= maxParallel) {
+            res.statusCode = HttpStatus.serviceUnavailable;
+            res.write('busy');
+            return;
           }
-          final path = safeRelativePath(req.uri.queryParameters['path']);
-          await onFile(name, builder.takeBytes(), path);
-          received++;
-          res.write('ok');
+          _active++;
+          // يُكتب على القرص مباشرة أثناء الاستلام: ملف كبير لا يملأ ذاكرة الجهاز
+          final tmp = File('${(tempDir ?? Directory.systemTemp).path}${Platform.pathSeparator}nexa_rx_${DateTime.now().microsecondsSinceEpoch}_${_seq++}');
+          try {
+            var got = 0;
+            final sink = tmp.openWrite();
+            try {
+              await sink.addStream(req.map((chunk) {
+                got += chunk.length;
+                if (got > maxBytes) throw const _TooLarge();
+                _armIdle();
+                return chunk;
+              }));
+            } finally {
+              await sink.close();
+            }
+            if (req.contentLength >= 0 && got != req.contentLength) throw const HttpException('انقطع الإرسال');
+            final path = safeRelativePath(req.uri.queryParameters['path']);
+            await onFile(name, tmp, path);
+            received++;
+            res.write('ok');
+          } on _TooLarge {
+            res.statusCode = HttpStatus.requestEntityTooLarge;
+            res.write('too large');
+          } finally {
+            _active--;
+            if (await tmp.exists()) await tmp.delete();
+          }
         }
       } else {
         res.statusCode = HttpStatus.notFound;
@@ -113,6 +141,10 @@ class LanReceiver {
     _idleTimer?.cancel();
     await _server?.close(force: true);
   }
+}
+
+class _TooLarge implements Exception {
+  const _TooLarge();
 }
 
 /// اسم الجهاز يطلع بقائمة الأجهزة عند المرسل.
@@ -255,7 +287,14 @@ Future<List<(String relPath, File file)>> listFolder(String dir) async {
 }
 
 /// إرسال ملف لجهاز ثاني. [folderPath] = مساره داخل مجلد (مثل "الأوراق/2026/كشف.xlsx").
-Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes, {String? folderPath}) async {
+Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes, {String? folderPath}) =>
+    _send(hostPort, pin, name, bytes.length, () => Stream.value(bytes), folderPath);
+
+/// مثل [sendFile] لكن يُقرأ من القرص أثناء الإرسال، فلا يُحمَّل الملف الكبير بالذاكرة.
+Future<void> sendFilePath(String hostPort, String pin, String name, File file, {String? folderPath}) async =>
+    _send(hostPort, pin, name, await file.length(), file.openRead, folderPath);
+
+Future<void> _send(String hostPort, String pin, String name, int length, Stream<List<int>> Function() open, String? folderPath) async {
   final hp = hostPort.contains(':') ? hostPort : '$hostPort:$defaultPort';
   final p = _western(pin.trim());
   final uri = Uri.parse('http://$hp/upload').replace(queryParameters: {
@@ -265,12 +304,30 @@ Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes,
     if (folderPath != null) 'path': folderPath,
   });
   // الملفات الكبيرة تاخذ وقت: 5 دقايق أقل شي، ودقيقة لكل 10 ميگا
-  final wait = Duration(minutes: max(5, (bytes.length / (10 << 20)).ceil()));
-  final r = await http.post(uri, headers: {'x-nexa-pin': p}, body: bytes).timeout(wait);
-  if (r.statusCode == 413) throw 'الملف كبير جداً للإرسال دفعة واحدة (أكثر من 1.5 غيغابايت)';
-  if (r.statusCode == 403) throw 'الرمز خاطئ';
-  if (r.statusCode == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
-  if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';
+  final wait = Duration(minutes: max(5, (length / (10 << 20)).ceil()));
+  final client = http.Client();
+  final int status;
+  try {
+    final req = http.StreamedRequest('POST', uri)
+      ..headers['x-nexa-pin'] = p
+      ..contentLength = length;
+    // الرد يصل بعد اكتمال الإرسال، أو قبله إذا رُفض الرمز
+    final reply = client.send(req);
+    unawaited(req.sink.addStream(open()).then((_) => req.sink.close(), onError: (Object e) {
+      req.sink.addError(e);
+      return req.sink.close();
+    }));
+    final res = await reply.timeout(wait);
+    status = res.statusCode;
+    await res.stream.drain<void>();
+  } finally {
+    client.close();
+  }
+  if (status == 413) throw 'الملف كبير جداً للإرسال دفعة واحدة (أكثر من 1.5 غيغابايت)';
+  if (status == 403) throw 'الرمز خاطئ';
+  if (status == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
+  if (status == 503) throw 'الجهاز الآخر يستقبل ملفات كثيرة الآن، أعد المحاولة بعد قليل';
+  if (status != 200) throw 'فشل الإرسال ($status)';
 }
 
 /// يتأكد إن الجهاز الثاني شغال.

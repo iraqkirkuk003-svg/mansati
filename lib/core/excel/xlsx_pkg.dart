@@ -6,12 +6,13 @@ import 'package:xml/xml.dart';
 
 import '../ooxml/package.dart' show OoxmlPackage;
 import 'formula_refs.dart';
+import '../safe_zip.dart';
 
 /// ملف إكسل قابل للتعديل: الأوراق تُقرأ إلى خلايا (القيمة، النوع، المعادلة، رقم التنسيق)
 /// وتُكتب من جديد، وكل ما عداها (التنسيقات، عرض الأعمدة، الإعدادات، الأوراق الأخرى) يبقى كما هو.
 class XlsxPkg {
   XlsxPkg(Uint8List bytes) {
-    final a = ZipDecoder().decodeBytes(bytes);
+    final a = openZip(bytes);
     for (final f in a.files) {
       if (f.isFile) parts[f.name] = f.readBytes() ?? Uint8List(0);
     }

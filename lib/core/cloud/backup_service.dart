@@ -9,6 +9,7 @@ import '../file_store.dart';
 import 'drive_client.dart';
 import 'google_account.dart';
 import 'google_config.dart';
+import '../safe_zip.dart';
 
 /// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة ومفاتيح Google).
 const backupSettingsKeys = ['theme_mode', 'theme_warm', 'id_templates_v1', 'persons_v1'];
@@ -66,7 +67,7 @@ Future<int> restoreBackupZip(Uint8List bytes) async {
 /// صاحب النسخة (uid) من settings.json، أو null لنسخة قديمة/بدون حساب.
 String? backupOwner(Uint8List bytes) {
   try {
-    final f = ZipDecoder().decodeBytes(bytes).find('settings.json');
+    final f = openZip(bytes).find('settings.json');
     if (f == null) return null;
     final m = jsonDecode(utf8.decode(f.readBytes()!));
     final o = m is Map ? m['owner_uid'] : null;

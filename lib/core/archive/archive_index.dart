@@ -11,6 +11,7 @@ import '../tables/table_writer.dart' show setDocxCellText;
 import 'archive_excel.dart' show fillHeaderLines, unitLineOf;
 import 'archive_store.dart';
 import 'archive_text.dart';
+import '../safe_zip.dart';
 
 /// فهرس الأضابير السنوي: صف لكل اضبارة بالسنة (اسمها ورقمها وسنتها وعدد وثائقها الصادرة والواردة
 /// المعتمدة، موزعة على درجات التصنيف أ/ب/ج)، وبالآخر صف المجموع.
@@ -280,7 +281,7 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
   blankSignatureBoxes(doc);
   fillHeaderLines(descendantsNamed(doc, 'p').where((p) => !p.ancestors.any((a) => a is XmlElement && a.name.local == 'tbl')),
       folderName: '', folderNumber: '', year: year.year, unit: unit, formation: formation);
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
     if (f.name == path) {

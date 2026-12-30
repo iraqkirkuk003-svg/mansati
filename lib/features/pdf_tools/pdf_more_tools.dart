@@ -219,7 +219,7 @@ Future<void> unlockPdf(BuildContext context) async {
       ],
     ),
   );
-  c.dispose();
+  disposeSoon(c);
   if (pass == null || pass.isEmpty || !context.mounted) return;
   await _each(context, files, 'إزالة كلمة المرور', 'بدون كلمة مرور', (b, f, task) => decryptPdf(b, pass));
 }

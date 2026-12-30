@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:archive/archive.dart';
 import 'package:http/http.dart' as http;
 
 import '../net/http_client.dart';
+import '../safe_path.dart';
+import '../safe_zip.dart';
 
 /// ينزّل ملف التحديث مع التقدّم وإمكانية الإلغاء.
 /// إذا انقطع الاتصال (مثلاً طلعت من البرنامج والهاتف وگّف الشبكة عنه، أو النت ضعيف)
@@ -99,6 +102,16 @@ class _Cancelled implements Exception {
   const _Cancelled();
 }
 
+/// يتأكد أن الملف النازل هو نفسه المنشور تماماً (بصمة SHA-256 من صفحة الإصدار).
+/// إذا اختلف يُحذف حتى يُنزَّل من جديد، ولا يُثبَّت أبداً. بلا بصمة منشورة: لا تحقق.
+Future<void> verifyUpdate(File f, String? sha) async {
+  if (sha == null || sha.isEmpty) return;
+  final got = (await sha256.bind(f.openRead()).first).toString();
+  if (got == sha.toLowerCase()) return;
+  await discardPartial(f);
+  throw const FormatException('ملف التحديث غير مطابق للمنشور، فلم يُثبَّت. حاول التنزيل مرة أخرى');
+}
+
 /// هل الاستثناء إلغاء من المستخدم أثناء التنزيل.
 bool isDownloadCancelled(Object e) => e is _Cancelled;
 
@@ -106,10 +119,10 @@ bool isDownloadCancelled(Object e) => e is _Cancelled;
 Future<Directory> extractUpdateZip(File zip, Directory out) async {
   if (await out.exists()) await out.delete(recursive: true);
   await out.create(recursive: true);
-  final a = ZipDecoder().decodeBytes(await zip.readAsBytes());
+  final a = openZip(await zip.readAsBytes());
   for (final f in a.files) {
     final name = f.name.replaceAll('\\', '/');
-    if (name.contains('..')) continue; // حماية من مسارات خارج المجلد
+    if (!isInsidePath(name)) continue; // حماية من مسارات خارج المجلد
     final path = '${out.path}${Platform.pathSeparator}${name.replaceAll('/', Platform.pathSeparator)}';
     if (f.isFile) {
       await File(path).parent.create(recursive: true);

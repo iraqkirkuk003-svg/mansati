@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../net/http_client.dart';
+import '../secure_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -91,7 +92,7 @@ class GoogleAccount {
           clientSecret: GoogleConfig.desktopClientSecret);
       if (t.refreshToken == null) throw OAuthError('لم يُرجع Google مفتاحاً دائماً، حاول مرة أخرى');
       _desktop = t;
-      await prefs.setString(_kRefresh, t.refreshToken!);
+      await prefs.setString(_kRefresh, protectText(t.refreshToken!));
       final mail = t.email ?? 'حساب Google';
       await prefs.setString(_kEmail, mail);
       return mail;
@@ -177,7 +178,7 @@ class GoogleAccount {
       return authz.accessToken;
     }
     final prefs = await _prefs;
-    final refresh = prefs.getString(_kRefresh);
+    final refresh = unprotectText(prefs.getString(_kRefresh));
     if (refresh == null) throw OAuthError('سجّل الدخول إلى Google أولاً');
     if (_desktop == null || _desktop!.expired || force) {
       _desktop = await refreshTokens(_http,
@@ -201,7 +202,7 @@ class GoogleAccount {
       } catch (_) {}
       _android = null;
     }
-    final refresh = prefs.getString(_kRefresh);
+    final refresh = unprotectText(prefs.getString(_kRefresh));
     if (refresh != null) {
       try {
         await _http.post(Uri.https('oauth2.googleapis.com', '/revoke'), body: {'token': refresh});

@@ -380,7 +380,7 @@ Future<void> _chart(BuildContext context) async {
         TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان الرسم (اختياري)')),
       ]));
   final t = title.text;
-  title.dispose();
+  disposeSoon(title);
   if (vals == null || !context.mounted) return;
   final k = kind, sheet = cat.$1, c0 = cat.$2.first, vs = vals.$2;
   final out = await runTask<Uint8List>(context, 'جارٍ إضافة الرسم…', (_) => _chartIso(b, sheet, k, c0, vs, t));
@@ -419,7 +419,7 @@ Future<void> _mergeCells(BuildContext context) async {
         ],
       ),
     );
-    c.dispose();
+    disposeSoon(c);
     if (ref == null || ref.isEmpty) return;
     op = _rangeOp(ref);
   } else if (mode == 'runs') {

@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +7,8 @@ import 'core/cloud/google_account.dart';
 import 'core/license/backend.dart';
 import 'core/license/license.dart';
 import 'core/owner_lock.dart';
+import 'core/pin_lock.dart';
+import 'core/secure_text.dart';
 import 'features/archive/archive_ctx.dart' show ArchiveCtx;
 
 /// حالة التطبيق العامة: الوضع (داكن/فاتح) وإعدادات القفل.
@@ -31,6 +30,8 @@ class AppState extends ChangeNotifier {
   static const _kGlass = 'theme_glass';
   static const _kGlassLevel = 'theme_glass_level';
   static const _kPin = 'pin_hash';
+  static const _kPinFails = 'pin_fails';
+  static const _kPinUntil = 'pin_until';
   static const _kBio = 'biometric_enabled';
   static const _kOnboarded = 'onboarded';
   static const _kOwner = 'owner_activated';
@@ -171,12 +172,11 @@ class AppState extends ChangeNotifier {
     await setThemeMode(v == 'dark' || v == 'gold' ? ThemeMode.dark : ThemeMode.light);
   }
 
-  static String _hash(String pin) =>
-      sha256.convert(utf8.encode('mansati::$pin')).toString();
-
   Future<void> setPin(String pin) async {
-    _pinHash = _hash(pin);
-    await _prefs.setString(_kPin, _pinHash!);
+    final h = await PinHash.create(pin);
+    _pinHash = h;
+    await _prefs.setString(_kPin, h);
+    await _clearPinFails();
     notifyListeners();
   }
 
@@ -184,6 +184,7 @@ class AppState extends ChangeNotifier {
     _pinHash = null;
     _biometricEnabled = false;
     await _prefs.remove(_kPin);
+    await _clearPinFails();
     await _prefs.setBool(_kBio, false);
     notifyListeners();
   }
@@ -194,7 +195,36 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool checkPin(String pin) => _pinHash != null && _hash(pin) == _pinHash;
+  /// كم بقي حتى يُسمح بمحاولة جديدة بعد محاولات خاطئة كثيرة (يبقى حتى لو أُغلق البرنامج).
+  Duration pinWait() {
+    final until = _prefs.getInt(_kPinUntil) ?? 0;
+    final left = until - DateTime.now().millisecondsSinceEpoch;
+    if (left <= 0) return Duration.zero;
+    // تغيير ساعة الجهاز لا يطيل الانتظار أكثر من مدته
+    final most = pinDelay(_prefs.getInt(_kPinFails) ?? 0).inMilliseconds;
+    return Duration(milliseconds: left > most ? most : left);
+  }
+
+  /// يتحقق من الرمز. بعد 5 محاولات خاطئة ينتظر مدة تتضاعف، ولا يقبل أي رمز خلالها.
+  Future<bool> checkPin(String pin) async {
+    final stored = _pinHash;
+    if (stored == null || pinWait() > Duration.zero) return false;
+    if (await PinHash.verify(pin, stored)) {
+      await _clearPinFails();
+      if (PinHash.isOld(stored)) await _prefs.setString(_kPin, _pinHash = await PinHash.create(pin));
+      return true;
+    }
+    final fails = (_prefs.getInt(_kPinFails) ?? 0) + 1;
+    await _prefs.setInt(_kPinFails, fails);
+    final wait = pinDelay(fails);
+    if (wait > Duration.zero) await _prefs.setInt(_kPinUntil, DateTime.now().add(wait).millisecondsSinceEpoch);
+    return false;
+  }
+
+  Future<void> _clearPinFails() async {
+    await _prefs.remove(_kPinFails);
+    await _prefs.remove(_kPinUntil);
+  }
 
   void unlock() {
     locked = false;
@@ -229,14 +259,25 @@ const firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
 const firebaseProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 
 class _PrefsStore implements KeyStore {
-  _PrefsStore(this.p);
+  _PrefsStore(this.p) {
+    // مفاتيح محفوظة من إصدار سابق بلا حماية: تُحمى الآن
+    for (final k in p.getKeys().where(_secret)) {
+      final v = p.get(k);
+      if (v is! String) continue;
+      final s = protectText(v);
+      if (s != v) p.setString(k, s);
+    }
+  }
   final SharedPreferences p;
+
+  /// ما فيه مفتاح دخول (الحسابات، التفعيل، Google).
+  static bool _secret(String k) => k == Accounts.listKey || k.contains('refresh');
   @override
-  String? getString(String k) => p.getString(k);
+  String? getString(String k) => unprotectText(p.getString(k));
   @override
   int? getInt(String k) => p.getInt(k);
   @override
-  Future<void> setString(String k, String v) => p.setString(k, v);
+  Future<void> setString(String k, String v) => p.setString(k, _secret(k) ? protectText(v) : v);
   @override
   Future<void> setInt(String k, int v) => p.setInt(k, v);
   @override

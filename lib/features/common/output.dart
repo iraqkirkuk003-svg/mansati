@@ -105,8 +105,6 @@ Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> s
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} في نيكسا (في القارئ).'),
-            const SizedBox(height: 8),
-            for (final f in saved) _OutputTile(file: f),
             if (entry != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -119,6 +117,8 @@ Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> s
                   },
                 ),
               ),
+            const SizedBox(height: 4),
+            for (final f in saved) _OutputTile(file: f),
           ],
         ),
       ),

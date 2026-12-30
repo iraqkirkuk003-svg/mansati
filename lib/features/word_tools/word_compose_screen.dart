@@ -199,7 +199,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
         },
       ),
     );
-    nameCtl.dispose();
+    disposeSoon(nameCtl);
   }
 
   @override

@@ -70,6 +70,9 @@ if 'SystemForegroundService' not in s:
             android:foregroundServiceType="dataSync" />
 '''
     s = s.replace('</application>', svc + '    </application>', 1)
+# بيانات البرنامج (الحسابات والمفاتيح) لا تخرج مع نسخ النظام الاحتياطي؛ للنسخ خيارها الخاص داخل نيكسا
+if 'allowBackup' not in s:
+    s = s.replace('<application', '<application android:allowBackup="false" android:fullBackupContent="false" tools:replace="android:allowBackup,android:fullBackupContent"', 1)
 # النقل بالواي فاي يستخدم http محلي داخل الشبكة
 if 'usesCleartextTraffic' not in s:
     s = s.replace('<application', '<application android:usesCleartextTraffic="true"', 1)

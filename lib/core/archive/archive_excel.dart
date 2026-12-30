@@ -16,6 +16,7 @@ import 'archive_cover.dart' show writeCover;
 import 'archive_index.dart' show attachIndexTemplate, blankSignatureBoxes, blankSignatureLines, indexTemplates;
 import 'archive_store.dart';
 import 'archive_text.dart';
+import '../safe_zip.dart';
 
 /// نموذج الترحيل (إكسل أو وورد): المستخدم يختار أي جدول، والنظام يتعرف على أعمدته من عناوينها
 /// (ويقدر يغيّر الربط بنفسه)، وسجل الترحيل ينكتب بنفس النموذج وتنسيقه.
@@ -205,7 +206,7 @@ int fillHeaderLines(Iterable<XmlElement> paras,
 /// ورقات الإكسل كلها من اليمين لليسار (مثل شغلنا)، حتى لو النموذج انحفظ من اليسار.
 Uint8List xlsxRightToLeft(Uint8List bytes) {
   try {
-    final archive = ZipDecoder().decodeBytes(bytes);
+    final archive = openZip(bytes);
     var changed = false;
     final out = Archive();
     for (final f in archive.files) {
@@ -243,7 +244,7 @@ Uint8List finishDocxRegister(Uint8List bytes,
       folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation);
   final b = blankSignatureBoxes(doc);
   if (a + b == 0) return bytes;
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
     out.add(f.name == path ? ArchiveFile.bytes(path, utf8.encode(doc.toXmlString())) : f);
@@ -374,7 +375,7 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
       wbChanged = true;
     }
   }
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
     if (f.name == path) {
@@ -552,7 +553,7 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
         ..add(XmlElement(XmlName(c.name.prefix == null ? 'v' : '${c.name.prefix}:v'), [], [XmlText('$serial')]));
     }
   }
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
     if (f.name == path) {
@@ -623,7 +624,7 @@ Uint8List ensureDocxRows(Uint8List bytes, int table, int rows) {
     tbl.children.insert(idx + 1, c);
     last = c;
   }
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
     if (f.name == path) {

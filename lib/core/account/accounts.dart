@@ -37,7 +37,8 @@ class Accounts {
   final KeyStore store;
 
   static const maxAccounts = 2;
-  static const _kList = 'nexa_accounts', _kActive = 'nexa_account_active';
+  static const listKey = 'nexa_accounts';
+  static const _kList = listKey, _kActive = 'nexa_account_active';
 
   List<NexaAccount> get all {
     try {

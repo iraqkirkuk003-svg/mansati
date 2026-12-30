@@ -13,12 +13,15 @@ const releasesPage = 'https://github.com/$updateRepo/releases/latest';
 const _token = String.fromEnvironment('UPDATE_TOKEN');
 
 class UpdateInfo {
-  UpdateInfo({required this.version, required this.page, this.apk, this.windowsZip, this.notes = ''});
+  UpdateInfo({required this.version, required this.page, this.apk, this.windowsZip, this.apkSha, this.windowsSha, this.notes = ''});
   final String version;
   final String page;
   final String? apk;
   final String? windowsZip;
   final String notes;
+
+  /// بصمة SHA-256 للملف كما نشرها GitHub (إن وُجدت).
+  final String? apkSha, windowsSha;
 
   /// رابط التنزيل المناسب لهذا الجهاز.
   String get download => (Platform.isWindows ? windowsZip : apk) ?? page;
@@ -107,19 +110,28 @@ Future<UpdateInfo?> _checkApi(String current, http.Client? client) async {
     // نسخة تجريبية (بدون رقم) تعتبر أقدم من أي إصدار
     final known = RegExp(r'^\d').hasMatch(current);
     if (known && compareVersions(tag, current) <= 0) return null;
-    String? asset(bool Function(String) ok) {
+    String? asset(bool Function(String) ok, [String field = 'browser_download_url']) {
       for (final a in (j['assets'] as List? ?? const [])) {
         final name = (a as Map)['name'] as String? ?? '';
-        if (ok(name.toLowerCase())) return a['browser_download_url'] as String?;
+        if (ok(name.toLowerCase())) return a[field] as String?;
       }
       return null;
     }
 
+    String? sha(bool Function(String) ok) {
+      final d = asset(ok, 'digest') ?? '';
+      return d.startsWith('sha256:') ? d.substring(7) : null;
+    }
+
+    bool isApk(String n) => n.endsWith('.apk');
+    bool isWin(String n) => n.endsWith('.zip') && n.contains('windows');
     return UpdateInfo(
       version: tag,
       page: j['html_url'] as String? ?? releasesPage,
-      apk: asset((n) => n.endsWith('.apk')),
-      windowsZip: asset((n) => n.endsWith('.zip') && n.contains('windows')),
+      apk: asset(isApk),
+      windowsZip: asset(isWin),
+      apkSha: sha(isApk),
+      windowsSha: sha(isWin),
       notes: j['body'] as String? ?? '',
     );
   } finally {

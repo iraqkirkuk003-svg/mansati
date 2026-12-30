@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
@@ -26,6 +28,7 @@ class _LockScreenState extends State<LockScreen> {
       _bioTried = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _tryBiometric());
     }
+    if (_tick == null && state.pinWait() > Duration.zero) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _countdown() : null);
   }
 
   Future<void> _tryBiometric() async {
@@ -42,7 +45,7 @@ class _LockScreenState extends State<LockScreen> {
   }
 
   void _press(String d) {
-    if (_pin.length >= 8) return;
+    if (_pin.length >= 8 || _busy || _wait > Duration.zero) return;
     setState(() {
       _pin += d;
       _error = null;
@@ -54,16 +57,49 @@ class _LockScreenState extends State<LockScreen> {
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
   }
 
-  void _submit() {
+  bool _busy = false;
+  Duration _wait = Duration.zero;
+  Timer? _tick;
+
+  Future<void> _submit() async {
+    if (_busy) return;
     final state = AppScope.read(context);
-    if (state.checkPin(_pin)) {
+    setState(() => _busy = true);
+    final ok = await state.checkPin(_pin);
+    if (!mounted) return;
+    if (ok) {
       state.unlock();
-    } else {
-      setState(() {
-        _pin = '';
-        _error = 'الرمز خاطئ، حاول مرة أخرى';
-      });
+      return;
     }
+    setState(() {
+      _busy = false;
+      _pin = '';
+      _error = 'الرمز خاطئ، حاول مرة أخرى';
+    });
+    _countdown();
+  }
+
+  /// بعد محاولات خاطئة كثيرة: عدّ تنازلي، والأزرار متوقفة حتى ينتهي.
+  void _countdown() {
+    _tick?.cancel();
+    final left = AppScope.read(context).pinWait();
+    setState(() {
+      _wait = left;
+      if (left > Duration.zero) _error = 'محاولات خاطئة كثيرة. حاول بعد ${_left(left)}';
+      if (left == Duration.zero && (_error ?? '').startsWith('محاولات')) _error = null;
+    });
+    if (left > Duration.zero) _tick = Timer(const Duration(seconds: 1), () => mounted ? _countdown() : null);
+  }
+
+  static String _left(Duration d) {
+    final s = (d.inMilliseconds / 1000).ceil();
+    return s < 60 ? '$s ثانية' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} دقيقة';
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   @override
@@ -114,6 +150,7 @@ class _LockScreenState extends State<LockScreen> {
                       child: _error == null
                           ? null
                           : Text(_error!,
+                              key: const Key('lock_error'),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: scheme.error)),
                     ),
@@ -121,7 +158,7 @@ class _LockScreenState extends State<LockScreen> {
                   _Keypad(
                     onDigit: _press,
                     onBack: _back,
-                    onOk: _pin.length >= 4 ? _submit : null,
+                    onOk: _pin.length >= 4 && !_busy ? _submit : null,
                   ),
                   if (state.biometricEnabled) ...[
                     const SizedBox(height: 16),

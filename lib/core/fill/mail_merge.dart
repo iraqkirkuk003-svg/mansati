@@ -8,6 +8,7 @@ import '../output_style.dart';
 import '../normalize.dart';
 import '../ooxml/package.dart';
 import '../tables/table_source.dart' show TableSheet, sheetBlocks;
+import '../safe_zip.dart';
 
 /// الحقول بالقالب تنكتب هيچ: {{الاسم}} أو {{الرقم الإحصائي}}.
 final placeholderRe = RegExp(r'\{\{\s*([^{}]+?)\s*\}\}');
@@ -44,7 +45,7 @@ int matchColumn(String placeholder, List<String> headers) {
 /// يعبي قالب وورد بقيم صف واحد. الحقول الي ما لها قيمة تبقى فارغة.
 Uint8List fillDocx(Uint8List template, Map<String, String> values) {
   values = {for (final e in values.entries) e.key: outDigits(e.value)};
-  final archive = ZipDecoder().decodeBytes(template);
+  final archive = openZip(template);
   final out = Archive();
   for (final f in archive.files) {
     if (!f.isFile) continue;

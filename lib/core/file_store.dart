@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
 import 'file_kind.dart';
+import 'safe_zip.dart';
 
 /// ملف محفوظ داخل نيكسا.
 class StoredFile {
@@ -86,14 +87,46 @@ class FileStore {
         if (await File(f.path).exists()) _files.add(f);
       }
     } catch (_) {
-      // فهرس تالف: نبدأ من جديد بدون ما نحذف الملفات
+      // فهرس تالف: نحتفظ به جانباً ونعيد بناء القائمة من الملفات الموجودة نفسها (لا يضيع أي ملف)
+      _files.clear();
+      try {
+        await _index.rename('${_index.path}.bad');
+      } catch (_) {}
+      await for (final e in Directory(_base).list()) {
+        if (e is! File) continue;
+        final n = e.path.split(Platform.pathSeparator).last;
+        if (n.startsWith('index.json')) continue;
+        final dot = n.lastIndexOf('.');
+        _files.add(StoredFile(
+          id: dot < 0 ? n : n.substring(0, dot),
+          name: 'ملف مستعاد ${_files.length + 1}${dot < 0 ? '' : n.substring(dot)}',
+          kind: detectKind(n, await _head(e.path)),
+          size: await e.length(),
+          added: (await e.lastModified()),
+          path: e.path,
+        ));
+      }
+      if (_files.isNotEmpty) await _save();
     }
   }
 
-  Future<void> _save() async {
-    final tmp = File('${_index.path}.tmp');
-    await tmp.writeAsString(jsonEncode([for (final f in _files) f.toJson(_base)]));
-    await tmp.rename(_index.path);
+  Future<void>? _saving;
+  bool _dirty = false;
+
+  /// حفظ الفهرس: عمليات كثيرة معاً (استقبال مجلد، دفعة ملفات) تُجمع بحفظ واحد بعد الآخر،
+  /// ولا تكتب عمليتان الملف نفسه في اللحظة نفسها.
+  Future<void> _save() {
+    _dirty = true;
+    return _saving ??= _saveLoop().whenComplete(() => _saving = null);
+  }
+
+  Future<void> _saveLoop() async {
+    while (_dirty) {
+      _dirty = false;
+      final tmp = File('${_index.path}.tmp');
+      await tmp.writeAsString(jsonEncode([for (final f in _files) f.toJson(_base)]), flush: true);
+      await tmp.rename(_index.path);
+    }
     changes.value++;
   }
 
@@ -189,7 +222,7 @@ class FileStore {
 
   /// استرجاع: يضيف الملفات الناقصة بس (ما يمسح الموجود). يرجع (عدد المضاف، الإعدادات).
   Future<(int, Map<String, dynamic>)> importZip(Uint8List bytes) async {
-    final a = ZipDecoder().decodeBytes(bytes);
+    final a = openZip(bytes);
     final manifest = a.find('manifest.json');
     if (manifest == null) throw const FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
     final m = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
