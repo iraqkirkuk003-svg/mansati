@@ -41,6 +41,8 @@ class PrintScreen extends StatelessWidget {
           return pptxToPdf(await compute(parsePptx, b), await loadPdfFonts());
         case FileKind.text:
           return textToPdf(decodeText(b), await loadPdfFonts());
+        case FileKind.video || FileKind.audio:
+          throw 'ملفات الفيديو والصوت لا تُطبع';
         case FileKind.legacyOffice || FileKind.unknown:
           throw 'لا يمكن طباعة هذا النوع من هنا (احفظه بصيغة حديثة أو PDF)';
       }
