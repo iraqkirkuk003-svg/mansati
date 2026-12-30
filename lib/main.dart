@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
 import 'core/cloud/backup_service.dart';
 import 'core/output_style.dart';
+import 'core/prefs_guard.dart';
 import 'features/archive/archive_ctx.dart';
 import 'features/archive/archive_auto_sync.dart';
 import 'features/common/device_identity.dart';
@@ -27,6 +30,21 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await pdfrxFlutterInitialize();
+  if (Platform.isWindows) {
+    await guardPrefsFile(File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}shared_preferences.json'));
+  }
+  // خلل في رسم جزء من الشاشة: رسالة هادئة مكانه بدل مربع رمادي، وبقية البرنامج تعمل
+  if (kReleaseMode) {
+    ErrorWidget.builder = (_) => const Material(
+          type: MaterialType.transparency,
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('تعذّر عرض هذا الجزء. ارجع وافتحه من جديد.', textAlign: TextAlign.center, textDirection: TextDirection.rtl),
+            ),
+          ),
+        );
+  }
   final prefs = await SharedPreferences.getInstance();
   OutputStyle.arabicDigits = prefs.getBool(kArabicDigits) ?? true;
   final state = AppState(prefs);

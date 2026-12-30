@@ -11,6 +11,7 @@ import 'package:nexa/app_state.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/pin_lock.dart';
+import 'package:nexa/core/prefs_guard.dart';
 import 'package:nexa/core/safe_path.dart';
 import 'package:nexa/core/safe_zip.dart';
 import 'package:nexa/core/secure_text.dart';
@@ -143,6 +144,20 @@ void main() {
             200)));
     expect(u!.apkSha, good);
     expect(u.windowsSha, isNull);
+  });
+
+  test('ملف إعدادات تالف بعد انقطاع الكهرباء: تُعاد آخر نسخة سليمة', () async {
+    final tmp = Directory.systemTemp.createTempSync('nexa_prefs');
+    final f = File('${tmp.path}/shared_preferences.json');
+    expect(await guardPrefsFile(f), isFalse, reason: 'أول تشغيل');
+    f.writeAsStringSync('{"flutter.a":"عباس"}');
+    expect(await guardPrefsFile(f), isFalse);
+    for (final bad in ['', '{"flutter.a":"عب', '\x00\x00\x00\x00']) {
+      f.writeAsStringSync(bad);
+      expect(await guardPrefsFile(f), isTrue, reason: bad);
+      expect(f.readAsStringSync(), '{"flutter.a":"عباس"}');
+    }
+    tmp.deleteSync(recursive: true);
   });
 
   test('مفاتيح الدخول: على ويندوز تُشفَّر وترجع كما هي، وقيمة من جهاز آخر لا تُقرأ', () {
