@@ -7,24 +7,34 @@ import 'package:image/image.dart' as img;
 import '../archive/reader.dart';
 
 /// قراءة صفحة كاملة بقارئ العربي على الجهاز، لأدوات «PDF إلى نص» و«الصور إلى وورد».
-/// القارئ يُسقط أحياناً سطراً كاملاً (قصيراً أو وحيداً)، فبعد القراءة الأولى نبحث عن أسطر فيها حبر
-/// ولم يُقرأ منها شيء ونقرأ كل سطر وحده. والكلمات التي ثقتها معدومة تُحذف (ليست قراءة بل ضجيج).
+/// القارئ يُسقط أحياناً سطراً كاملاً (قصيراً أو وحيداً) أو يقرؤه خطأً، فبعد القراءة الأولى نقرأ وحده كل
+/// سطر فيه حبر ولم يُقرأ بثقة. والكلمات التي ثقتها معدومة تُحذف (ليست قراءة بل ضجيج).
 Future<String> readWholePage(OcrEngine engine, img.Image page) async {
   final p = await Isolate.run(() => _prepare(page));
   final first = await engine.recognize(p.png, psm: 4, words: true);
   final lines = groupOcrLines(first.text, first.words) ?? clusterOcrLines(first.words);
   if (lines.isEmpty && first.words.isEmpty && first.text.trim().isNotEmpty) return first.text.trim();
-  final missing = [for (final b in p.bands) if (!lines.any((l) => l.cy >= b.t && l.cy <= b.b)) b];
-  for (final b in missing.take(14)) {
+  // قراءة السطر الخام وحده أدق بكثير للأسطر القصيرة: تُجرَّب لكل سطر ناقص أو ضعيف، ويُؤخذ الأوثق
+  var tries = 0;
+  for (final b in p.bands) {
+    final here = [for (final l in lines) if (l.cy >= b.t && l.cy <= b.b) l];
+    final conf = here.isEmpty ? 0.0 : here.map((l) => l.conf).reduce((x, y) => x + y) / here.length;
+    if (conf >= 85 || tries >= 20) continue;
+    tries++;
     final r = await engine.recognize(b.png, psm: 13, words: true);
-    final t = r.text.trim();
-    if (r.confidence >= 55 && RegExp('[\u0621-\u064A]').allMatches(t).length >= 2) lines.add((text: t, cy: (b.t + b.b) ~/ 2));
+    final t = r.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (r.confidence < math.max(40, conf + 1) || RegExp('[\u0621-\u064A]').allMatches(t).length < 2) continue;
+    lines
+      ..removeWhere(here.contains)
+      ..add((text: t, cy: (b.t + b.b) ~/ 2, conf: r.confidence));
   }
   lines.sort((a, b) => a.cy.compareTo(b.cy));
   return lines.map((l) => l.text).join('\n').trim();
 }
 
-typedef OcrLine = ({String text, int cy});
+typedef OcrLine = ({String text, int cy, double conf});
+
+double _mean(List<OcrWord> ws) => ws.fold(0.0, (a, w) => a + w.conf) / ws.length;
 
 /// أسطر النص مع مكانها، بلا الكلمات المعدومة الثقة. null = الكلمات لا تطابق النص (بلا أماكن).
 List<OcrLine>? groupOcrLines(String text, List<OcrWord> words) {
@@ -38,7 +48,7 @@ List<OcrLine>? groupOcrLines(String text, List<OcrWord> words) {
     i += n;
     final good = [for (final w in ws) if (w.conf >= 20) w];
     if (good.isEmpty) continue;
-    out.add((text: good.map((w) => w.text).join(' '), cy: good.map((w) => w.cy).reduce((a, b) => a + b) ~/ good.length));
+    out.add((text: good.map((w) => w.text).join(' '), cy: good.map((w) => w.cy).reduce((a, b) => a + b) ~/ good.length, conf: _mean(good)));
   }
   return i == words.length ? out : null;
 }
@@ -48,7 +58,7 @@ List<OcrLine> clusterOcrLines(List<OcrWord> words) {
   final out = <OcrLine>[];
   var cur = <OcrWord>[];
   void flush() {
-    if (cur.isNotEmpty) out.add((text: cur.map((w) => w.text).join(' '), cy: cur.map((w) => w.cy).reduce((a, b) => a + b) ~/ cur.length));
+    if (cur.isNotEmpty) out.add((text: cur.map((w) => w.text).join(' '), cy: cur.map((w) => w.cy).reduce((a, b) => a + b) ~/ cur.length, conf: _mean(cur)));
     cur = [];
   }
 
