@@ -14,6 +14,7 @@ import '../features/transfer/transfer_screen.dart';
 import '../features/converter/converter_screen.dart';
 import '../features/editor/editor_screen.dart';
 import '../features/image_edit/image_edit_screen.dart';
+import '../features/image_tools/image_tools_screen.dart';
 import '../features/persons/persons_screen.dart';
 import '../features/ids/ids_screen.dart';
 import '../features/ids/scanner_screen.dart';
@@ -611,6 +612,7 @@ Widget _page(String title) => switch (title) {
       'المزامنة والنقل' => const TransferScreen(),
       'المحرر' => const EditorScreen(),
       'تعديل الصور' => const ImageEditScreen(),
+      'أدوات الصور' => const ImageToolsScreen(),
       'ملفات الأشخاص' => const PersonsScreen(),
       'الأرشفة والترحيل' => const ArchiveScreen(),
       _ => throw ArgumentError('قسم غير معروف: $title'),
@@ -623,6 +625,7 @@ const _tabIcons = <String, IconData>{
   'المحوّل': Icons.swap_horiz_rounded,
   'مستخرج الجداول': Icons.table_chart_rounded,
   'تعديل الصور': Icons.auto_fix_normal_rounded,
+  'أدوات الصور': Icons.photo_library_rounded,
   'الماسح': Icons.document_scanner_rounded,
   'التعديل الجماعي': Icons.auto_fix_high_rounded,
   'التعبئة': Icons.dynamic_feed_rounded,

@@ -22,7 +22,7 @@ enum FileKind {
   final Color color;
 }
 
-const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif'};
+const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'tif', 'tiff'};
 const _texts = {'txt', 'log', 'md', 'json', 'xml', 'html', 'htm'};
 
 /// يحدد نوع الملف من الامتداد، ويتأكد من محتواه إذا الامتداد مفقود أو غلط.

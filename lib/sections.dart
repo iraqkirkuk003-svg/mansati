@@ -56,11 +56,11 @@ const sectionGroups = <SectionGroup>[
     ),
     Section(
       title: 'الصور',
-      subtitle: 'مسح كتابة أو كائن، ومسح ضوئي للورق',
+      subtitle: 'تحويل، حجم، ضغط، ألوان، خلفية، دمج، علامة مائية، وتعديل',
       icon: Icons.auto_fix_normal_rounded,
       color: Color(0xFFE11D48),
       phase: 6,
-      tabs: ['تعديل الصور', 'الماسح'],
+      tabs: ['أدوات الصور', 'تعديل الصور', 'الماسح'],
     ),
     Section(
       title: 'المستمسكات',
