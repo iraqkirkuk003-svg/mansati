@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import '../common/ui.dart';
 
 import '../../core/convert/fonts.dart';
-import '../../core/convert/pdf_builder.dart';
 import '../../core/convert/pdf_tools.dart';
+import '../../core/draw/pdf_text.dart' show PdfFontBytes;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/fill/mail_merge.dart';
-import '../../core/ooxml/docx_parser.dart';
+import '../../core/output_style.dart';
 import '../../core/tables/table_source.dart';
+import '../../core/word/word_pdf.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
@@ -90,14 +91,14 @@ class _FillScreenState extends State<FillScreen> {
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');
       try {
-      final fonts = _pdf ? await loadPdfFontBytes() : null;
+      final fonts = _pdf ? await loadDrawFonts() : null;
       // التعبئة (والتحويل لـPDF) بخيط منفصل، كل مرة دفعة: الشاشة والعداد يبقون يتحركون، والإلغاء يشتغل
       const chunk = 20;
       for (var start = 0; start < rows.length; start += chunk) {
         task.check();
         final end = start + chunk < rows.length ? start + chunk : rows.length;
         task.update(start, rows.length, 'ملف ${start + 1} من ${rows.length}');
-        final done = await compute(fillChunk, (tpl, [for (var i = start; i < end; i++) rows[i].values], fonts?.$1, fonts?.$2));
+        final done = await compute(fillChunk, (tpl, [for (var i = start; i < end; i++) rows[i].values], fonts, OutputStyle.arabicDigits));
         for (var k = 0; k < done.length; k++) {
           final i = start + k;
           final rec = rows[i];
@@ -234,10 +235,10 @@ class _FillScreenState extends State<FillScreen> {
 }
 
 /// دفعة سجلات: كل سجل وورد معبّى (و PDF منه إذا انطلبت الخطوط). تشتغل بخيط منفصل.
-Future<List<(Uint8List, Uint8List?)>> fillChunk((Uint8List, List<Map<String, String>>, ByteData?, ByteData?) a) async {
-  final fonts = a.$3 == null ? null : PdfFonts(a.$3!, a.$4!);
+Future<List<(Uint8List, Uint8List?)>> fillChunk((Uint8List, List<Map<String, String>>, PdfFontBytes?, bool) a) async {
+  final fonts = a.$3;
   return [
     for (final v in a.$2)
-      if (fillDocx(a.$1, v) case final filled) (filled, fonts == null ? null : await docxToPdf(parseDocx(filled), fonts)),
+      if (fillDocx(a.$1, v) case final filled) (filled, fonts == null ? null : (await wordToPdf((bytes: filled, fonts: fonts, arabicDigits: a.$4))).pdf),
   ];
 }

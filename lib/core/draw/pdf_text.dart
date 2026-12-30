@@ -20,6 +20,18 @@ class PdfTextKit {
   final PdfDocument doc;
   final PdfTtfFont _r, _b, _fr, _fb;
 
+  /// خطوط المستندات نسخية؛ وخط الجداول للبقية.
+  static bool isNaskh(String? font) => RegExp('times|traditional|simplified|naskh|amiri|sakkal|andalus|cambria|georgia|garamond|arabic typesetting|aldhabi|urdu', caseSensitive: false).hasMatch(font ?? '');
+
+  /// نسبة عرض اللاتيني إلى خط الملف الأصلي (قيست على خطوط بنفس مقاساته)، حتى تنتهي الأسطر حيث تنتهي في وورد.
+  static double latinScale(String? font) {
+    final f = (font ?? '').toLowerCase();
+    if (isNaskh(f)) return f.contains('cambria') ? 0.91 : 0.86;
+    if (f.contains('calibri') || f.isEmpty) return 0.91;
+    if (f.contains('arial') || f.contains('helvetica')) return 0.98;
+    return 1;
+  }
+
   /// ارتفاع الحرف فوق خط السطر وتحته (نسبة من حجم الخط) كما يُرسم فعلاً.
   static const ascent = 0.92, descent = 0.30;
 
@@ -40,8 +52,8 @@ class PdfTextKit {
     return [for (final p in ps) String.fromCharCodes(p.bidiText)].join().replaceAll(RegExp('[\u200E\u200F\u202A-\u202E\u2066-\u2069\n\r]'), '');
   }
 
-  List<(PdfTtfFont, String)> _runs(String v, bool bold) {
-    final main = bold ? _b : _r, alt = bold ? _fb : _fr;
+  List<(PdfTtfFont, String)> _runs(String v, bool bold, [bool naskh = false]) {
+    final (main, alt) = naskh ? (bold ? _fb : _fr, bold ? _b : _r) : (bold ? _b : _r, bold ? _fb : _fr);
     final out = <(PdfTtfFont, String)>[];
     final sb = StringBuffer();
     var cur = main;
@@ -60,12 +72,12 @@ class PdfTextKit {
   }
 
   /// عرض نص مرتّب ([visual]) بالنقاط.
-  double width(String v, double size, {bool bold = false}) {
+  double width(String v, double size, {bool bold = false, bool naskh = false, double scale = 1}) {
     var w = 0.0;
-    for (final (f, s) in _runs(v, bold)) {
+    for (final (f, s) in _runs(v, bold, naskh)) {
       w += f.stringMetrics(s).advanceWidth * size;
     }
-    return w;
+    return w * (_ar.hasMatch(v) ? 1 : scale);
   }
 
   /// أسطر النص المنطقية بعد الالتفاف عند [maxWidth] (الكلمة الأطول من السطر تُقسم).
@@ -104,8 +116,9 @@ class PdfTextKit {
 
   /// يرسم سطراً مرتّباً: [x] يساره و[y] خط السطر (المحور العمودي لأعلى كما في PDF).
   void draw(PdfGraphics g, String v, double x, double y, double size,
-      {bool bold = false, bool italic = false, bool underline = false, bool doubleUnderline = false, bool strike = false, PdfColor color = PdfColors.black}) {
+      {bool bold = false, bool italic = false, bool underline = false, bool doubleUnderline = false, bool strike = false, PdfColor color = PdfColors.black, bool naskh = false, double scale = 1}) {
     if (v.isEmpty) return;
+    final k = _ar.hasMatch(v) ? 1.0 : scale;
     g.setFillColor(color);
     var at = x;
     if (italic) {
@@ -114,9 +127,9 @@ class PdfTextKit {
       g.setTransform(Matrix4(1, 0, 0, 0, 0.21, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1));
       at = 0;
     }
-    for (final (f, s) in _runs(v, bold)) {
-      g.drawString(f, size, s, at, italic ? 0 : y);
-      at += f.stringMetrics(s).advanceWidth * size;
+    for (final (f, s) in _runs(v, bold, naskh)) {
+      g.drawString(f, size, s, at, italic ? 0 : y, scale: k);
+      at += f.stringMetrics(s).advanceWidth * size * k;
     }
     if (italic) g.restoreContext();
     final w = italic ? at : at - x;

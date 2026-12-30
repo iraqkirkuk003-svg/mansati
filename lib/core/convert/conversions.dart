@@ -231,8 +231,7 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
     }
     if (all(FileKind.word)) {
       out.add(Conversion('docx_pdf', 'وورد ← PDF', (files) => _each(files, (f) async {
-            final d = await compute(parseDocx, await _read(f));
-            return [('${_base(f.name)}.pdf', await docxToPdf(d, await loadPdfFonts()))];
+            return [('${_base(f.name)}.pdf', await wordToPdfBytes(await _read(f)))];
           })));
       out.add(Conversion('docx_txt', 'وورد ← نص', (files) => _each(files, (f) async {
             final d = await compute(parseDocx, await _read(f));

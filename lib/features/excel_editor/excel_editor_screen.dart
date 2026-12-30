@@ -346,6 +346,13 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
     }
   }
 
+  void _setSel((int, int, int, int) s) {
+    ar = s.$1;
+    ac = s.$2;
+    br = s.$3;
+    bc = s.$4;
+  }
+
   /// عملية على الملف كله (الأوراق، الرسوم، التعليقات، إعداد الصفحة). [f] ترجع رقم الورقة التي تُفتح بعدها.
   bool _book(int Function() f) {
     _commit();
@@ -364,7 +371,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         if (!keep) {
           ar = br = ac = bc = 0;
         } else {
-          (ar, ac, br, bc) = sel;
+          _setSel(sel);
         }
         _after();
       });
@@ -372,7 +379,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
     } catch (e) {
       setState(() {
         _load(before.book!, before.sheet);
-        (ar, ac, br, bc) = before.sel;
+        _setSel(before.sel);
         _syncFormula();
       });
       _snack(friendlyError(e));
@@ -1235,7 +1242,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
       setState(() {
         _push(before);
         _load(b, sheetIndex);
-        (ar, ac, br, bc) = sel;
+        _setSel(sel);
         _object = _objects.lastOrNull;
       });
       final o = _object;

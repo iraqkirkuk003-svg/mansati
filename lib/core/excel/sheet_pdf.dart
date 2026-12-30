@@ -23,8 +23,8 @@ import 'xlsx_styles.dart';
 
 const _papers = {1: (612.0, 792.0), 3: (792.0, 1224.0), 5: (612.0, 1008.0), 8: (841.89, 1190.55), 9: (595.28, 841.89), 11: (419.53, 595.28), 13: (515.91, 728.5)};
 
-class _PdfPad implements DrawPad {
-  _PdfPad(this.g, this.t, this.h);
+class PdfPad implements DrawPad {
+  PdfPad(this.g, this.t, this.h);
   final PdfGraphics g;
   final PdfTextKit t;
 
@@ -345,7 +345,7 @@ class _SheetPlan {
     final (r1, r2, c1, c2) = pg;
     final page = PdfPage(doc, pageFormat: PdfPageFormat(pageW, pageH));
     final g = page.getGraphics();
-    final pad = _PdfPad(g, t, pageH);
+    final pad = PdfPad(g, t, pageH);
     final rows = [...titleRows.where((r) => r < r1), for (var r = r1; r <= r2; r++) r];
     final w = colW.sublist(c1, c2 + 1).fold(0.0, (a, b) => a + b) * scale, h = rows.fold(0.0, (a, r) => a + rowH[r]) * scale;
     final x0 = setup.centerH ? left + (pageW - left - right - w) / 2 : (rtl ? pageW - right - w : left);
@@ -560,7 +560,7 @@ class _SheetPlan {
     if (clip) g.restoreContext();
   }
 
-  void _object(PdfDocument doc, PdfGraphics g, _PdfPad pad, SheetObject o, (int, int, int, int) pg, List<int> rows, Map<int, double> colX, Map<int, double> rowY, (double, double, double, double) area) {
+  void _object(PdfDocument doc, PdfGraphics g, PdfPad pad, SheetObject o, (int, int, int, int) pg, List<int> rows, Map<int, double> colX, Map<int, double> rowY, (double, double, double, double) area) {
     // المكان بالنقاط من بداية الورقة
     double sum(List<double> l, int n) {
       var v = 0.0;

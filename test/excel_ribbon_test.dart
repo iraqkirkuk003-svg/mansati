@@ -17,6 +17,7 @@ import 'package:nexa/core/excel/xlsx_more.dart';
 import 'package:nexa/core/excel/xlsx_pkg.dart';
 import 'package:nexa/core/excel/xlsx_styles.dart';
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
+import 'package:nexa/features/excel_editor/excel_grid.dart';
 import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 

@@ -1,15 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/convert/fonts.dart';
-import '../../core/convert/pdf_builder.dart' show docxToPdf;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
-import '../../core/ooxml/docx_parser.dart' show parseDocx;
 import '../../core/word/word_compose.dart';
 import '../../core/word/word_tools.dart' show docxMerge;
 import '../common/output.dart';
@@ -79,8 +76,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
     if (_blocks.isEmpty) return _snack('أضف قطعة واحدة على الأقل');
     final pdf = await runTask<String>(context, 'جارٍ تجهيز المعاينة…', (task) async {
       final b = await _build();
-      final d = await compute(parseDocx, b);
-      final p = await docxToPdf(d, await loadPdfFonts());
+      final p = await wordToPdfBytes(b);
       final f = File('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}nexa_preview_${DateTime.now().millisecondsSinceEpoch}.pdf');
       await f.writeAsBytes(p);
       return f.path;
@@ -90,7 +86,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
         context,
         MaterialPageRoute(
             builder: (_) => Scaffold(
-                  appBar: AppBar(title: const Text('معاينة تقريبية')),
+                  appBar: AppBar(title: const Text('معاينة')),
                   body: PdfFileView(path: pdf, name: 'معاينة.pdf'),
                 )));
   }

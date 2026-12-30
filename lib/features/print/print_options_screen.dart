@@ -15,7 +15,6 @@ import '../../core/csv_parser.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
-import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/pptx_parser.dart';
 import '../../core/ooxml/spreadsheet.dart';
 import '../../core/ooxml/xlsx_parser.dart' show XlsxSheet, XlsxWorkbook;
@@ -116,7 +115,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
       case FileKind.image:
         return imagesToPdf([b], fit: ImageFit.original);
       case FileKind.word:
-        return docxToPdf(await compute(parseDocx, b), fonts);
+        return wordToPdfBytes(b);
       case FileKind.excel || FileKind.csv:
         final XlsxWorkbook wb;
         if (_wb != null) {

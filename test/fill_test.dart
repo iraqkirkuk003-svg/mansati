@@ -70,12 +70,12 @@ void main() {
   });
 
   test('التعبئة بخيط منفصل بدفعات (وورد + PDF): نفس القيم بكل ملف وبالترتيب', () async {
-    final reg = ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-Regular.ttf').readAsBytesSync());
-    final bold = ByteData.sublistView(File('assets/fonts/NotoNaskhArabic-Bold.ttf').readAsBytesSync());
+    ByteData font(String n) => ByteData.sublistView(File('assets/fonts/$n.ttf').readAsBytesSync());
+    final fonts = (regular: font('NexaSheet-Regular'), bold: font('NexaSheet-Bold'), fallback: font('NotoNaskhArabic-Regular'), fallbackBold: font('NotoNaskhArabic-Bold'));
     final values = [
       for (var i = 0; i < 25; i++) {'الاسم': 'شخص تجريبي $i', 'الرقم الاحصائي': '${7000 + i}', 'الرتبة': 'عريف'},
     ];
-    final done = await compute(fillChunk, (tpl, values, reg, bold));
+    final done = await compute(fillChunk, (tpl, values, fonts, false));
     expect(done.length, 25);
     for (var i = 0; i < 25; i++) {
       final text = parseDocx(done[i].$1).plainText;
@@ -84,7 +84,7 @@ void main() {
       expect(done[i].$2, isNotNull);
       expect(String.fromCharCodes(done[i].$2!.take(5)), '%PDF-');
     }
-    final wordOnly = await compute(fillChunk, (tpl, values.take(3).toList(), null, null));
+    final wordOnly = await compute(fillChunk, (tpl, values.take(3).toList(), null, false));
     expect(wordOnly.every((e) => e.$2 == null), isTrue);
   });
 }

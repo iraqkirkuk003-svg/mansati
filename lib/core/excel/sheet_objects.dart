@@ -104,12 +104,33 @@ void placeSheetObject(SheetObject o, int r, int c, double dx, double dy, double 
 
 /// يقرأ الرسم البياني. القيم من خلايا الملف الحالية (فيتحدث الرسم مع التعديل)، وإلا من نسختها المحفوظة داخل الرسم.
 ChartModel? readChart(XSheet s, String path) {
+  final st = XStyles(s.pkg);
   final root = s.pkg.xml(path)?.rootElement;
+  List<XCell?>? cells(String? f) {
+    if (f == null || f.isEmpty) return null;
+    final bang = f.lastIndexOf('!');
+    var sheet = s;
+    if (bang > 0) {
+      var name = f.substring(0, bang);
+      if (name.startsWith("'") && name.endsWith("'")) name = name.substring(1, name.length - 1).replaceAll("''", "'");
+      final i = s.pkg.sheets.indexWhere((x) => x.name.toLowerCase() == name.toLowerCase());
+      if (i < 0) return null;
+      if (i != s.index) sheet = s.pkg.sheet(i);
+    }
+    final r = parseRange(f.substring(bang + 1).replaceAll(r'$', ''));
+    if (r == null || (r.$3 - r.$1 + 1) * (r.$4 - r.$2 + 1) > 20000) return null;
+    return [for (var y = r.$1; y <= r.$3; y++) for (var x = r.$2; x <= r.$4; x++) sheet.cell(y, x)];
+  }
+
+  return root == null ? null : chartOf(root, theme: st.theme, cells: cells, shown: (x) => formatValue(x.text, st.look(x.style ?? 0).numFmt));
+}
+
+/// رسم بياني من XML (إكسل أو وورد أو بوربوينت). بلا [cells] تُستعمل القيم المحفوظة داخله.
+ChartModel? chartOf(XmlElement root, {required List<String> theme, List<XCell?>? Function(String? f)? cells, String Function(XCell x)? shown}) {
   final chart = _kid(root, 'chart'), area = _kid(chart, 'plotArea');
   if (area == null) return null;
   final plot = area.childElements.where((e) => e.localName.endsWith('Chart')).firstOrNull;
   if (plot == null) return null;
-  final st = XStyles(s.pkg);
   String? val(XmlElement? e, String n) => _kid(e, n)?.getAttribute('val');
   final grouping = val(plot, 'grouping') ?? '';
   final stacked = grouping.contains('tacked'), bar = val(plot, 'barDir') == 'bar';
@@ -130,25 +151,9 @@ ChartModel? readChart(XSheet s, String path) {
     if (c?.localName == 'schemeClr') {
       const names = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
       final i = names.indexOf(c!.getAttribute('val') ?? '');
-      return i < 0 ? null : st.theme[i];
+      return i < 0 ? null : theme[i];
     }
     return null;
-  }
-
-  List<XCell?>? cells(String? f) {
-    if (f == null || f.isEmpty) return null;
-    final bang = f.lastIndexOf('!');
-    var sheet = s;
-    if (bang > 0) {
-      var name = f.substring(0, bang);
-      if (name.startsWith("'") && name.endsWith("'")) name = name.substring(1, name.length - 1).replaceAll("''", "'");
-      final i = s.pkg.sheets.indexWhere((x) => x.name.toLowerCase() == name.toLowerCase());
-      if (i < 0) return null;
-      if (i != s.index) sheet = s.pkg.sheet(i);
-    }
-    final r = parseRange(f.substring(bang + 1).replaceAll(r'$', ''));
-    if (r == null || (r.$3 - r.$1 + 1) * (r.$4 - r.$2 + 1) > 20000) return null;
-    return [for (var y = r.$1; y <= r.$3; y++) for (var x = r.$2; x <= r.$4; x++) sheet.cell(y, x)];
   }
 
   List<String> cached(XmlElement? e) {
@@ -163,12 +168,12 @@ ChartModel? readChart(XSheet s, String path) {
   }
 
   List<String> texts(XmlElement? e) {
-    final c = cells(_deep(e, 'f')?.innerText);
-    return c == null ? cached(e) : [for (final x in c) x == null ? '' : formatValue(x.text, st.look(x.style ?? 0).numFmt)];
+    final c = cells?.call(_deep(e, 'f')?.innerText);
+    return c == null ? cached(e) : [for (final x in c) x == null ? '' : shown?.call(x) ?? x.text];
   }
 
   List<double?> nums(XmlElement? e) {
-    final c = cells(_deep(e, 'f')?.innerText);
+    final c = cells?.call(_deep(e, 'f')?.innerText);
     return c == null ? [for (final v in cached(e)) double.tryParse(v)] : [for (final x in c) x?.number?.toDouble()];
   }
 

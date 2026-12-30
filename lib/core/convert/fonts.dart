@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../draw/pdf_text.dart' show PdfFontBytes;
 import '../excel/sheet_pdf.dart';
 import '../output_style.dart';
+import '../word/word_pdf.dart';
 import 'pdf_builder.dart';
 
 PdfFonts? _cache;
@@ -16,12 +17,6 @@ Future<PdfFonts> loadPdfFonts() async {
     await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
   );
 }
-
-/// بايتات خطوط PDF (للشغل بخيط منفصل، هناك تنبني [PdfFonts] منها).
-Future<(ByteData, ByteData)> loadPdfFontBytes() async => (
-      await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'),
-      await rootBundle.load('assets/fonts/NotoNaskhArabic-Bold.ttf'),
-    );
 
 PdfFontBytes? _sheetFonts;
 
@@ -36,6 +31,11 @@ Future<PdfFontBytes> loadDrawFonts() async => _sheetFonts ??= (
 /// إكسل (xlsx أو xls) إلى PDF بشكله، بخيط منفصل.
 Future<Uint8List> excelToPdf(Uint8List bytes, {List<int>? sheets, String? range}) async =>
     compute(sheetsToPdf, (bytes: bytes, fonts: await loadDrawFonts(), sheets: sheets, range: range, arabicDigits: OutputStyle.arabicDigits));
+
+/// وورد إلى PDF بصفحاته كما هي، بخيط منفصل. [wordLayout] ترجع أيضاً عدد الصفحات ومكان كل فقرة.
+Future<Uint8List> wordToPdfBytes(Uint8List bytes) async => (await wordLayout(bytes)).pdf;
+
+Future<WordPdfResult> wordLayout(Uint8List bytes) async => compute(wordToPdf, (bytes: bytes, fonts: await loadDrawFonts(), arabicDigits: OutputStyle.arabicDigits));
 
 pw.Font? _tajawal;
 

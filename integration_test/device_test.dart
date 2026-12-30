@@ -302,12 +302,12 @@ void main() {
     expect(find.text('منتسب تجريبي رقم 0'), findsWidgets);
     step('bg names ok');
     // التعبئة: ٤٥ سجل بدفعات (وورد + PDF) على الجهاز
-    final fonts = await loadPdfFontBytes();
+    final fonts = await loadDrawFonts();
     final tpl = buildDocx(paragraphs: ['الاسم: {{الاسم}}', 'الرقم: {{الرقم}}']);
     final vals = [for (var i = 0; i < 45; i++) {'الاسم': 'منتسب $i', 'الرقم': '${100 + i}'}];
     final filled = <(Uint8List, Uint8List?)>[];
     for (var s = 0; s < vals.length; s += 20) {
-      filled.addAll(await compute(fillChunk, (tpl, vals.sublist(s, s + 20 > vals.length ? vals.length : s + 20), fonts.$1, fonts.$2)));
+      filled.addAll(await compute(fillChunk, (tpl, vals.sublist(s, s + 20 > vals.length ? vals.length : s + 20), fonts, false)));
     }
     expect(filled.length, 45);
     for (var i = 0; i < 45; i++) {

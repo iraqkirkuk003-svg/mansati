@@ -522,9 +522,9 @@ extension _Dialogs on ExcelEditorScreenState {
         final r = area.$3 + 1;
         for (var c = area.$2; c <= area.$4; c++) {
           if (!(sheet.cell(r, c)?.isBlank ?? true)) throw const FormatException('الصف تحت الجدول غير فارغ، فلا مكان لصف الإجمالي');
-          final num = [for (var k = area.$1 + 1; k <= area.$3; k++) sheet.cell(k, c)?.number].whereType<num>().length * 2 > area.$3 - area.$1;
+          final numeric = [for (var k = area.$1 + 1; k <= area.$3; k++) sheet.cell(k, c)?.number].whereType<num>().length * 2 > area.$3 - area.$1;
           final s = st.restyle(sheet.cell(area.$3, c)?.style ?? 0, bold: true, fill: l.$2, sides: {'top': ('medium', l.$1), 'bottom': ('medium', l.$1)});
-          sheet.set(r, c, num ? XCell(XKind.num, '', formula: 'SUBTOTAL(9,${rangeRef(area.$1 + 1, c, area.$3, c)})', style: s) : (c == area.$2 ? XCell.ofText('الإجمالي', style: s) : XCell(XKind.empty, '', style: s)));
+          sheet.set(r, c, numeric ? XCell(XKind.num, '', formula: 'SUBTOTAL(9,${rangeRef(area.$1 + 1, c, area.$3, c)})', style: s) : (c == area.$2 ? XCell.ofText('الإجمالي', style: s) : XCell(XKind.empty, '', style: s)));
         }
       }
       if (filterOn) {
