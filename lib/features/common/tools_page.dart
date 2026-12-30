@@ -6,6 +6,7 @@ import '../../sections.dart' show sectionGroups;
 import 'fill_layout.dart';
 import 'recent_files.dart';
 import 'ui.dart' show wideLayoutWidth;
+import 'search_box.dart';
 
 /// أداة داخل صفحة قسم (صور، فيديو، صوت، PDF، وورد، إكسل، وما يُضاف لاحقاً).
 class ToolItem {
@@ -85,18 +86,7 @@ class _ToolsPageState extends State<ToolsPage> {
     return out;
   }
 
-  Widget _search() => TextField(
-        key: const Key('tools_search'),
-        controller: _q,
-        onChanged: (_) => setState(() {}),
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          isDense: true,
-          prefixIcon: const Icon(Icons.search_rounded),
-          hintText: 'ابحث عن أداة',
-          suffixIcon: _q.text.isEmpty ? null : IconButton(tooltip: 'مسح البحث', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_q.clear)),
-        ),
-      );
+  Widget _search() => SearchBox(fieldKey: const Key('tools_search'), controller: _q, onChanged: (_) => setState(() {}), hint: 'ابحث عن أداة');
 
   Widget _chip(int? i, String label, int count) => ChoiceChip(
         key: Key('toolset_${i ?? 'all'}'),

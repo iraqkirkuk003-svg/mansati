@@ -34,6 +34,7 @@ import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
+import '../common/search_box.dart';
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
 class ArchiveScreen extends StatefulWidget {
@@ -967,31 +968,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           child: DefaultTextStyle.merge(style: TextStyle(color: sf.onPage), child: child),
         );
 
-  /// خانة البحث صفاً بيضوياً مثل باقي الصفوف.
-  Widget _searchBox(String hint) {
-    final sf = Surfaces.of(context);
-    return SurfaceRow(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      child: TextField(
-        key: const Key('archive_search'),
-        style: TextStyle(color: sf.onRow),
-        cursorColor: sf.gold ? goldLine : null,
-        decoration: InputDecoration(
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 13),
-          prefixIcon: Icon(Icons.search_rounded, color: sf.gold ? sf.onRow : sf.rowIcon),
-          hintText: hint,
-          hintMaxLines: 1,
-          hintStyle: TextStyle(color: sf.onRowSoft, overflow: TextOverflow.ellipsis),
-          isDense: true,
-        ),
-        onChanged: (v) => setState(() => _query = arabicKey(v)),
-      ),
-    );
-  }
+  Widget _searchBox(String hint) => SearchBox(fieldKey: const Key('archive_search'), hint: hint, onChanged: (v) => setState(() => _query = arabicKey(v)));
 
   /// الهاتف والشاشات الضيقة: قائمة وحدة (الأقسام تنفتح وتنطوي).
   Widget _narrowBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {

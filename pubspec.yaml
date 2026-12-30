@@ -38,6 +38,8 @@ dependencies:
   google_mlkit_document_scanner: ^0.7.2
   open_filex: ^4.7.0
   background_downloader: ^9.8.0
+  # تشغيل نموذج عزل الخلفية على الجهاز (أندرويد وويندوز)
+  flutter_onnxruntime: ^1.8.1
 
 dev_dependencies:
   flutter_test:
@@ -60,6 +62,7 @@ flutter:
     - assets/tessdata/ara.traineddata
     - assets/digits/
     - assets/templates/
+    - assets/models/u2netp.onnx
   fonts:
     # خط الواجهة (اختيار عباس 24 ديسمبر 2026) — رخصة SIL OFL
     - family: IBMPlexArabic

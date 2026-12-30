@@ -24,6 +24,7 @@ import '../print/print_options_screen.dart' show printFile;
 import '../excel_editor/excel_editor_screen.dart' show openExcelEditor;
 import '../converter/converter_screen.dart';
 import 'excel_new_screen.dart';
+import '../common/search_box.dart';
 
 /// قسم إكسل: إنشاء وتحويل، تعديل وتنسيق، تنظيف البيانات، الملفات والأوراق، والتحليل والمقارنة.
 
@@ -673,12 +674,7 @@ class _SearchScreenState extends State<_SearchScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: TextField(
-            key: const Key('xsearch'),
-            autofocus: true,
-            onChanged: (v) => setState(() => _q = v),
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'اسم أو رقم أو أي نص'),
-          ),
+          child: SearchBox(fieldKey: const Key('xsearch'), autofocus: true, onChanged: (v) => setState(() => _q = v), hint: 'اسم أو رقم أو أي نص'),
         ),
         if (q.isNotEmpty) Text(hits.isEmpty ? 'لا توجد نتائج' : '${showNumber('${hits.length}')} صف', key: const Key('xsearch_count')),
         Expanded(

@@ -11,6 +11,7 @@ import 'archive_ctx.dart';
 import 'folder_rename_ui.dart';
 import 'folder_refs_ui.dart';
 import 'templates_ui.dart';
+import '../common/search_box.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -277,7 +278,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           subtitle: 'الجهات التي تصلك منها الكتب، واختصاراتها. لا تُضاف وحدتك هنا (مكانها في الأعلى).',
           trailing: FilledButton.tonalIcon(key: const Key('archive_add_unit'), icon: const Icon(Icons.add_rounded), label: const Text('إضافة'), onPressed: _editUnit),
           children: [
-            TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رمز'), onChanged: (v) => setState(() => _q = arabicKey(v))),
+            SearchBox(hint: 'ابحث باسم أو رمز', onChanged: (v) => setState(() => _q = arabicKey(v))),
             if (units.isEmpty)
               Text(s.units.isEmpty ? 'لا توجد وحدات بعد.' : 'لا توجد نتائج لهذا البحث.', style: Theme.of(context).textTheme.bodySmall),
             for (final u in units)

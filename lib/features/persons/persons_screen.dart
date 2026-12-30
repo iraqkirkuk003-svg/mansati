@@ -11,6 +11,7 @@ import '../common/recent_files.dart';
 import '../reader/reader_screen.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
+import '../common/search_box.dart';
 
 /// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
 class Person {
@@ -169,8 +170,8 @@ class _PersonsScreenState extends State<PersonsScreen> {
       ) : Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'بالاسم أو الرقم الإحصائي'),
+          child: SearchBox(
+            hint: 'ابحث بالاسم أو الرقم الإحصائي',
             onChanged: (v) => setState(() => _q = v),
           ),
         ),

@@ -24,6 +24,7 @@ import '../common/ribbon.dart';
 import '../print/print_options_screen.dart' show printBytes;
 import '../word_editor/rich_para_controller.dart' show docFontFallback, hexColor;
 import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
+import '../common/search_box.dart';
 
 /// فتح محرر إكسل لملف، أو جدول فارغ.
 Future<void> openExcelEditor(BuildContext context, {StoredFile? file}) async {
@@ -927,7 +928,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
 
   Widget _searchBar() => EditorSearchBar(
         find: [
-          Expanded(child: TextField(key: const Key('xfind_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث في الورقة…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
+          Expanded(child: SearchBox(compact: true, fieldKey: const Key('xfind_field'), controller: _find, hint: 'ابحث في الورقة', onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
           const SizedBox(width: 6),
           Text(_hits.isEmpty ? '' : '${_hit + 1}/${_hits.length}', key: const Key('xfind_count')),
           IconButton(tooltip: 'السابق', onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_text.dart' show showNumber;
+import '../common/search_box.dart';
 import '../../core/convert/pdf_tools.dart' show pdfToText;
 import '../../core/errors.dart';
 import '../../core/pdf/pdf_pages.dart';
@@ -61,14 +62,7 @@ class _PdfSearchScreenState extends State<PdfSearchScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-          child: TextField(
-            key: const Key('pdf_search_field'),
-            controller: _q,
-            autofocus: true,
-            textInputAction: TextInputAction.search,
-            onChanged: _search,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'اكتب كلمة أو جملة أو رقماً'),
-          ),
+          child: SearchBox(fieldKey: const Key('pdf_search_field'), controller: _q, autofocus: true, onChanged: _search, hint: 'اكتب كلمة أو جملة أو رقماً'),
         ),
         if (pages != null && _q.text.trim().isNotEmpty && !noText)
           Padding(

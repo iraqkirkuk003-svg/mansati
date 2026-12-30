@@ -5,6 +5,7 @@ import 'package:xml/xml.dart';
 import '../ooxml/spreadsheet.dart' show isLegacyXls, parseSpreadsheet;
 import 'excel_build.dart';
 import 'formula_refs.dart';
+import 'workbook_calc.dart';
 import 'xlsx_pkg.dart';
 import 'xlsx_styles.dart';
 
@@ -876,144 +877,12 @@ int _stackInto(XlsxPkg target, List<(XlsxPkg, int, String)> sources, String name
 
 // ---------------- القيم المحسوبة ----------------
 
-/// يعيد حساب القيمة المحفوظة لكل معادلة بسيطة في الورقة (+ - * / وأقواس، وSUM/AVERAGE/COUNT/MIN/MAX على نطاقات
-/// من نفس الورقة)، حتى يرى أي برنامج لا يعيد الحساب (والبرنامج نفسه) القيم الصحيحة بعد الحذف والفرز.
-/// المعادلات الأخرى تبقى قيمتها كما هي ويعيد إكسل حسابها عند الفتح. يرجع عدد ما تغيّر.
+/// يعيد حساب القيمة المحفوظة لكل معادلة في الورقة (المحرك في formula_engine.dart، ومن أوراق الملف الأخرى أيضاً)،
+/// حتى يرى أي برنامج لا يعيد الحساب (والبرنامج نفسه) القيم الصحيحة بعد التعديل. ما لا يُعرف حسابه تبقى قيمته كما هي
+/// ويعيد إكسل حسابه عند الفتح. يرجع عدد ما تغيّر.
 int refreshCachedValues(XSheet s) {
-  final cells = <(int, int, XCell)>[
-    for (final r in s.rows.entries)
-      for (final c in r.value.cells.entries)
-        if (c.value.formula != null) (r.key, c.key, c.value),
-  ];
-  if (cells.isEmpty) return 0;
-  var changed = 0;
-  // مرات قليلة حتى تستقر المعادلات المعتمدة على معادلات
-  for (var pass = 0; pass < 4; pass++) {
-    var any = false;
-    for (final (_, _, x) in cells) {
-      final v = _SimpleEval(s, x.formula!).run();
-      if (v == null || v.isNaN || v.isInfinite) continue;
-      final t = numText(v);
-      if (x.kind != XKind.num || x.text != t) {
-        x
-          ..kind = XKind.num
-          ..text = t;
-        changed++;
-        any = true;
-      }
-    }
-    if (!any) break;
-  }
-  return changed;
-}
-
-class _SimpleEval {
-  _SimpleEval(this.s, String f) : src = f.replaceAll(' ', '');
-  final XSheet s;
-  final String src;
-  int i = 0;
-
-  num? run() {
-    try {
-      final v = _expr();
-      return i == src.length ? v : null;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  Never _fail() => throw const FormatException('');
-
-  num _expr() {
-    var v = _term();
-    while (i < src.length && (src[i] == '+' || src[i] == '-')) {
-      final op = src[i++];
-      final b = _term();
-      v = op == '+' ? v + b : v - b;
-    }
-    return v;
-  }
-
-  num _term() {
-    var v = _factor();
-    while (i < src.length && (src[i] == '*' || src[i] == '/')) {
-      final op = src[i++];
-      final b = _factor();
-      if (op == '/' && b == 0) _fail();
-      v = op == '*' ? v * b : v / b;
-    }
-    return v;
-  }
-
-  static final _num = RegExp(r'\d+(\.\d+)?');
-  static final _fn = RegExp(r'(SUM|AVERAGE|COUNT|MIN|MAX)\(');
-  static final _ref = RegExp(r'\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?');
-
-  num _factor() {
-    if (i >= src.length) _fail();
-    if (src[i] == '-') {
-      i++;
-      return -_factor();
-    }
-    if (src[i] == '(') {
-      i++;
-      final v = _expr();
-      if (i >= src.length || src[i] != ')') _fail();
-      i++;
-      return v;
-    }
-    final fm = _fn.matchAsPrefix(src, i);
-    if (fm != null) {
-      i = fm.end;
-      final vals = <num>[];
-      while (true) {
-        final rm = _ref.matchAsPrefix(src, i);
-        if (rm == null) _fail();
-        i = rm.end;
-        vals.addAll(_values(rm[0]!.replaceAll(r'$', '')));
-        if (i < src.length && src[i] == ',') {
-          i++;
-          continue;
-        }
-        break;
-      }
-      if (i >= src.length || src[i] != ')') _fail();
-      i++;
-      final f = AggFn.values.firstWhere((x) => x.fn == fm[1]);
-      // متوسط بلا أرقام خطأ في إكسل
-      if (vals.isEmpty && f == AggFn.average) _fail();
-      return _agg(f, vals);
-    }
-    final nm = _num.matchAsPrefix(src, i);
-    if (nm != null) {
-      i = nm.end;
-      return num.parse(nm[0]!);
-    }
-    final rm = _ref.matchAsPrefix(src, i);
-    if (rm != null && !rm[0]!.contains(':')) {
-      i = rm.end;
-      // مرجع يتبعه ! أو ( ليس مرجع خلية بسيط
-      if (i < src.length && (src[i] == '!' || src[i] == '(')) _fail();
-      final p = parseA1(rm[0]!.replaceAll(r'$', ''));
-      if (p == null) _fail();
-      final x = s.cell(p.$1, p.$2);
-      if (x == null || x.isBlank) return 0;
-      final n = x.number;
-      if (n == null) _fail();
-      return n;
-    }
-    _fail();
-  }
-
-  List<num> _values(String ref) {
-    final r = parseRange(ref.contains(':') ? ref : '$ref:$ref');
-    if (r == null) _fail();
-    return [
-      for (var y = r.$1; y <= r.$3; y++)
-        for (var x = r.$2; x <= r.$4; x++)
-          if (s.cell(y, x)?.number case final n?) n,
-    ];
-  }
+  if (!s.rows.values.any((r) => r.cells.values.any((c) => c.formula != null))) return 0;
+  return WorkbookCalc(s.pkg, live: {s.index: s}).recalc(s.index);
 }
 
 /// بعد تعديل قيم خلايا (المحرر، تعديل للمقارنة): يحدّث القيم المحفوظة للمعادلات البسيطة التي تعتمد عليها،
@@ -1039,6 +908,8 @@ Uint8List refreshWorkbookValues(Uint8List bytes) {
       final e = els[a1(k.$1, k.$2)];
       if (e == null) continue;
       e.removeAttribute('t');
+      final kind = switch (x.kind) { XKind.str => 'str', XKind.bool => 'b', XKind.err => 'e', _ => null };
+      if (kind != null) e.setAttribute('t', kind);
       final v = e.childElements.where((c) => c.localName == 'v').firstOrNull;
       if (v != null) {
         v.innerText = x.text;

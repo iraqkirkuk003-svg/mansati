@@ -32,6 +32,7 @@ import '../features/reader/reader_screen.dart';
 import '../sections.dart';
 import 'settings_screen.dart';
 import '../theme.dart';
+import '../surfaces.dart';
 
 /// الرئيسية: شريط جانبي بالمجموعات (الحاسبة والهاتف بالتقسيمات نفسها)، وكل مجموعة أقسام بورقة (تُسحب أو تُضغط).
 class HomeScreen extends StatefulWidget {
@@ -403,19 +404,26 @@ class _Hero extends StatelessWidget {
       ),
     ]);
     final search = Material(
-      color: Colors.white.withValues(alpha: dark ? 0.12 : 0.20),
-      borderRadius: BorderRadius.circular(14),
+      color: Colors.white.withValues(alpha: dark ? 0.16 : 0.26),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(26),
+        side: BorderSide(color: Surfaces.of(context).gold ? goldLine : Colors.white.withValues(alpha: 0.85), width: 1.6),
+      ),
       child: InkWell(
         key: const Key('hero_search'),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(26),
         onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SearchScreen())),
         child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          padding: EdgeInsetsDirectional.fromSTEB(8, 8, 14, 8),
           child: Row(children: [
-            Icon(Icons.search_rounded, color: Colors.white),
+            CircleAvatar(radius: 17, backgroundColor: Colors.white, child: Icon(Icons.search_rounded, size: 22, color: Color(0xFF17191D))),
             SizedBox(width: 10),
             Expanded(
-              child: Text('ابحث باسم أو رقم إحصائي في كل ملفاتك...', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('ابحث باسم أو رقم إحصائي في كل ملفاتك', maxLines: 1, style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
             ),
           ]),
         ),

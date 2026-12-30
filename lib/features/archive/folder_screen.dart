@@ -25,6 +25,7 @@ import 'forms_issue_banner.dart';
 import 'manual_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
+import '../common/search_box.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -536,9 +537,9 @@ class _FolderScreenState extends State<FolderScreen> {
               ChoiceChip(key: Key('archive_filter_${v.name}'), label: Text(l), selected: _filter == v, onSelected: (_) => setState(() => _filter = v)),
           ]),
           const SizedBox(height: 8),
-          TextField(
+          SearchBox(
             controller: _search, // يبقى مكتوب حتى لو انسحبت القائمة
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث بالرقم أو الموضوع أو الجهة', isDense: true),
+            hint: 'ابحث بالرقم أو الموضوع أو الجهة',
             onChanged: (v) => setState(() => _query = arabicKey(v)),
           ),
           const SizedBox(height: 8),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../common/ui.dart';
+import '../common/search_box.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/ai/ai_features.dart';
@@ -524,11 +525,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: TextField(
-                    key: const Key('checker_names_search'),
-                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم أو رقم', isDense: true),
-                    onChanged: (v) => set(() => q = v),
-                  ),
+                  child: SearchBox(fieldKey: const Key('checker_names_search'), hint: 'ابحث باسم أو رقم', onChanged: (v) => set(() => q = v)),
                 ),
                 Expanded(
                   child: ListView.builder(

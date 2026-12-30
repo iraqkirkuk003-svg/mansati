@@ -25,6 +25,7 @@ import '../common/ribbon.dart';
 import '../print/print_options_screen.dart' show printBytes;
 import 'drawing_screen.dart';
 import 'rich_para_controller.dart';
+import '../common/search_box.dart';
 
 /// أنواع الخطوط المعروضة (يُكتب الاسم في الملف كما هو).
 const editorFonts = ['Arial', 'Times New Roman', 'Calibri', 'Simplified Arabic', 'Traditional Arabic', 'Sakkal Majalla', 'Tahoma', 'Noto Naskh Arabic', 'Amiri', 'Courier New'];
@@ -962,7 +963,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
 
   Widget _searchBar() => EditorSearchBar(
         find: [
-          Expanded(child: TextField(key: const Key('find_field'), controller: _find, decoration: const InputDecoration(isDense: true, hintText: 'ابحث في المستند…', prefixIcon: Icon(Icons.search_rounded)), onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
+          Expanded(child: SearchBox(compact: true, fieldKey: const Key('find_field'), controller: _find, hint: 'ابحث في المستند', onChanged: (_) => setState(() {}), onSubmitted: (_) => runFind())),
           const SizedBox(width: 6),
           Text(_hits.isEmpty ? '' : '${_hit + 1}/${_hits.length}', key: const Key('find_count')),
           IconButton(key: const Key('find_prev'), tooltip: 'السابق', onPressed: _hits.isEmpty ? null : () => nextHit(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),

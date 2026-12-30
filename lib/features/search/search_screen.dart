@@ -15,6 +15,7 @@ import '../../core/ooxml/spreadsheet.dart';
 import '../../core/text_decode.dart';
 import '../reader/reader_screen.dart';
 import '../common/hint.dart';
+import '../common/search_box.dart';
 
 String _extract((FileKind, Uint8List) a) {
   final (k, b) = a;
@@ -125,20 +126,16 @@ class _SearchScreenState extends State<SearchScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: TextField(
+          child: SearchBox(
             controller: _c,
             autofocus: true,
-            textInputAction: TextInputAction.search,
+            hint: 'اسم، رقم إحصائي، رقم هيكل، أي كلمة',
             onSubmitted: (_) => _search(),
-            decoration: InputDecoration(
-              hintText: 'اسم، رقم إحصائي، رقم هيكل، أي كلمة...',
-              prefixIcon: const Icon(Icons.search_rounded),
-              helperText: _busy ? 'فُحص $_scanned ملف...' : null,
-              suffixIcon: IconButton(key: const Key('search_go'), tooltip: 'ابحث', icon: const Icon(Icons.arrow_forward_rounded), onPressed: _search),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-            ),
+            onGo: _search,
+            goKey: const Key('search_go'),
           ),
         ),
+        if (_busy) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('فُحص $_scanned ملف…', style: Theme.of(context).textTheme.bodySmall)),
         if (_busy) LinearProgressIndicator(value: null, semanticsLabel: 'فُحص $_scanned'),
         Expanded(
           child: hits == null

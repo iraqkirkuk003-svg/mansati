@@ -8,6 +8,7 @@ import '../../core/ooxml/package.dart' show startsRtl;
 import '../../core/ooxml/xlsx_parser.dart' show colName;
 import '../../core/normalize.dart' show normalizeText;
 import '../../core/tables/table_source.dart' show SourceKind;
+import '../common/search_box.dart';
 
 /// معاينة الملف المدقق قبل التطبيق: الجدول كامل (من ت 1 لآخر صف وكل الأعمدة)، والخلايا المختلفة مظللة.
 /// الضغط على خلية يعرض الملف والمرجع ويخليك تلغي أو تضيف تصحيحها هي بس؛
@@ -266,10 +267,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                   ),
               ]),
               const Divider(height: 20),
-              TextField(
-                decoration: const InputDecoration(isDense: true, prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث بالقيم...'),
-                onChanged: (v) => setS(() => search = v.trim()),
-              ),
+              SearchBox(compact: true, hint: 'ابحث في القيم', onChanged: (v) => setS(() => search = v.trim())),
               CheckboxListTile(
                 key: const Key('col_values_all'),
                 dense: true,
@@ -851,14 +849,9 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: TextField(
-            decoration: InputDecoration(
-              isDense: true,
-              prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'ابحث باسم أو رقم...',
-              suffixText: _query.isEmpty ? null : '${visible.length - header - 1} صف',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
+          child: SearchBox(
+            hint: 'ابحث باسم أو رقم',
+            count: _query.isEmpty ? null : '${visible.length - header - 1} صف',
             onChanged: (v) => setState(() => _query = v),
           ),
         ),

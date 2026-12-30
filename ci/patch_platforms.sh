@@ -139,6 +139,7 @@ PY
   # فـ GmsDocumentScanning.getClient يطلع NullPointerException (MLTaskExecutor فارغ) — بالـ debug يشتغل.
   # (تأكدنا بفك التتبع من جهاز عباس + تجربة release/debug على المحاكي، 24 ديسمبر 2026)
   cat >> android/app/proguard-rules.pro <<'PRO'
+-keep class ai.onnxruntime.** { *; }
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_** { *; }
 -keep class * implements com.google.firebase.components.ComponentRegistrar { *; }

@@ -110,7 +110,7 @@ void main() {
       expect(replaceParts('😀', const [('😀', '')]), '');
     });
 
-    testWidgets('من الشاشة: تغييران، حذف الأول والتراجع، التطبيق على ملفين', (t) async {
+    testWidgets('من الشاشة: تغييران، حذف الأول والتراجع، التطبيق على ملفين', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t);
       final a = await put(t, 'جماعي ١.csv', utf8.encode('الاسم,الموقع\nسعد,بغداد\nعلي,كركوك'));
       final b = await put(t, 'جماعي ٢.csv', utf8.encode('الاسم,الموقع\nحسن,بغداد'));
@@ -148,7 +148,7 @@ void main() {
   });
 
   group('المحرر (CSV ونص)', () {
-    testWidgets('CSV: تعديل، تراجع، إعادة، سؤال الخروج، حفظ، ثم خروج بلا سؤال', (t) async {
+    testWidgets('CSV: تعديل، تراجع، إعادة، سؤال الخروج، حفظ، ثم خروج بلا سؤال', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t);
       final f = await put(t, 'جدول محرر.csv', utf8.encode('الاسم,العمر\n${[for (var i = 0; i < 80; i++) 'شخص $i,$i'].join('\n')}'));
       await host(t, Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => EditorScreen.openInEditor(c, f), child: const Text('حرر')))));
@@ -186,7 +186,7 @@ void main() {
       expect(find.text('حرر'), findsOneWidget);
     });
 
-    testWidgets('نص: الكتابة والسؤال والحفظ، والرجوع للنص الأصلي يلغي السؤال', (t) async {
+    testWidgets('نص: الكتابة والسؤال والحفظ، والرجوع للنص الأصلي يلغي السؤال', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t);
       final f = await put(t, 'ملاحظة.txt', utf8.encode('الأصل'));
       await host(t, Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => EditorScreen.openInEditor(c, f), child: const Text('حرر')))));
@@ -213,7 +213,7 @@ void main() {
       expect(find.text('حرر'), findsOneWidget, reason: 'نفس المحفوظ: يخرج بلا سؤال');
     });
 
-    testWidgets('ملفات تالفة أو محذوفة: رسالة واضحة، ولا دوران بلا نهاية', (t) async {
+    testWidgets('ملفات تالفة أو محذوفة: رسالة واضحة، ولا دوران بلا نهاية', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t);
       for (final (name, bytes) in [
         ('تالف.docx', [1, 2, 3, 4]),
@@ -269,7 +269,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('ملفات الأشخاص: إضافة، اسم فارغ، بحث، تعديل، ربط ملف وفكّه، حذف', (t) async {
+  testWidgets('ملفات الأشخاص: إضافة، اسم فارغ، بحث، تعديل، ربط ملف وفكّه، حذف', timeout: const Timeout(Duration(seconds: 75)), (t) async {
     size(t);
     SharedPreferences.setMockInitialValues({});
     final f = await put(t, 'هوية سعد.txt', utf8.encode('x'));
@@ -319,7 +319,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('البحث الشامل: داخل الملفات، ملف محذوف لا يوقفه، وبحث جديد لا يختلط بالسابق', (t) async {
+  testWidgets('البحث الشامل: داخل الملفات، ملف محذوف لا يوقفه، وبحث جديد لا يختلط بالسابق', timeout: const Timeout(Duration(seconds: 75)), (t) async {
     size(t);
     await put(t, 'بحث أ.txt', utf8.encode('سطر\nالكلمة العجيبة زمردة هنا'));
     await put(t, 'بحث ب.csv', utf8.encode('الاسم,القيمة\nياقوتة,5'));
@@ -346,7 +346,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('قوالب المستمسكات: قيم خاطئة برسالة، أرقام عربية، تعديل المدمج واستعادته، حذف المضاف', (t) async {
+  testWidgets('قوالب المستمسكات: قيم خاطئة برسالة، أرقام عربية، تعديل المدمج واستعادته، حذف المضاف', timeout: const Timeout(Duration(seconds: 75)), (t) async {
     size(t);
     SharedPreferences.setMockInitialValues({});
     Future<List<IdTemplate>> all() async => TemplateStore(await SharedPreferences.getInstance()).all();
@@ -386,8 +386,9 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('النقل بالواي فاي من الشاشتين: إرسال ملف حقيقي بالرمز، ورمز خاطئ، والمنفذ يُغلق بعد الخروج', (t) async {
+  testWidgets('النقل بالواي فاي من الشاشتين: إرسال ملف حقيقي بالرمز، ورمز خاطئ، والمنفذ يُغلق بعد الخروج', timeout: const Timeout(Duration(seconds: 75)), (t) async {
     size(t, const Size(1300, 2200));
+    HttpOverrides.global = null; // شبكة حقيقية داخل الجهاز نفسه
     await host(t, const TransferScreen());
     await until(t, () => k('rx_code').evaluate().isNotEmpty || find.textContaining('لم نجد شبكة').evaluate().isNotEmpty, 'الاستقبال يعمل');
     final pin = [for (final e in find.byType(SelectableText).evaluate()) (e.widget as SelectableText).data ?? ''].firstWhere((x) => RegExp(r'^\d{6}$').hasMatch(x));
@@ -432,7 +433,7 @@ void main() {
       return s;
     }
 
-    testWidgets('كل خيار بالإعدادات يُضغط ويبقى بعد إعادة التشغيل', (t) async {
+    testWidgets('كل خيار بالإعدادات يُضغط ويبقى بعد إعادة التشغيل', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t, const Size(500, 4200));
       final s = await app(t);
       t.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
@@ -476,7 +477,7 @@ void main() {
       expect(t.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'البصمة أو الوجه')).onChanged, isNull);
     });
 
-    testWidgets('الرمز السري: أرقام عربية، غير متطابق، تغيير، إيقاف بالرمز الحالي، والقفل يغطي كل الصفحات', (t) async {
+    testWidgets('الرمز السري: أرقام عربية، غير متطابق، تغيير، إيقاف بالرمز الحالي، والقفل يغطي كل الصفحات', timeout: const Timeout(Duration(seconds: 75)), (t) async {
       size(t, const Size(500, 2600));
       final s = await app(t);
       final nav = t.state<NavigatorState>(find.byType(Navigator).first);

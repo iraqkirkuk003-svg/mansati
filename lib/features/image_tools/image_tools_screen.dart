@@ -7,7 +7,10 @@ import 'package:flutter/material.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../../core/image/cutout.dart';
+import '../../core/image/cutout_model.dart';
 import '../../core/image/image_tools.dart';
+import 'cutout_screen.dart';
 import '../ai/ai_screen.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
@@ -33,7 +36,7 @@ const imageTools = <ImageTool>[
   ImageTool('compress', Icons.compress_rounded, 'ضغط الصور', 'يقلّل حجم الملف بجودة تختارها، ويعرض الحجم قبل الضغط وبعده.'),
   ImageTool('transform', Icons.rotate_90_degrees_cw_rounded, 'تدوير وقلب', 'تدوير ربع دورة، وقلب أفقي أو عمودي. للقص والتدوير الدقيق استخدم «تعديل الصور».'),
   ImageTool('adjust', Icons.tune_rounded, 'الألوان والإضاءة والوضوح', 'الإضاءة والتباين وتشبع الألوان والحدّة، مع معاينة قبل الحفظ.'),
-  ImageTool('background', Icons.wallpaper_rounded, 'إزالة الخلفية واستبدالها', 'يزيل الخلفية ذات اللون الواحد (مثل صور المستمسكات) ويجعلها شفافة أو بلون تختاره.'),
+  ImageTool('background', Icons.wallpaper_rounded, 'إزالة الخلفية واستبدالها', 'يعزل الشخص أو الشيء عن خلفيته تلقائياً بلا إنترنت، ويجعلها شفافة أو بلون تختاره، مع تصحيح باليد.'),
   ImageTool('erase', Icons.auto_fix_normal_rounded, 'إزالة العناصر من الصورة', 'لوّن على الكتابة أو الشيء غير المرغوب فيه فيُزال ويُملأ مكانه من محيطه.', batch: false),
   ImageTool('merge', Icons.collections_rounded, 'دمج عدة صور', 'يجمع الصور في صورة واحدة: جنباً إلى جنب، أو فوق بعضها، أو شبكة.'),
   ImageTool('pdf', Icons.picture_as_pdf_rounded, 'الصور إلى PDF', 'يجمع الصور في ملف PDF بحجم A4 أو بحجمها الأصلي.', batch: false),
@@ -93,6 +96,10 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
 
   final first = await File(files.first.path).readAsBytes();
   if (!context.mounted) return;
+  if (t.id == 'background' && files.length == 1) {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CutoutScreen(bytes: first, name: files.first.name)));
+    return;
+  }
   final opts = await showModalBottomSheet<Map<String, Object?>>(
     context: context,
     isScrollControlled: true,
@@ -138,8 +145,16 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
               await compute(adjustImage, (bytes: b, brightness: opts['b'] as double, contrast: opts['c'] as double, saturation: opts['s'] as double, sharpness: opts['sh'] as double))));
         case 'background':
           final rep = opts['rep'] as int?;
-          final (out, share) = await compute(removeBackground, (bytes: b, tolerance: opts['tol'] as int, replace: rep));
-          if (share < 0.03) lowBg++;
+          final Uint8List out;
+          if (opts['smart'] as bool) {
+            final m = await CutoutModel.find(b);
+            if (m.share < 0.01 || m.share > 0.985) lowBg++;
+            out = await compute(composeCutout, (bytes: b, mask: m, replace: rep, maxSide: 0));
+          } else {
+            final (o, share) = await compute(removeBackground, (bytes: b, tolerance: opts['tol'] as int, replace: rep));
+            if (share < 0.03) lowBg++;
+            out = o;
+          }
           res.add((outName(f.name, rep == null ? ImgFormat.png : ImgFormat.jpg, 'بدون خلفية'), out));
         case 'mark':
           final logoPath = opts['logo'] as String?;
@@ -157,7 +172,7 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
     }
     task.update(files.length, files.length);
     if (lowBg > 0 && context.mounted) {
-      _snack(context, '$lowBg صورة لم تُزل خلفيتها تقريباً: الخلفية ليست بلون واحد، أو ارفع «السماحية»');
+      _snack(context, '$lowBg صورة لم يتضح فيها شخص أو شيء. افتحها وحدها لتصحيحها بالفرشاة');
     }
     return res;
   });
@@ -246,6 +261,8 @@ class _OptionsState extends State<_Options> {
   bool _busy = false;
   // الخلفية
   int _tol = 25;
+  bool _smart = true;
+  CutMask? _mask;
   int? _rep;
   // الدمج
   MergeLayout _layout = MergeLayout.horizontal;
@@ -284,9 +301,13 @@ class _OptionsState extends State<_Options> {
     try {
       final out = widget.tool.id == 'adjust'
           ? await compute(adjustImage, (bytes: s, brightness: _b, contrast: _c, saturation: _s, sharpness: _sh))
-          : (await compute(removeBackground, (bytes: s, tolerance: _tol, replace: _rep))).$1;
+          : _smart
+              ? await compute(composeCutout, (bytes: s, mask: _mask ??= await CutoutModel.find(s), replace: _rep, maxSide: 0))
+              : (await compute(removeBackground, (bytes: s, tolerance: _tol, replace: _rep))).$1;
       if (mounted) setState(() => _preview = out);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) setState(() => _err = friendlyError(e));
+    }
     if (mounted) setState(() => _busy = false);
   }
 
@@ -324,7 +345,7 @@ class _OptionsState extends State<_Options> {
       case 'adjust':
         return {'b': _b, 'c': _c, 's': _s, 'sh': _sh};
       case 'background':
-        return {'tol': _tol, 'rep': _rep};
+        return {'tol': _tol, 'rep': _rep, 'smart': _smart};
       case 'merge':
         return {'layout': _layout, 'gap': _gap, 'bg': _bg};
       case 'mark':
@@ -426,7 +447,14 @@ class _OptionsState extends State<_Options> {
           ],
         'background' => [
             _previewBox(checker: _rep == null),
-            _slider('السماحية', _tol / 100, 0, 1, (v) => setState(() => _tol = (v * 100).round()), end: _refresh),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (v, l) in const [(true, 'الشخص أو الشيء (تلقائي)'), (false, 'خلفية بلون واحد')])
+                ChoiceChip(key: Key('bg_mode_$v'), label: Text(l), selected: _smart == v, onSelected: (_) {
+                  setState(() => _smart = v);
+                  _refresh();
+                }),
+            ]),
+            if (!_smart) _slider('السماحية', _tol / 100, 0, 1, (v) => setState(() => _tol = (v * 100).round()), end: _refresh),
             const Text('الخلفية الجديدة:', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -446,7 +474,7 @@ class _OptionsState extends State<_Options> {
                 ),
             ]),
             const SizedBox(height: 6),
-            Text('تعمل على الخلفية ذات اللون الواحد المتصلة بحواف الصورة. إذا أزالت جزءاً من الشخص أو الشيء فخفّض السماحية.',
+            Text(_smart ? 'يعزل الشخص أو الشيء الرئيسي في كل صورة، على جهازك وبلا إنترنت.' : 'تعمل على الخلفية ذات اللون الواحد المتصلة بحواف الصورة. إذا أزالت جزءاً من الشخص أو الشيء فخفّض السماحية.',
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
           ],
         'merge' => [

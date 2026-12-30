@@ -4,6 +4,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/manual_doc.dart';
 import 'archive_ctx.dart';
+import '../common/search_box.dart';
 
 /// يحذف وثائق ويرجّع النماذج بدونها (سجل الترحيل، سجل أرقام الكتب، الفهرس)، ويه «تراجع».
 /// الوثائق تروح للسلة (ترجع خلال 30 يوم) والتسلسل يتعاد.
@@ -174,15 +175,10 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         const SizedBox(height: 8),
         Text('وثيقة برقمها', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 6),
-        TextField(
-          key: const Key('forms_search'),
-          controller: _q,
-          decoration: InputDecoration(
-            labelText: 'رقم الوثيقة',
-            prefixIcon: const Icon(Icons.search_rounded),
-            helperText: widget.folder == null ? 'تُحذف هي فقط، وتُزال من كل النماذج' : 'في إضبارة «${widget.folder!.name}»',
-          ),
-          onChanged: (_) => setState(() {}),
+        SearchBox(fieldKey: const Key('forms_search'), controller: _q, hint: 'رقم الوثيقة', onChanged: (_) => setState(() {})),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: Text(widget.folder == null ? 'تُحذف هي فقط، وتُزال من كل النماذج' : 'في إضبارة «${widget.folder!.name}»', style: Theme.of(context).textTheme.bodySmall),
         ),
         const SizedBox(height: 6),
         if (_q.text.trim().isNotEmpty && hits.isEmpty)

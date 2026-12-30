@@ -35,6 +35,9 @@ img.Image _decode(Uint8List bytes) {
   return img.bakeOrientation(d);
 }
 
+/// الصورة مفكوكة واتجاهها صحيح.
+img.Image decodeUpright(Uint8List bytes) => _decode(bytes);
+
 /// صيغة الملف من محتواه (مو من اسمه).
 ImgFormat? formatOf(Uint8List bytes) => switch (img.findFormatForData(bytes)) {
       img.ImageFormat.jpg => ImgFormat.jpg,

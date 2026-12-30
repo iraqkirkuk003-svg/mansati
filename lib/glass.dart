@@ -58,7 +58,8 @@ ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
   final cs = base.colorScheme;
   final dark = cs.brightness == Brightness.dark;
   final edge = BorderSide(color: dark ? Colors.white.withValues(alpha: _mix(0.08, 0.26, t)) : Colors.white.withValues(alpha: _mix(0.7, 0.95, t)));
-  final popup = _mix(1, dark ? 0.90 : 0.92, t);
+  // النوافذ والأوراق السفلية معتمة تقريباً: الكتابة التي خلفها لا تتداخل مع كتابتها
+  final popup = _mix(1, 0.985, t);
   final bar = base.appBarTheme.backgroundColor;
   return base.copyWith(
     scaffoldBackgroundColor: Colors.transparent,
