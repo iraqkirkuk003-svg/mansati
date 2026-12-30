@@ -98,7 +98,7 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   }
 
   static String _friendly(String m) {
-    if (m.contains('INVALID_PASSWORD') || m.contains('INVALID_LOGIN_CREDENTIALS') || m.contains('EMAIL_NOT_FOUND')) return 'الإيميل أو كلمة المرور خاطئة';
+    if (m.contains('INVALID_PASSWORD') || m.contains('INVALID_LOGIN_CREDENTIALS') || m.contains('EMAIL_NOT_FOUND')) return 'البريد الإلكتروني أو كلمة المرور خاطئة';
     if (m.contains('TOO_MANY_ATTEMPTS')) return 'محاولات كثيرة: انتظر قليلاً';
     if (m.contains('PERMISSION_DENIED') || m.contains('Missing or insufficient permissions')) return 'غير مسموح';
     if (m.contains('ADMIN_ONLY_OPERATION') || m.contains('OPERATION_NOT_ALLOWED')) return 'الدخول المجهول غير مفعّل في مشروع Firebase';

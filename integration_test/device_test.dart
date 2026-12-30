@@ -77,10 +77,12 @@ void main() {
       for (final s in sectionGroups[gi].sections) {
         step('section ${s.title}');
         final f = find.descendant(of: find.byType(Card), matching: find.text(s.title));
-        if (f.hitTestable().evaluate().isEmpty) {
-          // القائمة العمودية للورقة (مو الصفحات الأفقية)
-          await tester.scrollUntilVisible(f, 150,
-              scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().first);
+        // القائمة العمودية للورقة (مو الصفحات الأفقية): ننزل لحد ما البطاقة تصير قابلة للضغط
+        // (ممكن تكون مبنية بس تحت شريط التبويبات، فـ scrollUntilVisible وحده ما يكفي)
+        final down = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().first;
+        for (var k = 0; k < 40 && f.hitTestable().evaluate().isEmpty; k++) {
+          await tester.drag(down, const Offset(0, -150));
+          await tester.pump(const Duration(milliseconds: 150));
         }
         await tester.tap(f.hitTestable().first);
         for (var i = 0; i < 6; i++) {
@@ -378,6 +380,11 @@ void main() {
     expect(await hung.exitCode.timeout(const Duration(seconds: 10)), isNot(0), reason: 'البرنامج العالق انسكر');
     await Future<void>.delayed(const Duration(seconds: 2));
     expect(script.existsSync(), isFalse, reason: 'السكربت يمسح نفسه');
+    // نافذة start.cmd تأخذ التركيز من البرنامج: نطبّق تغيير التركيز داخل الاختبار نفسه،
+    // وإلا ينطبق بعد ما ينتهي الاختبار على FocusManager منتهي (A FocusManager was used after being disposed)
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets('ويندوز: السكربت ما ينتظر برنامج ثاني أخذ نفس الرقم، ويكمل فوراً إذا البرنامج مسكّر', (tester) async {
@@ -407,6 +414,11 @@ void main() {
     expect(ok, isTrue);
     expect(took.inSeconds, lessThan(10), reason: 'ما ينتظر البرنامج الثاني');
     other.kill();
+    // نافذة start.cmd تأخذ التركيز من البرنامج: نطبّق تغيير التركيز داخل الاختبار نفسه،
+    // وإلا ينطبق بعد ما ينتهي الاختبار على FocusManager منتهي (A FocusManager was used after being disposed)
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
   });
 
   testWidgets('الأرشفة على الجهاز: قارئ العربي بدون إنترنت + شاشات القسم (اضبارة، وثيقة، تعليم المواضع)', (tester) async {
