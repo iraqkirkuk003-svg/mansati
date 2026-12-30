@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../glass.dart';
 import '../common/ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -242,7 +243,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
               SizedBox(
                 width: 380,
                 child: Material(
-                  color: cs.surfaceContainerLow,
+                  color: glassColor(context, cs.surfaceContainerLow),
                   child: SingleChildScrollView(padding: const EdgeInsets.only(top: 12), child: controls),
                 ),
               ),

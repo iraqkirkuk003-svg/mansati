@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../glass.dart';
 import 'fill_layout.dart';
 
 /// قطع الواجهة الموحّدة بكل التطبيق: مجموعة خانات بعنوان، وخانة عنوانها فوكها وشرحها تحتها
@@ -172,7 +173,7 @@ class WideSplit extends StatelessWidget {
             width: sideWidth,
             // Material (مو ColoredBox): خلفية الأسطر وتموّج الضغط يبين
             child: Material(
-              color: cs.surfaceContainerLow,
+              color: glassColor(context, cs.surfaceContainerLow),
               child: ListView(padding: const EdgeInsets.all(16), children: side),
             ),
           ),

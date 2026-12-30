@@ -4,6 +4,7 @@ import '../features/common/recent_files.dart';
 import '../features/common/ui.dart' show wideLayoutWidth;
 
 import '../app_state.dart';
+import '../glass.dart';
 import '../features/archive/archive_screen.dart';
 import '../features/ai/ai_screen.dart';
 import '../features/backup/backup_screen.dart';
@@ -68,7 +69,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       );
     }
+    // الزجاجي: المحتوى يمر خلف الشريط السفلي الضبابي
+    final glass = GlassLook.of(context) != null;
     return Scaffold(
+      extendBody: glass,
       appBar: AppBar(
         toolbarHeight: 64,
         title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -135,7 +139,7 @@ class _Sheet extends StatelessWidget {
         final gap = desk ? 14.0 : 12.0;
         final page = FillPage(
           scrollKey: PageStorageKey('sheet_${group.title}'),
-          padding: EdgeInsets.fromLTRB(pad, desk ? 18 : 8, pad, desk ? 18 : 14),
+          padding: EdgeInsets.fromLTRB(pad, desk ? 18 : 8, pad, (desk ? 18 : 14) + MediaQuery.paddingOf(context).bottom),
           children: [
             _Hero(group: group, icon: icon, wide: width >= 640),
             SizedBox(height: gap),
@@ -201,7 +205,7 @@ class _SideBar extends StatelessWidget {
 
     return Container(
       width: 250,
-      color: cs.surfaceContainerLow,
+      color: glassColor(context, cs.surfaceContainerLow),
       child: SafeArea(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
@@ -302,11 +306,14 @@ class _SheetTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surfaceContainer,
-        border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35))),
-      ),
+    final glass = GlassLook.of(context) != null;
+    final bar = Container(
+      decoration: glass
+          ? null
+          : BoxDecoration(
+              color: cs.surfaceContainer,
+              border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35))),
+            ),
       child: SafeArea(
         top: false,
         child: Center(
@@ -357,6 +364,8 @@ class _SheetTabs extends StatelessWidget {
         ),
       ),
     );
+    if (!glass) return bar;
+    return Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 10), child: GlassBar(child: bar));
   }
 }
 
@@ -445,7 +454,7 @@ class _SectionShell extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55))),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: GlassLook.of(context) == null ? BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)) : (Theme.of(context).cardTheme.shape! as RoundedRectangleBorder).side),
       child: InkWell(
         onTap: () => openSection(context, section),
         hoverColor: c.withValues(alpha: 0.07),
@@ -727,7 +736,7 @@ class _SectionHubState extends State<SectionHub> {
           NavigationRail(
             selectedIndex: _i,
             labelType: NavigationRailLabelType.all,
-            backgroundColor: cs.surfaceContainer,
+            backgroundColor: glassColor(context, cs.surfaceContainer),
             onDestinationSelected: (i) => setState(() => _i = i),
             destinations: [
               for (var i = 0; i < widget.tabs.length; i++)

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
 void main() {
@@ -90,5 +91,43 @@ void main() {
     }
     final light = buildTheme(Brightness.light, gold: true);
     expect(light.appBarTheme.backgroundColor, isNot(light.colorScheme.surface), reason: 'الشريط العلوي فحمي بالنهاري');
+  });
+
+  test('الشكل الزجاجي: الكتابة واضحة مع كل الألوان وكل درجات الشفافية (٤.٥ وأكثر)', () {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+      return 0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b);
+    }
+
+    double ratio(Color a, Color b) {
+      final x = lum(a), y = lum(b);
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    for (final (dark, warm, gold) in const [(true, false, false), (false, false, false), (false, true, false), (true, false, true), (false, false, true)]) {
+      final b = dark ? Brightness.dark : Brightness.light;
+      final colors = glassColors(dark: dark, warm: warm, gold: gold);
+      final base = buildTheme(b, warm: warm, gold: gold);
+      for (var t = 0.0; t <= 1.0; t += 0.1) {
+        final g = applyGlass(base, t, colors);
+        final cs = g.colorScheme;
+        expect(cs.surfaceContainer.a, 1, reason: 'القوائم المنبثقة ورؤوس الجداول تبقى معتمة');
+        // أسوأ خلفية: لونا الأساس تحت بقعتين متداخلتين
+        for (final bg0 in colors.take(2)) {
+          for (final blobs in const [[2], [3], [4], [2, 4], [2, 3]]) {
+            var bg = bg0;
+            for (final k in blobs) {
+              bg = Color.alphaBlend(colors[k], bg);
+            }
+            final card = Color.alphaBlend(g.cardTheme.color!, bg);
+            for (final under in [bg, card]) {
+              expect(ratio(cs.onSurface, under), greaterThanOrEqualTo(7), reason: 'dark=$dark warm=$warm gold=$gold t=$t');
+              expect(ratio(cs.onSurfaceVariant, under), greaterThanOrEqualTo(4.5), reason: 'dark=$dark warm=$warm gold=$gold t=$t');
+            }
+          }
+        }
+      }
+      expect(applyGlass(base, 1, colors).cardTheme.color!.a, lessThan(applyGlass(base, 0, colors).cardTheme.color!.a), reason: 'الشريط يغيّر الشفافية فعلاً');
+    }
   });
 }

@@ -18,6 +18,8 @@ class AppState extends ChangeNotifier {
     _themeMode = ThemeMode.values[_prefs.getInt(_kTheme) ?? ThemeMode.system.index];
     _warm = _prefs.getBool(_kWarm) ?? false;
     _gold = _prefs.getBool(_kGold) ?? false;
+    _glass = _prefs.getBool(_kGlass) ?? true;
+    _glassLevel = (_prefs.getDouble(_kGlassLevel) ?? 0.55).clamp(0.0, 1.0);
     _pinHash = _prefs.getString(_kPin);
     _biometricEnabled = _prefs.getBool(_kBio) ?? false;
     _onboarded = _prefs.getBool(_kOnboarded) ?? false;
@@ -26,6 +28,8 @@ class AppState extends ChangeNotifier {
   static const _kTheme = 'theme_mode';
   static const _kWarm = 'theme_warm';
   static const _kGold = 'theme_gold';
+  static const _kGlass = 'theme_glass';
+  static const _kGlassLevel = 'theme_glass_level';
   static const _kPin = 'pin_hash';
   static const _kBio = 'biometric_enabled';
   static const _kOnboarded = 'onboarded';
@@ -36,6 +40,8 @@ class AppState extends ChangeNotifier {
   late ThemeMode _themeMode;
   late bool _warm;
   late bool _gold;
+  late bool _glass;
+  late double _glassLevel;
   String? _pinHash;
   late bool _biometricEnabled;
   late bool _onboarded;
@@ -135,6 +141,23 @@ class AppState extends ChangeNotifier {
     final dark = _themeMode == ThemeMode.dark;
     if (_gold) return dark ? 'gold' : 'goldLight';
     return dark ? 'dark' : (_warm ? 'khaki' : 'light');
+  }
+
+  /// الشكل الزجاجي، ودرجة شفافيته (0 شبه معتم، 1 أعلى شفافية).
+  bool get glass => _glass;
+  double get glassLevel => _glassLevel;
+
+  Future<void> setGlass(bool v) async {
+    _glass = v;
+    notifyListeners();
+    await _prefs.setBool(_kGlass, v);
+  }
+
+  /// يتغير الشكل مباشرة أثناء السحب، ويُحفظ عند [save].
+  Future<void> setGlassLevel(double v, {bool save = true}) async {
+    _glassLevel = v.clamp(0.0, 1.0);
+    notifyListeners();
+    if (save) await _prefs.setDouble(_kGlassLevel, _glassLevel);
   }
 
   Future<void> setAppearance(String v) async {

@@ -15,6 +15,7 @@ import 'package:nexa/features/checker/preview_screen.dart';
 import 'package:nexa/features/common/fill_layout.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
+import 'package:nexa/screens/settings_screen.dart';
 import 'package:nexa/sections.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -136,7 +137,36 @@ void main() {
 
       // الأشكال الفاتحة والذهبية لنفس الشاشات (للمراجعة بالعين)
       if (tag == 'phone' || tag == 'laptop') {
-        for (final name in const ['light', 'gold', 'goldLight']) {
+        // الشكل الزجاجي بأدنى وأعلى شفافية، ومطفأ
+        for (final (name, on, level) in const [('glass0', true, 0.0), ('glass100', true, 1.0), ('noglass', false, 0.5)]) {
+          final st = AppScope.read(tester.element(find.byType(HomeScreen)));
+          await st.setGlass(on);
+          await st.setGlassLevel(level);
+          await _settle(tester);
+          await tester.tap(find.byKey(const Key('sheet_0')).first, warnIfMissed: false);
+          await _settle(tester);
+          await _shot(tester, '${tag}_x${name}_home');
+          await st.setGlass(true);
+          await st.setGlassLevel(0.55);
+          await _settle(tester);
+        }
+        {
+          final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+          nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+          await _settle(tester);
+          await tester.scrollUntilVisible(find.byKey(const Key('glass_level')), 200, scrollable: find.byType(Scrollable).last, maxScrolls: 60);
+          await _settle(tester);
+          final before = tester.widget<Text>(find.byKey(const Key('glass_value'))).data;
+          await tester.drag(find.byKey(const Key('glass_level')), const Offset(-90, 0));
+          await _settle(tester);
+          expect(tester.widget<Text>(find.byKey(const Key('glass_value'))).data, isNot(before), reason: 'السحب يغيّر الدرجة مباشرة');
+          await _shot(tester, '${tag}_xsettings');
+          nav.pop();
+          await AppScope.read(tester.element(find.byType(HomeScreen, skipOffstage: false))).setGlassLevel(0.55);
+          await _settle(tester);
+          tester.takeException();
+        }
+        for (final name in const ['light', 'gold', 'goldLight', 'khaki']) {
           final st = AppScope.read(tester.element(find.byType(HomeScreen)));
           await st.setAppearance(name);
           await _settle(tester);

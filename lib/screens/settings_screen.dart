@@ -436,6 +436,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ]),
           ),
+          SwitchListTile(
+            key: const Key('glass_on'),
+            secondary: const Icon(Icons.blur_on_rounded),
+            title: const Text('الشكل الزجاجي'),
+            subtitle: const Text('خلفية ملوّنة وبطاقات شفافة، ويعمل مع كل الألوان'),
+            value: state.glass,
+            onChanged: state.setGlass,
+          ),
+          if (state.glass)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  const Expanded(child: Text('درجة الشفافية', style: TextStyle(fontWeight: FontWeight.w700))),
+                  Text('${(state.glassLevel * 100).round()}٪', key: const Key('glass_value'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                ]),
+                Slider(
+                  key: const Key('glass_level'),
+                  value: state.glassLevel,
+                  divisions: 20,
+                  onChanged: (v) => state.setGlassLevel(v, save: false),
+                  onChangeEnd: state.setGlassLevel,
+                ),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('معتم', style: Theme.of(context).textTheme.bodySmall),
+                  Text('شفاف', style: Theme.of(context).textTheme.bodySmall),
+                ]),
+              ]),
+            ),
           const _Header('حول', Icons.info_rounded),
           // شعار صغير بدل الصورة الكبيرة (كانت تملأ الشاشة بالحاسبة)
           ListTile(

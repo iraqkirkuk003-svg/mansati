@@ -14,6 +14,7 @@ import '../../core/archive/folder_refs.dart';
 import '../../app_state.dart';
 import '../../core/errors.dart';
 import '../account/account_screen.dart';
+import '../../glass.dart';
 import '../common/recent_files.dart';
 import '../common/output.dart';
 import '../common/pick.dart' show runWithProgress;
@@ -1067,7 +1068,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _receivedCards(c),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 330, child: Material(color: cs.surfaceContainerLow, child: side)),
+          SizedBox(width: 330, child: Material(color: glassColor(context, cs.surfaceContainerLow), child: side)),
           VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
           Expanded(child: main),
         ]),
@@ -1087,7 +1088,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: selected ? cs.primaryContainer : cs.surfaceContainer,
+        color: selected ? cs.primaryContainer : glassColor(context, cs.surfaceContainer),
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: ListTile(

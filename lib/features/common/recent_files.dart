@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart' show openStoredFile;
+import '../../glass.dart';
 import 'fill_layout.dart';
 
 /// لوحة «آخر الملفات» على الحاسبة: بجانب الأقسام والأدوات بارتفاع الشاشة كلها، وتتحدث وحدها بعد كل عملية.
@@ -39,7 +40,7 @@ class _RecentFilesPanelState extends State<RecentFilesPanel> {
     return Container(
       width: widget.width,
       decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
+        color: glassColor(context, cs.surfaceContainerLow),
         border: widget.border ? BorderDirectional(start: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5))) : null,
       ),
       child: Material(

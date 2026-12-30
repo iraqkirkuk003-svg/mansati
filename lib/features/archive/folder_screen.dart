@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import '../../glass.dart';
 import '../common/pick_files.dart';
 import '../common/ui.dart' show wideLayoutWidth;
 import 'package:flutter/material.dart';
@@ -560,7 +561,7 @@ class _FolderScreenState extends State<FolderScreen> {
               SizedBox(
                 width: 380,
                 child: Material(
-                  color: cs.surfaceContainerLow,
+                  color: glassColor(context, cs.surfaceContainerLow),
                   child: ListView(padding: const EdgeInsets.all(14), children: head),
                 ),
               ),

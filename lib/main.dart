@@ -21,6 +21,7 @@ import 'screens/settings_screen.dart' show appVersion;
 import 'screens/activation_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'glass.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -76,6 +77,13 @@ class _MansatiAppState extends State<MansatiApp> {
 
   AppState get state => widget.state;
 
+  ThemeData _themed(Brightness b) {
+    final dark = b == Brightness.dark;
+    final t = buildTheme(b, warm: !dark && state.warmTheme, gold: state.goldTheme);
+    if (!state.glass) return t;
+    return applyGlass(t, state.glassLevel, glassColors(dark: dark, warm: !dark && state.warmTheme, gold: state.goldTheme));
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
@@ -94,13 +102,16 @@ class _MansatiAppState extends State<MansatiApp> {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: buildTheme(Brightness.light, warm: state.warmTheme, gold: state.goldTheme),
-          darkTheme: buildTheme(Brightness.dark, gold: state.goldTheme),
+          theme: _themed(Brightness.light),
+          darkTheme: _themed(Brightness.dark),
+          // سحب شريط الشفافية يغيّر الشكل فوراً بلا تدرّج متأخر
+          themeAnimationDuration: const Duration(milliseconds: 120),
           themeMode: state.themeMode,
           // أندرويد 15+ يرسم البرنامج تحت شريط التنقل السفلي: نحجز مكانه حتى آخر سطر بكل قائمة يبين
           builder: (context, child) => ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(
+            color: Theme.of(context).colorScheme.surface,
+            child: GlassBackdrop(
+              child: SafeArea(
               top: false,
               left: false,
               right: false,
@@ -109,6 +120,7 @@ class _MansatiAppState extends State<MansatiApp> {
                 Positioned.fill(child: child!),
                 const Positioned(left: 0, right: 0, bottom: 0, child: BackgroundTasksBar()),
               ]),
+            ),
             ),
           ),
           home: const _LockGate(),
