@@ -64,16 +64,16 @@ void main() {
     // التحقق قبل ما يروح للسيرفر
     await expectLater(acc.register('مو إيميل', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('البريد الإلكتروني'))));
     await expectLater(acc.register('a@x.com', 'قصيرة'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('8'))));
-    await expectLater(acc.register('a@x.com', '12345678', confirm: '1234567x'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('مو نفس'))));
+    await expectLater(acc.register('a@x.com', '12345678', confirm: '1234567x'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('غير متطابقتين'))));
     final a = await acc.register(' A@X.com ', '12345678', name: 'عباس', confirm: '12345678');
     expect(a.email, 'a@x.com', reason: 'الإيميل ينكتب صغير وبدون فراغات');
     expect(acc.active?.uid, a.uid);
     expect(acc.active?.label, 'عباس');
-    await expectLater(acc.register('a@x.com', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('من قبل'))));
+    await expectLater(acc.register('a@x.com', '12345678'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('مسبقاً'))));
     // دخول
     await acc.signOut(a.uid);
     expect(acc.active, isNull);
-    await expectLater(acc.signIn('a@x.com', 'غلط'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('غلط'))));
+    await expectLater(acc.signIn('a@x.com', 'غلط'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('خاطئة'))));
     final a2 = await acc.signIn('a@x.com', '12345678');
     expect(a2.uid, a.uid, reason: 'نفس الحساب يرجع لنفس الأرشيف');
     // نسيت كلمة السر: يوصل للإيميل، وإيميل ما إله حساب ما ينكشف

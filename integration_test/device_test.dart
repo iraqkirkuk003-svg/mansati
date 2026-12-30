@@ -78,7 +78,9 @@ void main() {
         step('section ${s.title}');
         final f = find.descendant(of: find.byType(Card), matching: find.text(s.title));
         if (f.hitTestable().evaluate().isEmpty) {
-          await tester.scrollUntilVisible(f, 150, scrollable: find.byType(Scrollable).hitTestable().first);
+          // القائمة العمودية للورقة (مو الصفحات الأفقية)
+          await tester.scrollUntilVisible(f, 150,
+              scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).hitTestable().first);
         }
         await tester.tap(f.hitTestable().first);
         for (var i = 0; i < 6; i++) {
@@ -611,6 +613,11 @@ void main() {
     tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first).clearSnackBars();
     await tester.pump(const Duration(milliseconds: 500));
     Future<void> tapKey(String k) async {
+      // القائمة تبني الظاهر بس: إذا الورقة مو مبنية بعد ننزل لها (مثل المستخدم)
+      if (find.byKey(Key(k)).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(find.byKey(Key(k)), 120,
+            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
+      }
       await tester.ensureVisible(find.byKey(Key(k)));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.byKey(Key(k)));

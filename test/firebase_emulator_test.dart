@@ -87,7 +87,7 @@ void main() {
     final mail = 'user${DateTime.now().microsecondsSinceEpoch}@example.com';
     final a = await acc.register(mail, 'كلمة سر طويلة 1', name: 'مستخدم', confirm: 'كلمة سر طويلة 1');
     expect(a.uid, isNotEmpty);
-    await expectLater(acc.register(mail, 'كلمة سر طويلة 1'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('من قبل'))));
+    await expectLater(acc.register(mail, 'كلمة سر طويلة 1'), throwsA(isA<AccountError>().having((e) => e.message, 'm', contains('مسبقاً'))));
     await acc.signOut(a.uid);
     await expectLater(acc.signIn(mail, 'غلط غلط غلط'), throwsA(isA<AccountError>()));
     expect((await acc.signIn(mail, 'كلمة سر طويلة 1')).uid, a.uid);
