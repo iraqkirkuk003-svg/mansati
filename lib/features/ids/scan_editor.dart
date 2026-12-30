@@ -113,9 +113,9 @@ Future<List<Uint8List>> scanPagesAuto(BuildContext context, {int limit = 30}) as
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('الماسح ما اشتغل'),
+        title: const Text('لم يعمل الماسح'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('تكدر تصوّر الصفحات بالكاميرا بداله (صفحة صفحة).'),
+          const Text('يمكنك تصوير الصفحات بالكاميرا بدلاً منه (صفحة تلو الأخرى).'),
           const SizedBox(height: 8),
           TextButton.icon(
             key: const Key('scanner_copy_error'),
@@ -371,7 +371,7 @@ class _ScanEditorState extends State<ScanEditor> {
           if (_detected != null) {
             _quad = _detected!;
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما انلگت حواف ورقة واضحة: حرّك الزوايا بإيدك')));
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يُعثر على حواف ورقة واضحة: حرّك الزوايا يدوياً')));
             _crop = _Crop.free;
           }
         case _Crop.free:
@@ -476,7 +476,7 @@ class _ScanEditorState extends State<ScanEditor> {
                     child: Text(
                       widget.cropModes
                           ? switch (_crop) {
-                              _Crop.auto => 'لگينا حواف الورقة ✅ عدّل الزوايا إذا احتجت (الميلان ينعدل وحده).',
+                              _Crop.auto => 'عُثر على حواف الورقة ✅ عدّل الزوايا إن احتجت (يُصحَّح الميلان تلقائياً).',
                               _Crop.free => 'اسحب الزوايا الأربع لأي مكان (يعدّل الميلان والمنظور).',
                               _Crop.rect => 'اسحب الزوايا أو الحواف، واسحب من الوسط حتى تحرّك المستطيل.',
                             }

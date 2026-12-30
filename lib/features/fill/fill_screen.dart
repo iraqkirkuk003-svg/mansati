@@ -66,7 +66,7 @@ class _FillScreenState extends State<FillScreen> {
     // كل جدول بالورقة لحاله (الوجبة الأولى والثانية)، والصفوف الفارغة/التواقيع ما تطلع ملفات
     final records = mergeRecords(_sheets(), _fields);
     if (records.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما لكيت صفوف بيانات للحقول')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يُعثر على صفوف بيانات للحقول')));
       return;
     }
     final rows = records;
@@ -184,7 +184,7 @@ class _FillScreenState extends State<FillScreen> {
           if (data != null && _fields.isNotEmpty && (fr?.headerRow ?? -1) >= 0)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text('راح يطلع ${mergeRecords(_sheets(), _fields).length} ملف (كل جدول لحاله، والصفوف الفارغة ما تنحسب)',
+              child: Text('سيُنشأ ${mergeRecords(_sheets(), _fields).length} ملف (كل جدول على حدة، ولا تُحتسب الصفوف الفارغة)',
                   key: const Key('fill_count'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           if (fr != null && fr.headerRow < 0)
@@ -197,7 +197,7 @@ class _FillScreenState extends State<FillScreen> {
           cards: [
             InfoTile(icon: Icons.description_rounded, title: '١. القالب', text: 'اكتب بالوورد مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}'),
             InfoTile(icon: Icons.grid_on_rounded, title: '٢. البيانات', text: 'إكسل أو CSV بصف عناوين، وكل الأوراق أو ورقة وحدة'),
-            InfoTile(icon: Icons.task_alt_rounded, title: '٣. املأ', text: 'تشوف ربط كل حقل بعموده وعدد الملفات قبل التعبئة'),
+            InfoTile(icon: Icons.task_alt_rounded, title: '٣. املأ', text: 'تعرض ربط كل حقل بعموده وعدد الملفات قبل التعبئة'),
           ],
         ),
       ),

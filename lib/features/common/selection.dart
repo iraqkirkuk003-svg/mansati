@@ -91,7 +91,7 @@ Future<int?> copyToDeviceFolder(BuildContext context, List<(String name, String 
       await DeviceFolder.request();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('اسمح لنيكسا بالوصول للملفات من الشاشة الي انفتحت، وبعدها عيد «حفظ بالجهاز»')));
+            const SnackBar(content: Text('اسمح لنيكسا بالوصول إلى الملفات من الشاشة التي فُتحت، ثم أعد «حفظ في الجهاز»')));
       }
       return null;
     }

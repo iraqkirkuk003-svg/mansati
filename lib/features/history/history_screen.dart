@@ -79,7 +79,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   tooltip: 'مسح من السجل',
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: () async {
-                    if (!await confirmDelete(context, _sel.length, what: 'من السجل', note: 'تنمسح من السجل بس، والملفات تبقى بنيكسا.')) return;
+                    if (!await confirmDelete(context, _sel.length, what: 'من السجل', note: 'تُحذف من السجل فقط، وتبقى الملفات في نيكسا.')) return;
                     await (await OpLog.instance()).removeIds(_sel.ids);
                     _sel.clear();
                     await _load();

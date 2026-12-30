@@ -202,7 +202,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
         cards: [
           InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف تلقائياً', text: 'على الهاتف يكتشف الماسح حواف البطاقة ويصحح الميلان'),
           InfoTile(icon: Icons.straighten_rounded, title: 'القياس الحقيقي', text: 'تختار الوضوح، وتنطبع بقياسها على A4'),
-          InfoTile(icon: Icons.lock_rounded, title: 'على جهازك', text: 'كل المعالجة على جهازك، وما ينرسل شي لأي مكان'),
+          InfoTile(icon: Icons.lock_rounded, title: 'على جهازك', text: 'كل المعالجة على جهازك، ولا يُرسل شيء إلى أي مكان'),
         ],
       ),
     );

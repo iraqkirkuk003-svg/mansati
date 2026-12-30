@@ -28,7 +28,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   Future<void> _deleteSelected() async {
     final list = _selected;
-    if (!await confirmDelete(context, list.length, note: 'تنحذف من نيكسا بس. الملفات الأصلية بجهازك تبقى مثل ما هي.')) return;
+    if (!await confirmDelete(context, list.length, note: 'تُحذف من نيكسا فقط. وتبقى الملفات الأصلية في جهازك كما هي.')) return;
     for (final f in list) {
       await _store!.remove(f);
     }
@@ -141,7 +141,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'save', child: ListTile(leading: Icon(Icons.save_alt_rounded), title: Text('حفظ بمجلد بالجهاز'))),
                     PopupMenuItem(
-                        value: 'move', child: ListTile(leading: Icon(Icons.drive_file_move_rounded), title: Text('نقل لمجلد بالجهاز (وتنشال من نيكسا)'))),
+                        value: 'move', child: ListTile(leading: Icon(Icons.drive_file_move_rounded), title: Text('نقل إلى مجلد في الجهاز (وتُزال من نيكسا)'))),
                   ],
                 ),
               ],

@@ -56,7 +56,7 @@ class _RotateToolState extends State<RotateTool> {
       if (!mounted) return;
       _setFine(d);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(d == 0 ? 'الصورة عدلة (ما بيها ميلان واضح)' : 'انعدلت حسب أسطر الكتابة: ${_fmt(_fine)}. تكدر تضبطها أكثر بالأزرار.')));
+          content: Text(d == 0 ? 'الصورة مستقيمة (لا يوجد ميلان واضح)' : 'عُدّلت حسب أسطر الكتابة: ${_fmt(_fine)}. ويمكنك ضبطها أكثر بالأزرار.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر التعديل التلقائي: ${friendlyError(e)}')));
     } finally {
@@ -96,7 +96,7 @@ class _RotateToolState extends State<RotateTool> {
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
         child: Row(children: [
-          const Expanded(child: Text('تدوير دقيق: طابق أسطر الكتابة ويه الشبكة، أو اضغط «تعديل تلقائي».')),
+          const Expanded(child: Text('تدوير دقيق: طابق أسطر الكتابة مع الشبكة، أو اضغط «تعديل تلقائي».')),
           IconButton(
             key: const Key('rot_grid'),
             tooltip: _grid ? 'إخفاء الشبكة' : 'إظهار الشبكة',

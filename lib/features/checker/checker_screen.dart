@@ -374,7 +374,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
           const TileGrid(minWidth: 260, children: [
             InfoTile(icon: Icons.palette_rounded, title: 'الألوان', text: '🟢 مطابق  🟡 مختلف  🔴 غير موجود في المرجع  🟠 يحتاج قرارك'),
             InfoTile(icon: Icons.spellcheck_rounded, title: 'يفهم الكتابات المختلفة', text: 'حمزة/حمزه، عبد الأمير/عبدالامير، ١٢٣/123'),
-            InfoTile(icon: Icons.content_copy_rounded, title: 'الأصل ما يتغير', text: 'التصحيح ينشئ نسخ جديدة مظللة بالأصفر'),
+            InfoTile(icon: Icons.content_copy_rounded, title: 'لا يتغير الأصل', text: 'التصحيح ينشئ نسخ جديدة مظللة بالأصفر'),
             InfoTile(icon: Icons.privacy_tip_rounded, title: 'الخصوصية', text: 'لا ترسل صور مستمسكات للذكاء الاصطناعي'),
           ]),
         ],
@@ -563,8 +563,8 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
     }
     if (parts.isEmpty) return null;
     final n = parts.values.fold(0, (a, b) => a + b);
-    return 'ⓘ $n اختلاف ما ينحسب بالتصحيح لأن حقله مو مؤشر «يُصحَّح» بإعداد ملفه: ${parts.keys.join('، ')}. '
-        'إذا تريده ارجع لإعداد التدقيق وأشّره، أو صحّحه خلية من «اعرض الملف».';
+    return 'ⓘ $n اختلاف لا يُحتسب في التصحيح لأن حقله غير محدد بـ«يُصحَّح» في إعداد ملفه: ${parts.keys.join('، ')}. '
+        'وإن أردت تصحيحه فارجع إلى إعداد التدقيق وحدّده، أو صحّحه خليةً من «اعرض الملف».';
   }
 
   String _chipText(String f) {

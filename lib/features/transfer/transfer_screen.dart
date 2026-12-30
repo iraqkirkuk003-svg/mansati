@@ -203,7 +203,7 @@ class _ReceiveState extends State<_Receive> {
       empty: const EmptyPanel(
         icon: Icons.download_rounded,
         title: 'ينتظر الملفات',
-        subtitle: 'أبقِ هذه الشاشة مفتوحة، والملفات الواصلة تطلع هنا.',
+        subtitle: 'أبقِ هذه الشاشة مفتوحة، وستظهر الملفات الواصلة هنا.',
       ),
     );
   }

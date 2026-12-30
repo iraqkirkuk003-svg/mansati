@@ -133,7 +133,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                   tooltip: 'حذف',
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: () async {
-                    if (!await confirmDelete(context, _sel.length, note: 'ينحذف الشخص بس. ملفاته تبقى بالقارئ.')) return;
+                    if (!await confirmDelete(context, _sel.length, note: 'يُحذف الشخص فقط. وتبقى ملفاته في القارئ.')) return;
                     _all.removeWhere((p) => _sel.has(p.id));
                     await savePersons(_all);
                     setState(_sel.clear);

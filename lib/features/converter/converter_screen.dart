@@ -122,13 +122,13 @@ class _ConverterScreenState extends State<ConverterScreen> {
         empty: const EmptyPanel(
           icon: Icons.swap_horiz_rounded,
           title: 'التحويلات المتاحة',
-          subtitle: 'اختر ملف أو أكثر من نفس النوع، وتطلع التحويلات المناسبة إله.',
+          subtitle: 'اختر ملفاً أو أكثر من النوع نفسه، فتظهر التحويلات المناسبة له.',
           cards: [
             InfoTile(icon: Icons.description_rounded, title: 'وورد', text: '← إكسل، بوربوينت، PDF، نص'),
             InfoTile(icon: Icons.grid_on_rounded, title: 'إكسل (xlsx و xls)', text: '← وورد، بوربوينت، PDF، CSV'),
             InfoTile(icon: Icons.slideshow_rounded, title: 'بوربوينت', text: '← وورد، إكسل، PDF، نص'),
             InfoTile(icon: Icons.picture_as_pdf_rounded, title: 'PDF', text: '← وورد، إكسل، بوربوينت، صور، نص (والمصوّر ← إكسل أو وورد بالذكاء)'),
-            InfoTile(icon: Icons.document_scanner_rounded, title: 'صورة بيها كتابة أو جدول', text: '← وورد، إكسل، بوربوينت (يحتاج إنترنت)'),
+            InfoTile(icon: Icons.document_scanner_rounded, title: 'صورة فيها كتابة أو جدول', text: '← وورد، إكسل، بوربوينت (يحتاج إنترنت)'),
             InfoTile(icon: Icons.image_rounded, title: 'صور', text: '← PDF'),
             InfoTile(icon: Icons.table_rows_rounded, title: 'CSV', text: '← إكسل، وورد، بوربوينت، PDF'),
             InfoTile(icon: Icons.notes_rounded, title: 'نص', text: '← وورد، إكسل، بوربوينت، PDF'),

@@ -101,7 +101,7 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
       }
       if (fixes > 0) {
         // الجدول انقرى بصفوف مزاحة وانصلح وحده: ينطلب تدقيق بالعين
-        secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) ويه الأصل${verifyChanged ? ' (التدقيق الثاني صحّح درجات)' : ''}'], newPage: i > 0));
+        secs.insert(0, DocxSection(paragraphs: ['⚠ راجع درجات جدول هذه الصفحة (${i + 1}) مع الأصل${verifyChanged ? ' (التدقيق الثاني صحّح درجات)' : ''}'], newPage: i > 0));
         if (secs.length > 1) {
           final s1 = secs[1];
           secs[1] = DocxSection(heading: s1.heading, paragraphs: s1.paragraphs, table: s1.table);
@@ -119,10 +119,10 @@ Future<Uint8List> pdfOcrToDocx(GroqClient ai, String path, int pageCount) async 
   _progress(1, 'تجهيز ملف الوورد');
   if (failed.length == pageCount && lastError != null) throw lastError;
   if (failed.isNotEmpty) {
-    sections.insert(0, DocxSection(paragraphs: ['ملاحظة: الصفحات ${failed.join('، ')} ما انقرت (النت أو الخدمة). حوّل الملف مرة ثانية لهن.']));
+    sections.insert(0, DocxSection(paragraphs: ['ملاحظة: الصفحات ${failed.join('، ')} لم تُقرأ (بسبب الإنترنت أو الخدمة). حوّل الملف مرة أخرى لقراءتها.']));
   }
   if (reviewPages.isNotEmpty) {
-    sections.insert(0, DocxSection(paragraphs: ['⚠ راجع جداول الصفحات ${reviewPages.join('، ')} ويه الأصل (الذكاء قرا بعض الصفوف مزاحة وانصلحت تلقائياً).']));
+    sections.insert(0, DocxSection(paragraphs: ['⚠ راجع جداول الصفحات ${reviewPages.join('، ')} مع الأصل (قرأ الذكاء الاصطناعي بعض الصفوف مزاحة وصُحّحت تلقائياً).']));
   }
   return buildDocx(sections: sections);
 }

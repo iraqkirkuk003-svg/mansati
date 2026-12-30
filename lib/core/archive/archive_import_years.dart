@@ -379,8 +379,8 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
         rep.docs++;
       }
     }
-    if (otherYear > 0) rep.notes.add('سنة ${oy.year}: $otherYear كتاب تاريخه سنة ثانية ما انضاف');
-    if (inOtherFolder > 0) rep.notes.add('سنة ${oy.year}: $inOtherFolder كتاب مكرر باضبارة ثانية انضاف بأول اضبارة بس');
+    if (otherYear > 0) rep.notes.add('سنة ${oy.year}: $otherYear كتاب تاريخه في سنة أخرى لم يُضف');
+    if (inOtherFolder > 0) rep.notes.add('سنة ${oy.year}: $inOtherFolder كتاب مكرر في إضبارة أخرى أُضيف إلى أول إضبارة فقط');
     // الكتب القديمة بنفس الرقم (سجلات معتمدة من قبل): مو تكرار بينها، فما تطلع تنبيهات عليها
     final byNum = <String, List<ArchiveDoc>>{};
     for (final d in imported) {
@@ -396,7 +396,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
     imported.clear();
     // فهرس السنة: أضابيره الناقصة تنضاف، ويصير نموذج فهرس هاي السنة
     final idx = oy.index;
-    if (idx == null && oy.legacyIndex != null) rep.notes.add('فهرس ${oy.year} بصيغة .doc قديمة: احفظه .docx بالوورد وأعد الإضافة حتى يصير نموذج سنته');
+    if (idx == null && oy.legacyIndex != null) rep.notes.add('فهرس ${oy.year} بصيغة .doc قديمة: احفظه بصيغة .docx في وورد وأعد الإضافة ليصبح نموذج سنته');
     if (idx != null) {
       try {
         final bytes = await idx.readAsBytes();
@@ -405,7 +405,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
         await attachIndexTemplate(s, 'y${oy.year}', idx.uri.pathSegments.last, bytes);
         rep.indexes++;
       } catch (_) {
-        rep.notes.add('فهرس ${oy.year}: ما انقرا');
+        rep.notes.add('فهرس ${oy.year}: لم يُقرأ');
       }
     }
   }

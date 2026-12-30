@@ -304,7 +304,7 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
                   TaskHub.instance.changed();
                   close();
                   appMessengerKey.currentState?.showSnackBar(const SnackBar(
-                      content: Text('العملية تكمل بالخلفية: تگدر تشتغل بأي قسم، والنسبة بالشريط الي جوه. تضغط عليه ترجع البطاقة.')));
+                      content: Text('تكتمل العملية في الخلفية: يمكنك العمل في أي قسم، وتظهر النسبة في الشريط السفلي. اضغط عليه لتعود البطاقة.')));
                 },
               ),
             TextButton(

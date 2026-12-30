@@ -122,7 +122,7 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
             FilledButton.icon(
               key: const Key('diff_merge'),
               icon: const Icon(Icons.merge_rounded),
-              label: const Text('دمج: ينضاف الجديد ويتحدّث الأحدث، وما ينمسح شي'),
+              label: const Text('دمج: يُضاف الجديد ويُحدَّث الأحدث، ولا يُحذف شيء'),
               onPressed: () => Navigator.pop(context, 'merge'),
             ),
             const SizedBox(height: 6),
@@ -130,11 +130,11 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
               key: const Key('diff_replace'),
               icon: const Icon(Icons.swap_horiz_rounded),
               label: Text(localOnlyDocs > 0
-                  ? 'تبديل بالجاي (الموجود ينحفظ نسخة، و$localOnlyDocs وثيقة هنا بس تروح وياها)'
-                  : 'تبديل بالجاي (الموجود ينحفظ نسخة قديمة)'),
+                  ? 'استبدال بالوارد (يُحفظ الموجود نسخةً، و$localOnlyDocs وثيقة موجودة هنا فقط ستذهب معها)'
+                  : 'استبدال بالوارد (يُحفظ الموجود نسخةً قديمة)'),
               onPressed: () => Navigator.pop(context, 'replace'),
             ),
-            TextButton(key: const Key('diff_cancel'), onPressed: () => Navigator.pop(context), child: const Text('إلغاء (ما يتغير شي)')),
+            TextButton(key: const Key('diff_cancel'), onPressed: () => Navigator.pop(context), child: const Text('إلغاء (لن يتغير شيء)')),
           ]),
         ),
       ),
@@ -146,9 +146,9 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (d.identical)
-                Text('الأرشيفين مطابقين: ماكو شي ينضاف أو يتغير ✓', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700))
+                Text('الأرشيفان متطابقان: لا يوجد ما يُضاف أو يتغير ✓', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700))
               else
-                const Text('الخلاصة (قبل ما يتغير شي):', style: TextStyle(fontWeight: FontWeight.w700)),
+                const Text('الخلاصة (قبل أي تغيير):', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               _countRow('السنوات', 'year', cs),
               _countRow('الأقسام', 'section', cs),

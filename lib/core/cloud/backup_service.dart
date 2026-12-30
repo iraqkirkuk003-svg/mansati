@@ -28,7 +28,7 @@ String get lastDriveKey => backupOwnerUid == null ? kLastDrive : '${kLastDrive}_
 class ForeignBackupError implements Exception {
   const ForeignBackupError();
   @override
-  String toString() => 'هذي النسخة لحساب ثاني بنيكسا. سجّل دخول بنفس الحساب الي سوّاها حتى تسترجعها.';
+  String toString() => 'هذه النسخة لحساب آخر في نيكسا. سجّل الدخول بالحساب نفسه الذي أنشأها لتسترجعها.';
 }
 // الأرشيف إله نسخته الخاصة (مجلد «نيكسا - الأرشيف» بالدرايف) لأنه ممكن يكون كبير؛
 // تنرفع تلقائياً مع النسخ اليومي من شاشة الأرشيف، ويدويّاً من زر المزامنة.

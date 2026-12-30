@@ -267,7 +267,7 @@ Future<void> sendFile(String hostPort, String pin, String name, Uint8List bytes,
   // الملفات الكبيرة تاخذ وقت: 5 دقايق أقل شي، ودقيقة لكل 10 ميگا
   final wait = Duration(minutes: max(5, (bytes.length / (10 << 20)).ceil()));
   final r = await http.post(uri, headers: {'x-nexa-pin': p}, body: bytes).timeout(wait);
-  if (r.statusCode == 413) throw 'الملف كبير جداً للإرسال مرة وحدة (أكثر من 1.5 گيگا)';
+  if (r.statusCode == 413) throw 'الملف كبير جداً للإرسال دفعة واحدة (أكثر من 1.5 غيغابايت)';
   if (r.statusCode == 403) throw 'الرمز خاطئ';
   if (r.statusCode == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
   if (r.statusCode != 200) throw 'فشل الإرسال (${r.statusCode})';

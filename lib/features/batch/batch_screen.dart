@@ -225,7 +225,7 @@ class _BatchScreenState extends State<BatchScreen> {
           cards: [
             InfoTile(icon: Icons.find_replace_rounded, title: 'قيمة ← قيمة', text: 'وأكثر من تغيير بنفس الوقت'),
             InfoTile(icon: Icons.view_column_rounded, title: 'عمود أو كل الأعمدة', text: 'الخلية كاملة أو الكلمة داخل النص'),
-            InfoTile(icon: Icons.content_copy_rounded, title: 'الأصل ما يتغير', text: 'نسخ جديدة والخلايا المعدّلة مظللة بالأصفر'),
+            InfoTile(icon: Icons.content_copy_rounded, title: 'لا يتغير الأصل', text: 'نسخ جديدة والخلايا المعدّلة مظللة بالأصفر'),
           ],
         ),
       ),
