@@ -577,7 +577,7 @@ extension _Tabs on WordEditorScreenState {
           child: Column(children: [
             if (!h.isEmpty)
               Row(children: [
-                Expanded(child: Text(t(h.start), style: style)),
+                Expanded(flex: h.center.isEmpty && h.end.isEmpty ? 20 : 1, child: Text(t(h.start), style: style)),
                 Expanded(flex: h.start.isEmpty && h.end.isEmpty ? 8 : 1, child: Text(t(h.center), textAlign: TextAlign.center, style: style)),
                 Expanded(child: Text(t(h.end), textAlign: TextAlign.end, style: style)),
               ]),

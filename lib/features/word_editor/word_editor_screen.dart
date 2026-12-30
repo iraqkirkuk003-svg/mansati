@@ -1281,7 +1281,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
                 padding: EdgeInsets.symmetric(horizontal: border == null ? 0 : 5),
                 child: Container(
                   margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: border != null && last ? 5 : 0),
-                  decoration: border == null ? null : BoxDecoration(border: Border(left: side, right: side, top: first ? side : BorderSide.none, bottom: last ? side : BorderSide.none)),
+                  foregroundDecoration: border == null ? null : _PageSides(side, top: first, bottom: last),
                   padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), first ? 22 : 0, math.max(0, _pad - (border == null ? 0 : 5)), last ? 60 : 0),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (first && (!_head.isEmpty || _water != null)) _headFootStrip(true),
@@ -1520,6 +1520,30 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         child: IntrinsicHeight(child: Row(key: r == 0 ? Key('table_$i') : null, crossAxisAlignment: CrossAxisAlignment.stretch, children: cells)),
       ),
     );
+  }
+}
+
+/// حد الصفحة حول عنصر منها: الخطان الجانبيان يمتدان قليلاً فوق العنصر وتحته حتى لا تظهر فجوات بين العناصر.
+class _PageSides extends Decoration {
+  const _PageSides(this.side, {required this.top, required this.bottom});
+  final BorderSide side;
+  final bool top, bottom;
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _PageSidesPainter(this);
+}
+
+class _PageSidesPainter extends BoxPainter {
+  _PageSidesPainter(this.d);
+  final _PageSides d;
+  @override
+  void paint(Canvas canvas, Offset o, ImageConfiguration c) {
+    final s = c.size!, w = d.side.width, p = Paint()..color = d.side.color;
+    final y = d.top ? 0.0 : -1.0, b = d.bottom ? s.height : s.height + 1;
+    canvas
+      ..drawRect(Rect.fromLTRB(o.dx, o.dy + y, o.dx + w, o.dy + b), p)
+      ..drawRect(Rect.fromLTRB(o.dx + s.width - w, o.dy + y, o.dx + s.width, o.dy + b), p);
+    if (d.top) canvas.drawRect(Rect.fromLTWH(o.dx, o.dy, s.width, w), p);
+    if (d.bottom) canvas.drawRect(Rect.fromLTWH(o.dx, o.dy + s.height - w, s.width, w), p);
   }
 }
 

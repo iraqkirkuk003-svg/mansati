@@ -69,7 +69,9 @@ class _RibbonBarState extends State<RibbonBar> {
         },
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (_before) arrow(false),
+          // المفتاح يحفظ مكان التمرير عند ظهور السهم قبله
           Expanded(
+            key: const ValueKey('ribbon_view'),
             child: SingleChildScrollView(
               controller: _c,
               scrollDirection: Axis.horizontal,

@@ -30,6 +30,8 @@ TextStyle runTextStyle(RStyle s, RStyle look, TextStyle base, {double scale = pt
     decorationStyle: s.dbl ? TextDecorationStyle.double : null,
     decoration: TextDecoration.combine([if (s.underline || look.underline) TextDecoration.underline, if (s.strike || look.strike) TextDecoration.lineThrough]),
     color: color == null ? null : hexColor(color),
+    // السمة الداكنة تعطي خط التسطير لوناً أبيض لا يُرى على الورقة
+    decorationColor: color == null ? base.color ?? Colors.black : hexColor(color),
     backgroundColor: hi == null ? null : hexColor(hi),
     fontFamily: s.font ?? look.font,
     fontFamilyFallback: docFontFallback,

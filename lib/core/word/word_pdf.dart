@@ -329,11 +329,15 @@ class _Page {
 }
 
 class _Engine {
-  _Engine(this.pkg, PdfFontBytes fonts) {
+  _Engine(DocxPkg this._pkg, PdfFontBytes fonts) {
     doc = PdfDocument();
     kit = PdfTextKit(doc, fonts);
   }
-  final DocxPkg pkg;
+
+  /// محرك الأسطر وحده على ملف PDF موجود (للشرائح).
+  _Engine.lines(this.doc, this.kit) : _pkg = null;
+  final DocxPkg? _pkg;
+  DocxPkg get pkg => _pkg!;
   late final PdfDocument doc;
   late final PdfTextKit kit;
 
@@ -817,12 +821,16 @@ class _Engine {
     _part = part;
     final (pp, base) = _paraProps(p, tableP: tableP, tableR: tableR);
     final floats = <(XmlElement, _Item)>[], here = <String>[];
+    final items = _items(p, base, floats, here, math.max(20.0, width - pp.left - pp.right));
+    _part = was;
+    return _build(pp, base, items, floats, _marker(pp, _markRun(p, base)), here, width, prevStyle: prevStyle, nextStyle: nextStyle, prevAfter: prevAfter);
+  }
+
+  /// أسطر فقرة جاهزة الخصائص (من وورد أو من شريحة) كصناديق.
+  List<_Box> _build(_Para pp, _Run base, List<_Item> items, List<(XmlElement, _Item)> floats, (String, _Run, String)? mark, List<String> here, double width, {String? prevStyle, String? nextStyle, double prevAfter = 0}) {
     final rtl = pp.bidi;
     final inner = math.max(20.0, width - pp.left - pp.right);
-    final items = _items(p, base, floats, here, inner);
-    _part = was;
     final out = <_Box>[];
-    final mark = _marker(pp, _markRun(p, base));
     final align = switch (pp.jc) { 'center' => 0, 'both' || 'distribute' || 'lowKashida' || 'mediumKashida' || 'highKashida' || 'thaiDistribute' => 2, 'end' || 'right' => 1, _ => -1 };
     // -1 بداية السطر، 0 وسط، 1 نهايته، 2 ضبط. و left/right بفقرة من اليمين معناهما البداية والنهاية كما في وورد
     final lines = _break(items, inner, pp, mark == null ? pp.first : _afterMark(mark, pp));
@@ -1751,5 +1759,106 @@ extension _Also<T> on T {
   T also(void Function(T x) f) {
     f(this);
     return this;
+  }
+}
+
+/// جزء من نص منسّق للشرائح.
+class RichRun {
+  const RichRun(this.text, {this.bold = false, this.italic = false, this.underline = false, this.strike = false, this.size = 12, this.color, this.font, this.fontCs, this.back, this.script, this.spacing = 0, this.url});
+  final String text;
+  final bool bold, italic, underline, strike;
+  final double size, spacing;
+  final String? color, font, fontCs, back, script, url;
+}
+
+/// فقرة للشرائح: [align] start أو center أو end أو both، والمسافات بالنقاط.
+class RichPara {
+  const RichPara(this.runs, {this.align = 'start', this.rtl = false, this.left = 0, this.first = 0, this.before = 0, this.after = 0, this.line = 1, this.exact, this.bullet, this.emptySize = 12});
+  final List<RichRun> runs;
+  final String align;
+  final bool rtl;
+  final double left, first, before, after, line, emptySize;
+  final double? exact;
+  final RichRun? bullet;
+}
+
+/// نص مرتّب بعرض محدد، جاهز للرسم.
+class RichBlock {
+  RichBlock._(this._boxes, this.width);
+  final List<_Box> _boxes;
+  final double width;
+  late final double height = _boxes.fold(0.0, (a, b) => a + b.h);
+
+  /// يرسمه من [x]، [y] (من أعلى الصفحة التي ارتفاعها [pageH]).
+  void paint(PdfTextKit kit, PdfPage page, PdfGraphics g, double pageH, double x, double y) {
+    final c = _Ctx(g, page, pageH, 1, 1, PdfPad(g, kit, pageH));
+    for (final b in _boxes) {
+      b.paint?.call(c, x, y);
+      y += b.h;
+    }
+  }
+}
+
+/// محرك أسطر وورد (الترتيب العربي/الإنجليزي، الضبط، القوائم) لنصوص الشرائح.
+class RichLines {
+  RichLines(PdfDocument doc, PdfTextKit kit) : _e = _Engine.lines(doc, kit);
+  final _Engine _e;
+
+  RichBlock layout(List<RichPara> paras, double width) {
+    _Run run(RichRun r) => _Run()
+      ..bold = r.bold
+      ..boldCs = r.bold
+      ..italic = r.italic
+      ..italicCs = r.italic
+      ..underline = r.underline
+      ..strike = r.strike
+      ..size = r.size
+      ..sizeCs = r.size
+      ..color = r.color
+      ..back = r.back
+      ..latin = r.font
+      ..font = r.fontCs ?? r.font
+      ..vert = r.script
+      ..spacing = r.spacing;
+    final out = <_Box>[];
+    for (final (i, p) in paras.indexed) {
+      final pp = _Para()
+        ..jc = p.align
+        ..bidi = p.rtl
+        ..left = p.left
+        ..first = p.first
+        // مسافة قبل أول فقرة لا تُحسب في بوربوينت
+        ..before = i == 0 ? 0 : p.before
+        ..after = i == paras.length - 1 ? 0 : p.after
+        ..line = p.exact ?? p.line
+        ..rule = p.exact == null ? 'auto' : 'exact';
+      final items = <_Item>[];
+      for (final r in p.runs) {
+        final s = run(r);
+        for (final (k, l) in r.text.split('\n').indexed) {
+          if (k > 0) items.add(_Item.mark('br', s));
+          for (final (j, t) in l.split('\t').indexed) {
+            if (j > 0) items.add(_Item.mark('tab', s));
+            if (t.isNotEmpty) items.add(_Item.text(t, s, url: r.url));
+          }
+        }
+      }
+      final b = p.bullet;
+      out.addAll(_e._build(pp, _Run()..size = p.emptySize..sizeCs = p.emptySize, items, const [], b == null ? null : (b.text, run(b), 'tab'), const [], width));
+    }
+    return RichBlock._(out, width);
+  }
+
+  /// أعرض سطر بلا التفاف.
+  double naturalWidth(List<RichPara> paras) {
+    var w = 0.0;
+    for (final p in paras) {
+      for (final l in [for (final r in p.runs) r.text].join().split('\n')) {
+        final r = p.runs.where((r) => r.text.isNotEmpty).firstOrNull;
+        if (r == null) continue;
+        w = math.max(w, p.left + _e.kit.width(_e.kit.visual(l, rtl: p.rtl), p.runs.fold(0.0, (m, x) => math.max(m, x.size)), bold: r.bold, naskh: PdfTextKit.isNaskh(r.font)) * 1.02);
+      }
+    }
+    return w + 1;
   }
 }
