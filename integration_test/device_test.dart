@@ -33,6 +33,11 @@ import 'package:nexa/core/pdf/pdf_crypt.dart';
 import 'package:nexa/core/word/word_compare.dart';
 import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/core/word/word_tools.dart';
+import 'package:nexa/core/excel/excel_analyze.dart' as xa;
+import 'package:nexa/core/excel/excel_build.dart' as xb;
+import 'package:nexa/core/excel/excel_chart.dart' as xc;
+import 'package:nexa/core/excel/excel_ops.dart' as xo;
+import 'package:nexa/core/excel/xlsx_pkg.dart' as xp;
 import 'package:nexa/core/pdf/pdf_edit.dart';
 import 'package:nexa/core/pdf/pdf_pages.dart';
 import 'package:nexa/core/pdf/pdf_stamp.dart';
@@ -1038,5 +1043,38 @@ void main() {
     final cmp = compareParagraphs(docxParaTexts(doc), docxParaTexts(rep));
     expect(cmp.count(DiffKind.changed), 1);
     step('word: all tools ok on ${Platform.operatingSystem}');
+  });
+
+  testWidgets('أدوات إكسل على الجهاز: تنظيف، فرز، إجمالي، استخراج، تقسيم، دمج، رسم، تحليل، مقارنة', (tester) async {
+    final rows = <List<String>>[
+      ['الاسم', 'القسم', 'الراتب', 'المخصصات'],
+      for (var i = 0; i < 300; i++) ['موظف ${i % 250}', ['المالية', 'الإدارة', 'الصيانة'][i % 250 % 3], '${500 + (i % 250 * 37) % 900}', '${(i % 250 * 13) % 200}'],
+    ];
+    final src = xb.buildStyledXlsx([xb.XBuildSheet('الموظفين', rows), xb.XBuildSheet('ثانية', rows.take(11).toList())]);
+    step('excel: dedupe + sort');
+    final (d, dn) = xo.onSheets(src, const [0], xo.removeDuplicates);
+    expect(dn, 50);
+    final (sorted, _) = xo.onSheets(d, const [0], (s) => xo.sortRows(s, const [(2, false)]));
+    final s0 = xp.XlsxPkg(sorted).sheet(0);
+    expect(double.parse(s0.text(1, 2)) >= double.parse(s0.text(2, 2)), isTrue);
+    step('excel: totals');
+    final (tot, _) = xo.onSheets(sorted, const [0], (s) => xo.addTotals(s, xo.AggFn.sum));
+    expect(xp.XlsxPkg(tot).sheet(0).cell(251, 2)!.formula, 'SUM(C2:C251)');
+    step('excel: extract + split + stack');
+    final (ex, en) = xo.extractRows(src, 0, const [xo.RowCond(1, xo.CondOp.equals, 'المالية')]);
+    expect(en, 101);
+    expect(xp.XlsxPkg(xo.splitByColumn(src, 0, 1)).sheets.length, 3);
+    final (_, sn) = xo.stackSheets(src, const [0, 1]);
+    expect(sn, 310);
+    expect(xo.splitSheets(ex).length, 1);
+    step('excel: chart');
+    final ch = xc.addChart(src, 1, xc.ChartKind.column, 0, const [2, 3]);
+    expect(xp.XlsxPkg(ch).parts.keys.where((p) => p.startsWith('xl/charts/')).length, 1);
+    step('excel: stats + compare');
+    final st = xa.tableStats(src);
+    expect(st.first.columns.firstWhere((c) => c.name == 'الراتب').numbers, 300);
+    final cmp = xa.compareWorkbooks(src, d);
+    expect(cmp.diffs, isNotEmpty);
+    step('excel: all tools ok on ${Platform.operatingSystem}');
   });
 }

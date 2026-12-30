@@ -529,4 +529,84 @@ if wd.exists():
                     print('  libreoffice', f.name, pages, 'pages')
         print('word', f.name, 'OK' if not bad else 'FAIL', bad)
         ok &= not bad
+# أدوات إكسل: كل ملف ينفتح بـ openpyxl، وأجزاؤه وعلاقاته سليمة، والقيم المحفوظة للمعادلات البسيطة تطابق حسابها من جديد،
+# وليبر أوفيس يحوّله PDF.
+import re as _re2
+xd = out / 'excel'
+if xd.exists():
+    import openpyxl as _ox
+    lo = _sh.which('soffice') or _sh.which('libreoffice')
+    _ref = _re2.compile(r"^(\$?)([A-Z]{1,3})(\$?)(\d+)$")
+    def _cell(ws, a):
+        v = ws[a.replace('$', '')].value
+        return float(v) if isinstance(v, (int, float)) else 0.0
+    def _calc(ws, f):
+        m = _re2.fullmatch(r'(SUM|AVERAGE|MIN|MAX|COUNT)\((\$?[A-Z]+\$?\d+):(\$?[A-Z]+\$?\d+)\)', f)
+        if m:
+            vals = [c.value for row in ws[m[2].replace('$', '') + ':' + m[3].replace('$', '')] for c in row]
+            nums = [float(v) for v in vals if isinstance(v, (int, float))]
+            fn = m[1]
+            if fn == 'SUM': return sum(nums)
+            if fn == 'COUNT': return float(len(nums))
+            if not nums: return None
+            return {'AVERAGE': sum(nums) / len(nums), 'MIN': min(nums), 'MAX': max(nums)}[fn]
+        m = _re2.fullmatch(r'(\$?[A-Z]+\$?\d+)([+\-*])(\$?[A-Z]+\$?\d+)', f)
+        if m:
+            a, b = _cell(ws, m[1]), _cell(ws, m[3])
+            return a + b if m[2] == '+' else (a - b if m[2] == '-' else a * b)
+        return None
+    for f in sorted(xd.glob('*.xlsx')):
+        bad = []
+        checked = 0
+        try:
+            z = _zf.ZipFile(f)
+            names = set(z.namelist())
+            ct = z.read('[Content_Types].xml').decode('utf-8')
+            for pn in _re2.findall(r'PartName="/([^"]+)"', ct):
+                if pn not in names: bad.append(('override without part', pn))
+            for rel in [x for x in names if x.endswith('.rels')]:
+                base = rel.replace('_rels/', '').rsplit('.rels', 1)[0]
+                bdir = base.rsplit('/', 1)[0] if '/' in base else ''
+                for tgt, mode in _re2.findall(r'Target="([^"]+)"(?: TargetMode="([^"]+)")?', z.read(rel).decode('utf-8')):
+                    if mode == 'External': continue
+                    full = tgt[1:] if tgt.startswith('/') else _os.path.normpath(_os.path.join(bdir, tgt)).replace('\\', '/')
+                    if full not in names: bad.append(('missing target', rel, tgt))
+            wf = _ox.load_workbook(str(f))
+            wv = _ox.load_workbook(str(f), data_only=True)
+            for ws in wf.worksheets:
+                wsv = wv[ws.title]
+                for row in ws.iter_rows():
+                    for c in row:
+                        if isinstance(c.value, str) and c.value.startswith('='):
+                            if '#REF!' in c.value: bad.append(('#REF!', ws.title, c.coordinate, c.value))
+                            want = _calc(wsv, c.value[1:])
+                            if want is None: continue
+                            got = wsv[c.coordinate].value
+                            checked += 1
+                            if not isinstance(got, (int, float)) or abs(float(got) - want) > 1e-6:
+                                bad.append(('cached value', ws.title, c.coordinate, c.value, got, want))
+        except Exception as e:  # noqa
+            bad.append(repr(e))
+        if lo and not bad:
+            with _tf.TemporaryDirectory() as td:
+                q = _sp.run([lo, '--headless', '--convert-to', 'pdf', '--outdir', td, str(f)], capture_output=True, text=True, timeout=180)
+                pdfs = list(pathlib.Path(td).glob('*.pdf'))
+                if not pdfs: bad.append(('libreoffice', q.stdout[-200:], q.stderr[-200:]))
+                elif len(_pp.PdfReader(str(pdfs[0])).pages) < 1: bad.append('no pages')
+        print('excel', f.name, f'{checked} formulas', 'OK' if not bad else 'FAIL', bad[:5])
+        ok &= not bad
+    # قيم معروفة من ملف الاختبار
+    import openpyxl as _ox
+    def _v(name, sheet, a):
+        return _ox.load_workbook(str(xd / name), data_only=True)[sheet][a].value
+    known = [
+        ('remove_empty.xlsx', 'الموظفين', 'C9', 6300), ('sorted.xlsx', 'الموظفين', 'A3', 'زينب محمد'),
+        ('totals.xlsx', 'الفرع الثاني', 'C4', 1750), ('stacked.xlsx', 'الدمج', 'B2', 'أحمد علي'),
+    ]
+    for name, sheet, a, want in known:
+        if not (xd / name).exists(): continue
+        got = _v(name, sheet, a)
+        good = got == want or (isinstance(got, (int, float)) and isinstance(want, (int, float)) and abs(got - want) < 1e-9)
+        print('excel value', name, sheet, a, got, 'OK' if good else f'FAIL want {want}')
+        ok &= good
 sys.exit(0 if ok else 1)

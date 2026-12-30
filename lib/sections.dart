@@ -62,6 +62,13 @@ const sectionGroups = <SectionGroup>[
       phase: 9,
     ),
     Section(
+      title: 'إكسل',
+      subtitle: 'إنشاء، تنسيق، معادلات، رسوم بيانية، تنظيف، فرز، تصفية، دمج، تقسيم، تحليل، ومقارنة',
+      icon: Icons.table_chart_rounded,
+      color: Color(0xFF16A34A),
+      phase: 9,
+    ),
+    Section(
       title: 'الصور',
       subtitle: 'تحويل، حجم، ضغط، ألوان، خلفية، دمج، علامة مائية، وتعديل',
       icon: Icons.auto_fix_normal_rounded,
