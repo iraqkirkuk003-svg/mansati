@@ -54,7 +54,7 @@ void main() {
                     ('', [
                       ParsedFolderRef('', FolderRef('التعاميم', '45/2')),
                       ParsedFolderRef('', FolderRef('الإجازات', '45/3')),
-                      ParsedFolderRef('', FolderRef('الامتحانات', ''), note: 'ماكو رقم: اكتبه'),
+                      ParsedFolderRef('', FolderRef('الامتحانات', ''), note: 'لا يوجد رقم: اكتبه'),
                     ]),
                   ]),
                 ),

@@ -96,7 +96,7 @@ void main() {
     expect(find.byKey(Key('forms_hit_${d2.id}')), findsOneWidget);
     await t.tap(find.byKey(Key('forms_delete_${d2.id}')));
     await t.pumpAndSettle();
-    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('تُزال من كل النماذج')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('ستُحذف من كل النماذج')), findsOneWidget);
     await t.tap(find.byKey(const Key('forms_delete_ok')));
     await until(t, () => find.textContaining('أُزيلت من النماذج').evaluate().isNotEmpty);
     expect(d2.isDeleted, isTrue);

@@ -320,7 +320,7 @@ void main() {
     picks.add(files);
     await tapKey(t, btn);
     await tapKey(t, src);
-    await until(t, () => has(find.textContaining('انضافت')), 'الإضافة (${files.length})');
+    await until(t, () => has(find.textContaining('أُضيفت')), 'الإضافة (${files.length})');
     await until(t, idle, 'الحفظ بعد الإضافة');
     final added = st().docs.where((d) => !before.contains(d.id)).toList();
     expect(added.length, files.length, reason: 'كل ملف كتاب');
@@ -373,7 +373,7 @@ void main() {
     await tapKey(t, 'archive_reference');
     await type(t, 'archive_own_unit', 'الفوج التجريبي الأول');
     await tapKey(t, 'archive_own_save');
-    await until(t, () => st().ownUnit == 'الفوج التجريبي الأول' && has(find.textContaining('انحفظ')), 'وحدتي');
+    await until(t, () => st().ownUnit == 'الفوج التجريبي الأول' && has(find.textContaining('حُفظ')), 'وحدتي');
     await tapKey(t, 'archive_add_unit');
     await type(t, 'archive_unit_name', 'اللواء التجريبي الثاني');
     await type(t, 'archive_unit_codes', 'ل ت ٢، اللواء الثاني');
@@ -467,7 +467,7 @@ void main() {
     await fill(t, fileRef: '45/3');
     await saveEdit(t);
     await tapKey(t, 'archive_move_yes');
-    await until(t, () => has(find.textContaining('انتقلت')), 'النقل');
+    await until(t, () => has(find.textContaining('نُقلت')), 'النقل');
     await back(t);
     expect(st().folderOf(c).number, fol('45/3').number);
     await checkAll(t, st(), 'النقل');
@@ -526,7 +526,7 @@ void main() {
     await tapKey(t, 'archive_folder_rename');
     await type(t, 'rename_number', '45/5');
     await tapKey(t, 'rename_ok');
-    await until(t, () => has(find.textContaining('انعدلت')) && idle(), 'تغيير الرقم من داخل الاضبارة');
+    await until(t, () => has(find.textContaining('عُدّلت')) && idle(), 'تغيير الرقم من داخل الاضبارة');
     await back(t);
     expect(st().folderOf(c).number, fol('45/5').number);
     await checkAll(t, st(), 'تغيير الرقم من داخل الاضبارة');

@@ -64,7 +64,7 @@ void main() {
     await t.tap(find.byKey(const Key('manual_save')));
     await until(t, () => find.byKey(const Key('manual_result')).evaluate().isNotEmpty);
     expect(find.textContaining('✅ الوثيقة'), findsOneWidget);
-    expect(find.textContaining('ترحّلت للنماذج'), findsOneWidget);
+    expect(find.textContaining('رُحّلت إلى النماذج'), findsOneWidget);
     final d = s.docs.single;
     expect((d.pages.isEmpty, d.status, d.date), (true, DocStatus.approved, '2026/12/27'));
     expect(s.sectionOf(s.folderOf(d)).name, 'التدريب');

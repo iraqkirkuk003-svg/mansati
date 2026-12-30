@@ -1588,7 +1588,7 @@ class ArchiveStore {
       d.doubts.remove('number');
     }
     if (fileRef != null) {
-      ch('رقم الاضبارة', d.fileRef, plainNumber(fileRef));
+      ch('رقم الإضبارة', d.fileRef, plainNumber(fileRef));
       d.fileRef = plainNumber(fileRef);
       d.doubts.remove('fileRef');
     }
@@ -1612,7 +1612,7 @@ class ArchiveStore {
       d.kind = kind;
     }
     if (folder != null && folder.id != d.folderId) {
-      ch('الاضبارة', describe(folderOf(d)), describe(folder));
+      ch('الإضبارة', describe(folderOf(d)), describe(folder));
       d.folderId = folder.id;
       d.doubts.remove('folder');
     }
