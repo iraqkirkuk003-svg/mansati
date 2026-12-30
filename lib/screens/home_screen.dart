@@ -513,24 +513,28 @@ class _SectionCard extends StatelessWidget {
           ),
           if (desk) Icon(Icons.arrow_outward_rounded, size: 18, color: cs.onSurfaceVariant.withValues(alpha: 0.6)),
         ]),
-        SizedBox(height: desk ? 10 : 7),
-        Text(section.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45, fontSize: desk ? 13 : 12)),
-        if (rich && section.points.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          const Spacer(),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final (icon, label) in section.points)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(color: section.color.withValues(alpha: theme.brightness == Brightness.dark ? 0.16 : 0.09), borderRadius: BorderRadius.circular(9)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(icon, size: 15, color: c),
-                  const SizedBox(width: 5),
-                  Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        // الحاسبة: الوصف ثم أبرز الأدوات تملأ البطاقة. الهاتف: أبرز الأدوات بدل الوصف، فتظهر كل الأقسام بلا تمرير
+        if (desk || !rich) ...[
+          SizedBox(height: desk ? 10 : 7),
+          Text(section.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.45, fontSize: desk ? 13 : 12)),
+        ],
+        if (rich) SizedBox(height: desk ? 12 : 8),
+        if (rich)
+          for (final (i, (icon, label)) in section.points.indexed) ...[
+            if (i > 0) SizedBox(height: desk ? 7 : 4),
+            Expanded(
+              child: Container(
+                constraints: BoxConstraints(minHeight: desk ? 34 : 24),
+                padding: EdgeInsets.symmetric(horizontal: desk ? 12 : 8),
+                decoration: BoxDecoration(color: section.color.withValues(alpha: theme.brightness == Brightness.dark ? 0.13 : 0.08), borderRadius: BorderRadius.circular(desk ? 11 : 8)),
+                child: Row(children: [
+                  Icon(icon, size: desk ? 18 : 15, color: c),
+                  SizedBox(width: desk ? 10 : 7),
+                  Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: desk ? 13.5 : 12, fontWeight: FontWeight.w600))),
                 ]),
               ),
-          ]),
-        ],
+            ),
+          ],
       ]),
     );
   }
