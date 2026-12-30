@@ -52,7 +52,11 @@ Future<List<String>> _lines(StoredFile f) async {
       text = '';
     }
   } else {
-    text = await compute(_extract, (f.kind, await File(f.path).readAsBytes()));
+    try {
+      text = await compute(_extract, (f.kind, await File(f.path).readAsBytes()));
+    } catch (_) {
+      return const []; // حُذف الملف أو تعذّرت قراءته الآن: لا يوقف البحث ولا يُحفظ فارغاً
+    }
   }
   final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
   return _cache[f.id] = lines;
@@ -76,29 +80,41 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _busy = false;
   int _scanned = 0;
 
+  /// رقم البحث الجاري: بحث جديد يوقف السابق، فلا تختلط نتائجهما.
+  int _run = 0;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
   Future<void> _search() async {
     final q = compareKey(_c.text);
     if (q.isEmpty) return;
+    final run = ++_run;
+    final found = <_Hit>[];
     setState(() {
       _busy = true;
-      _hits = [];
+      _hits = found;
       _scanned = 0;
     });
     final store = await FileStore.instance();
     for (final f in store.files) {
-      if (!mounted) return;
+      if (!mounted || run != _run) return;
       final hit = <String>[];
       if (compareKey(f.name).contains(q)) hit.add('(اسم الملف)');
       for (final l in await _lines(f)) {
         if (compareKey(l).contains(q)) hit.add(l.length > 160 ? '${l.substring(0, 160)}…' : l);
         if (hit.length >= 8) break;
       }
+      if (!mounted || run != _run) return;
       setState(() {
         _scanned++;
-        if (hit.isNotEmpty) _hits!.add(_Hit(f, hit));
+        if (hit.isNotEmpty) found.add(_Hit(f, hit));
       });
     }
-    if (mounted) setState(() => _busy = false);
+    if (mounted && run == _run) setState(() => _busy = false);
   }
 
   @override
@@ -117,7 +133,8 @@ class _SearchScreenState extends State<SearchScreen> {
             decoration: InputDecoration(
               hintText: 'اسم، رقم إحصائي، رقم هيكل، أي كلمة...',
               prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(tooltip: 'رجوع', icon: const Icon(Icons.arrow_back_rounded), onPressed: _search),
+              helperText: _busy ? 'فُحص $_scanned ملف...' : null,
+              suffixIcon: IconButton(key: const Key('search_go'), tooltip: 'ابحث', icon: const Icon(Icons.arrow_forward_rounded), onPressed: _search),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),

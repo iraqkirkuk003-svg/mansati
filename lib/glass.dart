@@ -29,8 +29,8 @@ class GlassLook extends ThemeExtension<GlassLook> {
 /// ألوان الخلفية لكل شكل من الأشكال الخمسة.
 List<Color> glassColors({required bool dark, bool warm = false, bool gold = false}) => gold
     ? dark
-        ? const [Color(0xFF111215), Color(0xFF1B1C21), Color(0x57B07D24), Color(0x404A6283), Color(0x3D7A5A1E)]
-        : const [Color(0xFFE9EAED), Color(0xFFF3F1EC), Color(0x80EBCB7C), Color(0x73B7C3D6), Color(0x59F0D9A4)]
+        ? const [Color(0xFF080B12), Color(0xFF171E2F), Color(0x402A3550), Color(0x33303C58), Color(0x33485068)]
+        : const [Color(0xFFD3D7DF), Color(0xFFBFC3CD), Color(0x66E6E9F0), Color(0x40AEB4C2), Color(0x4DEDE3CC)]
     : dark
         ? const [Color(0xFF0A0E1D), Color(0xFF15112F), Color(0x806D28D9), Color(0x590E7490), Color(0x4DBE185D)]
         : warm
@@ -88,7 +88,7 @@ ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
       TargetPlatform.iOS: GlassPageTransitions(),
       TargetPlatform.macOS: GlassPageTransitions(),
     }),
-    extensions: [GlassLook(t, colors)],
+    extensions: [...base.extensions.values, GlassLook(t, colors)],
   );
 }
 

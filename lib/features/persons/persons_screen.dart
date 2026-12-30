@@ -59,19 +59,21 @@ class _PersonsScreenState extends State<PersonsScreen> {
   @override
   void initState() {
     super.initState();
-    loadPersons().then((l) => setState(() => _all = l));
+    loadPersons().then((l) => mounted ? setState(() => _all = l) : null);
   }
 
   Future<void> _edit(Person? p) async {
     final name = TextEditingController(text: p?.name ?? '');
     final stat = TextEditingController(text: p?.stat ?? '');
     final note = TextEditingController(text: p?.note ?? '');
+    String? error;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
+        scrollable: true,
         title: Text(p == null ? 'شخص جديد' : 'تعديل'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم الكامل')),
+          TextField(controller: name, decoration: InputDecoration(labelText: 'الاسم الكامل', errorText: error)),
           const SizedBox(height: 12),
           TextField(controller: stat, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الرقم الإحصائي (اختياري)')),
           const SizedBox(height: 12),
@@ -80,7 +82,8 @@ class _PersonsScreenState extends State<PersonsScreen> {
         actions: [
           if (p != null)
             TextButton(
-              onPressed: () {
+              onPressed: () async {
+                if (!await confirmDelete(ctx, 1, note: 'يُحذف الشخص فقط. وتبقى ملفاته في القارئ.') || !ctx.mounted) return;
                 _all.remove(p);
                 Navigator.pop(ctx, true);
               },
@@ -89,7 +92,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
             onPressed: () {
-              if (name.text.trim().isEmpty) return;
+              if (name.text.trim().isEmpty) return setD(() => error = 'اكتب الاسم');
               if (p == null) {
                 _all.add(Person(id: '${DateTime.now().microsecondsSinceEpoch}', name: name.text.trim(), stat: stat.text.trim(), note: note.text.trim()));
               } else {
@@ -103,11 +106,14 @@ class _PersonsScreenState extends State<PersonsScreen> {
             child: const Text('حفظ'),
           ),
         ],
-      ),
+      )),
     );
+    for (final c in [name, stat, note]) {
+      disposeSoon(c);
+    }
     if (ok == true) {
       await savePersons(_all);
-      setState(() {});
+      if (mounted) setState(() {});
     }
   }
 
@@ -137,7 +143,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                     if (!await confirmDelete(context, _sel.length, note: 'يُحذف الشخص فقط. وتبقى ملفاته في القارئ.')) return;
                     _all.removeWhere((p) => _sel.has(p.id));
                     await savePersons(_all);
-                    setState(_sel.clear);
+                    if (mounted) setState(_sel.clear);
                   },
                 ),
               ],
@@ -195,7 +201,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                           return;
                         }
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => _PersonPage(person: p, all: _all)));
-                        setState(() {});
+                        if (mounted) setState(() {});
                       },
                       // ضغطة مطوّلة تحدد (حذف عدة أشخاص)، والتعديل من زر القلم
                       onLongPress: () => setState(() => _sel.toggle(p.id)),
@@ -230,6 +236,7 @@ class _PersonPageState extends State<_PersonPage> {
 
   Future<void> _load() async {
     final store = await FileStore.instance();
+    if (!mounted) return;
     final byId = {for (final f in store.files) f.id: f};
     setState(() => _files = [for (final id in widget.person.files) if (byId[id] != null) byId[id]!]);
   }

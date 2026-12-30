@@ -111,10 +111,12 @@ class _ReceiveState extends State<_Receive> {
         if (mounted) setState(() => _idleStopped = true);
       });
       await rx.start();
+      // أُغلقت الشاشة أثناء التشغيل: لا يبقى الجهاز مفتوحاً على الشبكة
+      if (!mounted) return await rx.stop();
+      _rx = rx;
       final ips = await localAddresses();
       if (mounted) {
         setState(() {
-          _rx = rx;
           _ips = ips;
           _dir = dir.path;
         });
@@ -126,23 +128,43 @@ class _ReceiveState extends State<_Receive> {
 
   bool _idleStopped = false;
 
+  void _again() {
+    setState(() {
+      _idleStopped = false;
+      _rx = null;
+      _error = null;
+    });
+    _start();
+  }
+
   @override
   void dispose() {
     _rx?.stop();
     super.dispose();
   }
 
+  Widget _stopped(String text) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(text, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('rx_again'),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('تشغيل الاستقبال'),
+              onPressed: _again,
+            ),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final rx = _rx;
-    if (_error != null) return Center(child: Text('تعذّر تشغيل الاستقبال: $_error'));
+    if (_error != null) return _stopped('تعذّر تشغيل الاستقبال: $_error');
     if (_idleStopped) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('توقف الاستقبال وحده بعد 15 دقيقة بدون إرسال (حماية). اطلع وارجع افتح «استقبال» إذا تحتاجه.', textAlign: TextAlign.center),
-        ),
-      );
+      return _stopped('توقف الاستقبال تلقائياً بعد 15 دقيقة من دون إرسال، حمايةً لجهازك.');
     }
     if (rx == null) return const Center(child: CircularProgressIndicator());
     return WideSplit(
@@ -221,6 +243,13 @@ class _SendState extends State<_Send> {
   final _pin = TextEditingController();
   List<LanPeer>? _peers;
   bool _searching = false;
+
+  @override
+  void dispose() {
+    _addr.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
 
   Future<void> _search() async {
     setState(() => _searching = true);

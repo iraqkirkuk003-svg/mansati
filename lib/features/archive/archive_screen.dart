@@ -16,6 +16,7 @@ import '../../core/errors.dart';
 import '../account/account_screen.dart';
 import '../account/profile_screen.dart';
 import '../../glass.dart';
+import '../../surfaces.dart';
 import '../common/recent_files.dart';
 import '../common/output.dart';
 import '../common/pick.dart' show runWithProgress;
@@ -853,11 +854,31 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (c == null) return _welcome();
     final s = c.store;
     final year = s.years.where((y) => y.id == _yearId).firstOrNull;
+    final sf = Surfaces.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('الأرشفة والترحيل'),
+        title: const Text('الأرشفة'),
+        centerTitle: false,
+        flexibleSpace: sf.bar == null ? null : DecoratedBox(decoration: BoxDecoration(gradient: Surfaces.vertical(sf.bar!)), child: const SizedBox.expand()),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(28),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.folder_open_rounded, size: 18, color: sf.gold ? goldLine : null),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text('المكان: ${s.root.path}',
+                    key: const Key('archive_place'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: sf.gold ? sf.onPanelSoft : null)),
+              ),
+            ]),
+          ),
+        ),
         actions: [
-          if (_accountButton() != null) _accountButton()!,
+          if (_accountButton() != null) ...[_accountButton()!, const _BarLine()],
           IconButton(
             key: const Key('archive_reference'),
             tooltip: 'المرجع',
@@ -867,7 +888,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               setState(() {});
             },
           ),
+          const _BarLine(),
           IconButton(key: const Key('archive_sync'), tooltip: 'المزامنة والنسخ', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
+          const _BarLine(),
           PopupMenuButton<String>(tooltip: 'المزيد: الفهرس، الحذف، السلة، السجل، النقل والنسخ', 
             key: const Key('archive_menu'),
             onSelected: (v) async {
@@ -927,8 +950,45 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, box) => box.maxWidth >= wideArchiveWidth ? _wideBody(c, s, year) : _narrowBody(c, s, year),
+      body: _page(
+        sf,
+        LayoutBuilder(
+          builder: (context, box) => box.maxWidth >= wideArchiveWidth ? _wideBody(c, s, year) : _narrowBody(c, s, year),
+        ),
+      ),
+    );
+  }
+
+  /// خلفية الشاشة بالشكل الفحمي (لوحة سوداء تحت الصفوف)، وباقي الأشكال كما هي.
+  Widget _page(Surfaces sf, Widget child) => sf.page == null
+      ? child
+      : DecoratedBox(
+          decoration: BoxDecoration(gradient: Surfaces.vertical(sf.page!)),
+          child: DefaultTextStyle.merge(style: TextStyle(color: sf.onPage), child: child),
+        );
+
+  /// خانة البحث صفاً بيضوياً مثل باقي الصفوف.
+  Widget _searchBox(String hint) {
+    final sf = Surfaces.of(context);
+    return SurfaceRow(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      child: TextField(
+        key: const Key('archive_search'),
+        style: TextStyle(color: sf.onRow),
+        cursorColor: sf.gold ? goldLine : null,
+        decoration: InputDecoration(
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 13),
+          prefixIcon: Icon(Icons.search_rounded, color: sf.gold ? sf.onRow : sf.rowIcon),
+          hintText: hint,
+          hintMaxLines: 1,
+          hintStyle: TextStyle(color: sf.onRowSoft, overflow: TextOverflow.ellipsis),
+          isDense: true,
+        ),
+        onChanged: (v) => setState(() => _query = arabicKey(v)),
       ),
     );
   }
@@ -937,8 +997,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Widget _narrowBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {
     return ListView(padding: const EdgeInsets.all(12), children: [
         FormsIssueBanner(ctx: c),
-        Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 8),
         _receivedCards(c),
         _yearPicker(s, year),
         const SizedBox(height: 12),
@@ -955,17 +1013,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             },
           ),
           const SizedBox(height: 8),
-          TextField(
-            key: const Key('archive_search'),
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث باسم الإضبارة أو رقمها، أو القسم، أو رقم الكتاب', isDense: true),
-            onChanged: (v) => setState(() => _query = arabicKey(v)),
-          ),
+          _searchBox('ابحث باسم الإضبارة أو رقمها، أو القسم، أو رقم الكتاب'),
           const SizedBox(height: 8),
           ..._numberHits(s, year),
           _yearSummary(s, year),
           for (final sec in _sortedSections(s, year)) _sectionCard(s, sec),
           const SizedBox(height: 8),
-          OutlinedButton.icon(
+          FilledButton.tonalIcon(
             key: const Key('archive_add_section'),
             icon: const Icon(Icons.add_business_rounded),
             label: const Text('إضافة قسم/وحدة'),
@@ -1005,16 +1059,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final cs = Theme.of(context).colorScheme;
     final secs = year == null ? const <ArchiveSection>[] : _sortedSections(s, year);
     final sel = secs.where((x) => x.id == _secId).firstOrNull ?? secs.firstOrNull;
+    final sf = Surfaces.of(context);
     final side = ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
       _yearPicker(s, year),
       if (year != null) ...[
         const SizedBox(height: 10),
         _yearSummary(s, year),
-        TextField(
-          key: const Key('archive_search'),
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'ابحث: إضبارة، قسم، أو رقم كتاب', isDense: true),
-          onChanged: (v) => setState(() => _query = arabicKey(v)),
-        ),
+        _searchBox('ابحث: إضبارة، قسم، أو رقم كتاب'),
         const SizedBox(height: 10),
         FilledButton.tonalIcon(
           key: const Key('archive_manual_doc'),
@@ -1028,19 +1079,17 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: 4, bottom: 6),
-          child: Text('الأقسام', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          child: Text('الأقسام', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: sf.onPage)),
         ),
         for (final sec in secs) _sectionTile(s, sec, selected: _query.isEmpty && sec.id == sel?.id),
         const SizedBox(height: 6),
-        OutlinedButton.icon(
+        FilledButton.tonalIcon(
           key: const Key('archive_add_section'),
           icon: const Icon(Icons.add_business_rounded),
           label: const Text('إضافة قسم/وحدة'),
           onPressed: _addSection,
         ),
       ],
-      const SizedBox(height: 14),
-      Text('المكان: ${s.root.path}', style: Theme.of(context).textTheme.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
     ]);
     Widget main;
     if (year == null) {
@@ -1069,7 +1118,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _receivedCards(c),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 330, child: Material(color: glassColor(context, cs.surfaceContainerLow), child: side)),
+          SizedBox(width: 330, child: Material(color: sf.gold ? Colors.black.withValues(alpha: 0.22) : glassColor(context, cs.surfaceContainerLow), child: side)),
           VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
           Expanded(child: main),
         ]),
@@ -1079,7 +1128,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   /// سطر القسم باللوحة الجانبية (الحاسبة): الضغط يفتح أضابيره بالشبكة.
   Widget _sectionTile(ArchiveStore s, ArchiveSection sec, {required bool selected}) {
-    final cs = Theme.of(context).colorScheme;
     final all = s.foldersOf(sec.id).toList();
     var done = 0, wait = 0;
     for (final f in all) {
@@ -1088,28 +1136,42 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: selected ? cs.primaryContainer : glassColor(context, cs.surfaceContainer),
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          key: Key('archive_section_${sec.name}'),
-          selected: selected,
-          leading: Icon(Icons.apartment_rounded, color: selected ? cs.onPrimaryContainer : cs.primary),
-          title: Text(sec.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
-          onTap: () => setState(() {
-            _secId = sec.id;
-            _query = '';
-          }),
+      child: SurfaceRow(
+        key: Key('archive_section_${sec.name}'),
+        panel: selected,
+        radius: 18,
+        onTap: () => setState(() {
+          _secId = sec.id;
+          _query = '';
+        }),
+        child: _titleRow(
+          icon: Icons.apartment_rounded,
+          title: sec.name,
+          sub: '${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}',
+          panel: selected,
         ),
       ),
     );
   }
 
+  /// أيقونة وعنوان وسطر تحته (ألوانها من الصف أو اللوحة).
+  Widget _titleRow({required IconData icon, required String title, required String sub, bool panel = false}) {
+    final sf = Surfaces.of(context);
+    return Row(children: [
+      Icon(icon),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text(sub, style: TextStyle(fontSize: 12.5, color: panel ? sf.onPanelSoft : sf.onRowSoft)),
+        ]),
+      ),
+    ]);
+  }
+
   /// أضابير القسم شبكة بطاقات بعرض الشاشة (عدد الأعمدة حسب العرض)، ويّه رأس القسم وأزراره.
   List<Widget> _folderGridSection(ArchiveStore s, ArchiveSection sec, {bool header = false, bool filtered = false}) {
-    final cs = Theme.of(context).colorScheme;
+    final sf = Surfaces.of(context);
     final all = s.foldersOf(sec.id).toList()..sort((a, b) => compareFolderNumbers(a.number, b.number));
     final folders = !filtered
         ? all
@@ -1129,8 +1191,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(sec.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-          Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text(sec.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: sf.onPage)),
+          Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPage?.withValues(alpha: 0.8) ?? Theme.of(context).colorScheme.onSurfaceVariant)),
           if (header) ...[
             FilledButton.tonalIcon(
               key: Key('archive_add_folder_${sec.name}'),
@@ -1138,7 +1200,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               label: const Text('إضافة إضبارة'),
               onPressed: () => _addFolder(sec),
             ),
-            OutlinedButton.icon(
+            FilledButton.tonalIcon(
               key: Key('archive_refs_${sec.name}'),
               icon: const Icon(Icons.playlist_add_check_rounded),
               label: Text(refs.isEmpty
@@ -1175,38 +1237,41 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
 
   /// بطاقة اضبارة بالشبكة: رقمها، اسمها، وكتبها.
   Widget _folderCard(ArchiveStore s, ArchiveFolder f) {
-    final cs = Theme.of(context).colorScheme;
+    final sf = Surfaces.of(context);
     final done = s.approvedOf(f).length, wait = s.pendingOf(f).length;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: Key('archive_folder_${f.number}'),
-        onTap: () async {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => FolderScreen(ctx: _ctx!, folder: f)));
-          if (mounted) setState(() {});
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-          child: Row(children: [
-            Container(
-              constraints: const BoxConstraints(minWidth: 58),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(12)),
-              child: Text(showNumber(f.number), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
+    return SurfaceRow(
+      key: Key('archive_folder_${f.number}'),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
+      onTap: () async {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => FolderScreen(ctx: _ctx!, folder: f)));
+        if (mounted) setState(() {});
+      },
+      child: Row(children: [
+        // رقم الإضبارة: شارة ذهبية بأيقونتها
+        Container(
+          constraints: const BoxConstraints(minWidth: 62, maxWidth: 128),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(gradient: Surfaces.vertical(sf.badge), borderRadius: BorderRadius.circular(18)),
+          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(Icons.calendar_month_rounded, size: 18, color: sf.gold && Theme.of(context).brightness == Brightness.dark ? goldLine : sf.onBadge),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(showNumber(f.number), textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: sf.onBadge)),
+              ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 3),
-                Text('$done كتاب مرحّل${wait > 0 ? ' • $wait جديدة' : ''}', style: Theme.of(context).textTheme.bodySmall),
-              ]),
-            ),
-            IconButton(tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _rename(f)),
           ]),
         ),
-      ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
+            Text('$done كتاب مرحّل${wait > 0 ? ' • $wait جديدة تنتظر' : ''}', style: TextStyle(fontSize: 12.5, color: sf.onRowSoft)),
+          ]),
+        ),
+        SurfaceCircleButton(tooltip: 'تعديل الاسم والرقم', icon: Icons.edit_rounded, onPressed: () => _rename(f)),
+      ]),
     );
   }
 
@@ -1218,7 +1283,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final hits = s.docs.where((d) => !d.isDeleted && ids.contains(d.folderId) && numberKey(d.number).replaceAll(RegExp(r'[^0-9]'), '').contains(q)).toList()
       ..sort((a, b) => numberKey(a.number).length.compareTo(numberKey(b.number).length));
     return [
-      Text(hits.isEmpty ? 'لا يوجد كتاب بهذا الرقم' : 'الكتب بهذا الرقم (${hits.length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+      Text(hits.isEmpty ? 'لا يوجد كتاب بهذا الرقم' : 'الكتب بهذا الرقم (${hits.length})', style: TextStyle(fontWeight: FontWeight.w700, color: Surfaces.of(context).onPage)),
       for (final d in hits.take(50))
         Card(
           child: ListTile(
@@ -1253,9 +1318,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       );
     }
     final years = s.years.toList()..sort((a, b) => b.year.compareTo(a.year));
-    return Card(
-      margin: EdgeInsets.zero,
-      color: cs.primaryContainer,
+    final sf = Surfaces.of(context);
+    return SurfaceRow(
+      padding: EdgeInsets.zero,
       child: PopupMenuButton<String>(
         key: const Key('archive_year_pick'),
         tooltip: 'اختيار السنة',
@@ -1298,14 +1363,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(children: [
-            Icon(Icons.calendar_month_rounded, color: cs.onPrimaryContainer),
-            const SizedBox(width: 10),
-            Expanded(child: Text('سنة الأرشفة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer))),
+            Icon(Icons.calendar_month_rounded, size: 28, color: sf.gold ? sf.rowIcon : sf.rowIcon),
+            const SizedBox(width: 12),
+            Expanded(child: Text('سنة الأرشفة', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: sf.onRow))),
             Text(year == null ? 'اختر' : '${year.year}',
                 key: Key('archive_year_${year?.year ?? ''}'),
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: cs.onPrimaryContainer)),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: sf.onRow)),
             const SizedBox(width: 4),
-            Icon(Icons.arrow_drop_down_rounded, color: cs.onPrimaryContainer),
+            Icon(Icons.arrow_drop_down_rounded, color: sf.onRow),
           ]),
         ),
       ),
@@ -1341,23 +1406,29 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       done += s.approvedOf(f).length;
       wait += s.pendingOf(f).length;
     }
-    final cs = Theme.of(context).colorScheme;
+    Widget pill(IconData icon, String text) => SurfaceRow(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(children: [
+              Icon(icon, size: 22),
+              const SizedBox(width: 8),
+              Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        );
     return Padding(
       key: const Key('archive_year_summary'),
       padding: const EdgeInsets.only(bottom: 8),
-      child: Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final (icon, text) in [
-          (Icons.apartment_rounded, '${s.sectionsOf(year.id).length} قسم'),
-          (Icons.folder_copy_rounded, '${fs.length} إضبارة'),
-          (Icons.verified_rounded, '$done كتاب مرحّل'),
-          if (wait > 0) (Icons.pending_actions_rounded, '$wait تنتظر المراجعة'),
-        ])
-          Chip(
-            avatar: Icon(icon, size: 16, color: cs.primary),
-            label: Text(text),
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(flex: 8, child: pill(Icons.apartment_rounded, '${s.sectionsOf(year.id).length} قسم')),
+          const SizedBox(width: 6),
+          Expanded(flex: 9, child: pill(Icons.folder_rounded, '${fs.length} إضبارة')),
+          const SizedBox(width: 6),
+          Expanded(flex: 11, child: pill(Icons.verified_user_rounded, '$done كتاب مرحّل')),
+        ]),
+        if (wait > 0) ...[const SizedBox(height: 6), pill(Icons.pending_actions_rounded, '$wait تنتظر المراجعة')],
       ]),
     );
   }
@@ -1376,67 +1447,78 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       done += s.approvedOf(f).length;
       wait += s.pendingOf(f).length;
     }
-    final cs = Theme.of(context).colorScheme;
+    final sf = Surfaces.of(context);
     // أقسام هواية: مطوية (تفتح بضغطة)، حتى الشاشة تبقى مرتبة؛ والبحث يفتحها
     final many = s.sectionsOf(sec.yearId).length > 3;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        key: Key('archive_section_${sec.name}${_query.isEmpty ? '' : '_q'}'),
-        initiallyExpanded: !many || _query.isNotEmpty,
-        maintainState: true,
-        backgroundColor: cs.surfaceContainerLow,
-        leading: CircleAvatar(backgroundColor: cs.primaryContainer, child: Icon(Icons.apartment_rounded, color: cs.onPrimaryContainer)),
-        title: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}'),
-        childrenPadding: const EdgeInsets.only(bottom: 6),
-        children: [
-          const Divider(height: 1),
-          for (final f in folders)
-            ListTile(
-              key: Key('archive_folder_${f.number}'),
-              leading: Container(
-                constraints: const BoxConstraints(minWidth: 52),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
-                child: Text(showNumber(f.number),
-                    textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, color: cs.onSecondaryContainer)),
+    final open = _query.isNotEmpty || (_open[sec.id] ?? !many);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: SurfaceRow(
+            key: Key('archive_section_${sec.name}'),
+            panel: true,
+            onTap: () => setState(() => _open[sec.id] = !open),
+            child: Row(children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: sf.panelBox(24, goldEdge: true),
+                child: Icon(Icons.apartment_rounded, size: 26, color: sf.panelIcon),
               ),
-              title: Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${s.approvedOf(f).length} كتاب مرحّل'
-                  '${s.pendingOf(f).isEmpty ? '' : ' • ${s.pendingOf(f).length} جديدة تنتظر'}'),
-              trailing: IconButton(tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded), onPressed: () => _rename(f)),
-              onTap: () async {
-                await Navigator.push(context, MaterialPageRoute(builder: (_) => FolderScreen(ctx: _ctx!, folder: f)));
-                if (mounted) setState(() {});
-              },
-            ),
-          ListTile(
-            key: Key('archive_add_folder_${sec.name}'),
-            leading: const Icon(Icons.create_new_folder_rounded),
-            title: const Text('إضافة إضبارة'),
-            onTap: () => _addFolder(sec),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                  Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPanelSoft)),
+                ]),
+              ),
+              Container(width: 1.2, height: 34, margin: const EdgeInsetsDirectional.only(end: 10), color: sf.gold ? goldLine.withValues(alpha: 0.7) : sf.panelEdge),
+              AnimatedRotation(
+                turns: open ? 0.5 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: Icon(Icons.expand_more_rounded, size: 32, color: sf.panelIcon),
+              ),
+            ]),
           ),
-          _refsTile(s, sec),
-        ],
-      ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          alignment: Alignment.topCenter,
+          child: !open
+              ? const SizedBox(width: double.infinity)
+              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final f in folders) Padding(padding: const EdgeInsets.only(top: 6), child: _folderCard(s, f)),
+                  const SizedBox(height: 6),
+                  SurfaceRow(
+                    key: Key('archive_add_folder_${sec.name}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    onTap: () => _addFolder(sec),
+                    child: const Row(children: [
+                      Icon(Icons.create_new_folder_rounded),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('إضافة إضبارة', style: TextStyle(fontWeight: FontWeight.w700))),
+                    ]),
+                  ),
+                  const SizedBox(height: 6),
+                  _refsTile(s, sec),
+                ]),
+        ),
+      ]),
     );
   }
+
+  /// الأقسام المفتوحة والمطوية بيد المستخدم.
+  final _open = <String, bool>{};
 
   /// أضابير القسم من مرجعه (الناقصة بس)، أو استيراد مرجعه من ملف إذا ماكو.
   Widget _refsTile(ArchiveStore s, ArchiveSection sec) {
     final refs = folderRefsFor(s, sec.name);
     final missing = refs.where((r) => s.folderByNumber(sec.yearId, r.number) == null).length;
-    return ListTile(
+    return SurfaceRow(
       key: Key('archive_refs_${sec.name}'),
-      leading: const Icon(Icons.playlist_add_check_rounded),
-      title: Text(refs.isEmpty ? 'أضابير القسم من ملف (مرجع)' : 'إضافة الأضابير من المرجع'),
-      subtitle: Text(refs.isEmpty
-          ? 'ملف وورد أو إكسل أو صورة أو PDF فيه أسماء الأضابير وأرقامها'
-          : missing == 0
-              ? 'كل أضابير المرجع (${refs.length}) موجودة'
-              : '$missing ناقصة من ${refs.length} بالمرجع'),
       onTap: () async {
         if (refs.isEmpty) {
           await importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId);
@@ -1446,6 +1528,15 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         }
         if (mounted) setState(() {});
       },
+      child: _titleRow(
+        icon: Icons.playlist_add_check_rounded,
+        title: refs.isEmpty ? 'أضابير القسم من ملف (مرجع)' : 'إضافة الأضابير من المرجع',
+        sub: refs.isEmpty
+            ? 'ملف وورد أو إكسل أو صورة أو PDF فيه أسماء الأضابير وأرقامها'
+            : missing == 0
+                ? 'كل أضابير المرجع (${refs.length}) موجودة'
+                : '$missing ناقصة من ${refs.length} بالمرجع',
+      ),
     );
   }
 
@@ -1481,4 +1572,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ],
         ),
       );
+}
+
+/// خط ذهبي رفيع بين أيقونات الشريط العلوي (بالشكل الفحمي فقط).
+class _BarLine extends StatelessWidget {
+  const _BarLine();
+  @override
+  Widget build(BuildContext context) => Surfaces.of(context).gold
+      ? Center(child: Container(width: 1.2, height: 26, color: goldLine.withValues(alpha: 0.75)))
+      : const SizedBox.shrink();
 }

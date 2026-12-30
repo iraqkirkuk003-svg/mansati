@@ -162,7 +162,7 @@ class _LoaderState<T> extends State<_Loader<T>> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('تعذّرت قراءة الملف:\n${snap.error}', textAlign: TextAlign.center),
+              child: Text('تعذّرت قراءة الملف:\n${friendlyError(snap.error!)}', textAlign: TextAlign.center),
             ),
           );
         }

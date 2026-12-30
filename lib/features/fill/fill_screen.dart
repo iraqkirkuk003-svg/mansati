@@ -34,23 +34,38 @@ class _FillScreenState extends State<FillScreen> {
   bool _allSheets = true;
   bool _word = true, _pdf = true;
 
+  /// عدد الملفات التي ستُنشأ (يُحسب مرة عند تغيّر القالب أو البيانات أو الورقة).
+  int? _count;
+
   Future<void> _pickTemplate() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.word}, multiple: false, title: 'القالب (وورد يحتوي على {{الحقل}})');
-    if (f.isEmpty) return;
-    final b = await File(f.first.path).readAsBytes();
+    if (f.isEmpty || !mounted) return;
+    final got = await runWithProgress(context, 'جارٍ قراءة القالب...', () async {
+      final b = await File(f.first.path).readAsBytes();
+      return (b, await compute(docxPlaceholders, b));
+    });
+    if (got == null || !mounted) return;
     setState(() {
       _tplFile = f.first;
-      _tpl = b;
-      _fields = docxPlaceholders(b);
+      _tpl = got.$1;
+      _fields = got.$2;
+      _count = null;
     });
   }
 
   Future<void> _pickData() async {
     final f = await pickStoredFiles(context, kinds: {FileKind.excel, FileKind.csv, FileKind.word}, multiple: false, title: 'البيانات (إكسل أو CSV أو جدول وورد)');
-    if (f.isEmpty) return;
-    final t = await compute(_loadIso, (f.first.name, await File(f.first.path).readAsBytes()));
+    if (f.isEmpty || !mounted) return;
+    final t = await runWithProgress(
+        context, 'جارٍ قراءة البيانات...', () async => compute(_loadIso, (f.first.name, await File(f.first.path).readAsBytes())));
+    if (t == null || !mounted) return;
+    if (t.sheets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الملف لا يحتوي على أي جدول')));
+      return;
+    }
     setState(() {
       _data = t;
+      _count = null;
       _sheet = t.sheets.indexWhere((s) => s.frame.headerRow >= 0).clamp(0, t.sheets.length - 1);
     });
   }
@@ -74,6 +89,7 @@ class _FillScreenState extends State<FillScreen> {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');
+      try {
       final fonts = _pdf ? await loadPdfFontBytes() : null;
       // التعبئة (والتحويل لـPDF) بخيط منفصل، كل مرة دفعة: الشاشة والعداد يبقون يتحركون، والإلغاء يشتغل
       const chunk = 20;
@@ -101,8 +117,14 @@ class _FillScreenState extends State<FillScreen> {
         files.add(('${baseName(_tplFile!.name)} - الكل (${rows.length}).pdf', await mergePdfs(pdfPaths)));
       }
       return files;
+      } finally {
+        // ملفات PDF المؤقتة فيها بيانات الناس: لا تبقى على الجهاز، حتى لو أُلغيت العملية
+        try {
+          await tmp.delete(recursive: true);
+        } catch (_) {}
+      }
     });
-    if (out != null) await deliverOutputs(context, out, title: 'اكتملت التعبئة ✅');
+    if (out != null && mounted) await deliverOutputs(context, out, title: 'اكتملت التعبئة ✅');
   }
 
   @override
@@ -136,16 +158,22 @@ class _FillScreenState extends State<FillScreen> {
             CheckboxListTile(
               key: const Key('fill_all_sheets'),
               value: _allSheets,
-              onChanged: (v) => setState(() => _allSheets = v ?? true),
+              onChanged: (v) => setState(() {
+                _allSheets = v ?? true;
+                _count = null;
+              }),
               title: Text('كل الأوراق (${data.sheets.where((s) => s.frame.headerRow >= 0).length})'),
-              subtitle: const Text('شيل العلامة حتى تختار ورقة وحدة'),
+              subtitle: const Text('أزل العلامة لاختيار ورقة واحدة'),
             ),
           if (data != null && data.sheets.length > 1 && !_allSheets)
             DropdownButton<int>(
               value: _sheet,
               isExpanded: true,
               items: [for (var i = 0; i < data.sheets.length; i++) DropdownMenuItem(value: i, child: Text(data.sheets[i].name))],
-              onChanged: (v) => setState(() => _sheet = v ?? 0),
+              onChanged: (v) => setState(() {
+                _sheet = v ?? 0;
+                _count = null;
+              }),
             ),
           CheckboxListTile(value: _word, onChanged: (v) => setState(() => _word = v ?? true), title: const Text('ملف وورد لكل صف')),
           CheckboxListTile(value: _pdf, onChanged: (v) => setState(() => _pdf = v ?? true), title: const Text('PDF واحد بكل الصفوف (للطباعة)')),
@@ -184,7 +212,7 @@ class _FillScreenState extends State<FillScreen> {
           if (data != null && _fields.isNotEmpty && (fr?.headerRow ?? -1) >= 0)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text('سيُنشأ ${mergeRecords(_sheets(), _fields).length} ملف (كل جدول على حدة، ولا تُحتسب الصفوف الفارغة)',
+              child: Text('سيُنشأ ${_count ??= mergeRecords(_sheets(), _fields).length} ملف (كل جدول على حدة، ولا تُحتسب الصفوف الفارغة)',
                   key: const Key('fill_count'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           if (fr != null && fr.headerRow < 0)
@@ -196,7 +224,7 @@ class _FillScreenState extends State<FillScreen> {
           subtitle: 'ملف وورد لكل صف في الجدول، أو PDF واحد فيه كل الصفوف للطباعة.',
           cards: [
             InfoTile(icon: Icons.description_rounded, title: '١. القالب', text: 'اكتب في الوورد مكان كل معلومة اسم عمودها بين قوسين: {{الاسم}}'),
-            InfoTile(icon: Icons.grid_on_rounded, title: '٢. البيانات', text: 'إكسل أو CSV بصف عناوين، وكل الأوراق أو ورقة وحدة'),
+            InfoTile(icon: Icons.grid_on_rounded, title: '٢. البيانات', text: 'إكسل أو CSV بصف عناوين، وكل الأوراق أو ورقة واحدة'),
             InfoTile(icon: Icons.task_alt_rounded, title: '٣. املأ', text: 'تعرض ربط كل حقل بعموده وعدد الملفات قبل التعبئة'),
           ],
         ),

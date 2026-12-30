@@ -365,7 +365,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
       ),
       body: File(file.path).existsSync()
           ? body
-          : const _Message(icon: Icons.error_outline_rounded, text: 'الملف غير موجود بعد'),
+          : const _Message(icon: Icons.error_outline_rounded, text: 'لم يعد الملف موجوداً على الجهاز'),
     );
   }
 }

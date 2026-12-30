@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -43,17 +44,46 @@ class _BatchScreenState extends State<BatchScreen> {
     final loaded = await runWithProgress(context, 'جارٍ القراءة...', () async {
       return [for (final StoredFile f in picked) await compute(_loadIso, (f.name, await File(f.path).readAsBytes()))];
     });
-    if (loaded != null) setState(() => _files.addAll(loaded));
+    if (loaded == null || !mounted) return;
+    _files.addAll(loaded);
+    _recount(now: true);
   }
 
+  /// آخر عدّ للتطابق. يُحسب بعد توقف الكتابة بلحظة، لا مع كل حرف: الملفات الكبيرة لا تُبطئ الكتابة.
+  Map<TableFile, List<BatchHit>> _prev = const {};
+  Timer? _timer;
+
+  void _recount({bool now = false}) {
+    _timer?.cancel();
+    void run() {
+      if (mounted) setState(() => _prev = _preview());
+    }
+
+    if (now) {
+      run();
+    } else {
+      _timer = Timer(const Duration(milliseconds: 250), run);
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Set<String> _fields() => {
+        for (final f in _files)
+          for (final s in f.sheets) ...s.frame.fields.where((x) => x.isNotEmpty && !x.startsWith('h:') && x != 'seq'),
+      };
+
   Map<TableFile, List<BatchHit>> _preview() {
+    // أُزيل الملف الذي فيه العمود المختار: يرجع الاختيار إلى كل الأعمدة
+    if (_field != null && !_fields().contains(_field)) _field = null;
+    final changes = [for (final c in _changes) (c.find, c.replace)];
     final out = <TableFile, List<BatchHit>>{};
     for (final f in _files) {
-      final hits = <BatchHit>[];
-      for (final c in _changes) {
-        if (c.find.trim().isEmpty) continue;
-        hits.addAll(findReplace(f, c.find, c.replace, wholeCell: _whole, normalized: _normalized, field: _field));
-      }
+      final hits = findReplaceAll(f, changes, wholeCell: _whole, normalized: _normalized, field: _field);
       if (hits.isNotEmpty) out[f] = hits;
     }
     return out;
@@ -116,11 +146,8 @@ class _BatchScreenState extends State<BatchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fields = <String>{
-      for (final f in _files)
-        for (final s in f.sheets) ...s.frame.fields.where((x) => x.isNotEmpty && !x.startsWith('h:') && x != 'seq'),
-    };
-    final prev = _files.isEmpty ? const <TableFile, List<BatchHit>>{} : _preview();
+    final fields = _fields();
+    final prev = _prev;
     final total = prev.values.fold<int>(0, (a, l) => a + l.length);
     return Scaffold(
       appBar: AppBar(title: const Text('التعديل الجماعي')),
@@ -130,24 +157,33 @@ class _BatchScreenState extends State<BatchScreen> {
           const SizedBox(height: 8),
           for (var i = 0; i < _changes.length; i++)
             Card(
+              key: ObjectKey(_changes[i]),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Row(children: [
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
+                      initialValue: _changes[i].find,
                       decoration: const InputDecoration(labelText: 'القيمة الحالية'),
-                      onChanged: (v) => setState(() => _changes[i].find = v),
+                      onChanged: (v) {
+                        _changes[i].find = v;
+                        _recount();
+                      },
                     ),
                   ),
                   const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.arrow_back_rounded)),
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
+                      initialValue: _changes[i].replace,
                       decoration: const InputDecoration(labelText: 'القيمة الجديدة'),
-                      onChanged: (v) => setState(() => _changes[i].replace = v),
+                      onChanged: (v) {
+                        _changes[i].replace = v;
+                        _recount();
+                      },
                     ),
                   ),
                   if (_changes.length > 1)
-                    IconButton(tooltip: 'حذف هذا التعديل', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _changes, i, () => setState(() {}), message: 'حُذف التعديل')),
+                    IconButton(tooltip: 'حذف هذا التعديل', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _changes, i, () => _recount(now: true), message: 'حُذف التعديل')),
                 ]),
               ),
             ),
@@ -158,29 +194,37 @@ class _BatchScreenState extends State<BatchScreen> {
           ),
           SwitchListTile(
             value: _whole,
-            onChanged: (v) => setState(() => _whole = v),
+            onChanged: (v) {
+              _whole = v;
+              _recount(now: true);
+            },
             title: const Text('الخلية كاملة'),
             subtitle: Text(_whole ? 'يغيّر الخلية إذا كانت قيمتها مطابقة تماماً' : 'يغيّر الكلمة أينما كانت داخل النص'),
           ),
-          if (_whole)
-            SwitchListTile(
-              value: _normalized,
-              onChanged: (v) => setState(() => _normalized = v),
-              title: const Text('تجاهل اختلاف الكتابة'),
-              subtitle: const Text('حمزة = حمزه، عبد الأمير = عبدالامير، ١٢٣ = 123'),
-            ),
+          SwitchListTile(
+            value: _normalized,
+            onChanged: (v) {
+              _normalized = v;
+              _recount(now: true);
+            },
+            title: const Text('تجاهل اختلاف الكتابة'),
+            subtitle: const Text('حمزة = حمزه، عبد الأمير = عبدالامير، ١٢٣ = 123'),
+          ),
           if (fields.isNotEmpty)
             Row(children: [
               const Text('في العمود: '),
               Expanded(
                 child: DropdownButton<String?>(
                   isExpanded: true,
-                  value: fields.contains(_field) ? _field : null,
+                  value: _field,
                   items: [
                     const DropdownMenuItem(value: null, child: Text('كل الأعمدة')),
                     for (final f in fields) DropdownMenuItem(value: f, child: Text(fieldLabel(f))),
                   ],
-                  onChanged: (v) => setState(() => _field = v),
+                  onChanged: (v) {
+                    _field = v;
+                    _recount(now: true);
+                  },
                 ),
               ),
             ]),
@@ -212,7 +256,7 @@ class _BatchScreenState extends State<BatchScreen> {
                     leading: const Icon(Icons.table_chart_rounded),
                     title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${prev[f]?.length ?? 0} تطابق'),
-                    trailing: IconButton(tooltip: 'إزالة الملف من القائمة', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _files, _files.indexOf(f), () => setState(() {}), message: 'أُزيل الملف من القائمة')),
+                    trailing: IconButton(tooltip: 'إزالة الملف من القائمة', icon: const Icon(Icons.close_rounded), onPressed: () => removeWithUndo(context, _files, _files.indexOf(f), () => _recount(now: true), message: 'أُزيل الملف من القائمة')),
                   ),
                 ),
             ]),

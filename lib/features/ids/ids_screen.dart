@@ -8,7 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/ids/id_pdf.dart';
 import '../../core/ids/layout.dart';
 import '../../core/ids/templates.dart';
+import '../../core/output_style.dart' show westernDigits;
 import '../common/output.dart';
+import '../common/pick.dart' show disposeSoon;
 import 'scan_editor.dart';
 
 /// دقة الصور المجهزة للطباعة (300 نقطة بالإنج = جودة طباعة).
@@ -163,7 +165,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
           const SizedBox(height: 8),
           SegmentedButton<LayoutMode>(
             segments: const [
-              ButtonSegment(value: LayoutMode.sameSide, label: Text('الوجه والظهر بنفس الصفحة')),
+              ButtonSegment(value: LayoutMode.sameSide, label: Text('الوجه والظهر في صفحة واحدة')),
               ButtonSegment(value: LayoutMode.duplex, label: Text('على وجهي الورقة')),
             ],
             selected: {_mode},
@@ -201,7 +203,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
         subtitle: 'البطاقة الوطنية، السكن، التموينية، تأييد السكن، الهوية العسكرية...',
         cards: [
           InfoTile(icon: Icons.crop_free_rounded, title: 'الحواف تلقائياً', text: 'على الهاتف يكتشف الماسح حواف البطاقة ويصحح الميلان'),
-          InfoTile(icon: Icons.straighten_rounded, title: 'القياس الحقيقي', text: 'تختار الوضوح، وتنطبع بقياسها على A4'),
+          InfoTile(icon: Icons.straighten_rounded, title: 'القياس الحقيقي', text: 'تختار الوضوح، وتُطبع بقياسها على A4'),
           InfoTile(icon: Icons.lock_rounded, title: 'على جهازك', text: 'كل المعالجة على جهازك، ولا يُرسل شيء إلى أي مكان'),
         ],
       ),
@@ -336,7 +338,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
           ),
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('إزالة الخلفية وتغيير لونها: في التحديث القادم.', style: TextStyle(height: 1.6)),
+            child: Text('لإزالة الخلفية أو تغيير لونها استخدم «إزالة الخلفية واستبدالها» في قسم الصور، ثم اختر الصورة الناتجة هنا.', style: TextStyle(height: 1.6)),
           ),
         ],
       ],
@@ -351,7 +353,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
       empty: const EmptyPanel(
         icon: Icons.portrait_rounded,
         title: 'الصور الشخصية',
-        subtitle: 'اختر صورة، وحدد عدد النسخ والورق، وتنطبع بالقياس.',
+        subtitle: 'اختر صورة، وحدد عدد النسخ والورق، وتُطبع بالقياس الحقيقي.',
         cards: [
           InfoTile(icon: Icons.description_rounded, title: 'ورقة A4', text: 'عدة نسخ مرتبة على الورقة'),
           InfoTile(icon: Icons.photo_size_select_actual_rounded, title: 'ورق صور 10×15', text: 'لطابعات الصور'),
@@ -386,6 +388,7 @@ class _TemplatesTabState extends State<_TemplatesTab> {
     final name = TextEditingController(text: t?.name ?? '');
     final w = TextEditingController(text: t == null ? '' : '${t.widthMm}');
     final h = TextEditingController(text: t == null ? '' : '${t.heightMm}');
+    String? eName, eW, eH;
     var two = t?.twoSided ?? false;
     var kind = t?.kind ?? TemplateKind.card;
     final ok = await showDialog<bool>(
@@ -395,11 +398,11 @@ class _TemplatesTabState extends State<_TemplatesTab> {
           title: Text(t == null ? 'قالب جديد' : 'تعديل ${t.name}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+              TextField(controller: name, decoration: InputDecoration(labelText: 'الاسم', errorText: eName)),
               const SizedBox(height: 12),
-              TextField(controller: w, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'العرض (ملم)')),
+              TextField(controller: w, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'العرض (ملم)', errorText: eW)),
               const SizedBox(height: 12),
-              TextField(controller: h, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الارتفاع (ملم)')),
+              TextField(controller: h, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'الارتفاع (ملم)', errorText: eH)),
               if (t == null)
                 DropdownButton<TemplateKind>(
                   value: kind,
@@ -426,14 +429,21 @@ class _TemplatesTabState extends State<_TemplatesTab> {
                   await TemplateStore(await SharedPreferences.getInstance()).remove(t.id);
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 },
-                child: Text(builtInTemplates.any((b) => b.id == t.id) ? 'رجّع القياس الأصلي' : 'حذف'),
+                child: Text(builtInTemplates.any((b) => b.id == t.id) ? 'استعادة القياس الأصلي' : 'حذف'),
               ),
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
             FilledButton(
               onPressed: () async {
-                final ww = double.tryParse(w.text.replaceAll(',', '.'));
-                final hh = double.tryParse(h.text.replaceAll(',', '.'));
-                if (name.text.trim().isEmpty || ww == null || hh == null || ww < 5 || hh < 5 || ww > 420 || hh > 600) return;
+                double? mm(String s) => double.tryParse(westernDigits(s.trim()).replaceAll(',', '.').replaceAll('،', '.'));
+                final ww = mm(w.text), hh = mm(h.text);
+                final badW = ww == null || ww < 5 || ww > 420, badH = hh == null || hh < 5 || hh > 600;
+                if (name.text.trim().isEmpty || badW || badH) {
+                  return setD(() {
+                    eName = name.text.trim().isEmpty ? 'اكتب اسم القالب' : null;
+                    eW = badW ? 'اكتب رقماً من 5 إلى 420' : null;
+                    eH = badH ? 'اكتب رقماً من 5 إلى 600' : null;
+                  });
+                }
                 final store = TemplateStore(await SharedPreferences.getInstance());
                 await store.save(IdTemplate(
                   id: t?.id ?? 'custom_${DateTime.now().millisecondsSinceEpoch}',
@@ -452,6 +462,9 @@ class _TemplatesTabState extends State<_TemplatesTab> {
         ),
       ),
     );
+    for (final c in [name, w, h]) {
+      disposeSoon(c);
+    }
     if (ok == true) _reload();
   }
 

@@ -21,9 +21,21 @@ List<BatchHit> findReplace(
   bool wholeCell = true,
   bool normalized = true,
   String? field,
+}) =>
+    findReplaceAll(f, [(find, replace)], wholeCell: wholeCell, normalized: normalized, field: field);
+
+/// عدة تغييرات في الوقت نفسه: كل خلية تُحسب مرة واحدة من نصها الأصلي بكل التغييرات معاً،
+/// فلا يُلغي تغييرٌ تغييراً آخر في الخلية نفسها، ولا يعيد تغييرٌ استبدال ما كتبه غيره (أ←ب مع ب←أ يبدّلهما).
+List<BatchHit> findReplaceAll(
+  TableFile f,
+  List<(String find, String replace)> changes, {
+  bool wholeCell = true,
+  bool normalized = true,
+  String? field,
 }) {
   final out = <BatchHit>[];
-  if (find.trim().isEmpty) return out;
+  final list = [for (final c in changes) if (c.$1.trim().isNotEmpty) c];
+  if (list.isEmpty) return out;
   for (final s in f.sheets) {
     final fr = s.frame;
     final onlyCol = field == null ? -1 : fr.col(field);
@@ -37,12 +49,14 @@ List<BatchHit> findReplace(
         if (v.isEmpty) continue;
         String? nv;
         if (wholeCell) {
-          final eq = normalized ? sameValue(v, find) : v.trim() == find.trim();
-          if (eq) nv = replace;
-        } else if (normalized) {
-          nv = replaceNormalized(v, find, replace);
-        } else if (v.contains(find)) {
-          nv = v.replaceAll(find, replace);
+          for (final (find, replace) in list) {
+            if (normalized ? sameValue(v, find) : v.trim() == find.trim()) {
+              nv = replace;
+              break;
+            }
+          }
+        } else {
+          nv = replaceParts(v, list, normalized: normalized);
         }
         if (nv != null && nv != v) out.add(BatchHit(s, r, c, v, nv));
       }
@@ -56,8 +70,42 @@ List<CellEdit> hitsToEdits(List<BatchHit> hits) =>
 
 /// استبدال جزء من النص مع تجاهل اختلاف الكتابة (أحمد = احمد، حمزة = حمزه، التشكيل، ١٢٣ = 123).
 /// الأجزاء الي ما تطابقت تبقى حرفياً مثل ما هي. يرجع null إذا ما لگى شي.
-String? replaceNormalized(String v, String find, String replace) {
-  // كل حرف بعد التوحيد ويه مكانه بالنص الأصلي
+String? replaceNormalized(String v, String find, String replace) => replaceParts(v, [(find, replace)]);
+
+/// مثل [replaceNormalized] لعدة تغييرات معاً: الأسبق مكاناً في النص أولاً، وعند التساوي الأطول ثم الأسبق في القائمة.
+String? replaceParts(String v, List<(String find, String replace)> changes, {bool normalized = true}) {
+  final spans = <(int start, int end, int change)>[];
+  final map = normalized ? _normMap(v) : null;
+  for (var i = 0; i < changes.length; i++) {
+    final find = changes[i].$1;
+    for (final (a, b) in map == null ? _literal(v, find) : _normalizedSpans(v, map, find)) {
+      spans.add((a, b, i));
+    }
+  }
+  if (spans.isEmpty) return null;
+  spans.sort((a, b) => a.$1 != b.$1 ? a.$1 - b.$1 : (a.$2 != b.$2 ? b.$2 - a.$2 : a.$3 - b.$3));
+  final out = StringBuffer();
+  var last = 0;
+  for (final (a, b, i) in spans) {
+    if (a < last) continue; // يتداخل مع جزء استُبدل قبله
+    out
+      ..write(v.substring(last, a))
+      ..write(changes[i].$2);
+    last = b;
+  }
+  out.write(v.substring(last));
+  return out.toString();
+}
+
+Iterable<(int, int)> _literal(String v, String find) sync* {
+  if (find.isEmpty) return;
+  for (var k = v.indexOf(find); k >= 0; k = v.indexOf(find, k + find.length)) {
+    yield (k, k + find.length);
+  }
+}
+
+/// كل حرف بعد التوحيد ويه مكانه بالنص الأصلي.
+(String, List<int>) _normMap(String v) {
   final norm = StringBuffer();
   final at = <int>[];
   var i = 0;
@@ -70,28 +118,20 @@ String? replaceNormalized(String v, String find, String replace) {
     }
     i += ch.length;
   }
-  final hay = norm.toString();
+  return (norm.toString(), at);
+}
+
+Iterable<(int, int)> _normalizedSpans(String v, (String, List<int>) map, String find) sync* {
+  final (hay, at) = map;
   final needle = normalizeText(find);
-  if (needle.isEmpty) return null;
-  final out = StringBuffer();
-  var from = 0, last = 0, found = false;
-  while (true) {
-    final k = hay.indexOf(needle, from);
-    if (k < 0) break;
-    found = true;
-    final start = at[k];
-    final endIdx = k + needle.length - 1;
+  if (needle.isEmpty) return;
+  for (var k = hay.indexOf(needle); k >= 0; k = hay.indexOf(needle, k + needle.length)) {
     // نهاية المطابقة: بعد آخر حرف، وناخذ وياه التشكيل الي بعده
-    var end = at[endIdx] + 1;
+    final tail = at[k + needle.length - 1];
+    var end = tail + ((v.codeUnitAt(tail) & 0xFC00) == 0xD800 ? 2 : 1); // رمز من وحدتين (إيموجي) لا يُقطع نصفين
     while (end < v.length && normalizeText(v[end]).isEmpty && v[end].trim().isNotEmpty) {
       end++;
     }
-    out.write(v.substring(last, start));
-    out.write(replace);
-    last = end;
-    from = k + needle.length;
+    yield (at[k], end);
   }
-  if (!found) return null;
-  out.write(v.substring(last));
-  return out.toString();
 }

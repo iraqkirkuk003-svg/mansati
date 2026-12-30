@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'surfaces.dart' show GoldLook, goldButtonShade;
+
 /// ألوان نيكسا: نيلي-بنفسجي مثل شعار الـ N، مع أسطح نظيفة.
 const brand = Color(0xFF5B5BF0); // نيلي حيوي
 const brandViolet = Color(0xFF8B5CF6); // بنفسجي
@@ -23,11 +25,12 @@ const _warmBg = Color(0xFFFAF4E8);
 /// خط الواجهة بكل التطبيق.
 const uiFont = 'IBMPlexArabic';
 
-/// شكل «فحمي وذهبي» (اختيار عباس 30 ديسمبر 2026): ليلي فحمي بلمسات ذهبية، ونهاري رمادي فاتح
-/// بشريط علوي فحمي وأزرار فحمية بكتابة ذهبية. التباين متفحوص (٤.٥:١ وأكثر).
+/// شكل «فحمي وذهبي» (اختيار عباس، وتصميمه النهائي 31 ديسمبر 2026): ليلي كحلي فحمي ونهاري فضي،
+/// بشريط علوي أسود وأزرار سوداء متدرجة بحافة وأيقونات ذهبية. التباين متفحوص (٤.٥:١ وأكثر).
+/// الصفوف المتدرجة نفسها بـ surfaces.dart.
 const goldAccent = Color(0xFFE8B547);
-const _goldDeep = Color(0xFF8A5E0B);
-const _charcoal = Color(0xFF1C1D21);
+const _goldDeep = Color(0xFF664300);
+const _charcoal = Color(0xFF17191D);
 
 ColorScheme _goldScheme(bool dark) => dark
     ? ColorScheme.fromSeed(seedColor: goldAccent, brightness: Brightness.dark).copyWith(
@@ -37,16 +40,18 @@ ColorScheme _goldScheme(bool dark) => dark
         onPrimaryContainer: const Color(0xFFFFE3A1),
         secondary: const Color(0xFFD6B36A),
         tertiary: const Color(0xFF9DB8D6),
-        surface: const Color(0xFF121316),
-        onSurface: const Color(0xFFF2F2F3),
-        onSurfaceVariant: const Color(0xFFB9BAC0),
-        surfaceContainerLowest: const Color(0xFF0B0C0E),
-        surfaceContainerLow: const Color(0xFF17181C),
-        surfaceContainer: const Color(0xFF1D1F23),
-        surfaceContainerHigh: const Color(0xFF26282D),
-        surfaceContainerHighest: const Color(0xFF303237),
-        outline: const Color(0xFF7D6A42),
-        outlineVariant: const Color(0xFF3B3D43),
+        secondaryContainer: const Color(0xFF4A3D24),
+        onSecondaryContainer: const Color(0xFFF6CF7C),
+        surface: const Color(0xFF0D121C),
+        onSurface: const Color(0xFFF4F5F8),
+        onSurfaceVariant: const Color(0xFFC0C5D0),
+        surfaceContainerLowest: const Color(0xFF070A10),
+        surfaceContainerLow: const Color(0xFF141A27),
+        surfaceContainer: const Color(0xFF1D2434),
+        surfaceContainerHigh: const Color(0xFF283145),
+        surfaceContainerHighest: const Color(0xFF333D54),
+        outline: const Color(0xFF8A7447),
+        outlineVariant: const Color(0xFF424D63),
         inverseSurface: const Color(0xFFEDEDEF),
         onInverseSurface: const Color(0xFF1C1D21),
         inversePrimary: _goldDeep,
@@ -56,18 +61,21 @@ ColorScheme _goldScheme(bool dark) => dark
         onPrimary: Colors.white,
         primaryContainer: const Color(0xFFF3E2B6),
         onPrimaryContainer: const Color(0xFF3A2804),
-        secondary: const Color(0xFF6B5A33),
-        tertiary: const Color(0xFF2F5878),
-        surface: const Color(0xFFE6E7EA),
-        onSurface: const Color(0xFF17181B),
-        onSurfaceVariant: const Color(0xFF4A4C52),
-        surfaceContainerLowest: Colors.white,
-        surfaceContainerLow: const Color(0xFFF4F4F6),
-        surfaceContainer: const Color(0xFFF7F7F8),
-        surfaceContainerHigh: const Color(0xFFECEDEF),
-        surfaceContainerHighest: const Color(0xFFDFE0E4),
-        outline: const Color(0xFF8C7A52),
-        outlineVariant: const Color(0xFFC9CBD1),
+        secondary: const Color(0xFF54441F),
+        secondaryContainer: const Color(0xFFDDBB82),
+        onSecondaryContainer: const Color(0xFF17130A),
+        tertiary: const Color(0xFF214863),
+        error: const Color(0xFF9B1610),
+        surface: const Color(0xFFCDD1DA),
+        onSurface: const Color(0xFF0F1013),
+        onSurfaceVariant: const Color(0xFF33363D),
+        surfaceContainerLowest: const Color(0xFFF4F5F8),
+        surfaceContainerLow: const Color(0xFFE6E8EE),
+        surfaceContainer: const Color(0xFFDEE1E9),
+        surfaceContainerHigh: const Color(0xFFD2D6DF),
+        surfaceContainerHighest: const Color(0xFFC3C7D1),
+        outline: const Color(0xFF6E6345),
+        outlineVariant: const Color(0xFFA6ABB7),
         inverseSurface: _charcoal,
         onInverseSurface: const Color(0xFFF2F2F3),
         inversePrimary: goldAccent,
@@ -136,10 +144,12 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
   final border = BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.35 : 0.6));
   final selectedLabel = WidgetStateColor.resolveWith(
       (s) => s.contains(WidgetState.selected) ? onVivid : scheme.onSurface);
-  // النهاري الذهبي: شريط علوي فحمي بكتابة بيضاء وأيقونات ذهبية (مثل التصميم المختار)
-  final goldBar = gold && !dark;
+  // الفحمي (ليلي ونهاري): شريط علوي أسود بكتابة بيضاء وأيقونات ذهبية (مثل التصميم المختار)
+  final goldBar = gold;
+  const barColor = Color(0xFF0C0F15);
 
   return base.copyWith(
+    extensions: [if (gold) GoldLook(dark)],
     scaffoldBackgroundColor: scheme.surface,
     textTheme: t.copyWith(
       headlineSmall: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
@@ -149,11 +159,11 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
     ),
     appBarTheme: AppBarTheme(
       centerTitle: true,
-      backgroundColor: goldBar ? _charcoal : scheme.surface,
+      backgroundColor: goldBar ? (dark ? barColor : _charcoal) : scheme.surface,
       foregroundColor: goldBar ? Colors.white : null,
       iconTheme: goldBar ? const IconThemeData(color: goldAccent) : null,
       actionsIconTheme: goldBar ? const IconThemeData(color: goldAccent) : null,
-      shape: gold ? const Border(bottom: BorderSide(color: goldAccent, width: 1.2)) : null,
+      shape: gold ? const Border(bottom: BorderSide(color: goldAccent, width: 1.8)) : null,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       elevation: 0,
@@ -183,13 +193,27 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: vivid,
-        foregroundColor: onVivid,
-        side: gold && !dark ? const BorderSide(color: goldAccent, width: 1.4) : null,
+        backgroundColor: gold ? _charcoal : vivid,
+        foregroundColor: gold ? Colors.white : onVivid,
         minimumSize: const Size(48, 46),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: radius),
         textStyle: const TextStyle(fontFamily: uiFont, fontWeight: FontWeight.w700, fontSize: 15),
+      ).copyWith(
+        // الفحمي: حافة ذهبية وتدرّج أسود، والمعطّل يبقى باهتاً بلا ذهبي حتى يُعرف
+        side: gold ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? null : const BorderSide(color: goldAccent, width: 1.5)) : null,
+        iconColor: gold ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? null : goldAccent) : null,
+        backgroundBuilder: gold
+            ? (context, states, child) => states.contains(WidgetState.disabled)
+                ? child ?? const SizedBox.shrink()
+                // ظل شفاف فوق لون الزر: زر الحذف يبقى أحمر، والعادي يصير فحمياً متدرجاً
+                : DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: goldButtonShade),
+                    ),
+                    child: child,
+                  )
+            : null,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
