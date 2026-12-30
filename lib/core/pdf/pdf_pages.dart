@@ -197,7 +197,7 @@ double estimateSkew(img.Image page, {double maxDeg = 6, double step = 0.25}) {
   }
   final xs = <int>[], ys = <int>[];
   for (final p in g) {
-    if (p.r < thr) {
+    if (p.r <= thr) {
       xs.add(p.x);
       ys.add(p.y);
     }
