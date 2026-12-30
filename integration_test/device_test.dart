@@ -996,7 +996,15 @@ void main() {
   });
 
   testWidgets('أدوات وورد على الجهاز: إنشاء، استبدال، تنسيق، رأس وتذييل، ضغط، دمج، صفحات، مقارنة', (tester) async {
-    final logo = img.encodePng(img.Image(width: 1800, height: 1200)..clear(img.ColorRgb8(30, 120, 200)));
+    // صورة كبيرة بتفاصيل (لون واحد ينضغط بـ PNG لحجم صغير أصلاً)
+    final big = img.Image(width: 1800, height: 1200);
+    var seed = 7;
+    for (final px in big) {
+      seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+      final v = 90 + (seed >> 16) % 80;
+      px.setRgb(v, (v + px.y ~/ 10) % 256, (v + px.x ~/ 12) % 256);
+    }
+    final logo = img.encodePng(big);
     final doc = buildComposedDocx(WDocSpec(blocks: [
       const WHeading('تقرير المخازن'),
       const WPara('الرقم 94512 في الصفحة الأولى'),

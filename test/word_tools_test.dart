@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -171,7 +172,14 @@ void main() {
   });
 
   test('ضغط الصور: الصورة الكبيرة تصغر وتصير JPEG والعلاقات تتحدث', () {
-    final b = buildComposedDocx(WDocSpec(blocks: [const WPara('صورة كبيرة'), WImage(png(3000, 2000))]));
+    // صورة مثل الصور الحقيقية (تفاصيل عشوائية): PNG كبير، وJPEG أصغر بكثير
+    final rnd = math.Random(7);
+    final photo = img.Image(width: 3000, height: 2000);
+    for (final p in photo) {
+      final v = 90 + rnd.nextInt(80);
+      p.setRgb(v, (v + p.y ~/ 10) % 256, (v + p.x ~/ 12) % 256);
+    }
+    final b = buildComposedDocx(WDocSpec(blocks: [const WPara('صورة كبيرة'), WImage(img.encodePng(photo))]));
     final r = docxCompressImages(b, maxSide: 1200, quality: 70);
     save('compressed', r.bytes);
     checkIntegrity(r.bytes, 'compress');
