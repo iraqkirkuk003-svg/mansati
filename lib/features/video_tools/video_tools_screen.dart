@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/ar_text.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
@@ -424,7 +425,7 @@ class _VideoOptionsState extends State<_VideoOptions> {
       Text(
           widget.files.length > 1
               ? '${widget.files.length} مقطع • ستُطبَّق الخيارات على الكل'
-              : '${widget.files.first.name}\n${clock(i0.duration)} • ${i0.width}×${i0.height} • ${formatSize(widget.files.first.size)}${i0.hasAudio ? '' : ' • بلا صوت'}',
+              : '${widget.files.first.name}\n${clock(i0.duration)} • ${ltr('${i0.width}×${i0.height}')} • ${formatSize(widget.files.first.size)}${i0.hasAudio ? '' : ' • بلا صوت'}',
           style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
       const SizedBox(height: 12),
       ...switch (t.id) {
@@ -595,7 +596,7 @@ class _VideoOptionsState extends State<_VideoOptions> {
             _row('التباين', _c, 0.5, 2, (v) => setState(() => _c = v), '${(_c * 100).round()}٪'),
             _row('الألوان', _s, 0, 2.5, (v) => setState(() => _s = v), '${(_s * 100).round()}٪'),
           ],
-        'merge' => [note('الترتيب حسب اختيارك. تأخذ كل المقاطع أبعاد المقطع الأول (${i0.width}×${i0.height}) بإطار أسود عند اختلاف النسبة.')],
+        'merge' => [note('الترتيب حسب اختيارك. تأخذ كل المقاطع أبعاد المقطع الأول (${ltr('${i0.width}×${i0.height}')}) بإطار أسود عند اختلاف النسبة.')],
         _ => const <Widget>[],
       },
       if (_err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_err!, style: TextStyle(color: cs.error))),

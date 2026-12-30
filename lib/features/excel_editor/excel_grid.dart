@@ -304,12 +304,12 @@ class SheetGridState extends State<SheetGrid> {
       viewportBuilder: (_, v) => Scrollable(
         controller: widget.horizontal,
         axisDirection: rtl ? AxisDirection.left : AxisDirection.right,
-        viewportBuilder: (_, h) => _GridView(
+        viewportBuilder: (_, h) => SheetGridView(
           key: _box,
           model: widget.model,
           v: v,
           h: h,
-          colors: _GridColors(cs.primary, cs.surfaceContainerHigh, cs.primaryContainer, cs.onSurface, cs.onPrimaryContainer, cs.outlineVariant),
+          colors: GridColors(cs.primary, cs.surfaceContainerHigh, cs.primaryContainer, cs.onSurface, cs.onPrimaryContainer, cs.outlineVariant),
         ),
       ),
     );
@@ -464,16 +464,16 @@ class _PinchRecognizer extends ScaleGestureRecognizer {
   void resolve(GestureDisposition disposition) => super.resolve(disposition == GestureDisposition.accepted && pointerCount < 2 ? GestureDisposition.rejected : disposition);
 }
 
-class _GridColors {
-  const _GridColors(this.primary, this.head, this.headOn, this.text, this.textOn, this.line);
+class GridColors {
+  const GridColors(this.primary, this.head, this.headOn, this.text, this.textOn, this.line);
   final Color primary, head, headOn, text, textOn, line;
 }
 
-class _GridView extends LeafRenderObjectWidget {
-  const _GridView({super.key, required this.model, required this.v, required this.h, required this.colors});
+class SheetGridView extends LeafRenderObjectWidget {
+  const SheetGridView({super.key, required this.model, required this.v, required this.h, required this.colors});
   final GridModel model;
   final ViewportOffset v, h;
-  final _GridColors colors;
+  final GridColors colors;
 
   @override
   RenderSheetGrid createRenderObject(BuildContext context) => RenderSheetGrid(model, v, h, colors);
@@ -485,9 +485,9 @@ class RenderSheetGrid extends RenderBox {
   RenderSheetGrid(this._m, this._v, this._h, this._colors);
   GridModel _m;
   ViewportOffset _v, _h;
-  _GridColors _colors;
+  GridColors _colors;
 
-  void update(GridModel m, ViewportOffset v, ViewportOffset h, _GridColors c) {
+  void update(GridModel m, ViewportOffset v, ViewportOffset h, GridColors c) {
     if (!identical(v, _v)) {
       if (attached) _v.removeListener(markNeedsPaint);
       _v = v;

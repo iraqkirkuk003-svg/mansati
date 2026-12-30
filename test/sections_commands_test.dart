@@ -24,9 +24,24 @@ import 'package:nexa/features/transfer/transfer_screen.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/lock_screen.dart';
 import 'package:nexa/screens/settings_screen.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// الأقسام التي لم تُضغط أزرارها من قبل: كل أمر من الشاشة نفسها، والنتيجة من الملف أو الحالة.
+class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
+  _Paths(this.d);
+  final String d;
+  @override
+  Future<String?> getApplicationSupportPath() async => d;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => d;
+  @override
+  Future<String?> getDownloadsPath() async => d;
+  @override
+  Future<String?> getTemporaryPath() async => d;
+}
+
 void main() {
   late Directory tmp;
   late FileStore store;
@@ -234,7 +249,7 @@ void main() {
             t,
             () =>
                 find.byType(CircularProgressIndicator).evaluate().isEmpty &&
-                (find.textContaining('تعذّر').evaluate().isNotEmpty || find.text('حدث خطأ').evaluate().isNotEmpty || find.textContaining('غير').evaluate().isNotEmpty),
+                (find.textContaining('تعذّر').evaluate().isNotEmpty || find.text('حدث خطأ').evaluate().isNotEmpty || find.textContaining('غير').evaluate().isNotEmpty || find.textContaining('ليس ملف').evaluate().isNotEmpty),
             name);
         expect(t.takeException(), isNull, reason: name);
         await t.pumpWidget(const SizedBox());
@@ -392,6 +407,7 @@ void main() {
   testWidgets('النقل بالواي فاي من الشاشتين: إرسال ملف حقيقي بالرمز، ورمز خاطئ، والمنفذ يُغلق بعد الخروج', timeout: const Timeout(Duration(seconds: 75)), (t) async {
     size(t, const Size(1300, 2200));
     HttpOverrides.global = null; // شبكة حقيقية داخل الجهاز نفسه
+    PathProviderPlatform.instance = _Paths(tmp.path);
     await host(t, const TransferScreen());
     await until(t, () => k('rx_code').evaluate().isNotEmpty || find.textContaining('لم نجد شبكة').evaluate().isNotEmpty, 'الاستقبال يعمل');
     final pin = [for (final e in find.byType(SelectableText).evaluate()) (e.widget as SelectableText).data ?? ''].firstWhere((x) => RegExp(r'^\d{6}$').hasMatch(x));
@@ -471,7 +487,7 @@ void main() {
         await settle(t);
         expect(find.byType(SettingsScreen), findsNothing, reason: key);
         expect(t.takeException(), isNull, reason: key);
-        await t.pageBack();
+        await t.binding.handlePopRoute();
         await settle(t);
         expect(find.byType(SettingsScreen), findsOneWidget);
       }
@@ -513,6 +529,11 @@ void main() {
       nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('سر مهم'))));
       await settle(t);
       debugPrint('رمز: خطوة 6');
+      final platform = <String>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+        platform.add(c.method);
+        return null;
+      });
       s.lock();
       debugPrint('رمز: خطوة 7');
       await settle(t);
@@ -520,6 +541,7 @@ void main() {
       expect(find.byType(LockScreen), findsOneWidget);
       expect(find.text('سر مهم'), findsNothing, reason: 'المحتوى لا يظهر تحت القفل');
       expect(await t.binding.handlePopRoute(), isTrue);
+      expect(platform, contains('SystemNavigator.pop'), reason: 'الرجوع وهو مقفل يخرج من البرنامج ولا يكشف الصفحة');
       await settle(t);
       debugPrint('رمز: خطوة 9');
       // رمز خاطئ من لوحة المفاتيح، ثم الصحيح

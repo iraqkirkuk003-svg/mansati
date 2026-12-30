@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/ar_text.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
@@ -204,14 +205,14 @@ Future<void> _showInfo(BuildContext context, StoredFile f) async {
     final rows = <(String, String)>[
       ('الاسم', f.name),
       ('الصيغة', i.format),
-      ('الأبعاد', '${i.width} × ${i.height} بكسل'),
+      ('الأبعاد', '${ltr('${i.width} × ${i.height}')} بكسل'),
       ('الدقة', '${two(i.megapixels)} ميغابكسل'),
       ('النسبة', i.ratio),
       ('حجم الملف', formatSize(i.bytes)),
       ('الشفافية', i.hasAlpha ? 'نعم' : 'لا'),
       if (i.camera != null) ('الكاميرا', i.camera!),
       if (i.taken != null) ('تاريخ التصوير', i.taken!),
-      ('للطباعة بدقة 300 نقطة/إنش', '${(i.width / 300 * 2.54).toStringAsFixed(1)} × ${(i.height / 300 * 2.54).toStringAsFixed(1)} سم'),
+      ('للطباعة بدقة 300 نقطة/إنش', '${ltr('${(i.width / 300 * 2.54).toStringAsFixed(1)} × ${(i.height / 300 * 2.54).toStringAsFixed(1)}')} سم'),
     ];
     await showDialog<void>(
       context: context,

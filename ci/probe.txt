@@ -1,8 +1,9 @@
-test/duplicates_test.dart
-test/sheet_pdf_test.dart
-test/formula_engine_test.dart
-test/excel_tools_test.dart
+test/excel_ribbon_test.dart
 test/excel_editor_test.dart
+test/editor_commands_test.dart
+test/editor_shots_test.dart
+test/sheet_pdf_test.dart
+test/excel_tools_test.dart
+test/duplicates_test.dart
 test/sections_commands_test.dart
-test/convert_test.dart
-test/print_layout_test.dart
+test/formula_engine_test.dart

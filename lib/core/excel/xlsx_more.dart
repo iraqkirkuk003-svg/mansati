@@ -543,6 +543,29 @@ void applyPageSetup(XSheet s, XPageSetup p) {
   setLocalName(s.pkg, s.index, '_xlnm.Print_Titles', p.titleRows == null ? null : '${sheetPrefix(s.name)}\$${p.titleRows!.$1}:\$${p.titleRows!.$2}');
 }
 
+/// فاصل صفحات فوق الصف [r] وقبل العمود [c] (الأول منهما لا يحتاج فاصلاً).
+void addPageBreak(XSheet s, int r, int c) {
+  if (r == 0 && c == 0) throw const FormatException('اختر خلية غير الأولى: الفاصل يوضع فوقها وقبلها');
+  void add(String list, int id, int max) {
+    if (id <= 0) return;
+    final l = s.element(list);
+    if (l.childElements.any((e) => e.getAttribute('id') == '$id')) return;
+    l.children.add(_el('brk', {'id': '$id', 'max': '$max', 'man': '1'}));
+    l
+      ..setAttribute('count', '${l.childElements.length}')
+      ..setAttribute('manualBreakCount', '${l.childElements.length}');
+  }
+
+  add('rowBreaks', r, 16383);
+  add('colBreaks', c, 1048575);
+}
+
+void clearPageBreaks(XSheet s) {
+  s
+    ..removeElement('rowBreaks')
+    ..removeElement('colBreaks');
+}
+
 void setLocalName(XlsxPkg pkg, int sheet, String name, String? value) {
   final wb = pkg.workbook.rootElement;
   var dn = _kid(wb, 'definedNames');

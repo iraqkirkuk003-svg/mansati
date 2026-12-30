@@ -411,7 +411,7 @@ void main() {
     }
 
     Future<void> cell(WidgetTester t, int r, int c) async {
-      await t.tap(k('xcell_${r}_$c'));
+      await t.tapAt(t.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen)).grid.cellCenter(r, c));
       await t.pump();
     }
 
@@ -519,7 +519,7 @@ void main() {
     testWidgets('الفرز والتصفية وإظهار الكل وإزالة تمييز المكرر', (t) async {
       final s = await open(t);
       await cell(t, 2, 2);
-      await tab(t, 'البيانات');
+      await tab(t, 'بيانات');
       List<String> col() => [for (final r in dataRows(s.sheet)) s.sheet.text(r, 2)];
       await press(t, 'xed_sort_asc');
       expect(col().where((x) => x.isNotEmpty).map(num.parse).toList(), [700, 900, 900, 1100, 1200, 1500]);
@@ -548,7 +548,7 @@ void main() {
     testWidgets('الصفوف والأعمدة: إضافة وحذف، والمعادلات تتعدّل، ومسح المحتوى', (t) async {
       final s = await open(t);
       await cell(t, 3, 2);
-      await tab(t, 'الصفوف والأعمدة');
+      await tab(t, 'بيانات');
       final total = s.sheet.cell(9, 2)!.text;
       await press(t, 'xed_row_above');
       expect(s.sheet.cell(10, 2)!.formula, 'SUM(C3:C10)');
@@ -573,7 +573,7 @@ void main() {
 
     testWidgets('المعادلات التلقائية الخمس على عمود محدد', (t) async {
       final s = await open(t);
-      await tab(t, 'المعادلات');
+      await tab(t, 'صيغ');
       // عمود جديد بقيم معروفة في I
       for (final (i, v) in const [4, 8, 6].indexed) {
         s.setCell(2 + i, 8, '$v');
@@ -618,7 +618,7 @@ void main() {
 
     testWidgets('تحديد عمود كامل من رأسه، والطباعة، والخروج قبل الحفظ وبعده، وكتابة لم تُدخل', (t) async {
       final s = await open(t);
-      await t.tap(k('xcol_2'));
+      await t.tapAt(s.grid.colHeadCenter(2));
       await t.pump();
       await press(t, 'xed_italic');
       expect([lookOf(s, 2, 2).italic, lookOf(s, 8, 2).italic, lookOf(s, 2, 1).italic], [true, true, false]);
@@ -657,7 +657,17 @@ void main() {
       expect(find.text('تغييرات غير محفوظة'), findsOneWidget);
       await t.tap(find.text('البقاء'));
       await t.pumpAndSettle();
-      await save();
+      // الحفظ الثاني يحدّث الملف نفسه بلا نسخة جديدة
+      final count = (await FileStore.instance()).files.where((f) => f.name.startsWith('كشف')).length;
+      await t.runAsync(() async {
+        await t.tap(k('xed_save'));
+        for (var i = 0; i < 60 && find.textContaining('حُفظ في').evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await t.pump(const Duration(milliseconds: 100));
+        }
+      });
+      expect(find.textContaining('حُفظ في'), findsOneWidget);
+      expect((await FileStore.instance()).files.where((f) => f.name.startsWith('كشف')).length, count);
       final last = (await t.runAsync(() async => XlsxPkg(await File((await FileStore.instance()).files.firstWhere((f) => f.name.startsWith('كشف')).path).readAsBytes())))!;
       expect(last.sheet(0).text(2, 2), '777');
       await back(t);
@@ -668,7 +678,7 @@ void main() {
 
     testWidgets('لوحة المفاتيح: الأسهم وShift وEnter وDelete والنسخ والتراجع', (t) async {
       final s = await open(t);
-      final g = await t.startGesture(t.getCenter(k('xcell_2_2')), kind: PointerDeviceKind.mouse);
+      final g = await t.startGesture(s.grid.cellCenter(2, 2), kind: PointerDeviceKind.mouse);
       await g.up();
       await t.pumpAndSettle();
       expect(s.selRef, 'C3');

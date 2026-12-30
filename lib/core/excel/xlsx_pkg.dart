@@ -282,7 +282,9 @@ class XSheet {
         nextCol = col + 1;
         final t = c.getAttribute('t') ?? 'n';
         final s = int.tryParse(c.getAttribute('s') ?? '');
-        final v = c.childElements.where((e) => e.localName == 'v').firstOrNull?.innerText;
+        var v = c.childElements.where((e) => e.localName == 'v').firstOrNull?.innerText;
+        // عنصر قيمة فارغ (برامج لا تحسب المعادلات) = بلا قيمة
+        if (v != null && v.isEmpty && t != 'str') v = null;
         final fEl = c.childElements.where((e) => e.localName == 'f').firstOrNull;
         String? f = fEl?.innerText;
         if (fEl != null && fEl.getAttribute('t') == 'shared') {

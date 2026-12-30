@@ -117,11 +117,12 @@ void main() {
       await _shot(t, 'excel_${tag}_home');
       s.select(1, 0);
       s.markDuplicates();
-      await t.tap(find.text('البيانات'));
+      await t.tap(find.text('بيانات'));
       await t.tap(find.byKey(const Key('xed_search')));
       await t.pumpAndSettle();
       await _shot(t, 'excel_${tag}_data');
-      for (final (name, tab) in const [('rows', 'الصفوف والأعمدة'), ('fn', 'المعادلات')]) {
+      for (final (name, tab) in const [('file', 'ملف'), ('insert', 'إدراج'), ('page', 'تخطيط الصفحة'), ('fn', 'صيغ'), ('review', 'مراجعة'), ('view', 'عرض')]) {
+        await t.ensureVisible(find.text(tab));
         await t.tap(find.text(tab));
         await t.pumpAndSettle(const Duration(seconds: 5));
         await _shot(t, 'excel_${tag}_$name');

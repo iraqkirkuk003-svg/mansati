@@ -1163,7 +1163,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: ExcelEditorScreen(bytes: xb, name: 'كشف.xlsx')));
     await tester.pump();
     final es = tester.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen));
-    await tester.tap(find.byKey(const Key('xcell_1_1')));
+    await tester.tapAt(es.grid.cellCenter(1, 1));
     await tester.pump();
     expect(es.selRef, 'B2', reason: 'اللمسة تحدد الخلية فوراً');
     // enterText يعمل بوضع debug فقط (فلتر يقبل إدخال الاختبار داخل assert)، والنسخة المفحوصة هنا مثل الإصدار
@@ -1178,7 +1178,7 @@ void main() {
     await tester.tap(find.byKey(const Key('xed_bold')));
     await tester.pump();
     expect(es.look(es.sheet.cell(1, 1)!.style).bold, isTrue);
-    await tester.tap(find.byKey(const Key('xcell_1_0')));
+    await tester.tapAt(es.grid.cellCenter(1, 0));
     await tester.pump();
     es.markDuplicates();
     await tester.pump();

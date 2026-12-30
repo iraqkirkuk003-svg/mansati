@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/ar_text.dart';
 import '../../core/archive/archive_text.dart' show showNumber;
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
@@ -112,7 +113,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     if (!mounted) return;
     await _run((task) async {
       task.update(0, 0, 'البحث عن الصور…');
-      final l = await listImages(dirs, skip: [support], onFound: (n) => task.update(0, 0, 'وُجدت ${showNumber('$n')} صورة'), cancelled: () => task.cancelled);
+      final l = await listImages(dirs, skip: [support], onFound: (n) => task.update(0, 0, 'وُجدت ${imagesCount(n)}'), cancelled: () => task.cancelled);
       task.check();
       return l;
     });
@@ -161,9 +162,9 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text('حذف ${showNumber('${l.length}')} صورة مكررة؟'),
+          title: Text('حذف ${imagesCount(l.length)} من المكرر؟'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('الحجم ${showNumber(formatSize(size))}. تبقى نسخة واحدة على الأقل من كل صورة.'),
+            Text('الحجم ${(formatSize(size))}. تبقى نسخة واحدة على الأقل من كل صورة.'),
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('dup_forever'),
@@ -217,7 +218,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     if (!mounted) return;
     final failed = l.length - gone.length;
     _snack(
-      '${forever ? 'حُذفت' : 'انتقلت إلى السلة'} ${showNumber('${gone.length}')} صورة${failed == 0 || err == null ? '' : '، وتعذّرت ${showNumber('$failed')}: ${friendlyError(err!)}'}',
+      '${forever ? 'حُذفت' : 'انتقلت إلى السلة'} ${imagesCount(gone.length)}${failed == 0 || err == null ? '' : '، وتعذّرت ${showNumber('$failed')}: ${friendlyError(err!)}'}',
       action: ids.isEmpty ? null : SnackBarAction(label: 'تراجع', onPressed: () => _restore(ids)),
     );
   }
@@ -242,7 +243,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     }
     await DeviceFolder.scan(back);
     await _countTrash();
-    if (mounted) _snack('رجعت ${showNumber('$n')} صورة إلى مكانها${bad == 0 ? '' : '، وتعذّرت ${showNumber('$bad')}'}');
+    if (mounted) _snack('رجعت ${imagesCount(n)} إلى مكانها${bad == 0 ? '' : '، وتعذّرت ${showNumber('$bad')}'}');
     return n;
   }
 
@@ -259,7 +260,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('سلة المكررات (${showNumber('${items.length}')})', style: Theme.of(ctx).textTheme.titleLarge),
-            Text('الحجم ${showNumber(formatSize(items.fold(0, (a, e) => a + (e['size'] as num).toInt())))} — تُحذف وحدها بعد 30 يوماً'),
+            Text('الحجم ${(formatSize(items.fold(0, (a, e) => a + (e['size'] as num).toInt())))} — تُحذف وحدها بعد 30 يوماً'),
             Flexible(
               child: ListView(shrinkWrap: true, children: [
                 for (final e in items.reversed)
@@ -287,7 +288,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     if (what == 'empty') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(title: const Text('إفراغ السلة؟'), content: Text('تُحذف ${showNumber('${items.length}')} صورة نهائياً ولا يمكن إرجاعها.'), actions: [
+        builder: (ctx) => AlertDialog(title: const Text('إفراغ السلة؟'), content: Text('تُحذف ${imagesCount(items.length)} نهائياً ولا يمكن إرجاعها.'), actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(key: const Key('dup_empty_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
         ]),
@@ -295,7 +296,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
       if (ok != true) return;
       final n = await trash.empty();
       await _countTrash();
-      if (mounted) _snack('حُذفت ${showNumber('$n')} صورة نهائياً');
+      if (mounted) _snack('حُذفت ${imagesCount(n)} نهائياً');
       return;
     }
     await _restore(what == 'all' ? null : {what});
@@ -366,7 +367,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
             Icon(scanned == 0 ? Icons.image_search_rounded : Icons.verified_rounded, size: 72, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 14),
             Text(scanned == 0 ? 'لا توجد صور في هذا المكان' : 'لا توجد صور مكررة', key: const Key('dup_none'), style: Theme.of(context).textTheme.titleLarge),
-            if (scanned > 0) Text('فُحصت ${showNumber('$scanned')} صورة${result!.unread == 0 ? '' : '، منها ${showNumber('${result!.unread}')} لا يمكن قراءة شكلها'}'),
+            if (scanned > 0) Text('فُحصت ${imagesCount(scanned)}${result!.unread == 0 ? '' : '، منها ${showNumber('${result!.unread}')} لا يمكن قراءة شكلها'}'),
             const SizedBox(height: 16),
             FilledButton(key: const Key('dup_new'), onPressed: () => setState(() => result = null), child: const Text('بحث في مكان آخر')),
           ]),
@@ -423,8 +424,8 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           Row(children: [
             Icon(g.exact ? Icons.difference_rounded : Icons.auto_awesome_motion_rounded, size: 20, color: cs.primary),
             const SizedBox(width: 8),
-            Expanded(child: Text('${g.exact ? 'متطابقة' : 'متشابهة'} — ${showNumber('${g.files.length}')} صور', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-            Text(showNumber(formatSize(g.extra)), style: TextStyle(color: cs.onSurfaceVariant)),
+            Expanded(child: Text('${g.exact ? 'متطابقة' : 'متشابهة'} — ${imagesCount(g.files.length)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Text((formatSize(g.extra)), style: TextStyle(color: cs.onSurfaceVariant)),
           ]),
           const SizedBox(height: 10),
           LayoutBuilder(builder: (_, b) {
@@ -478,7 +479,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
         ]),
         const SizedBox(height: 4),
         Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
-        Text([if (f.width > 0) '${f.width}×${f.height}', formatSize(f.size)].map(showNumber).join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+        Text([if (f.width > 0) ltr('${f.width}×${f.height}'), formatSize(f.size)].join(' • '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
         Text(f.storeId != null ? 'في نيكسا' : f.folder, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
       ]),
     );
@@ -519,7 +520,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text([if (f.width > 0) '${f.width}×${f.height}', formatSize(f.size), '${f.modified.year}/${f.modified.month}/${f.modified.day}'].map(showNumber).join('  •  '), style: const TextStyle(color: Colors.white70)),
+                child: Text([if (f.width > 0) ltr('${f.width}×${f.height}'), formatSize(f.size), ltr('${f.modified.year}/${f.modified.month}/${f.modified.day}')].join('  •  '), style: const TextStyle(color: Colors.white70)),
               ),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton(key: const Key('dup_prev'), tooltip: 'السابقة', color: Colors.white, onPressed: () => set(() => at = (at - 1) % g.files.length), icon: const Icon(Icons.chevron_left_rounded, size: 34)),
@@ -543,7 +544,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           key: const Key('dup_delete'),
           onPressed: selected.isEmpty ? null : removeSelected,
           icon: const Icon(Icons.delete_outline_rounded),
-          label: Text(selected.isEmpty ? 'حدّد الصور الزائدة للحذف' : 'حذف المحدد (${showNumber('${selected.length}')}) • ${showNumber(formatSize(size))}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          label: Text(selected.isEmpty ? 'حدّد الصور الزائدة للحذف' : 'حذف المحدد (${showNumber('${selected.length}')}) • ${(formatSize(size))}', maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),
     );

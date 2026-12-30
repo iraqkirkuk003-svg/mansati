@@ -1,39 +1,55 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xml/xml.dart' show XmlElement;
 
-import '../../core/archive/archive_text.dart' show showNumber;
+import '../../core/archive/archive_text.dart' show showNumber, westernDigits;
 import '../../core/batch/batch_edit.dart' show replaceNormalized;
+import '../../core/convert/fonts.dart' show excelToPdf;
+import '../../core/convert/office_convert.dart' show spreadsheetTables, tablesToDocx;
 import '../../core/errors.dart';
 import '../../core/excel/excel_build.dart' show XBuildSheet, buildStyledXlsx;
+import '../../core/excel/excel_chart.dart';
 import '../../core/excel/excel_ops.dart';
+import '../../core/excel/formula_catalog.dart';
+import '../../core/excel/formula_engine.dart' show formulaProblem;
 import '../../core/excel/formula_refs.dart';
+import '../../core/excel/number_format.dart';
+import '../../core/excel/sheet_objects.dart';
+import '../../core/excel/workbook_calc.dart';
 import '../../core/excel/xlsx_edit.dart';
+import '../../core/excel/xlsx_more.dart';
 import '../../core/excel/xlsx_pkg.dart';
 import '../../core/excel/xlsx_styles.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../../core/image/image_tools.dart' show convertImage, ImgFormat;
+import '../../core/tables/table_writer.dart' show encodeCsv;
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/ribbon.dart';
-import '../print/print_options_screen.dart' show printBytes;
-import '../word_editor/rich_para_controller.dart' show docFontFallback, hexColor;
-import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
 import '../common/search_box.dart';
+import '../print/print_options_screen.dart' show printBytes;
+import '../reader/reader_screen.dart' show shareStoredFile;
+import '../word_editor/rich_para_controller.dart' show hexColor;
+import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
+import 'excel_grid.dart';
+
+part 'excel_dialogs.dart';
+part 'excel_tabs.dart';
 
 /// فتح محرر إكسل لملف، أو جدول فارغ.
 Future<void> openExcelEditor(BuildContext context, {StoredFile? file}) async {
   final Uint8List bytes;
   final String name;
   if (file == null) {
-    bytes = buildStyledXlsx([
-      XBuildSheet('الورقة 1', [for (var r = 0; r < 20; r++) List.filled(8, '')], header: false),
-    ]);
+    bytes = newWorkbook();
     name = 'جدول جديد.xlsx';
   } else {
     bytes = ensureXlsx(await File(file.path).readAsBytes());
@@ -43,100 +59,20 @@ Future<void> openExcelEditor(BuildContext context, {StoredFile? file}) async {
   await Navigator.push(context, MaterialPageRoute(builder: (_) => ExcelEditorScreen(bytes: bytes, name: name)));
 }
 
-/// خطوة تراجع: خلايا محددة بقيمها السابقة، أو الورقة كاملة.
+Uint8List newWorkbook() => buildStyledXlsx([
+      XBuildSheet('الورقة 1', [for (var r = 0; r < 1; r++) List.filled(1, '')], header: false),
+    ]);
+
+/// خطوة تراجع: خلايا محددة بقيمها السابقة، أو الورقة كاملة، أو الملف كاملاً (إضافة ورقة، حذفها، رسم…).
 class _Snap {
-  _Snap(this.sheet, this.sel, {this.cells, this.rows, this.extras});
+  _Snap(this.sheet, this.sel, {this.cells, this.rows, this.extras, this.book});
   final int sheet;
   final (int, int, int, int) sel;
   final Map<(int, int), XCell?>? cells;
   final Map<int, XRow>? rows;
   final List<XmlElement>? extras;
-  late final int size = cells?.length ?? rows!.values.fold(0, (a, r) => a + r.cells.length + 1);
-}
-
-/// قياسات الجدول محسوبة مرة واحدة بعد كل تعديل، فالتمرير والتحديد لا يعيدان حسابها.
-class _Layout {
-  _Layout(XSheet s, CellLook Function(int?) look, double minWidth) {
-    final maxCol = s.maxCol, maxRow = s.maxRow;
-    lastRow = maxRow;
-    lastCol = maxCol;
-    final widths = columnWidths(s);
-    // أعمدة فارغة بعد الجدول حتى تمتلئ الشاشة العريضة
-    for (var c = 0, w = 0.0; c < 16384 && (c < math.max(8, maxCol + 4) || w < minWidth); c++) {
-      colW.add(((widths[c] ?? 10) * 7.5 + 10).clamp(30.0, 600.0));
-      w += colW[c];
-    }
-    cols = colW.length;
-    var x = 0.0;
-    for (final w in colW) {
-      colX.add(x);
-      x += w;
-    }
-    width = x;
-    final total = math.max(40, maxRow + 21).clamp(40, 1048576);
-    var y = 0.0;
-    for (var r = 0; r < total; r++) {
-      if (rowHidden(s, r)) {
-        filtered = true;
-        continue;
-      }
-      rows.add(r);
-      rowY.add(y);
-      final h = _height(s, r, look);
-      rowH.add(h);
-      y += h;
-    }
-    for (final ref in s.merges) {
-      final m = parseRange(ref);
-      if (m == null) continue;
-      for (var r = m.$1; r <= math.min(m.$3, total); r++) {
-        (merges[r] ??= []).add(m);
-      }
-    }
-  }
-
-  double _height(XSheet s, int r, CellLook Function(int?) look) {
-    const base = 30.0;
-    final row = s.rows[r];
-    if (row == null) return base;
-    for (final a in row.attrs) {
-      if (a.name.local == 'ht') return ((double.tryParse(a.value) ?? 0) * 1.4).clamp(base, 420);
-    }
-    var h = base;
-    for (final e in row.cells.entries) {
-      final x = e.value;
-      if (x.style == null || x.text.isEmpty) continue;
-      final l = look(x.style);
-      final line = (l.size ?? 11) * 1.15 * 1.5;
-      final n = l.wrap && e.key < cols ? (x.text.length * (l.size ?? 11) * 0.62 / colW[e.key]).ceil().clamp(1, 8) : 1;
-      h = math.max(h, line * n + 8);
-    }
-    return h;
-  }
-
-  late final int cols, lastRow, lastCol;
-  final colW = <double>[], colX = <double>[];
-  late final double width;
-  final rows = <int>[], rowY = <double>[], rowH = <double>[];
-  final merges = <int, List<(int, int, int, int)>>{};
-  bool filtered = false;
-
-  /// رقم العمود عند المسافة [x] من بداية الجدول.
-  int colAt(double x) => _at(colX, x);
-  int rowAt(double y) => rows[_at(rowY, y)];
-
-  static int _at(List<num> a, num v) {
-    var lo = 0, hi = a.length - 1;
-    while (lo < hi) {
-      final m = (lo + hi + 1) >> 1;
-      if (a[m] <= v) {
-        lo = m;
-      } else {
-        hi = m - 1;
-      }
-    }
-    return lo;
-  }
+  final Uint8List? book;
+  late final int size = book != null ? book!.length ~/ 60 : cells?.length ?? rows!.values.fold(0, (a, r) => a + r.cells.length + 1);
 }
 
 class ExcelEditorScreen extends StatefulWidget {
@@ -148,15 +84,21 @@ class ExcelEditorScreen extends StatefulWidget {
   State<ExcelEditorScreen> createState() => ExcelEditorScreenState();
 }
 
-class ExcelEditorScreenState extends State<ExcelEditorScreen> {
+const _tabs = ['ملف', 'الصفحة الرئيسية', 'إدراج', 'تخطيط الصفحة', 'صيغ', 'بيانات', 'مراجعة', 'عرض'];
+
+class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerProviderStateMixin {
   late XlsxPkg pkg;
   late XStyles st;
   late XSheet sheet;
   int sheetIndex = 0;
+  late String name = widget.name;
   String? _err;
   bool _changed = false;
 
-  // التحديد: من (r1,c1) إلى (r2,c2)
+  /// الملف الذي حُفظ فيه من قبل: الحفظ التالي يحدّثه بدل نسخة جديدة.
+  StoredFile? _saved;
+
+  // التحديد: من (ar,ac) الخلية النشطة إلى (br,bc)
   int ar = 0, ac = 0, br = 0, bc = 0;
   bool _extend = false;
   final _formula = TextEditingController();
@@ -165,28 +107,43 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
   final _redo = <_Snap>[];
   final _looks = <int, CellLook>{};
   Set<(int, int)> _dups = {};
+  Map<(int, int), CondLook> _cond = const {};
+  Set<(int, int)> _comments = const {}, _links = const {};
+  List<SheetObject> _objects = const [];
+  final _images = <SheetObject, ui.Image>{};
+  final _imageCache = <int, ui.Image>{};
+  SheetObject? _object;
   bool _search = false;
   final _find = TextEditingController();
   final _repl = TextEditingController();
   List<(int, int)> _hits = const [];
   int _hit = -1;
 
-  static const headH = 28.0, headW = 46.0;
-  _Layout? _layout;
-  _Layout get layout => _layout ??= _Layout(sheet, look, _hView - headW);
+  // العرض
+  double zoom = 1;
+  bool _showFormulas = false, _showHeads = true, _showBar = true;
+
+  /// نسخ التنسيق: التنسيقات المأخوذة، ويُطبَّق على ما يُحدد بعدها.
+  List<List<int?>>? _painter;
+  late final TabController _tab = TabController(length: _tabs.length, vsync: this, initialIndex: 1);
+
+  GridLayout? _layout;
+  GridLayout get layout => _layout ??= GridLayout(sheet, look, _view.width / zoom, _view.height / zoom);
+  Size _view = const Size(1600, 900);
   final _gridFocus = FocusNode(debugLabel: 'جدول إكسل');
+  final _gridKey = GlobalKey<SheetGridState>();
   final _vScroll = ScrollController();
-
-  // الأعمدة الظاهرة فقط تُبنى (الجداول العريضة تبقى سلسة)
   final _hScroll = ScrollController();
-  final _hOff = ValueNotifier<double>(0);
-  double _hView = 1600;
 
-  int get r1 => ar < br ? ar : br;
-  int get r2 => ar < br ? br : ar;
-  int get c1 => ac < bc ? ac : bc;
-  int get c2 => ac < bc ? bc : ac;
+  int get r1 => math.min(ar, br);
+  int get r2 => math.max(ar, br);
+  int get c1 => math.min(ac, bc);
+  int get c2 => math.max(ac, bc);
   String get selRef => rangeRef(r1, c1, r2, c2);
+  bool get _many => r1 != r2 || c1 != c2;
+
+  /// الجدول المرسوم (للاختبار: أماكن الخلايا على الشاشة).
+  SheetGridState get grid => _gridKey.currentState!;
 
   @override
   void initState() {
@@ -198,32 +155,50 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     }
   }
 
+  bool _sized = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // الهاتف: أكبر قليلاً حتى تُلمس الخلايا بسهولة
+    if (!_sized && !_desktop) zoom = 1.25;
+    _sized = true;
+  }
+
   void _load(Uint8List b, int i) {
     pkg = XlsxPkg(b);
+    _peeked.clear();
     st = XStyles(pkg);
     sheetIndex = i.clamp(0, pkg.sheets.length - 1);
+    // أول ورقة ظاهرة
+    if (sheetHidden(pkg, sheetIndex)) sheetIndex = [for (var k = 0; k < pkg.sheets.length; k++) if (!sheetHidden(pkg, k)) k].firstOrNull ?? sheetIndex;
     sheet = pkg.sheet(sheetIndex);
     _looks.clear();
-    _layout = null;
-    _dups = duplicateCells(sheet);
-    _syncFormula();
+    _object = null;
+    if (pkg.uncached.contains(sheetIndex)) refreshCachedValues(sheet);
+    _refresh();
   }
 
   @override
   void dispose() {
-    _hScroll.dispose();
-    _vScroll.dispose();
-    _hOff.dispose();
-    _gridFocus.dispose();
-    _formula.dispose();
-    _formulaFocus.dispose();
-    _find.dispose();
-    _repl.dispose();
+    for (final c in [_hScroll, _vScroll, _gridFocus, _formula, _formulaFocus, _find, _repl, _tab]) {
+      c.dispose();
+    }
+    for (final i in _imageCache.values) {
+      i.dispose();
+    }
     super.dispose();
   }
 
+  /// الملف بكل تعديلاته، وقيم معادلات كل الأوراق محدّثة (الأوراق الأخرى قد تعتمد على هذه).
   Uint8List _bytes() {
     sheet.write();
+    if (_changed && pkg.sheets.length > 1) {
+      final live = {for (var i = 0; i < pkg.sheets.length; i++) if (pkg.xml(pkg.sheets[i].path) != null) i: i == sheetIndex ? sheet : pkg.sheet(i)};
+      final calc = WorkbookCalc(pkg, live: live);
+      for (final e in live.entries) {
+        if (e.key != sheetIndex && calc.recalc(e.key) > 0) e.value.write();
+      }
+    }
     return pkg.save();
   }
 
@@ -233,8 +208,13 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       : _Snap(sheetIndex, (ar, ac, br, bc),
           rows: {for (final e in sheet.rows.entries) e.key: e.value.copy()}, extras: [for (final n in sheet.doc.rootElement.childElements) if (n.localName != 'sheetData') n.copy()]);
 
-  void snapshot([Iterable<(int, int)>? cells]) {
-    _undo.add(_state(cells));
+  _Snap _bookState() {
+    sheet.write();
+    return _Snap(sheetIndex, (ar, ac, br, bc), book: pkg.save());
+  }
+
+  void _push(_Snap s) {
+    _undo.add(s);
     // الحد حسب الحجم لا العدد فقط، حتى لا تمتلئ ذاكرة الهاتف
     var total = 0;
     for (var i = _undo.length - 1; i >= 0; i--) {
@@ -248,30 +228,36 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     _changed = true;
   }
 
+  void snapshot([Iterable<(int, int)>? cells]) => _push(_state(cells));
+
   void _apply(_Snap x) {
-    if (x.sheet != sheetIndex) _openSheet(x.sheet);
-    if (x.cells != null) {
-      for (final e in x.cells!.entries) {
-        if (e.value == null) {
-          sheet.rows[e.key.$1]?.cells.remove(e.key.$2);
-        } else {
-          sheet.set(e.key.$1, e.key.$2, e.value!.copy());
-        }
-      }
+    if (x.book != null) {
+      _load(x.book!, x.sheet);
     } else {
-      sheet.rows
-        ..clear()
-        ..addAll({for (final e in x.rows!.entries) e.key: e.value.copy()});
-      final root = sheet.doc.rootElement;
-      final data = root.childElements.firstWhere((e) => e.localName == 'sheetData');
-      root.children.removeWhere((n) => n is XmlElement && !identical(n, data));
-      var before = true;
-      for (final n in x.extras!) {
-        if (before && worksheetOrder.indexOf(n.localName) > worksheetOrder.indexOf('sheetData')) before = false;
-        if (before) {
-          root.children.insert(root.children.indexOf(data), n.copy());
-        } else {
-          root.children.add(n.copy());
+      if (x.sheet != sheetIndex) _openSheet(x.sheet);
+      if (x.cells != null) {
+        for (final e in x.cells!.entries) {
+          if (e.value == null) {
+            sheet.rows[e.key.$1]?.cells.remove(e.key.$2);
+          } else {
+            sheet.set(e.key.$1, e.key.$2, e.value!.copy());
+          }
+        }
+      } else {
+        sheet.rows
+          ..clear()
+          ..addAll({for (final e in x.rows!.entries) e.key: e.value.copy()});
+        final root = sheet.doc.rootElement;
+        final data = root.childElements.firstWhere((e) => e.localName == 'sheetData');
+        root.children.removeWhere((n) => n is XmlElement && !identical(n, data));
+        var before = true;
+        for (final n in x.extras!) {
+          if (before && worksheetOrder.indexOf(n.localName) > worksheetOrder.indexOf('sheetData')) before = false;
+          if (before) {
+            root.children.insert(root.children.indexOf(data), n.copy());
+          } else {
+            root.children.add(n.copy());
+          }
         }
       }
     }
@@ -283,6 +269,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
   }
 
   _Snap _reverse(_Snap x) {
+    if (x.book != null) return _bookState();
     if (x.sheet != sheetIndex) _openSheet(x.sheet);
     return _state(x.cells?.keys);
   }
@@ -293,6 +280,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       final x = _undo.removeLast();
       _redo.add(_reverse(x));
       _apply(x);
+      _changed = true;
     });
   }
 
@@ -302,6 +290,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       final x = _redo.removeLast();
       _undo.add(_reverse(x));
       _apply(x);
+      _changed = true;
     });
   }
 
@@ -312,14 +301,36 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     ar = br = ac = bc = 0;
     _hits = const [];
     _hit = -1;
+    _object = null;
+    _painter = null;
+  }
+
+  void openSheet(int i) {
+    if (i == sheetIndex) return;
+    _commit();
+    setState(() {
+      _openSheet(i);
+      _after();
+    });
+    if (_vScroll.hasClients) _vScroll.jumpTo(0);
+    if (_hScroll.hasClients) _hScroll.jumpTo(0);
   }
 
   void _snack(String t) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t)));
 
+  /// الورقة المحمية: يُسمح بالخلايا غير المقفلة فقط، كما في إكسل.
+  bool _blocked([Iterable<(int, int)>? cells]) {
+    if (!sheetProtected(sheet)) return false;
+    if (cells != null && cells.every((k) => !look(sheet.cell(k.$1, k.$2)?.style).locked)) return false;
+    _snack('الورقة محمية. أزل الحماية من تبويب «مراجعة» أولاً');
+    return true;
+  }
+
   /// عملية على الورقة: خطوة تراجع واحدة، وإذا تعذّرت ترجع الورقة كما كانت مع شرح السبب.
   T? _op<T>(T Function() f) {
+    if (_blocked()) return null;
     snapshot();
     try {
       late T r;
@@ -335,6 +346,40 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     }
   }
 
+  /// عملية على الملف كله (الأوراق، الرسوم، التعليقات، إعداد الصفحة). [f] ترجع رقم الورقة التي تُفتح بعدها.
+  bool _book(int Function() f) {
+    _commit();
+    final before = _bookState();
+    try {
+      final at = f();
+      setState(() {
+        final keep = at == sheetIndex, sel = (ar, ac, br, bc);
+        sheetIndex = at;
+        sheet = pkg.sheet(at);
+        st = XStyles(pkg);
+        _looks.clear();
+        _peeked.clear();
+        _object = null;
+        _push(before);
+        if (!keep) {
+          ar = br = ac = bc = 0;
+        } else {
+          (ar, ac, br, bc) = sel;
+        }
+        _after();
+      });
+      return true;
+    } catch (e) {
+      setState(() {
+        _load(before.book!, before.sheet);
+        (ar, ac, br, bc) = before.sel;
+        _syncFormula();
+      });
+      _snack(friendlyError(e));
+      return false;
+    }
+  }
+
   Iterable<(int, int)> get _selCells sync* {
     for (var r = r1; r <= r2; r++) {
       for (var c = c1; c <= c2; c++) {
@@ -346,30 +391,69 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
   /// بعد أي تعديل: القيم المحسوبة والتمييز.
   void _after() {
     refreshCachedValues(sheet);
+    _refresh();
+  }
+
+  void _refresh() {
     _dups = duplicateCells(sheet);
+    _cond = condLooks(sheet, st);
+    _comments = commentsOf(sheet).keys.toSet();
+    final hl = sheet.doc.rootElement.childElements.where((e) => e.localName == 'hyperlinks').firstOrNull;
+    _links = {
+      for (final h in hl?.childElements ?? const <XmlElement>[])
+        if (parseRange(h.getAttribute('ref') ?? '') case final r?) (r.$1, r.$2),
+    };
+    _objects = sheetObjects(sheet);
+    _object = null;
+    _loadImages();
     _layout = null;
     _syncFormula();
   }
 
-  void _syncFormula() {
-    final c = sheet.cell(ar, ac);
-    _formula.text = c == null ? '' : (c.formula != null ? '=${c.formula}' : c.text);
+  void _loadImages() {
+    _images.clear();
+    for (final o in _objects) {
+      final b = o.image;
+      if (b == null) continue;
+      final k = identityHashCode(b);
+      final have = _imageCache[k];
+      if (have != null) {
+        _images[o] = have;
+        continue;
+      }
+      ui.decodeImageFromList(b, (im) {
+        if (!mounted) return im.dispose();
+        _imageCache[k] = im;
+        setState(() => _images[o] = im);
+      });
+    }
   }
+
+  String _source(int r, int c) {
+    final x = sheet.cell(r, c);
+    if (x == null) return '';
+    if (x.formula != null) return '=${x.formula}';
+    if (x.kind == XKind.bool) return x.text == '1' ? 'TRUE' : 'FALSE';
+    // التاريخ والنسبة يظهران للتعديل بشكلهما لا برقمهما الداخلي
+    if (x.kind == XKind.num) {
+      final f = look(x.style).numFmt, v = x.number;
+      if (v != null && isDateFormat(f) && v >= 1 && v == v.roundToDouble()) return formatValue(x.text, 'yyyy/mm/dd');
+      if (v != null && f.contains('%')) return '${numText(double.parse((v * 100).toStringAsPrecision(12)))}%';
+    }
+    return x.text;
+  }
+
+  void _syncFormula() => _formula.text = _source(ar, ac);
 
   CellLook look(int? xf) => _looks[xf ?? 0] ??= st.look(xf ?? 0);
 
   /// ما كُتب في شريط المعادلات ولم يُدخل بعد يُدخل (مثل إكسل) عند الانتقال أو الحفظ.
   void _commit() {
-    final c = sheet.cell(ar, ac);
-    final was = c == null ? '' : (c.formula != null ? '=${c.formula}' : c.text);
-    if (_formula.text != was) setCell(ar, ac, _formula.text);
+    if (_pending) setCell(ar, ac, _formula.text);
   }
 
   /// كتابة في شريط المعادلات لم تُدخل بعد.
-  bool get _pending {
-    final c = sheet.cell(ar, ac);
-    return _formula.text != (c == null ? '' : (c.formula != null ? '=${c.formula}' : c.text));
-  }
+  bool get _pending => _formula.text != _source(ar, ac);
 
   void select(int r, int c, {bool extend = false}) {
     // أثناء كتابة معادلة: لمس خلية يضيف مرجعها
@@ -377,87 +461,165 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     if (_formulaFocus.hasFocus && f.startsWith('=') && RegExp(r'[=+\-*/(,;:<>&^]$').hasMatch(f.trimRight()) && (r != ar || c != ac)) {
       final t = '$f${a1(r, c)}';
       _formula.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+      setState(() {});
       return;
     }
     _commit();
     setState(() {
+      _object = null;
       if (extend || _extend) {
         br = r;
         bc = c;
       } else {
-        ar = br = r;
-        ac = bc = c;
+        final m = layout.mergeOf(r, c);
+        ar = r;
+        ac = c;
+        br = m == null ? r : math.min(m.$3, 1048575);
+        bc = m == null ? c : m.$4;
       }
       _syncFormula();
     });
+    if (_painter != null && !extend) _paintFormat();
     _show(br, bc);
   }
 
   /// يمرّر الجدول حتى تظهر الخلية.
   void _show(int r, int c) {
     final l = layout;
-    if (_vScroll.hasClients) {
-      final i = _Layout._at(l.rows, r);
-      final p = _vScroll.position, y = l.rowY[i], h = l.rowH[i];
-      if (y < p.pixels) {
-        p.jumpTo(y);
-      } else if (y + h > p.pixels + p.viewportDimension) {
-        p.jumpTo((y + h - p.viewportDimension).clamp(0, p.maxScrollExtent));
+    final (fr, fc) = frozen(sheet);
+    if (r >= l.rows || c >= l.cols) {
+      // خارج ما رُسم (الذهاب إلى خلية بعيدة)
+      return;
+    }
+    void to(ScrollController s, double from, double size, double head, double lockedPart) {
+      if (!s.hasClients) return;
+      final p = s.position, a = from * zoom, b = (from + size) * zoom + head;
+      if (a - lockedPart < p.pixels) {
+        p.jumpTo((a - lockedPart).clamp(0, p.maxScrollExtent));
+      } else if (b > p.pixels + p.viewportDimension) {
+        p.jumpTo((b - p.viewportDimension).clamp(0, p.maxScrollExtent));
       }
     }
-    if (_hScroll.hasClients && c < l.cols) {
-      final p = _hScroll.position, x = headW + l.colX[c], w = l.colW[c];
-      if (x - headW < p.pixels) {
-        p.jumpTo((x - headW).clamp(0, p.maxScrollExtent));
-      } else if (x + w > p.pixels + p.viewportDimension) {
-        p.jumpTo((x + w - p.viewportDimension).clamp(0, p.maxScrollExtent));
-      }
-    }
+
+    if (r >= fr) to(_vScroll, l.rowY[r], l.rowH[r], gridHeadH, fr == 0 ? 0 : l.rowY[math.min(fr, l.rows - 1)] * zoom);
+    if (c >= fc) to(_hScroll, l.colX[c], l.colW[c], gridHeadW, fc == 0 ? 0 : l.colX[math.min(fc, l.cols - 1)] * zoom);
   }
 
   bool get _desktop => const {TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS}.contains(Theme.of(context).platform);
 
-  /// لوحة مفاتيح اللابتوب: الأسهم، Enter، Tab، Delete، والكتابة مباشرة فوق الخلية.
+  void _setZoom(double z) {
+    final n = z.clamp(0.4, 4.0);
+    if ((n - zoom).abs() < 0.005) return;
+    setState(() {
+      zoom = n;
+      _layout = null;
+    });
+  }
+
+  /// لوحة مفاتيح اللابتوب كما في إكسل: الأسهم، Ctrl مع الأسهم، Home وEnd، Enter، Tab، F2، والكتابة مباشرة فوق الخلية.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final hk = HardwareKeyboard.instance;
-    final k = e.logicalKey;
-    if (hk.isControlPressed && !hk.isAltPressed) {
-      final f = {
+    final k = e.logicalKey, ctrl = hk.isControlPressed && !hk.isAltPressed, shift = hk.isShiftPressed;
+    void go(int dr, int dc, {bool jump = false}) {
+      final l = layout;
+      var r = shift ? br : ar, c = shift ? bc : ac;
+      if (!shift) {
+        // من خلية مدمجة: بعد حافتها
+        final m = l.mergeOf(ar, ac);
+        if (m != null) {
+          if (dr > 0) r = m.$3;
+          if (dc > 0) c = m.$4;
+        }
+      }
+      if (jump) {
+        (r, c) = _edge(r, c, dr, dc);
+      } else {
+        r += dr;
+        while (r > 0 && r < l.rows - 1 && l.rowH[r] == 0) {
+          r += dr;
+        }
+        c += dc;
+        while (c > 0 && c < l.cols - 1 && l.colW[c] == 0) {
+          c += dc;
+        }
+      }
+      select(r.clamp(0, 1048575), c.clamp(0, 16383), extend: shift);
+    }
+
+    final side = sheetRtl(sheet) ? -1 : 1;
+    if (k == LogicalKeyboardKey.arrowUp) {
+      go(-1, 0, jump: ctrl);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown) {
+      go(1, 0, jump: ctrl);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowLeft) {
+      go(0, k == LogicalKeyboardKey.arrowRight ? side : -side, jump: ctrl);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.home) {
+      select(ctrl ? 0 : ar, 0, extend: shift);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.end && ctrl) {
+      select(math.max(0, layout.lastRow), math.max(0, layout.lastCol), extend: shift);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.pageDown || k == LogicalKeyboardKey.pageUp) {
+      final n = math.max(1, (_view.height / (20 * zoom)).floor() - 3);
+      if (ctrl) {
+        final vis = [for (var i = 0; i < pkg.sheets.length; i++) if (!sheetHidden(pkg, i)) i], at = vis.indexOf(sheetIndex) + (k == LogicalKeyboardKey.pageDown ? 1 : -1);
+        if (at >= 0 && at < vis.length) openSheet(vis[at]);
+      } else {
+        select((ar + (k == LogicalKeyboardKey.pageDown ? n : -n)).clamp(0, layout.rows - 1), ac, extend: shift);
+      }
+      return KeyEventResult.handled;
+    }
+    if (ctrl) {
+      final f = <LogicalKeyboardKey, VoidCallback>{
         LogicalKeyboardKey.keyC: copySel,
         LogicalKeyboardKey.keyX: () => copySel(cut: true),
         LogicalKeyboardKey.keyV: paste,
         LogicalKeyboardKey.keyZ: undo,
         LogicalKeyboardKey.keyY: redo,
+        LogicalKeyboardKey.keyA: selectAll,
+        LogicalKeyboardKey.keyD: () => fill(down: true),
+        LogicalKeyboardKey.keyR: () => fill(down: false),
+        LogicalKeyboardKey.keyK: linkDialog,
+        LogicalKeyboardKey.semicolon: () => _put(DateTime.now(), time: shift),
+        LogicalKeyboardKey.digit1: cellFormatDialog,
+        LogicalKeyboardKey.backquote: () => setState(() => _showFormulas = !_showFormulas),
       }[k];
       if (f == null) return KeyEventResult.ignored;
       f();
       return KeyEventResult.handled;
     }
     if (hk.isAltPressed || hk.isMetaPressed) return KeyEventResult.ignored;
-    void go(int dr, int dc) {
-      final l = layout;
-      final ext = hk.isShiftPressed;
-      final r0 = ext ? br : ar, c0 = ext ? bc : ac;
-      final i = _Layout._at(l.rows, r0);
-      select(l.rows[(i + dr).clamp(0, l.rows.length - 1)], (c0 + dc).clamp(0, l.cols - 1), extend: ext);
-    }
-
-    if (k == LogicalKeyboardKey.arrowUp) {
-      go(-1, 0);
-    } else if (k == LogicalKeyboardKey.arrowDown || (k == LogicalKeyboardKey.enter && !hk.isShiftPressed)) {
-      go(1, 0);
-    } else if (k == LogicalKeyboardKey.arrowRight) {
-      go(0, -1); // الجدول من اليمين لليسار
-    } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.tab) {
-      go(0, 1);
+    if (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter) {
+      select((ar + (shift ? -1 : 1)).clamp(0, 1048575), ac);
+    } else if (k == LogicalKeyboardKey.tab) {
+      select(ar, (ac + (shift ? -1 : 1)).clamp(0, 16383));
     } else if (k == LogicalKeyboardKey.delete || k == LogicalKeyboardKey.backspace) {
-      clearSel();
+      _object != null ? deleteObject() : clearSel();
+    } else if (k == LogicalKeyboardKey.escape) {
+      setState(() {
+        _painter = null;
+        _clipFrom = null;
+        _object = null;
+      });
     } else if (k == LogicalKeyboardKey.f2) {
-      _formulaFocus.requestFocus();
+      if (shift) {
+        commentDialog();
+      } else {
+        _formulaFocus.requestFocus();
+      }
     } else if ((e.character ?? '').isNotEmpty && e.character!.codeUnitAt(0) >= 32) {
       _formula.value = TextEditingValue(text: e.character!, selection: TextSelection.collapsed(offset: e.character!.length));
       _formulaFocus.requestFocus();
+      setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) => _formula.selection = TextSelection.collapsed(offset: _formula.text.length));
     } else {
       return KeyEventResult.ignored;
@@ -465,13 +627,36 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     return KeyEventResult.handled;
   }
 
+  /// Ctrl مع السهم: إلى طرف البيانات المتصلة.
+  (int, int) _edge(int r, int c, int dr, int dc) {
+    bool full(int y, int x) => !(sheet.cell(y, x)?.isBlank ?? true);
+    final maxR = math.max(sheet.maxRow, 0), maxC = math.max(sheet.maxCol, 0);
+    bool inside(int y, int x) => y >= 0 && x >= 0 && y <= maxR && x <= maxC;
+    var y = r + dr, x = c + dc;
+    if (!inside(y, x)) return (dr < 0 ? 0 : (dr > 0 ? math.max(r, maxR) : r), dc < 0 ? 0 : (dc > 0 ? math.max(c, maxC) : c));
+    if (full(r, c) && full(y, x)) {
+      while (inside(y + dr, x + dc) && full(y + dr, x + dc)) {
+        y += dr;
+        x += dc;
+      }
+    } else {
+      while (inside(y + dr, x + dc) && !full(y, x)) {
+        y += dr;
+        x += dc;
+      }
+    }
+    return (y, x);
+  }
+
   /// خلية من نص مكتوب: معادلة (=…)، رقم، تاريخ (2026/12/30)، نسبة (15%)، أو نص. الأرقام الطويلة وما يبدأ بصفر تبقى نصاً.
   XCell _parse(String v, XCell? old) {
     final t = v.trim();
-    if (old != null && old.formula == null && old.text == v) return old.copy();
+    if (old != null && old.formula == null && old.text == v && old.kind != XKind.bool) return old.copy();
     if (t.startsWith('=') && t.length > 1) return XCell(XKind.num, '', formula: t.substring(1), style: old?.style, array: old?.formula == t.substring(1) ? old?.array : null);
     if (t.isEmpty) return XCell(XKind.empty, '', style: old?.style);
     final w = t.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x660}');
+    // تنسيق «نص»: يبقى ما كُتب كما هو
+    if (look(old?.style).numFmt == '@') return XCell.ofText(v, style: old?.style);
     final general = look(old?.style).numFmt == 'General';
     int styled(String fmt) => general ? st.restyle(old?.style ?? 0, numFmt: fmt) : old!.style!;
     final d = RegExp(r'^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$').firstMatch(w);
@@ -480,6 +665,19 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       final dt = DateTime.utc(y, m, day);
       if (y >= 1901 && dt.month == m && dt.day == day) return XCell.ofNum(dt.difference(DateTime.utc(1899, 12, 30)).inDays, style: styled('yyyy/mm/dd'));
     }
+    // 31/12/2026 يوم ثم شهر ثم سنة
+    final d2 = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$').firstMatch(w);
+    if (d2 != null) {
+      final day = int.parse(d2[1]!), m = int.parse(d2[2]!), y = int.parse(d2[3]!);
+      final dt = DateTime.utc(y, m, day);
+      if (y >= 1901 && dt.month == m && dt.day == day) return XCell.ofNum(dt.difference(DateTime.utc(1899, 12, 30)).inDays, style: styled('dd/mm/yyyy'));
+    }
+    final tm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$').firstMatch(w);
+    if (tm != null) {
+      final h = int.parse(tm[1]!), mi = int.parse(tm[2]!), sec = int.parse(tm[3] ?? '0');
+      if (h < 24 && mi < 60 && sec < 60) return XCell.ofNum((h * 3600 + mi * 60 + sec) / 86400, style: styled(tm[3] == null ? 'h:mm' : 'h:mm:ss'));
+    }
+    if (const {'TRUE', 'FALSE'}.contains(w.toUpperCase())) return XCell(XKind.bool, w.toUpperCase() == 'TRUE' ? '1' : '0', style: old?.style);
     final pc = RegExp(r'^(-?\d+(\.\d+)?)%$').firstMatch(w);
     if (pc != null) return XCell.ofNum(num.parse(pc[1]!) / 100, style: styled(pc[2] == null ? '0%' : '0.00%'));
     if (RegExp(r'^-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$').hasMatch(w) && !RegExp(r'^-?0\d').hasMatch(w) && w.replaceAll(RegExp(r'\D'), '').length <= 11) {
@@ -493,6 +691,26 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     final now = _parse(v, old);
     if (old != null && old.text == now.text && old.formula == now.formula && old.kind == now.kind) return;
     if (old == null && now.kind == XKind.empty) return;
+    if (_blocked([(r, c)])) {
+      _syncFormula();
+      return;
+    }
+    if (now.formula != null) {
+      final p = formulaProblem(now.formula!);
+      if (p != null) {
+        _snack('المعادلة غير صحيحة: $p');
+        return;
+      }
+    }
+    final rule = validationAt(sheet, r, c);
+    if (rule != null) {
+      final p = validationProblem(sheet, rule, v);
+      if (p != null) {
+        _snack(p);
+        setState(_syncFormula);
+        return;
+      }
+    }
     snapshot([(r, c)]);
     setState(() {
       sheet.set(r, c, now);
@@ -501,67 +719,154 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
   }
 
   /// تطبيق تنسيق على كل خلايا التحديد.
-  void restyleSel({bool? bold, bool? italic, bool? underline, bool? strike, String? font, double? size, String? color, String? fill, String? border, String? hAlign, bool? wrap, String? numFmt}) {
+  void restyleSel(
+      {bool? bold, bool? italic, bool? underline, bool? doubleUnderline, bool? strike, String? script, String? font, double? size, String? color, String? fill, String? border, String? hAlign, String? vAlign, int? indent, int? rotation, bool? wrap, bool? shrink, bool? locked, String? numFmt}) {
+    restyleWith((base) => st.restyle(base,
+        bold: bold, italic: italic, underline: underline, doubleUnderline: doubleUnderline, strike: strike, script: script, font: font, size: size, color: color, fill: fill, border: border, hAlign: hAlign, vAlign: vAlign, indent: indent, rotation: rotation, wrap: wrap, shrink: shrink, locked: locked, numFmt: numFmt));
+  }
+
+  /// يغيّر تنسيق كل خلية من التحديد حسب تنسيقها الحالي (و[cell] مكانها، للحدود الخارجية).
+  void restyleWith(int Function(int base) f, {int Function(int base, int r, int c)? cell}) {
     // عمود أو ورقة كاملة: ضمن حدود الجدول
     final sel = _selCells.take(200000).toList();
+    if (_blocked()) return;
     snapshot(sel);
     final cache = <int, int>{};
     setState(() {
       for (final (r, c) in sel) {
-        final cell = sheet.cell(r, c);
-        final base = cell?.style ?? 0;
-        final ns = cache[base] ??= st.restyle(base, bold: bold, italic: italic, underline: underline, strike: strike, font: font, size: size, color: color, fill: fill, border: border, hAlign: hAlign, wrap: wrap, numFmt: numFmt);
-        if (cell == null) {
+        final x = sheet.cell(r, c);
+        final base = x?.style ?? 0;
+        final ns = cell != null ? cell(base, r, c) : (cache[base] ??= f(base));
+        if (x == null) {
           sheet.set(r, c, XCell(XKind.empty, '', style: ns));
         } else {
-          cell.style = ns;
+          x.style = ns;
         }
       }
+      _cond = condLooks(sheet, st);
       _layout = null;
+      _syncFormula();
     });
   }
+
+  /// الحدود كما في قائمة إكسل: الكل، الخارجية، ضلع واحد، بلا حدود…
+  void borderSel(String kind, {String color = '000000'}) {
+    final XSide thin = ('thin', color), thick = ('medium', color), dbl = ('double', color);
+    if (kind == 'all' || kind == 'none') {
+      final s = kind == 'all' ? thin : null;
+      return restyleWith((b) => b, cell: (b, r, c) => st.restyle(b, sides: {'start': s, 'end': s, 'top': s, 'bottom': s}));
+    }
+    restyleWith((b) => b, cell: (b, r, c) {
+      final top = r == r1, bottom = r == r2, start = c == c1, end = c == c2;
+      final m = switch (kind) {
+        'outer' => {if (top) 'top': thin, if (bottom) 'bottom': thin, if (start) 'start': thin, if (end) 'end': thin},
+        'thick' => {if (top) 'top': thick, if (bottom) 'bottom': thick, if (start) 'start': thick, if (end) 'end': thick},
+        'inner' => {if (!top) 'top': thin, if (!bottom) 'bottom': thin, if (!start) 'start': thin, if (!end) 'end': thin},
+        'top' => {if (top) 'top': thin},
+        'bottom' => {if (bottom) 'bottom': thin},
+        'start' => {if (start) 'start': thin},
+        'end' => {if (end) 'end': thin},
+        'top_bottom' => {if (top) 'top': thin, if (bottom) 'bottom': thin},
+        'bottom_double' => {if (bottom) 'bottom': dbl},
+        'top_double' => {if (top) 'top': thin, if (bottom) 'bottom': dbl},
+        _ => <String, XSide?>{},
+      };
+      return m.isEmpty ? b : st.restyle(b, sides: m);
+    });
+  }
+
+  /// زيادة أو تقليل المنازل العشرية.
+  void decimals(int d) => restyleWith((b) {
+        final f = look(b).numFmt;
+        final base = f == 'General' ? '0' : f;
+        final next = base.split(';').map((s) {
+          final m = RegExp(r'(0|#)(\.0+)?(?=[^0#.]*$)').allMatches(s).lastOrNull;
+          if (m == null) return s;
+          final n = ((m[2]?.length ?? 1) - 1 + d).clamp(0, 15);
+          return s.replaceRange(m.start, m.end, '${m[1]}${n == 0 ? '' : '.${'0' * n}'}');
+        }).join(';');
+        return st.restyle(b, numFmt: next);
+      });
 
   // ---------------- النسخ واللصق ----------------
 
   /// آخر نسخة: نصها، وخلاياها بتنسيقها ومعادلاتها ومكانها الأصلي، وهل هي قص (المقصوص تبقى مراجع معادلاته كما هي، مثل إكسل).
   (String, List<List<XCell?>>, int, int, bool)? _clip;
+  (int, int, int, int)? _clipFrom;
+  int _clipSheet = -1;
 
   void copySel({bool cut = false}) {
+    _commit();
+    final end = math.min(r2, math.max(sheet.maxRow, r1));
+    // المخفي بالتصفية لا يُنسخ
+    final src = [for (var r = r1; r <= end; r++) if (!rowHidden(sheet, r) || r1 == r2) r];
     final rows = [
-      for (var r = r1; r <= math.min(r2, math.max(sheet.maxRow, r1)); r++) [for (var c = c1; c <= c2; c++) sheet.cell(r, c)?.copy()],
+      for (final r in src) [for (var c = c1; c <= c2; c++) sheet.cell(r, c)?.copy()],
     ];
-    final t = [for (final row in rows) [for (final x in row) (x?.text ?? '').replaceAll(RegExp('[\t\n]'), ' ')].join('\t')].join('\n');
+    if (rows.isEmpty) return;
+    String shown(XCell? x) => x == null ? '' : (x.kind == XKind.num ? formatValue(x.text, look(x.style).numFmt) : x.text);
+    final t = [for (final row in rows) [for (final x in row) shown(x).replaceAll(RegExp('[\t\n]'), ' ')].join('\t')].join('\n');
     Clipboard.setData(ClipboardData(text: t));
     _clip = (t, rows, r1, c1, cut);
     if (cut) {
+      _clipFrom = null;
       clearSel();
     } else {
+      setState(() {
+        _clipFrom = (r1, c1, end, c2);
+        _clipSheet = sheetIndex;
+      });
       _snack('نُسخت ${showNumber('${rows.length * (c2 - c1 + 1)}')} خلية');
     }
   }
 
-  Future<void> paste() async {
+  /// [what]: كل شيء، أو قيم، أو تنسيق، أو معادلات. [flip] تبديل الصفوف والأعمدة.
+  Future<void> paste({String what = 'all', bool flip = false}) async {
     final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
     if (t.isEmpty || !mounted) return;
     final own = _clip != null && _clip!.$1.trimRight() == t.replaceAll('\r\n', '\n').trimRight() ? _clip : null;
+    if (own == null && what == 'format') return _snack('انسخ خلايا من الجدول أولاً');
     final lines = t.replaceAll('\r\n', '\n').split('\n');
     if (lines.length > 1 && lines.last.isEmpty) lines.removeLast();
     final grid = own != null ? null : [for (final l in lines) l.split('\t')];
-    final h = own?.$2.length ?? grid!.length;
-    final w = own != null ? own.$2.first.length : grid!.fold(0, (m, r) => math.max(m, r.length));
+    final h0 = own?.$2.length ?? grid!.length, w0 = own != null ? own.$2.first.length : grid!.fold(0, (m, r) => math.max(m, r.length));
+    var h = flip ? w0 : h0, w = flip ? h0 : w0;
+    // خلية أو كتلة واحدة على تحديد أكبر: تتكرر فيه كما في إكسل
+    final th = r2 - r1 + 1, tw = c2 - c1 + 1;
+    if (own != null && !own.$5 && _many && th % h == 0 && tw % w == 0 && th * tw <= 200000) {
+      h = th;
+      w = tw;
+    }
+    final ph = flip ? w0 : h0, pw = flip ? h0 : w0;
     final top = r1, left = c1;
-    snapshot([for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) (top + r, left + c)]);
+    if (top + h > 1048576 || left + w > 16384) return _snack('المكان لا يسع ما نُسخ');
+    final cells = [for (var r = 0; r < h; r++) for (var c = 0; c < w; c++) (top + r, left + c)];
+    if (_blocked(cells)) return;
+    snapshot(cells);
     setState(() {
       for (var r = 0; r < h; r++) {
         for (var c = 0; c < w; c++) {
+          final sr = flip ? c % pw : r % ph, sc = flip ? r % ph : c % pw;
           final old = sheet.cell(top + r, left + c);
           if (own != null) {
-            final x = own.$2[r][c]?.copy() ?? XCell(XKind.empty, '', style: old?.style);
+            final src = own.$2[sr][sc];
+            final x = src?.copy() ?? XCell(XKind.empty, '', style: what == 'all' ? null : old?.style);
+            if (what == 'format') {
+              final n = old?.copy() ?? XCell(XKind.empty, '');
+              n.style = src?.style;
+              sheet.set(top + r, left + c, n);
+              continue;
+            }
+            if (what == 'values') {
+              sheet.set(top + r, left + c, XCell(x.kind, x.text, style: old?.style));
+              continue;
+            }
             // المراجع النسبية تتبع المكان الجديد
-            if (x.formula != null && !own.$5) x.formula = shiftFormula(x.formula!, top - own.$3, left - own.$4);
+            if (x.formula != null && !own.$5) x.formula = shiftFormula(x.formula!, top + r - own.$3 - sr, left + c - own.$4 - sc);
+            if (what == 'formulas') x.style = old?.style;
             sheet.set(top + r, left + c, x);
-          } else if (c < grid![r].length) {
-            sheet.set(top + r, left + c, _parse(grid[r][c], XCell(XKind.empty, '', style: old?.style)));
+          } else if (sr < grid!.length && sc < grid[sr].length) {
+            sheet.set(top + r, left + c, _parse(grid[sr][sc], XCell(XKind.empty, '', style: old?.style)));
           }
         }
       }
@@ -573,14 +878,91 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     });
   }
 
+  void copyFormat() {
+    setState(() => _painter = _painter != null ? null : [for (var r = r1; r <= math.min(r2, r1 + 200); r++) [for (var c = c1; c <= math.min(c2, c1 + 200); c++) sheet.cell(r, c)?.style]]);
+    if (_painter != null) _snack('المس الخلية أو النطاق لتطبيق التنسيق عليه');
+  }
+
+  void _paintFormat() {
+    final p = _painter!;
+    _painter = null;
+    if (!_many) {
+      br = r1 + p.length - 1;
+      bc = c1 + p.first.length - 1;
+    }
+    final r0 = r1, c0 = c1;
+    restyleWith((b) => b, cell: (b, r, c) => p[(r - r0) % p.length][(c - c0) % p.first.length] ?? 0);
+  }
+
+  void selectAll() {
+    _commit();
+    setState(() {
+      ar = ac = 0;
+      br = math.max(0, layout.lastRow);
+      bc = math.max(0, layout.lastCol);
+      _syncFormula();
+    });
+  }
+
   void clearSel() {
     final sel = [for (final k in _selCells.take(200000)) if (sheet.cell(k.$1, k.$2) != null) k];
-    if (sel.isEmpty) return;
+    if (sel.isEmpty || _blocked(sel)) return;
     snapshot(sel);
     setState(() {
       for (final (r, c) in sel) {
         sheet.set(r, c, XCell(XKind.empty, '', style: sheet.cell(r, c)!.style));
       }
+      _after();
+    });
+  }
+
+  /// مسح التنسيق فقط، أو كل شيء (مع التعليقات والروابط).
+  void clearMore(String what) {
+    if (_blocked()) return;
+    if (what == 'content') return clearSel();
+    if (what == 'format') return restyleWith((_) => 0);
+    if (what == 'links') {
+      _book(() {
+        for (final k in _selCells.where(_links.contains).toList()) {
+          setLink(sheet, k.$1, k.$2, null);
+        }
+        return _keep();
+      });
+      return;
+    }
+    if (what == 'comments' || what == 'all') {
+      _book(() {
+        for (final k in _comments.where((k) => k.$1 >= r1 && k.$1 <= r2 && k.$2 >= c1 && k.$2 <= c2).toList()) {
+          setComment(sheet, k.$1, k.$2, '');
+        }
+        if (what == 'all') {
+          for (final k in _links.where((k) => k.$1 >= r1 && k.$1 <= r2 && k.$2 >= c1 && k.$2 <= c2).toList()) {
+            setLink(sheet, k.$1, k.$2, null);
+          }
+          clearValidation(sheet, selRef);
+          clearCondRules(sheet, selRef);
+          for (final (r, c) in _selCells.take(200000)) {
+            if (sheet.cell(r, c) != null) sheet.set(r, c, XCell(XKind.empty, ''));
+          }
+        }
+        return _keep();
+      });
+    }
+  }
+
+  /// بعد تعديل الورقة المفتوحة داخل [_book]: تُكتب وتبقى مفتوحة.
+  int _keep() {
+    sheet.write();
+    return sheetIndex;
+  }
+
+  void fill({required bool down, bool series = false}) {
+    if (!_many) return _snack('حدّد الخلية الأولى مع الخلايا التي تُعبّأ بعدها');
+    if (_blocked()) return;
+    final sel = _selCells.take(200000).toList();
+    snapshot(sel);
+    setState(() {
+      fillRange(sheet, r1, c1, r2, c2, down: down, series: series);
       _after();
     });
   }
@@ -679,36 +1061,6 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     });
   }
 
-  void rowsOp(String op) {
-    if (op == 'clear') return clearSel();
-    final lastR = math.min(r2, math.max(sheet.maxRow, r1));
-    _op(() {
-      switch (op) {
-        case 'row_above':
-          insertRows(sheet, r1, 1);
-        case 'row_below':
-          insertRows(sheet, r2 + 1, 1);
-        case 'col_before':
-          insertCols(sheet, c1, 1);
-        case 'col_after':
-          insertCols(sheet, c2 + 1, 1);
-        case 'del_rows':
-          deleteRows(sheet, {for (var r = r1; r <= lastR; r++) r});
-          br = ar = r1;
-        case 'del_cols':
-          deleteCols(sheet, {for (var c = c1; c <= c2; c++) c});
-        case 'merge':
-          if (r1 != r2 || c1 != c2) mergeRange(sheet, selRef);
-        case 'unmerge':
-          sheet.setMerges([
-            for (final m in sheet.merges)
-              if (parseRange(m) case final x? when x.$3 < r1 || x.$1 > r2 || x.$4 < c1 || x.$2 > c2) m,
-          ]);
-      }
-      return true;
-    });
-  }
-
   // ---------------- البحث ----------------
 
   void runFind() {
@@ -770,48 +1122,300 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
     runFind();
   }
 
+
+  void rowsOp(String op) {
+    if (op == 'clear') return clearSel();
+    final lastR = math.min(r2, math.max(sheet.maxRow, r1));
+    final n = math.min(r2 - r1 + 1, 1000), m = math.min(c2 - c1 + 1, 200);
+    _op(() {
+      switch (op) {
+        case 'row_above':
+          insertRows(sheet, r1, n);
+        case 'row_below':
+          insertRows(sheet, r2 + 1, n);
+        case 'col_before':
+          insertCols(sheet, c1, m);
+        case 'col_after':
+          insertCols(sheet, c2 + 1, m);
+        case 'del_rows':
+          deleteRows(sheet, {for (var r = r1; r <= lastR; r++) r});
+          br = ar = r1;
+        case 'del_cols':
+          deleteCols(sheet, {for (var c = c1; c <= c2; c++) c});
+          bc = ac = c1;
+        case 'merge' || 'merge_center':
+          if (_many) {
+            mergeRange(sheet, selRef);
+            if (op == 'merge_center') sheet.cell(r1, c1)?.style = st.restyle(sheet.cell(r1, c1)?.style ?? 0, hAlign: 'center');
+          }
+        case 'merge_across':
+          for (var r = r1; r <= math.min(r2, r1 + 5000); r++) {
+            if (c1 != c2) mergeRange(sheet, rangeRef(r, c1, r, c2));
+          }
+        case 'unmerge':
+          sheet.setMerges([
+            for (final m in sheet.merges)
+              if (parseRange(m) case final x? when x.$3 < r1 || x.$1 > r2 || x.$4 < c1 || x.$2 > c2) m,
+          ]);
+        case 'hide_rows':
+          setRowsHidden(sheet, r1, math.min(r2, 1048574), true);
+        case 'show_rows':
+          setRowsHidden(sheet, math.max(0, r1 - 1), r2 + 1, false);
+        case 'hide_cols':
+          if (c1 == 0 && c2 >= layout.cols - 1) throw const FormatException('لا يمكن إخفاء كل الأعمدة');
+          setColsHidden(sheet, c1, c2, true);
+        case 'show_cols':
+          setColsHidden(sheet, math.max(0, c1 - 1), c2 + 1, false);
+        case 'fit_cols':
+          autoFitCols(sheet, c1, c2, (r, c) {
+            final x = sheet.cell(r, c)!;
+            return x.kind == XKind.num ? formatValue(x.text, look(x.style).numFmt) : x.text;
+          });
+        case 'fit_rows':
+          setRowHeight(sheet, r1, math.min(r2, math.max(sheet.maxRow, r1)), null);
+      }
+      return true;
+    });
+  }
+
+  // ---------------- الأوراق ----------------
+
+  void sheetOp(String op, int i) {
+    switch (op) {
+      case 'add':
+        _book(() => addSheet(pkg, freeSheetName(pkg, 'الورقة ${pkg.sheets.length + 1}'), after: i, rtl: sheetRtl(sheet)));
+      case 'copy':
+        _book(() => duplicateSheet(pkg, i));
+      case 'delete':
+        _book(() {
+          deleteSheet(pkg, i);
+          return math.min(i, pkg.sheets.length - 1);
+        });
+      case 'right' || 'left':
+        // الأوراق مرتبة من اليمين: «يمين» = قبل
+        _book(() {
+          final to = op == 'right' ? i - 1 : i + 1;
+          moveSheet(pkg, i, to);
+          return to.clamp(0, pkg.sheets.length - 1);
+        });
+      case 'hide':
+        _book(() {
+          setSheetHidden(pkg, i, true);
+          return [for (var k = 0; k < pkg.sheets.length; k++) if (!sheetHidden(pkg, k)) k].reduce((a, b) => (a - i).abs() <= (b - i).abs() ? a : b);
+        });
+    }
+  }
+
+  // ---------------- الرسوم والصور ----------------
+
+  void insertChart(ChartKind kind) {
+    // التحديد: أول عمود للتسميات وبقية الأعمدة الرقمية قيم. خلية واحدة: الجدول كله.
+    int h, last, cat;
+    List<int> vals;
+    if (_many) {
+      h = r1;
+      last = math.min(r2, sheet.maxRow);
+      cat = c1;
+      final cols = [for (var c = c1; c <= math.min(c2, sheet.maxCol); c++) c];
+      vals = [for (final c in cols) if ([for (var r = h + 1; r <= last; r++) sheet.cell(r, c)?.number].whereType<num>().isNotEmpty) c];
+      if (vals.length > 1 && vals.first == cat) vals = vals.sublist(1);
+    } else {
+      h = headerRow(sheet);
+      last = dataRows(sheet).lastOrNull ?? h;
+      final nums = numericColumns(sheet);
+      cat = [for (var c = 0; c <= sheet.maxCol; c++) c].firstWhere((c) => !nums.contains(c), orElse: () => 0);
+      vals = [for (final c in nums) if (c != cat) c].take(6).toList();
+    }
+    if (vals.isEmpty || last <= h) return _snack('حدّد جدولاً فيه أسماء وأرقام مع عناوينه');
+    _changed = true;
+    final before = _bookState();
+    try {
+      final b = addChart(before.book!, sheetIndex, kind, cat, vals, rows: (h, last), at: (math.max(0, r1), (_many ? c2 : sheet.maxCol) + 2));
+      final sel = (ar, ac, br, bc);
+      setState(() {
+        _push(before);
+        _load(b, sheetIndex);
+        (ar, ac, br, bc) = sel;
+        _object = _objects.lastOrNull;
+      });
+      final o = _object;
+      if (o != null) _show(o.r1 + 2, math.min(o.c1 + 1, layout.cols - 1));
+      _snack('أُضيف الرسم. المسه لتحريكه أو تغيير حجمه أو حذفه');
+    } catch (e) {
+      _snack(friendlyError(e));
+    }
+  }
+
+  Future<void> insertImage() async {
+    final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر الصورة');
+    if (f.isEmpty || !mounted) return;
+    try {
+      var b = await File(f.first.path).readAsBytes();
+      final ok = b.length > 4 && ((b[0] == 0x89 && b[1] == 0x50) || (b[0] == 0xFF && b[1] == 0xD8));
+      if (!ok) b = await compute(convertImage, (bytes: b, to: ImgFormat.png, quality: 92));
+      final im = await decodeImageFromList(b);
+      final k = math.min(1.0, 320 / math.max(im.width, im.height));
+      final w = im.width * k, h = im.height * k;
+      im.dispose();
+      if (!mounted) return;
+      if (_book(() {
+        addSheetImage(sheet, b, r1, c1, w * 0.75, h * 0.75);
+        return _keep();
+      })) {
+        setState(() => _object = _objects.lastOrNull);
+      }
+    } catch (e) {
+      if (mounted) _snack('تعذّر إدراج الصورة: ${friendlyError(e)}');
+    }
+  }
+
+  void deleteObject() {
+    final i = _object == null ? -1 : _objects.indexOf(_object!);
+    if (i < 0) return;
+    _book(() {
+      removeSheetObject(sheet, sheetObjects(sheet)[i]);
+      return _keep();
+    });
+  }
+
+  /// يغيّر حجم الرسم المحدد أو ينقله إلى الخلية النشطة.
+  void changeObject({double scale = 1, bool toCell = false}) {
+    final o = _object, i = o == null ? -1 : _objects.indexOf(o);
+    if (i < 0) return;
+    final rect = grid.render.objectRect(o!), k = zoom * 4 / 3;
+    if (_book(() {
+      final q = sheetObjects(sheet)[i];
+      toCell ? placeSheetObject(q, ar, ac, 0, 0, rect.width / k, rect.height / k) : placeSheetObject(q, o.r1, o.c1, o.dx1, o.dy1, rect.width / k * scale, rect.height / k * scale);
+      return _keep();
+    })) {
+      setState(() => _object = i < _objects.length ? _objects[i] : null);
+    }
+  }
+
+  void _put(DateTime t, {bool time = false}) => setCell(ar, ac, time ? '${t.hour}:${'${t.minute}'.padLeft(2, '0')}' : '${t.year}/${t.month}/${t.day}');
+
+  // ---------------- الملف ----------------
+
   Future<void> printSheet() async {
     _commit();
     try {
-      final many = r1 != r2 || c1 != c2;
-      await printBytes(context, _bytes(), FileKind.excel, widget.name, sheet: sheetIndex, cells: many ? selRef : null);
+      await printBytes(context, _bytes(), FileKind.excel, name, sheet: sheetIndex, cells: _many ? selRef : null);
     } catch (e) {
       if (mounted) _snack('تعذّرت الطباعة: ${friendlyError(e)}');
     }
   }
 
+  /// أول حفظ ملف جديد «(معدّل)» والأصل يبقى كما هو، وما بعده يحدّث الملف نفسه.
   Future<void> save() async {
     try {
       _commit();
       pkg.invalidateCalc();
       final b = _bytes();
-      await deliverOutputs(context, [('${baseName(widget.name)} (معدّل).xlsx', b)], op: 'تحرير جدول إكسل');
+      final store = await FileStore.instance();
+      if (!mounted) return;
+      final had = _saved == null ? null : store.files.where((f) => f.id == _saved!.id).firstOrNull;
+      if (had != null) {
+        _saved = await store.overwrite(had, b);
+        if (mounted) _snack('حُفظ في «${prettyName(had.name)}»');
+      } else {
+        final out = await deliverOutputs(context, [('${baseName(name)}${widget.name == name ? ' (معدّل)' : ''}.xlsx', b)], op: 'تحرير جدول إكسل');
+        _saved = out.firstOrNull;
+      }
       // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
       if (mounted) setState(() => _changed = false);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
+      if (mounted) _snack('تعذّر الحفظ: ${friendlyError(e)}');
     }
+  }
+
+  /// محتوى الملف بالصيغة [ext].
+  Future<List<(String, Uint8List)>> exportAs(String ext, String title) async {
+    pkg.invalidateCalc();
+    final b = _bytes();
+    Uint8List text(String s, {bool bom = true}) => Uint8List.fromList([if (bom) ...[0xEF, 0xBB, 0xBF], ...utf8.encode(s)]);
+    List<List<String>> rows(XSheet s) => [
+          for (var r = 0; r <= s.maxRow; r++)
+            [
+              for (var c = 0; c <= s.maxCol; c++)
+                if (s.cell(r, c) case final x?) x.kind == XKind.num ? formatValue(x.text, st.look(x.style ?? 0).numFmt) : x.text else '',
+            ],
+        ];
+    switch (ext) {
+      case 'xltx':
+        final p = XlsxPkg(b);
+        for (final e in p.xml('[Content_Types].xml')!.rootElement.childElements) {
+          if (e.getAttribute('PartName') == '/xl/workbook.xml') e.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml');
+        }
+        return [('$title.xltx', p.save())];
+      case 'pdf':
+        return [('$title.pdf', await excelToPdf(b))];
+      case 'csv':
+        return [('$title.csv', encodeCsv(rows(sheet)))];
+      case 'txt':
+        return [('$title.txt', text([for (final r in rows(sheet)) r.map((x) => x.replaceAll(RegExp('[\t\n]'), ' ')).join('\t')].join('\r\n')))];
+      case 'html':
+        return [('$title.html', text(sheetToHtml(sheet, st, title), bom: false))];
+      case 'docx':
+        return [('$title.docx', tablesToDocx(title, await compute(spreadsheetTables, b)))];
+      default:
+        return [('$title.xlsx', b)];
+    }
+  }
+
+  Future<void> shareFile() async {
+    await save();
+    final f = _saved;
+    if (f != null && mounted) await shareStoredFile(context, f);
+  }
+
+  /// يستبدل المحرر بملف آخر (جديد أو من الجهاز) بعد السؤال عن غير المحفوظ.
+  Future<void> openOther({required bool blank}) async {
+    if (!await _mayLeave()) return;
+    if (!mounted) return;
+    StoredFile? f;
+    if (!blank) {
+      final l = await pickStoredFiles(context, kinds: {FileKind.excel, FileKind.csv}, multiple: false, title: 'اختر ملف إكسل');
+      if (l.isEmpty || !mounted) return;
+      f = l.first;
+    }
+    try {
+      final b = f == null ? newWorkbook() : ensureXlsx(await File(f.path).readAsBytes());
+      if (!mounted) return;
+      await Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (_) => ExcelEditorScreen(bytes: b, name: f?.name ?? 'جدول جديد.xlsx')));
+    } catch (e) {
+      if (mounted) _snack('تعذّر فتح الملف: ${friendlyError(e)}');
+    }
+  }
+
+  Future<bool> _mayLeave() async {
+    if (!_changed && !_pending) return true;
+    final what = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(title: const Text('تغييرات غير محفوظة'), content: const Text('هل تريد الحفظ قبل الخروج؟'), actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('البقاء')),
+        TextButton(key: const Key('leave_no'), onPressed: () => Navigator.pop(ctx, 'no'), child: const Text('خروج بدون حفظ')),
+        FilledButton(key: const Key('leave_save'), onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('حفظ')),
+      ]),
+    );
+    if (what == 'save' && mounted) {
+      await save();
+      return !_changed;
+    }
+    return what == 'no';
   }
 
   // ---------------- الواجهة ----------------
 
   @override
   Widget build(BuildContext context) {
-    if (_err != null) return Scaffold(appBar: AppBar(title: const Text('محرر إكسل')), body: Center(child: Text(_err!)));
+    if (_err != null) return Scaffold(appBar: AppBar(title: const Text('محرر إكسل')), body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_err!, textAlign: TextAlign.center))));
     final l = look(sheet.cell(ar, ac)?.style);
     final narrow = MediaQuery.sizeOf(context).width < 480;
     return PopScope(
       canPop: !_changed && !_pending,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final leave = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(title: const Text('تغييرات غير محفوظة'), content: const Text('تخرج بدون حفظ؟'), actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('البقاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بدون حفظ')),
-          ]),
-        );
-        if (leave == true && context.mounted) {
+        if (await _mayLeave() && context.mounted) {
           _changed = false;
           Navigator.pop(context);
         }
@@ -819,112 +1423,239 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): save,
+          const SingleActivator(LogicalKeyboardKey.f12): saveAsDialog,
+          const SingleActivator(LogicalKeyboardKey.keyP, control: true): printSheet,
+          const SingleActivator(LogicalKeyboardKey.keyN, control: true): () => openOther(blank: true),
+          const SingleActivator(LogicalKeyboardKey.keyO, control: true): () => openOther(blank: false),
+          const SingleActivator(LogicalKeyboardKey.keyG, control: true): goToDialog,
           const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => setState(() => _search = !_search),
+          const SingleActivator(LogicalKeyboardKey.keyH, control: true): () => setState(() => _search = !_search),
           const SingleActivator(LogicalKeyboardKey.keyB, control: true): () => restyleSel(bold: !l.bold),
           const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => restyleSel(italic: !l.italic),
           const SingleActivator(LogicalKeyboardKey.keyU, control: true): () => restyleSel(underline: !l.underline),
         },
-        child: DefaultTabController(
-        length: 4,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(prettyName(widget.name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            title: Text(prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
-              IconButton(key: const Key('xed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              if (!narrow) IconButton(key: const Key('xed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
-              IconButton(key: const Key('xed_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
-              if (!narrow) IconButton(key: const Key('xed_print'), tooltip: 'طباعة الورقة أو النطاق المحدد', onPressed: printSheet, icon: const Icon(Icons.print_rounded)),
-              IconButton(key: const Key('xed_save'), tooltip: 'حفظ', onPressed: save, icon: const Icon(Icons.save_rounded)),
-              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printSheet)]),
+              IconButton(key: const Key('xed_undo'), tooltip: 'تراجع (Ctrl+Z)', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
+              if (!narrow) IconButton(key: const Key('xed_redo'), tooltip: 'إعادة (Ctrl+Y)', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              IconButton(key: const Key('xed_search'), tooltip: 'بحث واستبدال (Ctrl+F)', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
+              if (!narrow) IconButton(key: const Key('xed_print'), tooltip: 'طباعة الورقة أو النطاق المحدد (Ctrl+P)', onPressed: printSheet, icon: const Icon(Icons.print_rounded)),
+              IconButton(key: const Key('xed_save'), tooltip: 'حفظ (Ctrl+S)', onPressed: save, icon: const Icon(Icons.save_rounded)),
+              if (narrow) EditorMore([(Icons.redo_rounded, 'إعادة', _redo.isEmpty ? null : redo), (Icons.print_rounded, 'طباعة', printSheet), (Icons.save_as_rounded, 'حفظ باسم', saveAsDialog), (Icons.share_rounded, 'مشاركة', shareFile)]),
             ],
-            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: 'الرئيسية', height: 40), Tab(text: 'البيانات', height: 40), Tab(text: 'الصفوف والأعمدة', height: 40), Tab(text: 'المعادلات', height: 40)]),
+            bottom: TabBar(controller: _tab, isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in _tabs) Tab(text: t, height: 38)]),
           ),
           body: Column(children: [
-            SizedBox(height: 52, child: TabBarView(physics: const NeverScrollableScrollPhysics(), children: [_homeBar(l), _dataBar(), _rowsBar(), _funcBar()])),
+            SizedBox(
+              height: RibbonBar.heightOf(context),
+              child: TabBarView(controller: _tab, physics: const NeverScrollableScrollPhysics(), children: [_fileBar(), _homeBar(l), _insertBar(), _pageBar(), _formulaTab(), _dataBar(), _reviewBar(), _viewBar()]),
+            ),
             const Divider(height: 1),
             if (_search) _searchBar(),
-            _formulaBar(),
-            Expanded(child: _grid()),
-            if (pkg.sheets.length > 1) _sheetTabs(),
+            if (_showBar) _formulaBar(),
+            Expanded(child: _gridView()),
+            if (_object != null) _objectBar(),
+            _statusBar(),
           ]),
-        ),
         ),
       ),
     );
   }
 
-  Widget _homeBar(CellLook l) => RibbonBar([
-        RibbonIcon(key: const Key('xed_copy'), Icons.content_copy_rounded, 'نسخ', copySel),
-        RibbonIcon(key: const Key('xed_cut'), Icons.content_cut_rounded, 'قص', () => copySel(cut: true)),
-        RibbonIcon(key: const Key('xed_paste'), Icons.content_paste_rounded, 'لصق', paste),
-        const RibbonSep(),
-        RibbonMenu<String>(key: const Key('xed_font'), tip: 'نوع الخط', text: l.font ?? 'الخط', onPick: (f) => restyleSel(font: f), items: [for (final f in editorFonts) (f, Text(f, style: TextStyle(fontFamily: f)))]),
-        RibbonMenu<double>(
-          key: const Key('xed_size'),
-          tip: 'حجم الخط',
-          text: l.size == null ? 'الحجم' : l.size!.toStringAsFixed(l.size! % 1 == 0 ? 0 : 1),
-          onPick: (v) => restyleSel(size: v),
-          items: [for (final v in editorSizes) (v, Text('${v.round()}'))],
-        ),
-        const RibbonSep(),
-        RibbonIcon(key: const Key('xed_bold'), Icons.format_bold_rounded, 'عريض (Ctrl+B)', () => restyleSel(bold: !l.bold), on: l.bold),
-        RibbonIcon(key: const Key('xed_italic'), Icons.format_italic_rounded, 'مائل (Ctrl+I)', () => restyleSel(italic: !l.italic), on: l.italic),
-        RibbonIcon(key: const Key('xed_underline'), Icons.format_underline_rounded, 'تسطير (Ctrl+U)', () => restyleSel(underline: !l.underline), on: l.underline),
-        RibbonIcon(key: const Key('xed_strike'), Icons.format_strikethrough_rounded, 'يتوسطه خط', () => restyleSel(strike: !l.strike), on: l.strike),
-        const RibbonSep(),
-        RibbonIcon(key: const Key('xed_color'), Icons.format_color_text_rounded, 'لون الكتابة', () async {
-          final h = await pickColor('لون الكتابة', l.color);
-          if (h != null) restyleSel(color: h);
-        }, color: l.color == null ? Colors.black : hexColor(l.color!)),
-        RibbonIcon(key: const Key('xed_fill'), Icons.format_color_fill_rounded, 'تظليل الخلايا', () async {
-          final h = await pickColor('لون التظليل', l.fill);
-          if (h != null) restyleSel(fill: h);
-        }, color: l.fill == null ? Colors.white : hexColor(l.fill!)),
-        RibbonMenu<String>(key: const Key('xed_border'), tip: 'الحدود', text: 'الحدود', icon: Icons.border_all_rounded, onPick: (b) => restyleSel(border: b), items: const [('all', Text('كل الحدود')), ('thick', Text('حدود سميكة')), ('none', Text('بدون حدود'))]),
-        const RibbonSep(),
-        for (final (a, icon, tip) in const [('right', Icons.format_align_right_rounded, 'محاذاة لليمين'), ('center', Icons.format_align_center_rounded, 'توسيط'), ('left', Icons.format_align_left_rounded, 'محاذاة لليسار')])
-          RibbonIcon(key: Key('xed_align_$a'), icon, tip, () => restyleSel(hAlign: l.hAlign == a ? 'general' : a), on: l.hAlign == a),
-        RibbonIcon(key: const Key('xed_wrap'), Icons.wrap_text_rounded, 'التفاف النص', () => restyleSel(wrap: !l.wrap), on: l.wrap),
-        RibbonIcon(key: const Key('xed_merge'), Icons.call_merge_rounded, 'دمج الخلايا', () => rowsOp('merge')),
-        RibbonIcon(key: const Key('xed_unmerge'), Icons.call_split_rounded, 'إلغاء الدمج', () => rowsOp('unmerge')),
-        const RibbonSep(),
-        RibbonMenu<String>(
-          key: const Key('xed_numfmt'),
-          tip: 'تنسيق الأرقام',
-          text: numberFormats.where((x) => x.$1 == l.numFmt).firstOrNull?.$2 ?? 'تنسيق خاص',
-          onPick: (f) => restyleSel(numFmt: f),
-          items: [for (final (code, label) in numberFormats) (code, Text(label))],
-        ),
-      ]);
+  Widget _gridView() => LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth > _view.width + 1 || box.maxHeight > _view.height + 1 || layout.width * zoom + gridHeadW < box.maxWidth || layout.height * zoom + gridHeadH < box.maxHeight) {
+          // الشاشة اتسعت (تدوير أو تكبير النافذة)
+          _view = box.biggest;
+          _layout = null;
+        }
+        _view = box.biggest;
+        return SheetGrid(
+          key: _gridKey,
+          vertical: _vScroll,
+          horizontal: _hScroll,
+          focusNode: _gridFocus,
+          onKey: _onKey,
+          onZoom: (f) => _setZoom(zoom * f),
+          model: GridModel(
+            sheet: sheet,
+            layout: layout,
+            look: look,
+            sel: (r1, c1, r2, c2),
+            active: (ar, ac),
+            zoom: zoom,
+            rtl: sheetRtl(sheet),
+            frozen: frozen(sheet),
+            grid: gridShown(sheet),
+            heads: _showHeads,
+            formulas: _showFormulas,
+            cond: _cond,
+            dups: _dups,
+            hits: _search ? _hits.toSet() : const {},
+            hit: _search && _hit >= 0 && _hit < _hits.length ? _hits[_hit] : null,
+            comments: _comments,
+            links: _links,
+            objects: _objects,
+            images: _images,
+            object: _object,
+            typing: _formulaFocus.hasFocus && _pending ? _formula.text : null,
+            clip: _clipSheet == sheetIndex ? _clipFrom : null,
+            handles: !_desktop,
+          ),
+          onTap: _tapGrid,
+          onDoubleTap: (h) {
+            if (h.zone == GridZone.cell) _formulaFocus.requestFocus();
+            if (h.zone == GridZone.colEdge) {
+              select(0, h.c);
+              rowsOp('fit_cols');
+            }
+            if (h.zone == GridZone.rowEdge) {
+              select(h.r, 0);
+              rowsOp('fit_rows');
+            }
+          },
+          onExtend: (r, c, start) {
+            if (start) {
+              // السحب من الطرف الأول: الطرف الآخر يبقى مكانه
+              final (a, b) = (r2, c2);
+              setState(() {
+                ar = r;
+                ac = c;
+                br = a;
+                bc = b;
+                _syncFormula();
+              });
+            } else if (r != br || c != bc) {
+              setState(() {
+                br = r;
+                bc = c;
+              });
+            }
+          },
+          onMenu: _gridMenu,
+          onResize: _resize,
+        );
+      });
 
-  Widget _dataBar() => RibbonBar([
-        RibbonAction(key: const Key('xed_sort_asc'), Icons.arrow_upward_rounded, 'فرز تصاعدي', () => sortBy(true)),
-        RibbonAction(key: const Key('xed_sort_desc'), Icons.arrow_downward_rounded, 'فرز تنازلي', () => sortBy(false)),
-        const RibbonSep(),
-        RibbonAction(key: const Key('xed_filter'), Icons.filter_alt_rounded, 'تصفية', filter, on: layout.filtered),
-        RibbonAction(key: const Key('xed_unfilter'), Icons.filter_alt_off_rounded, 'إظهار الكل', layout.filtered ? unfilter : null),
-        const RibbonSep(),
-        RibbonAction(key: const Key('xed_dups'), Icons.difference_outlined, 'تمييز المكرر', markDuplicates, on: _dups.isNotEmpty),
-        RibbonAction(key: const Key('xed_undups'), Icons.layers_clear_rounded, 'إزالة التمييز', _dups.isEmpty ? null : unmarkDuplicates),
-      ]);
+  _Snap? _resizing;
+  void _resize(GridZone z, int i, double px, bool done) {
+    if (_resizing == null) {
+      if (_blocked()) return;
+      _resizing = _state();
+    }
+    setState(() {
+      // إذا كان ضمن أعمدة أو صفوف محددة كاملة تتغير كلها
+      if (z == GridZone.colEdge) {
+        final many = i >= c1 && i <= c2 && r1 == 0 && r2 >= layout.lastRow;
+        setColWidth(sheet, many ? c1 : i, many ? c2 : i, pxToChars(px));
+      } else {
+        final many = i >= r1 && i <= r2 && c1 == 0 && c2 >= layout.lastCol;
+        setRowHeight(sheet, many ? r1 : i, many ? r2 : i, px * 0.75);
+      }
+      _layout = null;
+      if (done) {
+        _push(_resizing!);
+        _resizing = null;
+      }
+    });
+  }
 
-  Widget _rowsBar() => RibbonBar([
-        for (final (k, icon, label) in const [
-          ('row_above', Icons.vertical_align_top_rounded, 'صف فوق'),
-          ('row_below', Icons.vertical_align_bottom_rounded, 'صف تحت'),
-          ('col_before', Icons.keyboard_double_arrow_right_rounded, 'عمود قبل'),
-          ('col_after', Icons.keyboard_double_arrow_left_rounded, 'عمود بعد'),
-          ('', Icons.remove, ''),
-          ('del_rows', Icons.table_rows_outlined, 'حذف الصفوف'),
-          ('del_cols', Icons.view_column_outlined, 'حذف الأعمدة'),
-          ('clear', Icons.backspace_outlined, 'مسح المحتوى'),
+  void _tapGrid(GridHit h, bool shift) {
+    switch (h.zone) {
+      case GridZone.corner:
+        selectAll();
+        _gridFocus.requestFocus();
+      case GridZone.colHead || GridZone.colEdge:
+        _commit();
+        setState(() {
+          final data = dataRows(sheet);
+          if (!shift) ac = h.c;
+          ar = data.isEmpty ? 0 : headerRow(sheet);
+          br = math.max(ar, layout.lastRow);
+          bc = h.c;
+          _syncFormula();
+        });
+        if (_painter != null) _paintFormat();
+        _gridFocus.requestFocus();
+      case GridZone.rowHead || GridZone.rowEdge:
+        _commit();
+        setState(() {
+          if (!shift) ar = h.r;
+          br = h.r;
+          ac = 0;
+          bc = math.max(0, layout.lastCol);
+          _syncFormula();
+        });
+        if (_painter != null) _paintFormat();
+        _gridFocus.requestFocus();
+      case GridZone.object:
+        _commit();
+        setState(() => _object = h.object);
+        _gridFocus.requestFocus();
+      case GridZone.cell || GridZone.startHandle || GridZone.endHandle:
+        // لمسة واحدة تحدد فوراً، ولمس الخلية المحددة يفتح تعديلها
+        final m = layout.mergeOf(h.r, h.c), r = m?.$1 ?? h.r, c = m?.$2 ?? h.c;
+        final same = r == ar && c == ac && (m != null || !_many) && !_extend && !shift && _object == null;
+        if (same && !_desktop) {
+          _formulaFocus.requestFocus();
+        } else {
+          select(r, c, extend: shift);
+          if (!_formulaFocus.hasFocus || !_formula.text.startsWith('=')) _gridFocus.requestFocus();
+        }
+    }
+  }
+
+  Future<void> _gridMenu(GridHit h, Offset at) async {
+    if (h.zone == GridZone.object) {
+      setState(() => _object = h.object);
+      return;
+    }
+    if (h.zone == GridZone.corner) return selectAll();
+    final inside = switch (h.zone) {
+      GridZone.colHead || GridZone.colEdge => h.c >= c1 && h.c <= c2 && r2 >= layout.lastRow && r1 <= headerRow(sheet),
+      GridZone.rowHead || GridZone.rowEdge => h.r >= r1 && h.r <= r2 && c1 == 0 && c2 >= layout.lastCol,
+      _ => h.r >= r1 && h.r <= r2 && h.c >= c1 && h.c <= c2,
+    };
+    if (!inside) _tapGrid(h, false);
+    final col = h.zone == GridZone.colHead || h.zone == GridZone.colEdge, row = h.zone == GridZone.rowHead || h.zone == GridZone.rowEdge;
+    final o = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final pick = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & o.size),
+      items: [
+        for (final (icon, label, f) in <(IconData, String, VoidCallback)>[
+          (Icons.content_copy_rounded, 'نسخ', copySel),
+          (Icons.content_cut_rounded, 'قص', () => copySel(cut: true)),
+          (Icons.content_paste_rounded, 'لصق', paste),
+          (Icons.content_paste_go_rounded, 'لصق القيم فقط', () => paste(what: 'values')),
+          if (col) ...[
+            (Icons.keyboard_double_arrow_right_rounded, 'إدراج عمود', () => rowsOp('col_before')),
+            (Icons.view_column_outlined, 'حذف الأعمدة', () => rowsOp('del_cols')),
+            (Icons.straighten_rounded, 'عرض العمود…', () => sizeDialog(cols: true)),
+            (Icons.fit_screen_rounded, 'عرض يناسب المحتوى', () => rowsOp('fit_cols')),
+            (Icons.visibility_off_rounded, 'إخفاء', () => rowsOp('hide_cols')),
+            (Icons.visibility_rounded, 'إظهار المخفي', () => rowsOp('show_cols')),
+          ] else if (row) ...[
+            (Icons.vertical_align_top_rounded, 'إدراج صف', () => rowsOp('row_above')),
+            (Icons.table_rows_outlined, 'حذف الصفوف', () => rowsOp('del_rows')),
+            (Icons.height_rounded, 'ارتفاع الصف…', () => sizeDialog(cols: false)),
+            (Icons.visibility_off_rounded, 'إخفاء', () => rowsOp('hide_rows')),
+            (Icons.visibility_rounded, 'إظهار المخفي', () => rowsOp('show_rows')),
+          ] else ...[
+            (Icons.vertical_align_top_rounded, 'إدراج صف', () => rowsOp('row_above')),
+            (Icons.keyboard_double_arrow_right_rounded, 'إدراج عمود', () => rowsOp('col_before')),
+            (Icons.comment_outlined, _comments.contains((ar, ac)) ? 'تعديل التعليق' : 'تعليق', commentDialog),
+            (Icons.link_rounded, 'رابط', linkDialog),
+          ],
+          (Icons.backspace_outlined, 'مسح المحتوى', clearSel),
+          (Icons.format_shapes_rounded, 'تنسيق الخلايا…', cellFormatDialog),
         ])
-          k.isEmpty ? const RibbonSep() : RibbonAction(key: Key('xed_$k'), icon, label, () => rowsOp(k)),
-      ]);
-
-  Widget _funcBar() => RibbonBar([
-        for (final f in AggFn.values) RibbonAction(key: Key('xed_fn_${f.name}'), Icons.functions_rounded, '${f.label} (${f.fn})', () => autoSum(f)),
-      ]);
+          PopupMenuItem(value: f, height: 40, child: Row(children: [Icon(icon, size: 19), const SizedBox(width: 12), Text(label)])),
+      ],
+    );
+    pick?.call();
+  }
 
   Widget _searchBar() => EditorSearchBar(
         find: [
@@ -940,307 +1671,159 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> {
         ],
       );
 
-  Widget _formulaBar() => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        child: Row(children: [
-          Container(
-            width: 84,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant), borderRadius: BorderRadius.circular(6)),
-            child: Text(selRef, key: const Key('xed_ref'), textDirection: TextDirection.ltr, textAlign: TextAlign.center),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            key: const Key('xed_extend'),
-            tooltip: 'تحديد نطاق: المس خلية البداية ثم خلية النهاية',
-            style: IconButton.styleFrom(backgroundColor: _extend ? Theme.of(context).colorScheme.primaryContainer : null),
-            onPressed: () => setState(() => _extend = !_extend),
-            icon: const Icon(Icons.select_all_rounded),
-          ),
-          Expanded(
-            child: TextField(
-              key: const Key('xed_formula'),
-              controller: _formula,
-              focusNode: _formulaFocus,
-              decoration: const InputDecoration(isDense: true, hintText: 'قيمة أو =معادلة', hintMaxLines: 1),
-              onChanged: (_) {
-                if (!_changed) setState(() {});
-              },
-              onSubmitted: (v) {
-                setCell(ar, ac, v);
-                setState(() {
-                  ar = br = (r1 + 1).clamp(0, 1048575);
-                  bc = ac;
-                  _syncFormula();
-                });
-                _show(ar, ac);
-                // إدخال متتابع نزولاً: على الهاتف تبقى لوحة المفاتيح مفتوحة، وعلى اللابتوب ترجع الأسهم للجدول
-                (_desktop ? _gridFocus : _formulaFocus).requestFocus();
-              },
-            ),
-          ),
-          IconButton(key: const Key('xed_enter'), tooltip: 'إدخال', onPressed: () => setCell(ar, ac, _formula.text), icon: const Icon(Icons.check_rounded)),
-        ]),
-      );
-
-  Widget _sheetTabs() => SizedBox(
-        height: 44,
-        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-          for (var i = 0; i < pkg.sheets.length; i++)
-            Padding(
-              padding: const EdgeInsets.all(4),
-              child: ChoiceChip(
-                key: Key('xsheet_$i'),
-                label: Text(pkg.sheets[i].name),
-                selected: i == sheetIndex,
-                onSelected: (_) {
-                  if (i == sheetIndex) return;
-                  _commit();
-                  setState(() {
-                    _openSheet(i);
-                    _after();
-                  });
-                  if (_vScroll.hasClients) _vScroll.jumpTo(0);
-                  if (_hScroll.hasClients) _hScroll.jumpTo(0);
-                },
-              ),
-            ),
-        ]),
-      );
-
-  Widget _grid() {
-    var l = layout;
+  Widget _formulaBar() {
     final cs = Theme.of(context).colorScheme;
-    void drag(Offset p, {bool start = false}) {
-      final box = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null) return;
-      final o = box.globalToLocal(p);
-      final r = l.rowAt((o.dy + _vScroll.offset).clamp(0, double.infinity)), c = _colAtTap(o.dx, l);
-      if (!start && r == br && c == bc) return;
-      select(r, c, extend: !start);
-    }
+    final rule = validationAt(sheet, ar, ac);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+      child: Row(children: [
+        InkWell(
+          key: const Key('xed_goto'),
+          onTap: goToDialog,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 62, maxWidth: 104),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
+            child: Text(selRef, key: const Key('xed_ref'), textDirection: TextDirection.ltr, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+        IconButton(
+          key: const Key('xed_extend'),
+          tooltip: 'تحديد نطاق: المس خلية البداية ثم خلية النهاية',
+          style: IconButton.styleFrom(backgroundColor: _extend ? cs.primaryContainer : null),
+          onPressed: () => setState(() => _extend = !_extend),
+          icon: const Icon(Icons.select_all_rounded),
+        ),
+        IconButton(key: const Key('xed_fx'), tooltip: 'إدراج دالة', onPressed: () => functionDialog(), icon: const Icon(Icons.functions_rounded)),
+        Expanded(
+          child: TextField(
+            key: const Key('xed_formula'),
+            controller: _formula,
+            focusNode: _formulaFocus,
+            decoration: const InputDecoration(isDense: true, hintText: 'قيمة أو =معادلة', hintMaxLines: 1),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (v) {
+              final before = _source(ar, ac);
+              setCell(ar, ac, v);
+              // معادلة خاطئة: تبقى الكتابة لتصحيحها
+              if (_formula.text != before && _pending) {
+                _formulaFocus.requestFocus();
+                return;
+              }
+              setState(() {
+                ar = br = (r1 + 1).clamp(0, 1048575);
+                bc = ac;
+                _syncFormula();
+              });
+              _show(ar, ac);
+              // إدخال متتابع نزولاً: على الهاتف تبقى لوحة المفاتيح مفتوحة، وعلى اللابتوب ترجع الأسهم للجدول
+              (_desktop ? _gridFocus : _formulaFocus).requestFocus();
+            },
+          ),
+        ),
+        if (rule?.kind == ValidKind.list)
+          PopupMenuButton<String>(
+            key: const Key('xed_list'),
+            tooltip: 'اختر من القائمة',
+            icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+            onSelected: (v) => setCell(ar, ac, v),
+            itemBuilder: (_) => [for (final v in validationItems(sheet, rule!).take(200)) PopupMenuItem(value: v, height: 40, child: Text(v))],
+          ),
+        IconButton(key: const Key('xed_enter'), tooltip: 'إدخال', onPressed: () => setCell(ar, ac, _formula.text), icon: const Icon(Icons.check_rounded)),
+      ]),
+    );
+  }
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Focus(
-        focusNode: _gridFocus,
-        onKeyEvent: _onKey,
-        child: LayoutBuilder(builder: (context, box) {
-          if (box.maxWidth > _hView + 1 || l.width + headW < box.maxWidth) {
-            // الشاشة اتسعت (تدوير أو تكبير النافذة)
-            _hView = box.maxWidth;
-            _layout = null;
-            l = layout;
-          }
-          _hView = box.maxWidth;
-          _rowW = math.max(headW + l.width, box.maxWidth) - headW;
-          return Scrollbar(
-            controller: _hScroll,
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) {
-                // بناء الأعمدة الجديدة فقط عند الاقتراب منها، بدون إعادة بناء الشاشة كلها
-                if (n.metrics.axis == Axis.horizontal && (n.metrics.pixels - _hOff.value).abs() > 160) _hOff.value = n.metrics.pixels;
-                return false;
-              },
-              child: SingleChildScrollView(
-                controller: _hScroll,
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: math.max(headW + l.width, box.maxWidth),
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _hOff,
-                    builder: (context, off, _) {
-                      final cA = l.colAt(math.max(0, off - headW - 400)), cB = l.colAt(off + _hView + 400);
-                      final before = SizedBox(width: l.colX[cA]);
-                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          _corner(l, cs),
-                          before,
-                          for (var c = cA; c <= cB; c++) _colHead(c, l, cs),
-                        ]),
-                        Expanded(
-                          child: GestureDetector(
-                            key: _bodyKey,
-                            supportedDevices: const {PointerDeviceKind.mouse},
-                            onPanStart: (d) => drag(d.globalPosition, start: true),
-                            onPanUpdate: (d) => drag(d.globalPosition),
-                            child: ListView.builder(
-                              controller: _vScroll,
-                              itemCount: l.rows.length,
-                              itemExtentBuilder: (i, _) => i < l.rowH.length ? l.rowH[i] : null,
-                              itemBuilder: (context, i) => _row(l.rows[i], l.rowH[i], l, cA, cB, before, cs),
-                            ),
-                          ),
-                        ),
-                      ]);
-                    },
-                  ),
+  Widget _objectBar() => Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: SizedBox(
+          height: 48,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
+            RibbonAction(key: const Key('xobj_del'), Icons.delete_outline_rounded, 'حذف', deleteObject),
+            RibbonAction(key: const Key('xobj_big'), Icons.zoom_in_rounded, 'تكبير', () => changeObject(scale: 1.2)),
+            RibbonAction(key: const Key('xobj_small'), Icons.zoom_out_rounded, 'تصغير', () => changeObject(scale: 1 / 1.2)),
+            RibbonAction(key: const Key('xobj_move'), Icons.open_with_rounded, 'نقل إلى ${a1(ar, ac)}', () => changeObject(toCell: true)),
+            RibbonAction(key: const Key('xobj_close'), Icons.close_rounded, 'تم', () => setState(() => _object = null)),
+          ]),
+        ),
+      );
+
+  /// شريط الحالة: أوراق الملف، وحساب التحديد، والتكبير.
+  Widget _statusBar() {
+    final cs = Theme.of(context).colorScheme;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final sums = _selectionStats();
+    final tabs = SizedBox(
+      height: 42,
+      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 6), children: [
+        IconButton(key: const Key('xsheet_add'), tooltip: 'ورقة جديدة', visualDensity: VisualDensity.compact, onPressed: () => sheetOp('add', sheetIndex), icon: const Icon(Icons.add_rounded)),
+        for (var i = 0; i < pkg.sheets.length; i++)
+          if (!sheetHidden(pkg, i))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+              child: GestureDetector(
+                onLongPress: () => sheetMenu(i),
+                onSecondaryTap: () => sheetMenu(i),
+                child: ChoiceChip(
+                  key: Key('xsheet_$i'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: tabColor(i == sheetIndex ? sheet : _peek(i)) == null ? null : CircleAvatar(backgroundColor: hexColor(tabColor(i == sheetIndex ? sheet : _peek(i))!)),
+                  label: Text(pkg.sheets[i].name),
+                  selected: i == sheetIndex,
+                  onSelected: (_) => i == sheetIndex ? sheetMenu(i) : openSheet(i),
                 ),
               ),
             ),
-          );
-        }),
-      ),
+      ]),
     );
-  }
-
-  final _bodyKey = GlobalKey();
-
-  Widget _headBox(Widget child, {required double w, required double h, required bool on, required ColorScheme cs, Key? key}) => Container(
-        key: key,
-        width: w,
-        height: h,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(color: on ? cs.primaryContainer : cs.surfaceContainerHigh, border: BorderDirectional(end: BorderSide(color: cs.outlineVariant, width: 0.6), bottom: BorderSide(color: cs.outlineVariant, width: 0.6))),
-        child: child,
-      );
-
-  Widget _corner(_Layout l, ColorScheme cs) => Tooltip(
-        message: 'تحديد الجدول كله',
-        child: GestureDetector(
-          onTap: () {
-            _commit();
-            setState(() {
-              ar = ac = 0;
-              br = math.max(0, l.lastRow);
-              bc = math.max(0, l.lastCol);
-              _syncFormula();
-            });
-          },
-          child: _headBox(Icon(l.filtered ? Icons.filter_alt_rounded : Icons.select_all_rounded, size: 15, color: cs.onSurfaceVariant), w: headW, h: headH, on: false, cs: cs),
-        ),
-      );
-
-  Widget _colHead(int c, _Layout l, ColorScheme cs) => GestureDetector(
-        onTap: () {
-          _commit();
-          setState(() {
-            final data = dataRows(sheet);
-            ar = data.isEmpty ? 0 : headerRow(sheet);
-            br = math.max(ar, l.lastRow);
-            ac = bc = c;
-            _syncFormula();
-          });
-          _gridFocus.requestFocus();
-        },
-        child: _headBox(Text(colLetters(c), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)), key: Key('xcol_$c'), w: l.colW[c], h: headH, on: c >= c1 && c <= c2, cs: cs),
-      );
-
-  Widget _row(int r, double h, _Layout l, int cA, int cB, Widget before, ColorScheme cs) {
-    final merges = l.merges[r];
-    final cells = <Widget>[];
-    for (var c = cA; c <= cB; c++) {
-      final m = merges?.where((m) => c >= m.$2 && c <= m.$4).firstOrNull;
-      if (m == null) {
-        cells.add(_cellView(r, c, l.colW[c], h, cs));
-        continue;
-      }
-      // الخلية المدمجة تظهر بعرضها كاملاً، ونصها في أول صف منها
-      final end = math.min(m.$4, cB);
-      cells.add(_cellView(r, c, l.colX[end] + l.colW[end] - l.colX[c], h, cs, merge: m));
-      c = end;
-    }
-    return Row(children: [
-      GestureDetector(
-        onTap: () {
-          _commit();
-          setState(() {
-            ar = br = r;
-            ac = 0;
-            bc = math.max(0, l.lastCol);
-            _syncFormula();
-          });
-          _gridFocus.requestFocus();
-        },
-        child: _headBox(Text('${r + 1}', style: const TextStyle(fontSize: 11)), w: headW, h: h, on: r >= r1 && r <= r2, cs: cs),
-      ),
-      Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // لمسة واحدة تحدد فوراً، ولمس الخلية المحددة يفتح تعديلها
-          onTapUp: (d) {
-            final c = _colAtTap(d.localPosition.dx, l);
-            if (r == ar && c == ac && r1 == r2 && c1 == c2 && !_extend) {
-              _formulaFocus.requestFocus();
-            } else {
-              select(r, c, extend: HardwareKeyboard.instance.isShiftPressed);
-              if (!_formulaFocus.hasFocus || !_formula.text.startsWith('=')) _gridFocus.requestFocus();
-            }
-          },
-          onLongPressStart: (d) {
-            HapticFeedback.selectionClick();
-            select(r, _colAtTap(d.localPosition.dx, l), extend: true);
-          },
-          child: Row(children: [before, ...cells]),
-        ),
-      ),
+    final info = Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: Text(sums, key: const Key('xed_status'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))),
+      const SizedBox(width: 6),
+      IconButton(key: const Key('xzoom_out'), tooltip: 'تصغير', visualDensity: VisualDensity.compact, onPressed: () => _setZoom(zoom / 1.15), icon: const Icon(Icons.remove_rounded, size: 18)),
+      InkWell(key: const Key('xzoom_100'), onTap: () => _setZoom(1), child: Padding(padding: const EdgeInsets.all(4), child: Text('${(zoom * 100).round()}%', style: const TextStyle(fontSize: 12)))),
+      IconButton(key: const Key('xzoom_in'), tooltip: 'تكبير', visualDensity: VisualDensity.compact, onPressed: () => _setZoom(zoom * 1.15), icon: const Icon(Icons.add_rounded, size: 18)),
     ]);
+    return SafeArea(
+      top: false,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: cs.surfaceContainer, border: Border(top: BorderSide(color: cs.outlineVariant, width: 0.8))),
+        child: wide
+            ? Row(children: [Expanded(child: tabs), ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: info), const SizedBox(width: 8)])
+            : Column(mainAxisSize: MainAxisSize.min, children: [tabs, SizedBox(height: 34, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Row(children: [Expanded(child: info)])))]),
+      ),
+    );
   }
 
-  double _rowW = 0;
+  final _peeked = <String, XSheet>{};
 
-  /// العمود عند لمسة في الصف (الصف من اليمين لليسار)، والخلية المدمجة ترجع بدايتها.
-  int _colAtTap(double dx, _Layout l) => l.colAt((_rowW - dx).clamp(0, l.width));
+  /// ورقة أخرى للقراءة فقط (لون تبويبها) بلا قراءتها مرة بعد مرة.
+  XSheet _peek(int i) => _peeked[pkg.sheets[i].path] ??= XSheet(pkg, i, pkg.xml(pkg.sheets[i].path)!, {});
 
-  Widget _cellView(int r, int c, double w, double h, ColorScheme cs, {(int, int, int, int)? merge}) {
-    final src = merge == null ? sheet.cell(r, c) : sheet.cell(merge.$1, merge.$2);
-    final l = look(src?.style);
-    final sel = merge == null ? r >= r1 && r <= r2 && c >= c1 && c <= c2 : merge.$1 <= r2 && merge.$3 >= r1 && merge.$2 <= c2 && merge.$4 >= c1;
-    final active = merge == null ? r == ar && c == ac : ar >= merge.$1 && ar <= merge.$3 && ac >= merge.$2 && ac <= merge.$4;
-    final dup = _dups.contains((r, c));
-    final hit = _hit >= 0 && _hit < _hits.length && _hits[_hit] == (r, c);
-    var text = src == null || (merge != null && r != merge.$1) ? '' : formatValue(src.text, l.numFmt);
-    if (src?.kind == XKind.bool) text = src!.text == '1' ? 'صح' : 'خطأ';
-    final pending = src?.formula != null && src!.text.isEmpty;
-    final numeric = src?.kind == XKind.num;
-    final align = switch (l.hAlign) {
-      'center' => Alignment.center,
-      'left' => Alignment.centerLeft,
-      'right' => Alignment.centerRight,
-      _ => numeric ? Alignment.centerLeft : Alignment.centerRight,
-    };
-    final joined = merge != null && r > merge.$1;
-    const grid = BorderSide(color: Color(0xFFD9D9D9), width: 0.6), solid = BorderSide(color: Color(0xDD000000), width: 1);
-    final line = l.border ? solid : grid;
-    return Container(
-      key: Key('xcell_${r}_$c'),
-      width: w,
-      height: h,
-      alignment: align,
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      decoration: BoxDecoration(
-        color: hit ? const Color(0xFFFFF59D) : (dup ? const Color(0xFFFFC7CE) : (l.fill == null ? Colors.white : hexColor(l.fill!))),
-        border: BorderDirectional(
-          start: l.border ? solid : BorderSide.none,
-          top: l.border && !joined ? solid : BorderSide.none,
-          end: line,
-          bottom: merge != null && r < merge.$3 ? BorderSide.none : line,
-        ),
-      ),
-      foregroundDecoration: active
-          ? BoxDecoration(border: Border.all(color: cs.primary, width: 2.2))
-          : (sel ? BoxDecoration(color: cs.primary.withValues(alpha: 0.14)) : null),
-      child: text.isEmpty && !pending
-          ? null
-          : Text(
-              pending ? 'تُحسب في إكسل' : text,
-              maxLines: l.wrap ? 8 : 1,
-              softWrap: l.wrap,
-              overflow: TextOverflow.ellipsis,
-              textAlign: switch (align) { Alignment.center => TextAlign.center, Alignment.centerLeft => TextAlign.left, _ => TextAlign.right },
-              textDirection: numeric ? TextDirection.ltr : null,
-              style: TextStyle(
-                fontSize: pending ? 10 : ((l.size ?? 11) * 1.2).clamp(8, 60),
-                height: 1.35,
-                fontWeight: l.bold ? FontWeight.w700 : FontWeight.w400,
-                fontStyle: l.italic || pending ? FontStyle.italic : null,
-                decoration: TextDecoration.combine([if (l.underline) TextDecoration.underline, if (l.strike) TextDecoration.lineThrough]),
-                color: pending ? Colors.black45 : (dup ? const Color(0xFF9C0006) : (l.color == null ? Colors.black : hexColor(l.color!))),
-                fontFamily: l.font,
-                fontFamilyFallback: docFontFallback,
-              ),
-            ),
-    );
+  String _selectionStats() {
+    var n = 0, filled = 0;
+    num sum = 0;
+    num? lo, hi;
+    if (_many) {
+      final last = math.min(r2, sheet.maxRow);
+      for (var r = r1; r <= last; r++) {
+        final cells = sheet.rows[r]?.cells;
+        if (cells == null || rowHidden(sheet, r)) continue;
+        for (final e in cells.entries) {
+          if (e.key < c1 || e.key > c2 || e.value.isBlank) continue;
+          filled++;
+          final v = e.value.number;
+          if (v == null) continue;
+          n++;
+          sum += v;
+          lo = lo == null || v < lo ? v : lo;
+          hi = hi == null || v > hi ? v : hi;
+        }
+      }
+    }
+    if (filled == 0) return sheetProtected(sheet) ? 'ورقة محمية' : '';
+    String f(num v) => formatNumber(v, v == v.roundToDouble() ? '#,##0' : '#,##0.##') ?? '$v';
+    return showNumber([if (n > 0) 'المجموع ${f(sum)}', if (n > 0) 'المعدل ${f(sum / n)}', 'العدد $filled', if (n > 1) 'الأصغر ${f(lo!)}', if (n > 1) 'الأكبر ${f(hi!)}'].join('  •  '));
   }
 }
 

@@ -103,7 +103,7 @@ void main() {
     expect(t.takeException(), isNull);
     final s = t.state<ExcelEditorScreenState>(find.byType(ExcelEditorScreen));
     // خلية C3 ← 950
-    await t.tap(find.byKey(const Key('xcell_2_2')));
+    await t.tapAt(s.grid.cellCenter(2, 2));
     await t.pump();
     expect(find.text('C3'), findsWidgets);
     await t.enterText(find.byKey(const Key('xed_formula')), '950');
@@ -112,7 +112,7 @@ void main() {
     expect(s.sheet.text(2, 2), '950');
     expect(s.sheet.cell(9, 2)!.text, '6350', reason: 'الإجمالي يتحدث');
     // معادلة في H3
-    await t.tap(find.byKey(const Key('xcell_2_7')));
+    await t.tapAt(s.grid.cellCenter(2, 7));
     await t.pump();
     await t.enterText(find.byKey(const Key('xed_formula')), '=C3*2');
     await t.tap(find.byKey(const Key('xed_enter')));
@@ -120,7 +120,7 @@ void main() {
     expect(s.sheet.cell(2, 7)!.formula, 'C3*2');
     expect(s.sheet.cell(2, 7)!.text, '1900');
     // عريض
-    await t.tap(find.byKey(const Key('xcell_2_2')));
+    await t.tapAt(s.grid.cellCenter(2, 2));
     await t.pump();
     await t.tap(find.byKey(const Key('xed_bold')));
     await t.pump();
@@ -132,9 +132,9 @@ void main() {
     await t.pumpAndSettle();
     expect(s.look(s.sheet.cell(2, 2)!.style).fill, 'FFC000');
     // تمييز المكرر في عمود الاسم
-    await t.tap(find.byKey(const Key('xcell_2_0')));
+    await t.tapAt(s.grid.cellCenter(2, 0));
     await t.pump();
-    await t.tap(find.text('البيانات'));
+    await t.tap(find.text('بيانات'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('xed_dups')));
     await t.pumpAndSettle();

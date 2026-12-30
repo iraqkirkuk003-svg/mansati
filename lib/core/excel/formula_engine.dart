@@ -983,6 +983,9 @@ num _sum(Iterable<num> v) {
 
 int _gcd(int a, int b) => b == 0 ? a : _gcd(b, a % b);
 
+/// أسماء الدوال التي يحسبها المحرك.
+Set<String> get knownFunctions => _fns.keys.toSet();
+
 final Map<String, _Fn> _fns = {
   // ── رياضيات ──
   'SUM': (e, a) => _sum(e.nums(a)),

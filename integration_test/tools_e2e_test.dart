@@ -883,7 +883,7 @@ void main() {
       await tool(page, 'exceltool_images', 'جداول الصور: تنفتح', options: () => see(k('ai_tool_table')));
       await tool(page, 'exceltool_edit', 'المحرر ينفتح', use: [a], options: () async {
         await see(find.byType(ExcelEditorScreen));
-        await see(k('xcell_1_1'));
+        await see(k('xed_formula'));
       });
       await tool(page, 'exceltool_format', 'تنسيق', use: [a, b], count: 2, options: () async {}, check: (o) async => must(c(await bytesOf(o[0]), 1, 0) == 'أحمد علي', 'البيانات'));
       await tool(page, 'exceltool_totals', 'الإجمالي', use: [a], options: () => tap(k('totals_go')), check: (o) async {
