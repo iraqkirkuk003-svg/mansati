@@ -72,7 +72,7 @@ int applyTextEdits(XmlElement p, List<(int, int, String)> edits) {
     if (nodes[k].innerText != texts[k]) {
       nodes[k].innerText = texts[k];
       final pre = nodes[k].attributes.where((a) => a.name.local == 'space');
-      if (pre.isEmpty) nodes[k].attributes.add(XmlAttribute(XmlName('space', 'xml'), 'preserve'));
+      if (pre.isEmpty) nodes[k].attributes.add(XmlAttribute(XmlName.fromString('xml:space'), 'preserve'));
     }
   }
   return n;
@@ -402,7 +402,7 @@ Uint8List docxHeaderFooter(Uint8List bytes, DocxHeaderFooter s, {DateTime? date}
     void ref(String local, String id) {
       sp.children.removeWhere((c) => c is XmlElement && c.localName == local && (wAttr(c, 'type') ?? 'default') == 'default');
       // مراجع الرأس والتذييل أول عناصر القسم (بأي ترتيب بينها)
-      sp.children.insert(0, XmlElement(wn(local, pfx), [XmlAttribute(wn('type', pfx), 'default'), XmlAttribute(XmlName('id', 'r'), id)]));
+      sp.children.insert(0, XmlElement(wn(local, pfx), [XmlAttribute(wn('type', pfx), 'default'), XmlAttribute(XmlName.fromString('r:id'), id)]));
     }
 
     if (hid != null) ref('headerReference', hid);
@@ -412,7 +412,7 @@ Uint8List docxHeaderFooter(Uint8List bytes, DocxHeaderFooter s, {DateTime? date}
   // r: مطلوب على الجذر
   final root = pkg.document.rootElement;
   if (!root.attributes.any((a) => a.name.prefix == 'xmlns' && a.name.local == 'r')) {
-    root.attributes.add(XmlAttribute(XmlName('r', 'xmlns'), DocxPkg.nsR));
+    root.attributes.add(XmlAttribute(XmlName.fromString('xmlns:r'), DocxPkg.nsR));
   }
   return pkg.save();
 }

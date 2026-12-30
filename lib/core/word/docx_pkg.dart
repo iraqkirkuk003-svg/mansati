@@ -140,7 +140,7 @@ String wPrefix(XmlElement anyInDoc) {
   return root.name.prefix ?? 'w';
 }
 
-XmlName wn(String local, [String prefix = 'w']) => XmlName(local, prefix);
+XmlName wn(String local, [String prefix = 'w']) => XmlName.fromString('$prefix:$local');
 
 Iterable<XmlElement> elems(XmlNode n, String local) => n.descendants.whereType<XmlElement>().where((e) => e.localName == local);
 
@@ -165,7 +165,7 @@ void setWAttr(XmlElement e, String local, String value, [String prefix = 'w']) {
       return;
     }
   }
-  e.attributes.add(XmlAttribute(XmlName(local, prefix), value));
+  e.attributes.add(XmlAttribute(XmlName.fromString('$prefix:$local'), value));
 }
 
 /// ترتيب العناصر حسب مخطط وورد (البرنامج يرفض الملف إذا الترتيب غلط).
