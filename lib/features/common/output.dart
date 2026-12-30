@@ -14,15 +14,15 @@ import '../../core/history/op_log.dart';
 import '../../core/errors.dart';
 import 'task_hub.dart';
 
-/// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز.
-Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
+/// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز. يرجع الملفات المحفوظة.
+Future<List<StoredFile>> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
     {String title = 'تم ✅', String? op, List<String> changes = const []}) async {
   // عملية خلصت بالخلفية (وانت بقسم ثاني، أو الشاشة الي بدتها انسكرت): الملفات تنحفظ،
   // وبدل ما تنفتح نافذة فوك شغلك تطلع رسالة «عرض»
   final background = TaskHub.instance.takeBackgroundDone() || !context.mounted;
   if (outputs.isEmpty) {
     appMessengerKey.currentState?.showSnackBar(const SnackBar(content: Text('لم يَنتج أي ملف')));
-    return;
+    return const [];
   }
   final store = await FileStore.instance();
   final saved = <StoredFile>[];
@@ -53,10 +53,11 @@ Future<void> deliverOutputs(BuildContext context, List<(String, Uint8List)> outp
         },
       ),
     ));
-    return;
+    return saved;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return saved;
   await _showOutputs(context, title, saved, entry);
+  return saved;
 }
 
 /// مثل [deliverOutputs] لكن للملفات الكبيرة (فيديو، صوت) الموجودة على القرص: تُنقل إلى نيكسا بدون تحميلها بالذاكرة.

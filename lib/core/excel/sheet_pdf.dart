@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show Matrix4;
 import 'package:pdf/pdf.dart';
+import 'package:xml/xml.dart';
 
 import '../draw/chart_draw.dart';
 import '../draw/pdf_text.dart';

@@ -291,6 +291,19 @@ class FileStore {
     }
   }
 
+  /// يكتب محتوى جديداً لملف محفوظ (الحفظ المتكرر من المحرر لا يصنع نسخاً). كتابة آمنة: ملف مؤقت ثم استبدال.
+  Future<StoredFile> overwrite(StoredFile f, Uint8List bytes) async {
+    final i = _files.indexWhere((x) => x.id == f.id);
+    if (i < 0) return add(f.name, bytes);
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(f.path);
+    final n = StoredFile(id: f.id, name: f.name, kind: f.kind, size: bytes.length, added: DateTime.now(), path: f.path);
+    _files[i] = n;
+    await _save();
+    return n;
+  }
+
   Future<void> remove(StoredFile f) async {
     _files.removeWhere((x) => x.id == f.id);
     final file = File(f.path);

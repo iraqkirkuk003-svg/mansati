@@ -1,16 +1,117 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-/// شريط أدوات المحررات (وورد، إكسل، بوربوينت) بشكل واحد: مجموعات بفواصل، أزرار تفعيل، وقوائم.
-class RibbonBar extends StatelessWidget {
+/// شريط أدوات المحررات (وورد، إكسل، بوربوينت) بشكل واحد: مجموعات بأسمائها وفواصل. إذا كان أطول من الشاشة يُسحب باليد،
+/// أو بعجلة الفأرة، أو بسهم يظهر عند الطرف.
+class RibbonBar extends StatefulWidget {
   const RibbonBar(this.items, {super.key});
   final List<Widget> items;
 
+  /// ارتفاع الشريط: مع أسماء المجموعات إلا في الشاشة القصيرة (الهاتف بالعرض).
+  static double heightOf(BuildContext c) => MediaQuery.sizeOf(c).height < 480 ? 46 : 64;
+
   @override
-  Widget build(BuildContext context) => ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        children: [for (final w in items) Center(child: w)],
-      );
+  State<RibbonBar> createState() => _RibbonBarState();
+}
+
+class _RibbonBarState extends State<RibbonBar> {
+  final _c = ScrollController();
+  bool _before = false, _after = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_check);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  void _check() {
+    if (!mounted || !_c.hasClients || !_c.position.hasContentDimensions) return;
+    final p = _c.position, b = p.pixels > 4, a = p.pixels < p.maxScrollExtent - 4;
+    if (a != _after || b != _before) {
+      setState(() {
+        _after = a;
+        _before = b;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _by(double d) => _c.animateTo((_c.offset + d).clamp(0, _c.position.maxScrollExtent), duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget arrow(bool end) => Positioned.directional(
+          textDirection: Directionality.of(context),
+          start: end ? null : 0,
+          end: end ? 0 : null,
+          top: 0,
+          bottom: 0,
+          child: Material(
+            color: cs.surfaceContainerHigh,
+            child: InkWell(
+              key: Key(end ? 'ribbon_next' : 'ribbon_prev'),
+              onTap: () => _by((end ? 1 : -1) * _c.position.viewportDimension * 0.7),
+              child: SizedBox(width: 26, child: Icon(end ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, size: 22, color: cs.primary)),
+            ),
+          ),
+        );
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+        return false;
+      },
+      child: Listener(
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent && _c.hasClients && _c.position.maxScrollExtent > 0) {
+            GestureBinding.instance.pointerSignalResolver.register(e, (_) => _c.jumpTo((_c.offset + e.scrollDelta.dy + e.scrollDelta.dx).clamp(0, _c.position.maxScrollExtent)));
+          }
+        },
+        child: Stack(children: [
+          Positioned.fill(
+            child: SingleChildScrollView(
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(children: widget.items),
+            ),
+          ),
+          if (_before) arrow(false),
+          if (_after) arrow(true),
+        ]),
+      ),
+    );
+  }
+}
+
+/// مجموعة أوامر باسمها تحتها (الحافظة، الخط، المحاذاة…) وفاصل بعدها.
+class RibbonGroup extends StatelessWidget {
+  const RibbonGroup(this.label, this.items, {super.key});
+  final String label;
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme, named = RibbonBar.heightOf(context) > 50;
+    final row = Row(mainAxisSize: MainAxisSize.min, children: items);
+    return Container(
+      padding: const EdgeInsetsDirectional.only(end: 6),
+      margin: const EdgeInsetsDirectional.only(end: 6),
+      decoration: BoxDecoration(border: BorderDirectional(end: BorderSide(color: cs.outlineVariant, width: 1))),
+      child: named
+          ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox(height: 43, child: row),
+              SizedBox(height: 16, child: Text(label, maxLines: 1, style: TextStyle(fontSize: 10.5, height: 1.2, color: cs.onSurfaceVariant))),
+            ])
+          : row,
+    );
+  }
 }
 
 class RibbonSep extends StatelessWidget {
