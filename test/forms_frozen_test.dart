@@ -8,6 +8,7 @@ import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/manual_doc.dart';
 import 'package:nexa/core/ooxml/package.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:xml/xml.dart';
@@ -43,11 +44,18 @@ void main() {
     return (s, f);
   }
 
+  /// نسخة للنظر إليها كصورة بعد الفحص.
+  void keep(String n, List<int> bytes) {
+    Directory('build/test_out/responsive').createSync(recursive: true);
+    File('build/test_out/responsive/$n').writeAsBytesSync(bytes);
+  }
+
   String one(XmlNode doc, String name) => descendantsNamed(doc, name).map((e) => e.toXmlString()).join('\n');
 
   test('نموذج الترحيل: الأعمدة وعرضها وعناوينها ودمجها وتنسيقها وإعداد الورقة مثل المرجع بعد 45 كتاباً', () async {
     final (s, f) = await filled();
     final bytes = (await writeRegisters(s, f)).single.readAsBytesSync();
+    keep('frozen_register.xlsx', bytes);
     const path = 'xl/worksheets/sheet1.xml';
     final a = OoxmlPackage(asset('register_c.xlsx')), b = OoxmlPackage(bytes);
     final x = a.xml(path)!, y = b.xml(path)!;
@@ -77,6 +85,7 @@ void main() {
     final (s, f) = await filled();
     final file = (await writeCover(s, f)) ?? File('${s.root.path}$sep${coverPath(s, f)}');
     final x = OoxmlPackage(asset('cover.docx')).xml('word/document.xml')!, y = OoxmlPackage(file.readAsBytesSync()).xml('word/document.xml')!;
+    keep('frozen_cover.docx', file.readAsBytesSync());
     String shape(XmlDocument d) {
       final c = d.copy();
       for (final t in descendantsNamed(c, 't').toList()) {
@@ -94,6 +103,7 @@ void main() {
   test('فهرس الأضابير: شبكة الجدول وعناوينه وورقته مثل المرجع، وصف لكل إضبارة بتنسيق صف المرجع', () async {
     final (s, _) = await filled();
     final files = await writeIndex(s, s.years.single);
+    keep('frozen_index.docx', files.single.readAsBytesSync());
     final x = OoxmlPackage(asset('index.docx')).xml('word/document.xml')!, y = OoxmlPackage(files.single.readAsBytesSync()).xml('word/document.xml')!;
     final ta = descendantsNamed(x, 'tbl').first, tb = descendantsNamed(y, 'tbl').first;
     for (final n in ['tblPr', 'tblGrid']) {
@@ -116,10 +126,54 @@ void main() {
     final files = await writeSectionBooks(s, s.sectionOf(f));
     expect(files.length, 2);
     for (final (i, x) in files.indexed) {
+      keep('frozen_book_$i.xlsx', x.readAsBytesSync());
       final rows = [for (final r in loadTableFile('s.xlsx', x.readAsBytesSync()).sheets.first.rows) if (r.any((v) => v.trim().isNotEmpty)) r];
       expect(rows.first.take(8), sectionBookHeader);
       expect(rows.length - 1, i == 0 ? 22 : 23);
     }
+  });
+
+  test('التقسيم كما في جهاز عباس: السنة ← القسم (أضابيره وسجلاه وفهرسه) ← الإضبارة (نموذجها وواجهتها ومجلدا المصورة)، بأرقام عربية مهما كُتب الرقم', () async {
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('tree'));
+    s.ownUnit = 'الفوج التجريبي';
+    await installBuiltinTemplates(s, asset('register_c.xlsx'), asset('index.docx'));
+    await installBuiltinCover(s, asset('cover.docx'));
+    final y = s.addYear(2026);
+    // رقم مكتوب بالإنكليزي وآخر بالعربي: نفس الشكل
+    for (final (name, number) in [('عام', '1/47'), ('نقل وتعيين المراتب', '١/٢/٢')]) {
+      final f = ensureFolder(s, y.id, number, section: 'الإدارة', name: name);
+      final page = File('${s.root.path}${sep}p.jpg')..writeAsBytesSync([1, 2, 3]);
+      for (final kind in DocKind.values) {
+        final r = await addManualDoc(s, f, kind, number: '5', date: '2026/12/31', subject: 'م', unit: 'جهة', pages: [page]);
+        expect(r.approved, isTrue);
+      }
+    }
+    await s.save();
+    for (final f in s.folders) {
+      await writeRegisters(s, f);
+    }
+    await writeSectionBooks(s, s.sections.single);
+    await writeIndex(s, y);
+    List<String> names(String rel) => [for (final e in Directory('${s.root.path}$sep$rel').listSync()) e.path.split(sep).last]..sort();
+    expect(names('2026'), ['الإدارة']);
+    expect(names('2026${sep}الإدارة'), unorderedEquals([
+      'عام - ١-٤٧', 'نقل وتعيين المراتب - ١-٢-٢', 'سجل أرقام الكتب الصادرة - الإدارة.xlsx', 'سجل أرقام الكتب الواردة - الإدارة.xlsx', 'فهرس أضابير الإدارة 2026.docx', //
+    ]));
+    expect(names('2026${sep}الإدارة${sep}عام - ١-٤٧'), unorderedEquals(['كتب مصورة صادرة صنف ج', 'كتب مصورة واردة صنف ج', 'اضبارة عام ١-٤٧.xlsx', 'واجهة اضبارة عام ١-٤٧.docx']));
+    expect(names('2026${sep}الإدارة${sep}عام - ١-٤٧${sep}كتب مصورة واردة صنف ج'), ['٥.jpg']);
+    // إضبارة انكتب رقمها بالإنكليزي بإصدار سابق: يرجع مجلدها للشكل نفسه بأول فتح، وصورها معها
+    final old = s.folders.first..number = '1/47';
+    await s.dir('2026${sep}الإدارة${sep}عام - ١-٤٧').rename(s.dir(s.folderPath(old)).path);
+    for (final d in s.docs.where((d) => d.folderId == old.id)) {
+      d.pages = [for (final x in d.pages) x.replaceFirst('عام - ١-٤٧', 'عام - 1-47')];
+    }
+    expect((await s.fixFolderNumbers()).single.id, old.id);
+    await s.save();
+    expect(names('2026${sep}الإدارة'), allOf(contains('عام - ١-٤٧'), isNot(contains('عام - 1-47'))));
+    for (final d in s.docs) {
+      expect(await s.pageExists(d.pages.single), isTrue);
+    }
+    expect(await s.fixFolderNumbers(), isEmpty);
   });
 
   test('مرجع المستخدم لا يُلمس: ملفه يبقى بايتاً بايتاً بعد الكتابة وإعادة الفتح، ولا يتبدل إلا إذا بدّله', () async {

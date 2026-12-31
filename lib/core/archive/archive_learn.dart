@@ -130,7 +130,7 @@ LearnReport learnFromFilledIndex(ArchiveStore s, Uint8List bytes, {String sectio
     r.rows++;
     if (s.foldersOfYear(y.id).any((f) => numberKey(f.number) == numberKey(number))) continue;
     sec ??= s.sectionsOf(y.id).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(y.id, section);
-    s.addFolder(sec.id, name, plainNumber(number));
+    s.addFolder(sec.id, name, indicDigits(plainNumber(number)));
     r.newFolders++;
   }
   return r;

@@ -50,7 +50,7 @@ void main() {
     final first = p.subject('نقل ');
     expect(first.first.text, 'نقل المنتسب إلى السرية الثانية', reason: 'الموضوع الأكثر تكراراً أولاً');
     expect(first.any((x) => x.text == 'المنتسب' && x.full == 'نقل المنتسب '), isTrue);
-    expect(p.subject('نقل المنتسب إلى السرية ').where((x) => x.full.endsWith(' ')).first.text, 'الثانية');
+    expect(p.subject('نقل المنتسب إلى السرية ').first.full, 'نقل المنتسب إلى السرية الثانية');
     expect(p.subject('كتاب نقل المنت').any((x) => x.full == 'كتاب نقل المنتسب '), isTrue, reason: 'إكمال كلمة بلا ضياع ما قبلها');
     // إضبارة الدورات: كلمتها تتقدم فيها
     final l = texts(TextPredict.of(s, folderNumber: '5/1').subject('نقل ')).where((x) => x == 'أثاث' || x == 'المنتسب');

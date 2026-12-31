@@ -160,6 +160,30 @@ jobs:
           name: sweep-${{ strategy.job-index }}
           path: build/test_out/responsive
 
+  windows_archive:
+    name: الأرشفة على ويندوز
+    runs-on: windows-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: تنصيب unzip
+        shell: pwsh
+        run: if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) { choco install unzip --no-progress -y }
+      - uses: subosito/flutter-action@v2
+        id: flutter1
+        continue-on-error: true
+        with:
+          channel: stable
+      - uses: subosito/flutter-action@v2
+        if: steps.flutter1.outcome == 'failure'
+        with:
+          channel: stable
+      - name: كل اختبارات الأرشفة (المسارات والملفات تختلف عن لينكس)
+        shell: bash
+        run: |
+          flutter pub get
+          flutter test --reporter=github $(ls test/archive_*_test.dart test/section_keys_test.dart test/folder_*_test.dart test/manual_doc*_test.dart test/text_predict_test.dart test/forms_*_test.dart test/accounts_test.dart test/scanner_inbox_test.dart test/boot_test.dart test/ai_reader_test.dart test/backup_*_test.dart)
+
   windows:
     name: Windows
     runs-on: windows-latest

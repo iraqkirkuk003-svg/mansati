@@ -220,7 +220,7 @@ RefApplyResult applyFolderRefs(ArchiveStore s, ArchiveSection sec, [RefApplyResu
       continue;
     }
     try {
-      res.added.add(s.addFolder(sec.id, r.name, r.number));
+      res.added.add(s.addFolder(sec.id, r.name, indicDigits(r.number)));
     } on StateError catch (e) {
       res.skipped.add('«${r.name}» ${showNumber(r.number)}: ${e.message}');
     }

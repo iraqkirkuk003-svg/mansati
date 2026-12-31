@@ -975,7 +975,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final num = await _ask('رقم الإضبارة «$name»', label: 'الرقم كما هو مكتوب في العدد (من اليمين)', folderNumber: true);
     if (num == null || num.isEmpty) return;
     ArchiveFolder? made;
-    await _run((s) => made = s.addFolder(sec.id, name, num));
+    await _run((s) => made = s.addFolder(sec.id, name, indicDigits(num)));
     // سجل الترحيل ينضاف بمجلد الاضبارة فوراً (بنموذجه، باسمها ورقمها)، والفهرس ينحدّث
     if (made != null) {
       try {

@@ -32,7 +32,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   if (res == null || !context.mounted) return false;
   if (res.$3 == '') return deleteFromArchive(context, c, folder: f);
   final to = secs.firstWhere((x) => x.id == res.$3);
-  final (newName, newNumber) = (res.$1.trim(), westernDigits(res.$2.trim()));
+  final (newName, newNumber) = (res.$1.trim(), indicDigits(res.$2.trim())); // مجلدها يبقى بأرقام عربية «عام - ١-٤٧»
   if (newName == f.name && numberKey(newNumber) == numberKey(f.number) && to.id == sec.id) return false;
   final oldNumber = f.number;
   // تدقيق قبل أي تغيير: الاسم والرقم موجودين، والرقم مو مستخدم لاضبارة ثانية بنفس السنة

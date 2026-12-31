@@ -1498,8 +1498,10 @@ class ArchiveStore {
   /// يرجع الاضابير الي تصلّحت (حتى تنكتب سجلاتها من جديد).
   Future<List<ArchiveFolder>> fixFolderNumbers() async {
     final fixed = <ArchiveFolder>[];
+    // أضابيري بأرقام عربية «عام - ١-٤٧»: الي انكتب رقمها إنكليزي (شاشة الإضافة 0.3.104) مجلدها يرجع لنفس الشكل
+    final arabic = folders.any((f) => RegExp('[\u0660-\u0669]').hasMatch(f.number));
     for (final f in folders.toList()) {
-      final num = folderNumberOnly(plainNumber(f.number));
+      final n = folderNumberOnly(plainNumber(f.number)), num = arabic ? indicDigits(n) : n;
       final name = stripNumberFromName(f.name, num);
       if (num == f.number && name == f.name) continue;
       try {

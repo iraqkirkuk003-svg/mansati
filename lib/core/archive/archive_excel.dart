@@ -509,6 +509,7 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
     }
   }
   final fitRow = _rowFitter(pkg, rels, doc);
+  final framed = _framedStyles(pkg, rels);
   final dateStyled = dateCol >= 0 && styleOf.containsKey(dateCol) && _isDateStyle(pkg, rels, int.parse(styleOf[dateCol]!));
   for (var r = firstRow; r < firstRow + count; r++) {
     final row = rowAt(r);
@@ -538,9 +539,12 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
     for (final e in have.entries) {
       final c = e.value;
       final s = attr(c, 's');
-      if ((s == null || s == '0') && styleOf.containsKey(e.key)) {
+      final want = styleOf[e.key];
+      // صفوف النموذج بعد جدوله منسّقة بدون حدود: الكتاب الي يوصلها ياخذ حدود الجدول (جان ينقطع من الكتاب السابع)
+      final bare = want != null && s != null && !framed.contains(int.tryParse(s)) && framed.contains(int.tryParse(want));
+      if ((s == null || s == '0' || bare) && want != null) {
         c.attributes.removeWhere((a) => a.name.local == 's');
-        c.attributes.add(XmlAttribute(XmlName('s'), styleOf[e.key]!));
+        c.attributes.add(XmlAttribute(XmlName('s'), want));
       }
     }
     row.attributes.removeWhere((a) => a.name.local == 'spans');
@@ -566,6 +570,16 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
     }
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// أرقام التنسيقات الي إلها حد مرسوم (ولو جهة وحدة).
+Set<int> _framedStyles(OoxmlPackage pkg, Map<String, String> rels) {
+  final sp = rels.values.firstWhere((p) => p.endsWith('styles.xml'), orElse: () => ''), st = sp.isEmpty ? null : pkg.xml(sp);
+  if (st == null) return const {};
+  final borders = [for (final x in descendantsNamed(st, 'borders').take(1)) ...childrenNamed(x, 'border')];
+  bool drawn(int i) => i >= 0 && i < borders.length && borders[i].childElements.any((e) => (attr(e, 'style') ?? 'none') != 'none');
+  final xfs = [for (final x in descendantsNamed(st, 'cellXfs').take(1)) ...childrenNamed(x, 'xf')];
+  return {for (final (i, x) in xfs.indexed) if (drawn(int.tryParse(attr(x, 'borderId') ?? '') ?? 0)) i};
 }
 
 /// يكبّر ارتفاع الصف حتى يظهر الموضوع الطويل كاملاً (ارتفاع صفوف النموذج ثابت، فالسطر الثاني جان ينقص).

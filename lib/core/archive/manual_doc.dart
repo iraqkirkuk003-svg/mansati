@@ -59,7 +59,7 @@ ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {requir
   final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(want)).firstOrNull ??
       s.sectionsOf(yearId).where((x) => sectionNameKey(x.name) == sectionNameKey(want)).firstOrNull ??
       s.addSection(yearId, want);
-  return s.addFolder(sec.id, name.trim().isEmpty ? unnamedFolder : name.trim(), number);
+  return s.addFolder(sec.id, name.trim().isEmpty ? unnamedFolder : name.trim(), indicDigits(number)); // اسم المجلد بأرقام عربية مثل بقية الأضابير: «عام - ١-٤٧»
 }
 
 /// نتيجة الوثيقة اليدوية: انعتمدت (وترحّلت للنماذج) لو بقت جديدة وليش.

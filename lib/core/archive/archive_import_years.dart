@@ -338,7 +338,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
         f = s.folders.where((x) => x.sectionId == sec.id && numberKey(x.number) == numberKey(r.number)).firstOrNull;
         if (f == null) {
           final ref = refFor(s, r.number);
-          f = s.addFolder(sec.id, ref != null && arabicKey(ref.$1) == arabicKey(sec.name) ? ref.$2 : r.name, r.number);
+          f = s.addFolder(sec.id, ref != null && arabicKey(ref.$1) == arabicKey(sec.name) ? ref.$2 : r.name, indicDigits(r.number));
           rep.folders++;
         }
       } else {
@@ -347,7 +347,7 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
           final ref = refFor(s, r.number);
           final secName = ref?.$1 ?? otherSection;
           final sec = s.sectionsOf(y.id).where((x) => arabicKey(x.name) == arabicKey(secName)).firstOrNull ?? s.addSection(y.id, secName);
-          f = s.addFolder(sec.id, ref?.$2 ?? r.name, r.number);
+          f = s.addFolder(sec.id, ref?.$2 ?? r.name, indicDigits(r.number));
           rep.folders++;
         }
       }
