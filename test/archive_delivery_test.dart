@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:nexa/core/archive/archive_excel.dart' show attachGradeTemplate, detectTemplate;
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/folder_refs.dart';
@@ -68,11 +69,15 @@ void main() {
       return d;
     }
 
+    // صنف أ له نموذجه الخاص: كل إضبارة يصير لها سجل ومجلدا صور لهذا الصنف
+    final reg = File('assets/templates/register_c.xlsx').readAsBytesSync();
+    await attachGradeTemplate(s, 'أ', 'نموذج ترحيل صنف أ.xlsx', reg, detectTemplate('نموذج ترحيل صنف أ.xlsx', reg)!);
+
     final docs = <ArchiveDoc>[];
     for (var i = 0; i < 40; i++) {
       final f = folders[i % folders.length];
       docs.add(await add(f, i % 3 == 0 ? DocKind.outgoing : DocKind.incoming, '2026/${(1 + i % 12).toString().padLeft(2, '0')}/${(1 + i * 2 % 27).toString().padLeft(2, '0')}', 'موضوع تجريبي رقم ${i + 1} يخص ${f.name}',
-          images: 1 + i % 3, unit: ['اللواء التجريبي الثاني', 'مديرية التجهيز التجريبية', 'مقر الفرقة التجريبية'][i % 3]));
+          images: 1 + i % 3, grade: i % 7 == 0 ? 'أ' : 'ج', unit: ['اللواء التجريبي الثاني', 'مديرية التجهيز التجريبية', 'مقر الفرقة التجريبية'][i % 3]));
     }
     await c.commit(registers: folders);
     // شغل يومي: حذف، واسترجاع، ونقل لإضبارة في قسم آخر، وتعديل رقم وموضوع، وكتاب ينتظر المراجعة، وتغيير اسم إضبارة

@@ -550,6 +550,8 @@ void main() {
     await type(t, 'archive_ask_field', '2027');
     await tapKey(t, 'archive_ask_ok');
     await tapKey(t, 'refs_result_ok');
+    // اضبارة «السجلات» مو بالمرجع: يسأل ينسخها من ٢٠٢٦، والجواب: لا
+    await tapKey(t, 'copy_year_no');
     await until(t, () => has(k('archive_year_2027')) && idle(), 'سنة 2027');
     final y27 = st().years.firstWhere((x) => x.year == 2027);
     expect(st().sectionsOf(y27.id).map((x) => x.name).toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'أقسام السنة الجديدة من المرجع');

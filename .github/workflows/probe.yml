@@ -30,6 +30,7 @@ jobs:
         if: always()
         run: |
           [ -f build/test_out/archive_full/truth.json ] || exit 0
+          sudo apt-get update -qq > /dev/null || true
           sudo apt-get install -y -qq libreoffice-writer-nogui libreoffice-calc-nogui poppler-utils fonts-noto-core >/dev/null || true
           pip install -q --break-system-packages openpyxl python-docx
           python3 ci/verify_archive.py

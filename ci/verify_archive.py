@@ -40,7 +40,7 @@ for dp, dn, fn in os.walk(root):
     tree[os.path.relpath(dp, root).replace('\\', '/')] = (sorted(dn), sorted(fn))
 years = sorted({f['year'] for f in T['folders']})
 if [d for d in tree['.'][0] if d.isdigit()] != [str(y) for y in years]: bad.append(f"مجلدات السنين: {tree['.'][0]}")
-n = 0
+n = shown = 0
 for y in years:
     secs = {f['section'] for f in T['folders'] if f['year'] == y}
     if set(tree[str(y)][0]) != secs or tree[str(y)][1]: bad.append(f"مجلد {y}: {tree[str(y)]}")
@@ -69,9 +69,16 @@ for y in years:
         for f in fs:
             dirs, files = tree[f['path']]
             reg = [x for x in files if x.endswith('.xlsx')]; cover = [x for x in files if x.endswith('.docx')]
-            if len(reg) != 1 or len(cover) != 1 or len(files) != 2: bad.append(f"{f['path']}: ملفات {files}"); continue
-            n += 2
-            rr = rows(f"{root}/{f['path']}/{reg[0]}"); check(rr, f['docs'], f"{f['path']}/{reg[0]}")
+            if len(reg) != 2 or len(cover) != 1 or len(files) != 3: bad.append(f"{f['path']}: ملفات {files}"); continue
+            n += 3
+            for g in ('أ', 'ج'):
+                one = [x for x in reg if x.endswith(f'صنف {g}.xlsx')]
+                if len(one) != 1: bad.append(f"{f['path']}: سجل صنف {g}: {reg}"); continue
+                check(rows(f"{root}/{f['path']}/{one[0]}"), [d for d in f['docs'] if d['grade'] == g], f"{f['path']}/{one[0]}")
+                want = {f'كتب مصورة {k} صنف {g}' for k in ('صادرة', 'واردة')}
+                if not want <= set(dirs): bad.append(f"{f['path']}: مجلدات صنف {g}: {dirs}")
+            if len(dirs) != 4: bad.append(f"{f['path']}: مجلدات زائدة: {dirs}")
+            rr = rows(f"{root}/{f['path']}/{reg[0]}")
             head = ' '.join(c for r in rr for c in r)
             for txt in [ws for ws in [norm(f['name'])]]:
                 import zipfile
@@ -80,15 +87,30 @@ for y in years:
                 if txt not in allx and txt not in head: bad.append(f"{f['path']}/{reg[0]}: بلا اسم الإضبارة")
                 if str(y) not in allx: bad.append(f"{f['path']}/{reg[0]}: بلا سنة {y}")
             w = words(f"{root}/{f['path']}/{cover[0]}")
-            for what, x in (('اسم الإضبارة', norm(f['name'])), ('السنة', str(y))):
+            for what, x in (('اسم الإضبارة', norm(f['name'])), ('القسم', s), ('اسم الوحدة', T['own'])):
                 if x not in w: bad.append(f"واجهة {f['path']}: بلا {what}: {w[:300]}")
             if not all(q in digits(w) for q in digits(f['number'])): bad.append(f"واجهة {f['path']}: بلا رقمها: {w[:300]}")
+            # أعداد الواجهة: المجموع ثم صنف أ ثم ج
+            flat = re.sub(r'ـ', '', w)
+            total = re.search(r'عدد الوثائق\s*:\s*\(?\s*(\d+)', flat)
+            if len(f['docs']) and (not total or int(total[1]) != len(f['docs'])): bad.append(f"واجهة {f['path']}: العدد {total and total[1]} والصحيح {len(f['docs'])}: {flat[-260:]}")
+            for g in ('أ', 'ج'):
+                c = sum(d['grade'] == g for d in f['docs']); m = re.search(r'صنف \( ?%s ?\)\s*:\s*\(?\s*(\d+)?' % g, flat)
+                if not m or int(m[1] or 0) != c: bad.append(f"واجهة {f['path']}: صنف {g}: {m and m[1]} والصحيح {c}")
             for g in dirs:
                 if not re.search('صادر|وارد', g): bad.append(f"{f['path']}: مجلد غريب {g}")
             known = {q for d in f['docs'] for q in d['pages']}
             for d in f['docs']:
                 word = 'صادر' if d['kind'] == 'outgoing' else 'وارد'
                 if len(d['pages']) != len(d['images']): bad.append(f"{d['subject']}: {len(d['pages'])} صورة والصحيح {len(d['images'])}")
+                # الأصل باسم رقم الكتاب؛ ومع المرفقات مجلد باسم رقمه فيه الأصل أولاً ثم المرفقات بالتسلسل
+                tail = [q.split('/')[4:] for q in d['pages']]
+                if not all(q.split('/')[3] == f"كتب مصورة {word}ة صنف {d['grade']}" for q in d['pages']): bad.append(f"{d['subject']}: مجلد الصنف أو النوع: {d['pages']}")
+                num = digits(d['number'])
+                if len(tail) == 1:
+                    if len(tail[0]) != 1 or digits(tail[0][0].rsplit('.', 1)[0]) != num: bad.append(f"اسم صورة الكتاب: {d['pages']}")
+                elif not all(len(x) == 2 and digits(x[0]) == num for x in tail) or digits(tail[0][1].rsplit('.', 1)[0]) != num or len({x[1] for x in tail}) != len(tail): bad.append(f"مجلد الكتاب ومرفقاته: {d['pages']}")
+                if len(tail) == 3 and shown < 2: shown += 1; print('مثال كتاب بمرفقين:', d['pages'])
                 for q, b in zip(d['pages'], d['images']):
                     if not q.startswith(f['path'] + '/') or word not in q.split('/')[3]: bad.append(f"صورة في غير مكانها: {q}")
                     elif not os.path.exists(f'{root}/{q}') or open(f'{root}/{q}', 'rb').read() != base64.b64decode(b): bad.append(f"صورة ناقصة أو مختلفة: {q}")
