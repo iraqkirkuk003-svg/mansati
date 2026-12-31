@@ -109,7 +109,7 @@ Uint8List buildDeck(List<(String, int)> slides) {
 }
 
 /// أرقام التخطيطات في [buildDeck].
-const layoutTitle = 1, layoutTitleOnly = 6, layoutBlank = 7;
+const layoutTitle = 1, layoutContent = 2, layoutTitleOnly = 6, layoutBlank = 7;
 
 /// عرض جديد بشريحة عنوان واحدة فارغة.
 Uint8List newDeck() {

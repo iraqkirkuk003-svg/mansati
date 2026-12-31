@@ -19,11 +19,15 @@ import 'package:nexa/core/media/media_commands.dart';
 import 'package:nexa/core/media/media_runner.dart';
 import 'package:nexa/core/pdf/pdf_crypt.dart';
 import 'package:nexa/core/pdf/pdf_pages.dart';
+import 'package:nexa/core/pptx/pptx_pkg.dart';
+import 'package:nexa/core/pptx/slide_edit.dart';
 import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/core/word/word_tools.dart';
 import 'package:nexa/features/common/task_hub.dart';
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
 import 'package:nexa/features/image_tools/watermark.dart';
+import 'package:nexa/features/pptx_editor/pptx_editor_screen.dart';
+import 'package:nexa/features/pptx_editor/slide_show.dart';
 import 'package:nexa/features/word_editor/word_editor_screen.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
@@ -31,6 +35,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'photo_fixture.dart';
 
 /// كل أداة في كل قسم كما يستعملها المستخدم: يفتح القسم، يضغط الأداة، يختار الملف من «ملفاتي في نيكسا»،
 /// يضبط الخيارات، يضغط التنفيذ، ثم نفتح الملف الناتج ونفحص محتواه الفعلي.
@@ -349,14 +355,24 @@ void main() {
         await wait(1500);
         await tap(k('imgtool_go'));
       }, check: (o) async => must((await im(o[0])).width == 400, 'الأبعاد'));
-      await tool(page, 'imgtool_background', 'إزالة الخلفية', use: [a], options: () async {
+      // النموذج الحقيقي على الجهاز نفسه: صورة شخص، والخلفية تصير شفافة والشخص يبقى
+      final person = await seed('شخص.jpg', personPhoto);
+      void cut(img.Image x, String why) {
+        num at(double fx, double fy) => x.getPixel((x.width * fx).round(), (x.height * fy).round()).a;
+        must(at(0.05, 0.05) < 20 && at(0.9, 0.3) < 20, '$why: الخلفية لم تُحذف (${at(0.05, 0.05)}، ${at(0.9, 0.3)})');
+        must(at(0.45, 0.25) > 230 && at(0.45, 0.75) > 230, '$why: الشخص تأثر (${at(0.45, 0.25)}، ${at(0.45, 0.75)})');
+      }
+
+      await tool(page, 'imgtool_background', 'إزالة الخلفية بالنموذج', use: [person], options: () async {
+        final sw = Stopwatch()..start();
+        await see(k('cutout_view'), seconds: 90);
+        step('PERF إزالة الخلفية: ${sw.elapsedMilliseconds} ms');
+        await tap(k('cutout_save'));
+      }, check: (o) async => cut(await im(o[0]), 'واحدة'));
+      await tool(page, 'imgtool_background', 'إزالة الخلفية لعدة صور', use: [person, a], count: 2, options: () async {
         await wait(1500);
         await tap(k('imgtool_go'));
-      }, check: (o) async {
-        final x = await im(o[0]);
-        must(x.getPixel(3, 3).a == 0, 'الزاوية ليست شفافة');
-        must(x.getPixel(200, 150).a > 200 && x.getPixel(200, 150).r > 150, 'الشكل نفسه تأثر');
-      });
+      }, check: (o) async => cut(await im(o.firstWhere((x) => x.name.contains('شخص'))), 'عدة'));
       await tool(page, 'imgtool_merge', 'دمج بترتيب الاختيار', use: [green, blue], options: () => tap(k('imgtool_go')), check: (o) async {
         final x = await im(o[0]);
         must(x.width == 600 && x.height == 300, '${x.width}×${x.height}');
@@ -963,6 +979,85 @@ void main() {
         await pick([b]);
         await tap(k('cmp_cells'));
       }, check: (o) async => must(o[1].name.contains('مظللة'), o[1].name));
+    });
+  });
+
+  testWidgets('بوربوينت: كل الأدوات من الشاشة', (tester) async {
+    await run(tester, 'بوربوينت', () async {
+      const page = 'بوربوينت';
+      final a = await seed('عرض.pptx', deckFixture), b = await seed('ثانٍ.pptx', extractSlides(deckFixture, [1, 4]));
+      Future<PptxPkg> deck(StoredFile f) async => PptxPkg(await bytesOf(f));
+
+      await tool(page, 'pptxtool_edit', 'المحرر: فتح وكتابة وحفظ', use: [a], options: () async {
+        await see(find.byType(PptxEditorScreen));
+        await wait(1500);
+        final s = t.state<PptxEditorScreenState>(find.byType(PptxEditorScreen));
+        s.startEdit(s.shapes.first);
+        await wait(500);
+        s.selectText(0, s.ed.text.length);
+        s.insertText('عنوان من الجهاز');
+        await tap(k('ped_bold'));
+        s.endEdit();
+        await tap(k('ped_addslide'));
+        await wait(600);
+        must(s.count == 7, 'الشرائح ${s.count}');
+        s.insertShape('star5');
+        await wait(400);
+        await tap(k('ped_undo'));
+        await tap(k('ped_save'));
+      }, check: (o) async {
+        final p = await deck(o[0]);
+        must(p.slides.length == 7, '${p.slides.length}');
+        must(slidesOutline(p).contains('عنوان من الجهاز'), 'النص لم يُحفظ');
+      });
+      await tool(page, 'pptxtool_blank', 'عرض جديد', options: () async {
+        await see(find.byType(PptxEditorScreen));
+        await wait(800);
+        must(t.state<PptxEditorScreenState>(find.byType(PptxEditorScreen)).count == 1, 'العدد');
+      });
+      await tool(page, 'pptxtool_show', 'عرض الشرائح ملء الشاشة', use: [a], options: () async {
+        await see(find.byType(SlideShowScreen));
+        await wait(1200);
+        final s = t.state<SlideShowScreenState>(find.byType(SlideShowScreen));
+        for (var i = 0; i < 3; i++) {
+          s.next();
+          await wait(1300);
+        }
+        must(s.slideIndex >= 1, 'لم يتقدم العرض');
+        await tap(k('show_exit'));
+        await wait(1200);
+        must(find.byType(SlideShowScreen).evaluate().isEmpty, 'لم يُغلق العرض');
+      });
+      await tool(page, 'pptxtool_replace', 'بحث واستبدال', use: [a], options: () async {
+        await type('pr_find', 'المحور');
+        await type('pr_repl', 'البند');
+        await tap(k('form_ok'));
+      }, check: (o) async => must(slidesOutline(await deck(o[0])).contains('البند الأول'), 'لم يُستبدل'));
+      await tool(page, 'pptxtool_merge', 'دمج', use: [a, b], options: () => tap(k('form_ok')), check: (o) async => must((await deck(o[0])).slides.length == 8, '${(await deck(o[0])).slides.length}'));
+      await tool(page, 'pptxtool_split', 'تقسيم', use: [a], count: 3, options: () async {
+        await type('ps_every', '2');
+        await tap(k('form_ok'));
+      }, check: (o) async {
+        for (final x in o) {
+          must((await deck(x)).slides.length == 2, x.name);
+        }
+      });
+      await tool(page, 'pptxtool_extract', 'استخراج', use: [a], options: () async {
+        await type('pe_pick', '2، 5');
+        await tap(k('form_ok'));
+      }, check: (o) async => must((await deck(o[0])).slides.length == 2, 'العدد'));
+      await tool(page, 'pptxtool_compress', 'ضغط الصور', use: [a], options: () async {
+        await tap(k('pc_3'));
+        await wait(1500);
+      });
+      await tool(page, 'pptxtool_pdf', 'إلى PDF', use: [a, b], count: 2, check: (o) async {
+        final x = await pdfTexts(o[0]);
+        must(x.length == 5, 'الصفحات ${x.length} (المخفية لا تُطبع)');
+      });
+      await tool(page, 'pptxtool_images', 'إلى صور', use: [b], count: 2, check: (o) async {
+        final x = img.decodeImage(await bytesOf(o[0]))!;
+        must(x.width > 1500, '${x.width}×${x.height}');
+      });
     });
   });
 

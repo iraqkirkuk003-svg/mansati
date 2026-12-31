@@ -15,6 +15,9 @@ import 'package:nexa/features/word_editor/word_editor_screen.dart';
 import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import 'helpers/fake_paths.dart';
 import 'ooxml_check.dart';
 import 'screens_test.dart' show loadFonts;
 
@@ -24,6 +27,8 @@ import 'screens_test.dart' show loadFonts;
 void main() {
   final shotKey = GlobalKey(), shots = Directory('build/test_out/responsive')..createSync(recursive: true);
   setUpAll(() async {
+    final tmp = Directory.systemTemp.createTempSync('sweep');
+    PathProviderPlatform.instance = FakePaths(tmp.path);
     await loadFonts();
     await loadDrawFonts();
   });
@@ -90,7 +95,8 @@ void main() {
           if (go == null && c.evaluate().isNotEmpty) go = c.at(c.evaluate().length ~/ 2);
         }
         if (go == null) {
-          final c = find.descendant(of: top, matching: find.byWidgetPredicate((w) => w is TextButton));
+          final named = find.descendant(of: top, matching: find.byWidgetPredicate((w) => w is Text && const {'إلغاء', 'إغلاق', 'تم', 'حسناً'}.contains(w.data)));
+          final c = named.evaluate().isNotEmpty ? named : find.descendant(of: top, matching: find.byWidgetPredicate((w) => w is TextButton));
           if (c.evaluate().isNotEmpty) go = c.first;
         }
         if (go != null) {
@@ -112,13 +118,12 @@ void main() {
     for (final tab in tabs) {
       await open(tab);
       final items = find.byWidgetPredicate((w) => (w is RibbonIcon || w is RibbonAction || w is RibbonMenu) && w.key is ValueKey<String>);
-      final keys = [for (final e in items.evaluate()) ((e.widget.key!) as ValueKey<String>).value];
+      final counts = [for (final e in items.evaluate()) (((e.widget.key!) as ValueKey<String>).value, switch (e.widget) { final RibbonMenu<dynamic> m => m.items.length, _ => 0 })];
+      final keys = [for (final c in counts) c.$1];
       expect(keys, isNotEmpty, reason: '$app: $tab');
       expect(keys.toSet().length, keys.length, reason: '$app/$tab: مفاتيح مكررة');
-      for (final key in keys) {
+      for (final (key, n) in counts) {
         if (skip.contains(key.substring(key.indexOf('_') + 1))) continue;
-        final w = t.widget(find.byKey(Key(key)));
-        final n = w is RibbonMenu ? w.items.length : 0;
         final what = '$tab/$key';
         if (n == 0) {
           for (final ok in [false, true]) {

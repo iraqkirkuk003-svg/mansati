@@ -318,6 +318,8 @@ String _chartXml(OpcPkg pkg, String base, ChartKind kind, List<List<String>> cel
   pkg.setXml(path, XmlDocument([XmlDeclaration([XmlAttribute(XmlName('version'), '1.0'), XmlAttribute(XmlName('encoding'), 'UTF-8'), XmlAttribute(XmlName('standalone'), 'yes')]), root]));
   pkg.ensureOverride(path, 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');
   final did = pkg.addRel(path, 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package', '../embeddings/${data.split('/').last}');
+  // خط الرسم في الشريحة أكبر: تُقرأ من بعيد
+  if (base == 'ppt') root.children.add(piece('<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1400"/></a:pPr><a:endParaRPr lang="ar-IQ"/></a:p></c:txPr>'));
   root.children.add(XmlElement(XmlName.fromString('c:externalData'), [XmlAttribute(XmlName.fromString('r:id'), did)], [XmlElement(XmlName.fromString('c:autoUpdate'), [XmlAttribute(XmlName('val'), '0')])]));
   return path;
 }

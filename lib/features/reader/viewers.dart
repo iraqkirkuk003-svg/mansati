@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../core/convert/fonts.dart' show wordToPdfBytes;
 import '../../core/csv_parser.dart';
 import '../../core/ooxml/docx_parser.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
@@ -289,8 +290,66 @@ class _ExcelFileViewState extends State<ExcelFileView> {
 }
 
 // ---------------- وورد ----------------
-class WordFileView extends StatelessWidget {
+/// المستند بصفحاته كما يُطبع، أو نصه وحده للقراءة المريحة على الهاتف وللنسخ.
+class WordFileView extends StatefulWidget {
   const WordFileView({super.key, required this.path, this.print});
+  final String path;
+  final ViewerPrintState? print;
+
+  @override
+  State<WordFileView> createState() => _WordFileViewState();
+}
+
+class _WordFileViewState extends State<WordFileView> {
+  bool _text = false;
+  final _ctrl = PdfViewerController();
+  late final Future<Uint8List> _pdf = File(widget.path).readAsBytes().then(wordToPdfBytes);
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fill(
+          child: _text
+              ? _WordText(path: widget.path, print: widget.print)
+              : FutureBuilder<Uint8List>(
+                  future: _pdf,
+                  builder: (context, s) {
+                    // تعذّر ترتيب الصفحات: النص يبقى مقروءاً
+                    if (s.hasError) return _WordText(path: widget.path, print: widget.print);
+                    if (!s.hasData) return const Center(child: CircularProgressIndicator());
+                    return Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: PdfViewer.data(
+                        s.data!,
+                        sourceName: 'word-${widget.path}',
+                        controller: _ctrl,
+                        params: PdfViewerParams(
+                          backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                          onPageChanged: (n) => widget.print?.current.value = (n ?? 1) - 1,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        PositionedDirectional(
+          bottom: 14,
+          end: 14,
+          child: FloatingActionButton.extended(
+            heroTag: 'word_view',
+            key: const Key('word_view_mode'),
+            onPressed: () => setState(() {
+              _text = !_text;
+              if (_text) widget.print?.current.value = null;
+            }),
+            icon: Icon(_text ? Icons.article_outlined : Icons.text_snippet_outlined),
+            label: Text(_text ? 'الصفحات' : 'النص'),
+          ),
+        ),
+      ]);
+}
+
+class _WordText extends StatelessWidget {
+  const _WordText({required this.path, this.print});
   final String path;
   final ViewerPrintState? print;
 
@@ -303,7 +362,7 @@ class WordFileView extends StatelessWidget {
         return SelectionArea(
           onSelectionChanged: (c) => print?.selection.value = c?.plainText ?? '',
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 84),
             itemCount: doc.blocks.length,
             itemBuilder: (context, i) => _block(context, doc.blocks[i]),
           ),

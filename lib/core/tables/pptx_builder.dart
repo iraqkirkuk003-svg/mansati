@@ -26,8 +26,7 @@ bool _rtl(String s) {
   return true;
 }
 
-// مقاس 16:9
-const _w = 12192000, _h = 6858000, _m = 457200;
+const _m = 457200;
 
 String _para(String text, {int size = 1800, bool bold = false, String? align}) {
   text = outDigits(text);
@@ -38,10 +37,25 @@ String _para(String text, {int size = 1800, bool bold = false, String? align}) {
       '<a:endParaRPr lang="ar-IQ" sz="$size" dirty="0"/></a:p>';
 }
 
-String _textBox(int id, String name, int x, int y, int cx, int cy, String paras, {bool title = false}) =>
-    '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/>${title ? '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr>' : '<p:cNvSpPr txBox="1"/><p:nvPr/>'}</p:nvSpPr>'
-    '<p:spPr><a:xfrm><a:off x="$x" y="$y"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>'
-    '<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>$paras</p:txBody></p:sp>';
+/// نص في خانة من خانات التخطيط: المكان والخط والعلامات من القالب، ويتغير كله بتغيير السمة.
+String _slot(int id, String name, String ph, List<String> lines, {double scale = 1}) {
+  final sb = StringBuffer();
+  for (final l in lines) {
+    final t = outDigits(l), rtl = _rtl(t);
+    sb.write('<a:p>${rtl ? '' : '<a:pPr algn="l" rtl="0"/>'}${t.isEmpty ? '' : '<a:r><a:rPr lang="${rtl ? 'ar-IQ' : 'en-US'}" dirty="0"/><a:t>${_e(t)}</a:t></a:r>'}<a:endParaRPr lang="ar-IQ" dirty="0"/></a:p>');
+  }
+  final fit = scale >= 0.99 ? '<a:normAutofit/>' : '<a:normAutofit fontScale="${(scale * 100000).round()}" lnSpcReduction="10000"/>';
+  return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph $ph/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr>$fit</a:bodyPr><a:lstStyle/>$sb</p:txBody></p:sp>';
+}
+
+/// نسبة تصغير الخط حتى تبقى الأسطر داخل خانتها (28 نقطة، وحوالي 62 حرفاً في السطر).
+double _fit(List<String> lines) {
+  for (var k = 1.0; k > 0.3; k -= 0.075) {
+    final rows = lines.fold(0, (a, l) => a + (l.length / (62 / k)).ceil().clamp(1, 99));
+    if (rows * 28 * k * 1.1 + lines.length * 10 * k <= 335) return k;
+  }
+  return 0.3;
+}
 
 String _table(int id, int x, int y, int cx, List<List<String>> rows) {
   final cols = rows.fold<int>(0, (a, r) => r.length > a ? r.length : a);
@@ -76,21 +90,22 @@ String _table(int id, int x, int y, int cx, List<List<String>> rows) {
   return sb.toString();
 }
 
-String _slideXml(PptSlide s) {
-  final shapes = StringBuffer();
-  var y = _m;
+/// محتوى الشريحة ورقم تخطيطها.
+(String, int) _slide(PptSlide s) {
+  final sb = StringBuffer();
   var id = 2;
-  if (s.title.isNotEmpty) {
-    shapes.write(_textBox(id++, 'العنوان', _m, y, _w - 2 * _m, 800000, _para(s.title, size: 2800, bold: true, align: 'ctr'), title: true));
-    y += 850000;
+  if (s.title.isNotEmpty) sb.write(_slot(id++, 'العنوان', 'type="title"', [s.title], scale: s.title.length > 90 ? 0.6 : (s.title.length > 45 ? 0.775 : 1)));
+  final both = s.lines.isNotEmpty && s.table.isNotEmpty;
+  if (s.lines.isNotEmpty && !both) sb.write(_slot(id++, 'المحتوى', 'idx="1"', s.lines, scale: _fit(s.lines)));
+  var y = s.title.isEmpty ? _m : 1690688;
+  if (both) {
+    // نص قصير فوق الجدول
+    sb.write('<p:sp><p:nvSpPr><p:cNvPr id="${id++}" name="النص"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="838200" y="$y"/><a:ext cx="10515600" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>'
+        '<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>${s.lines.map((l) => _para(l, size: s.lines.length > 3 ? 1200 : 1600)).join()}</p:txBody></p:sp>');
+    y += 950000;
   }
-  if (s.lines.isNotEmpty) {
-    final h = s.table.isEmpty ? _h - y - _m : 1200000;
-    shapes.write(_textBox(id++, 'النص', _m, y, _w - 2 * _m, h, s.lines.map((l) => _para(l, size: 1800)).join()));
-    y += h + 100000;
-  }
-  if (s.table.isNotEmpty) shapes.write(_table(id++, _m, y, _w - 2 * _m, s.table));
-  return '$shapes';
+  if (s.table.isNotEmpty) sb.write(_table(id++, 838200, y, 10515600, s.table));
+  return ('$sb', s.title.isEmpty ? layoutBlank : (s.lines.isNotEmpty && !both ? layoutContent : layoutTitleOnly));
 }
 
 /// جدول طويل ← عدة شرائح (عناوين الجدول تتكرر بكل شريحة).
@@ -121,5 +136,5 @@ List<PptSlide> textSlides(String title, List<String> lines, {int perSlide = 10})
 
 /// ينشئ ملف بوربوينت (16:9) بقالب كامل، يفتح بالبوربوينت وكوكل سلايدز ومحرر نيكسا.
 Uint8List buildPptx(List<PptSlide> slides) => buildDeck([
-      for (final s in slides.isEmpty ? [PptSlide(title: ' ')] : slides) (_slideXml(s), s.title.isEmpty ? layoutBlank : layoutTitleOnly),
+      for (final s in slides.isEmpty ? [PptSlide(title: ' ')] : slides) _slide(s),
     ]);
