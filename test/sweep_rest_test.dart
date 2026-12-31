@@ -42,8 +42,8 @@ void main() {
     NoPicker.pickDir = null;
   });
 
-  void sweep(String name, Widget Function() build, {Future<void> Function()? before, bool account = false, List<String>? pick, int limit = 260, bool laptop = false}) {
-    testWidgets(name, timeout: const Timeout(Duration(minutes: 12)), (t) async {
+  void sweep(String name, Widget Function() build, {Future<void> Function()? before, bool account = false, List<String>? pick, int limit = 900, bool laptop = false}) {
+    testWidgets(name, timeout: const Timeout(Duration(minutes: 30)), (t) async {
       final c = Crawler(t, laptop ? 'لابتوب' : 'هاتف')..pickOrder = pick;
       await c.start(laptop ? const Size(1366, 768) : const Size(412, 915),
           before: before,
@@ -61,8 +61,8 @@ void main() {
     });
   }
 
-  sweep('التدقيق كاملاً', () => const CheckerScreen(), pick: ['المرجع', 'القائمة'], limit: 500);
-  sweep('التدقيق كاملاً (لابتوب)', () => const CheckerScreen(), pick: ['المرجع', 'القائمة'], limit: 500, laptop: true);
+  sweep('التدقيق كاملاً', () => const CheckerScreen(), pick: ['المرجع', 'القائمة']);
+  sweep('التدقيق كاملاً (لابتوب)', () => const CheckerScreen(), pick: ['المرجع', 'القائمة'], laptop: true);
 
   TableFile table(String name, List<List<String>> rows) => TableFile(name: name, kind: SourceKind.csv, bytes: Uint8List(0), sheets: [TableSheet(name: name, index: 0, rows: rows)]);
   const head = ['الرقم الإحصائي', 'الاسم', 'المحافظة'];
@@ -127,8 +127,8 @@ void main() {
   }
 
   sweep('إفراغ النماذج لسنة', () => FormsDeleteScreen(ctx: ArchiveCtx.current!, yearId: ArchiveCtx.current!.store.years.first.id), before: archive);
-  sweep('المرجع والنماذج', () => ReferenceScreen(ctx: ArchiveCtx.current!), before: archive, limit: 400);
-  sweep('سنوات قديمة ونقل', () => const ArchiveScreen(), limit: 700, before: () async {
+  sweep('المرجع والنماذج', () => ReferenceScreen(ctx: ArchiveCtx.current!), before: archive);
+  sweep('سنوات قديمة ونقل', () => const ArchiveScreen(), limit: 1200, before: () async {
     await archive();
     // مجلد سنوات قديمة يختاره المستخدم
     final src = Directory('${Crawler.tmp.path}${sep}قديم')..createSync(), y15 = Directory('${src.path}${sep}ترحيل 2015')..createSync();

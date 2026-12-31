@@ -131,6 +131,9 @@ class Crawler {
     return title is Text ? title.data ?? '' : _text(bar.evaluate().last).split(' ').take(4).join(' ');
   }
 
+  /// قائمة منسدلة أو نافذة مفتوحة فوق الصفحة.
+  bool get _overlay => find.byWidgetPredicate((w) => w is PopupMenuItem || w is DropdownMenuItem || w is AlertDialog || w is SimpleDialog || w is BottomSheet).hitTestable().evaluate().isNotEmpty;
+
   static bool _tappable(Widget w) => switch (w) {
         ButtonStyleButton(:final onPressed) => onPressed != null,
         IconButton(:final onPressed) => onPressed != null,
@@ -288,16 +291,23 @@ class Crawler {
   }
 
   /// صفحة كاملة: كل ما فيها وما يُفتح منها.
-  Future<void> page(String title, Widget Function() build, {int limit = 260}) async {
+  Future<void> page(String title, Widget Function() build, {int limit = 900}) async {
     _page = title;
     final home = _nav.canPop();
     expect(home, isFalse, reason: 'نبدأ من الرئيسية');
     _nav.push(MaterialPageRoute<void>(builder: (_) => build())).ignore();
     var stuck = 0;
+    // قائمة تُغلق عند أول اختيار: يُعاد فتحها حتى تُختار كل بنودها
+    var opener = '', left = 0, was = false;
+    final again = <String, int>{};
     for (var i = 0; i < limit; i++) {
       await calm();
       _look();
       await _checkFiles();
+      final now = _overlay;
+      if (now && !was) opener = _last;
+      if (!now && was && left > 0 && opener.isNotEmpty && (again[opener] = (again[opener] ?? 0) + 1) <= 14) _done.remove(opener);
+      was = now;
       if (find.byKey(const Key('pick_store')).hitTestable().evaluate().isNotEmpty) {
         await _pick();
         continue;
@@ -323,7 +333,8 @@ class Crawler {
         await calm();
         _look();
       }
-      final next = _items(where).where((x) => !_done.contains(x.$1)).firstOrNull;
+      final open = _items(where).where((x) => !_done.contains(x.$1)).toList(), next = open.firstOrNull;
+      if (now) left = open.where((x) => x.$3 < 9).length - 1;
       if (next != null && next.$3 < 9) {
         _done.add(next.$1);
         _last = next.$1;
@@ -345,13 +356,13 @@ class Crawler {
         p.jumpTo((p.pixels + p.viewportDimension * 0.75).clamp(0, p.maxScrollExtent));
         continue;
       }
-      final was = where;
+      final from = where;
       _last = '$where › رجوع';
       await _nav.maybePop();
       await calm();
       _look();
-      if (_nav.canPop() && _where() == was && ++stuck > 2) {
-        bad.add('$was: لا يُغلق بزر الرجوع');
+      if (_nav.canPop() && _where() == from && ++stuck > 2) {
+        bad.add('$from: لا يُغلق بزر الرجوع');
         _nav.pop();
         stuck = 0;
       }
@@ -401,7 +412,7 @@ void crawlPages(List<String> pages, {bool phone = true}) {
       c.report();
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 10));
-    }, timeout: const Timeout(Duration(minutes: 12)));
+    }, timeout: const Timeout(Duration(minutes: 30)));
   }
 }
 
@@ -416,6 +427,6 @@ void crawlScreens(Map<String, Widget Function()> screens, {bool phone = true}) {
       c.report();
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 10));
-    }, timeout: const Timeout(Duration(minutes: 12)));
+    }, timeout: const Timeout(Duration(minutes: 30)));
   }
 }

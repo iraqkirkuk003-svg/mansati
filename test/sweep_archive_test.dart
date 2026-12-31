@@ -17,7 +17,7 @@ void main() {
   tearDown(ArchiveCtx.close);
   final sep = Platform.pathSeparator;
   for (final (tag, size, direct) in const [('هاتف', Size(412, 915), false), ('لابتوب', Size(1366, 768), false), ('هاتف2', Size(412, 915), true)]) {
-    testWidgets('الأرشفة بعمل حقيقي ($tag)', timeout: const Timeout(Duration(minutes: 22)), (t) async {
+    testWidgets('الأرشفة بعمل حقيقي ($tag)', timeout: const Timeout(Duration(minutes: 35)), (t) async {
       final root = [Directory.systemTemp.createTempSync('sweep_arch').path, 'الأرشفة والترحيل'].join(sep);
       final c = Crawler(t, tag);
       await c.start(size, prefs: {'archive_root': root}, before: () async {
@@ -45,11 +45,11 @@ void main() {
       });
       if (direct) {
         final x = ArchiveCtx.current!, f = x.store.folders.last;
-        await c.page('إضبارة بعمل', () => FolderScreen(ctx: x, folder: f), limit: 700);
+        await c.page('إضبارة بعمل', () => FolderScreen(ctx: x, folder: f), limit: 1200);
         final left = x.store.docs.where((d) => !d.isDeleted).toList();
-        await c.page('وثيقة بعمل', () => DocScreen(ctx: x, doc: left.first), limit: 400);
+        await c.page('وثيقة بعمل', () => DocScreen(ctx: x, doc: left.first), limit: 1500);
       } else {
-        await c.page('الأرشفة بعمل', () => const ArchiveScreen(), limit: 900);
+        await c.page('الأرشفة بعمل', () => const ArchiveScreen(), limit: 1500);
       }
       c.report();
       await t.pumpWidget(const SizedBox());

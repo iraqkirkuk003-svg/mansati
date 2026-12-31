@@ -402,6 +402,7 @@ class _SendState extends State<_Send> {
                 onSelected: (_) => setState(() => _addr.text = p.hostPort),
               ),
           ]),
+        const SizedBox(height: 12),
         TextField(
           controller: _addr,
           keyboardType: TextInputType.url,
