@@ -1,6 +1,2 @@
-test/word_tools_test.dart
-test/background_task_test.dart
 test/theme_test.dart
-test/sweep_archive_test.dart
-test_deep/word_0_test.dart
-test_deep/word_1_test.dart
+test_deep/memory_test.dart

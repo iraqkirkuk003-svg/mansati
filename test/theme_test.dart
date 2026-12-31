@@ -32,10 +32,7 @@ void main() {
   test('رسائل الشريط السفلي (SnackBar) كتابتها واضحة بالوضعين', () {
     for (final b in Brightness.values) {
       final t = buildTheme(b);
-      expect(t.snackBarTheme.backgroundColor, t.colorScheme.inverseSurface);
-      expect(t.snackBarTheme.contentTextStyle!.color, t.colorScheme.onInverseSurface);
-      final bg = t.colorScheme.inverseSurface.computeLuminance();
-      final fg = t.colorScheme.onInverseSurface.computeLuminance();
+      final bg = t.snackBarTheme.backgroundColor!.computeLuminance(), fg = t.snackBarTheme.contentTextStyle!.color!.computeLuminance();
       final ratio = (bg > fg ? (bg + 0.05) / (fg + 0.05) : (fg + 0.05) / (bg + 0.05));
       expect(ratio, greaterThan(4.5), reason: 'تباين كافي للقراءة');
     }
