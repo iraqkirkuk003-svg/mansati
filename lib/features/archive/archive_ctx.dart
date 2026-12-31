@@ -215,15 +215,16 @@ class ArchiveCtx {
     return open(at);
   }
 
-  static Future<ArchiveCtx> open(String root) async {
+  /// [replaced]: محتوى المجلد استُبدل الآن بمشروع منقول: نسخة نيكسا السابقة لا ترجع ملفاتها القديمة إليه.
+  static Future<ArchiveCtx> open(String root, {bool replaced = false}) async {
     try {
-      return await _open(root);
+      return await _open(root, replaced);
     } finally {
       openStatus.value = null;
     }
   }
 
-  static Future<ArchiveCtx> _open(String root) async {
+  static Future<ArchiveCtx> _open(String root, bool replaced) async {
     final sep = Platform.pathSeparator;
     final on = mirrorOn;
     final base = await mirrorBase();
@@ -245,7 +246,9 @@ class ArchiveCtx {
     if (id != null && on) {
       final m = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'));
       try {
-        if (!had && m.hasData) {
+        if (replaced && had) {
+          await m.reset();
+        } else if (!had && m.hasData) {
           openStatus.value = 'مجلد الأرشيف غير موجود: جارٍ استعادته كاملاً من نسخة نيكسا…';
           restoredAll = await m.restoreAll(Directory(root));
         } else if (had) {
@@ -273,6 +276,8 @@ class ArchiveCtx {
       }
     }
     if (id == null || s.extra['archiveId'] != id) {
+      // نسخة مستقلة من مشروع ما زال على هذا الجهاز: لا تتزامن باسمه حتى لا يختلطا
+      if (id == null && s.extra['archiveId'] != null) s.extra.remove('syncId');
       s.extra['archiveId'] = id ??= newId();
       await s.save();
     }

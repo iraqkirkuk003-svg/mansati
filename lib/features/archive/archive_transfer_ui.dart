@@ -238,7 +238,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       }
     }
     // يفتح بهذا الجهاز (المكان ينحفظ)، والنماذج والفهارس تنكتب من جديد بمسارات هذا الجهاز
-    final c = await ArchiveCtx.open(target.path);
+    final c = await ArchiveCtx.open(target.path, replaced: act != 'merge');
     await c.store.ensureFolders();
     await c.commit(registers: c.store.folders);
     for (final y in c.store.years.toList()) {

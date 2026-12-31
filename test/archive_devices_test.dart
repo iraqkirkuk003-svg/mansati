@@ -253,6 +253,16 @@ void main() {
     expect(n.extra['sectionKeys'], {'الأشغال': '22'});
     expect(File('${to.path}$sep${n.folderPath(n.folders.first)}${sep}ملاحظاتي.txt').existsSync(), isTrue);
     expect(await n.pageBytes(n.docs.first.pages.first), isNotNull);
+    // فُتحت على الجهاز نفسه مشروعاً مستقلاً: هوية خاصة، فلا يختلط رفع المشروعين
+    c.store.extra['syncId'] = 'مشترك';
+    await c.store.save();
+    final copy = Directory('${tmp.path}${sep}copy'), first = c;
+    await unpackArchive(await exportArchiveFile(c.store), copy);
+    await first.mirror.stop();
+    c = await ArchiveCtx.open(copy.path);
+    expect(syncIdOf(c.store), isNot('مشترك'));
+    expect(syncIdOf(c.store), c.archiveId);
+    expect(c.archiveId, isNot(first.archiveId));
     await c.mirror.stop();
   });
 

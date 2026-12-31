@@ -499,6 +499,12 @@ class ArchiveMirror {
     };
   }
 
+  /// محتوى المجلد استُبدل: تُبنى النسخة من جديد (والنسخ اليومية والمحذوف تبقى).
+  Future<void> reset() async {
+    if (await _manifest.exists()) await _manifest.delete();
+    if (await files.exists()) await files.delete(recursive: true);
+  }
+
   /// النسخة بيها بيانات أرشيف؟
   bool get hasData => File('${files.path}$_sep.nexa_archive${_sep}archive.json').existsSync();
 

@@ -50,6 +50,28 @@ void main() {
     await c2.mirror.stop();
   });
 
+  test('استبدال المشروع بنسخته المنقولة من جهاز آخر: ملفات نسخة نيكسا السابقة لا ترجع إلى المجلد الجديد', () async {
+    final root = '${tmp.path}${sep}Documents$sep$archiveFolderName';
+    final (c, d) = await make(root);
+    // الجهاز الآخر: المشروع نفسه والإضبارة باسم جديد
+    final other = Directory('${tmp.path}${sep}other');
+    await copyArchiveTree(Directory(root), other);
+    final o = await ArchiveStore.open(other);
+    await o.renameFolder(o.folders.single, 'التعاميم الجديدة', '45/9');
+    await o.save();
+    await c.mirror.stop();
+    await backupExisting(Directory(root));
+    await copyArchiveTree(other, Directory(root));
+    final n = await ArchiveCtx.open(root, replaced: true);
+    expect(n.archiveId, c.archiveId);
+    expect(n.restored, isEmpty);
+    expect(File('$root$sep${d.pages.single}').existsSync(), isFalse, reason: 'مكان الصورة القديم لا يعود');
+    expect(await n.store.pageBytes(n.store.docs.single.pages.single), [4, 4, 4, 4]);
+    await n.mirror.now();
+    expect((await n.mirror.status(deep: true)).same, isTrue);
+    await n.mirror.stop();
+  });
+
   test('المجلد تغيّر اسمه من مدير الملفات: ينلگه بمعرّفه (ما ينفتح أرشيف فارغ)', () async {
     final docs = '${tmp.path}${sep}Documents';
     final old = '$docs${sep}أرشيف نيكسا';
