@@ -50,6 +50,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
   final _number = TextEditingController(), _unit = TextEditingController(), _subject = TextEditingController(), _inRef = TextEditingController();
   late final _date = TextEditingController(text: screenDigits(_today));
   final _unitFocus = FocusNode();
+  final _scroll = ScrollController();
 
   // الوجهة: خانات الرقم من اليمين
   final _new = NewFolderInput();
@@ -106,6 +107,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       c.dispose();
     }
     _unitFocus.dispose();
+    _scroll.dispose();
     _new.dispose();
     super.dispose();
   }
@@ -410,6 +412,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         _new.name.clear();
         _numberChanged();
       });
+      // النتيجة (أين حُفظت) في أعلى الشاشة: تظهر حالاً، ومنها تبدأ الوثيقة التالية
+      if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut).ignore();
     } catch (e) {
       _snack(friendlyError(e));
     } finally {
@@ -483,6 +487,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       body: AbsorbPointer(
         absorbing: _busy,
         child: SingleChildScrollView(
+          controller: _scroll,
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: LinearProgressIndicator()),
