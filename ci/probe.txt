@@ -1,1 +1,11 @@
-test/sweep_rest_test.dart
+test/checker_test.dart
+test/checker_review_test.dart
+test/checker_multi_test.dart
+test/checker_synth_test.dart
+test/ar_text_test.dart
+test/scanner_inbox_test.dart
+test/lan_test.dart
+test/archive_cover_test.dart
+test/security_test.dart
+test/folder_rename_test.dart
+test/archive_import_years_test.dart
