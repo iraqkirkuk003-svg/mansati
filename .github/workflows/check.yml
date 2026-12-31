@@ -190,6 +190,10 @@ jobs:
         shell: pwsh
         run: ./ci/bundle_tesseract.ps1
 
+      - name: تشغيل حقيقي (نافذة ترسم وتُغلق بلا بقايا)
+        shell: pwsh
+        run: ./ci/win_smoke.ps1
+
       - name: فحص المثبّت (تنصيب صامت، أيقونات، تحديث فوگه، إزالة)
         shell: pwsh
         run: |
