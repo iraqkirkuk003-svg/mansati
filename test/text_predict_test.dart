@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/section_keys.dart';
 import 'package:nexa/core/archive/text_predict.dart';
 import 'package:nexa/core/long_dir.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
@@ -83,6 +84,15 @@ void main() {
     expect(texts(p.unit('قسم الادا')), ['قسم الإدارة التجريبي']);
     expect(texts(p.unit('')), isNot(contains('الفوج التجريبي')), reason: 'وحدتي ليست جهة وارد');
     expect(nextOutgoing(s, s.years.single.id), '22');
+  });
+
+  test('التخصيص الثالث يُتعلم من أسماء الأضابير، والمعروف يبقى', () async {
+    final (s, a, _) = await store();
+    expect(specNames(s), {'1': 'الضباط', '2': 'المراتب'});
+    s.addFolder(a.sectionId, 'الإجازات للموظفين', '1/5/3');
+    s.addFolder(a.sectionId, 'العقوبات للموظفين', '1/6/3');
+    s.addFolder(a.sectionId, 'الإجازات للضباط', '1/5/1');
+    expect(specNames(s), {'1': 'الضباط', '2': 'المراتب', '3': 'الموظفين'});
   });
 
   test('عشرة آلاف كتاب: الاقتراح فوري', () async {
@@ -178,14 +188,12 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
 
       await shot('0');
-      // القسم ثم رقم الإضبارة ثم الوثيقة ثم الموضوع: ظاهرة من أول نظرة وبالترتيب
+      // القسم، رقم الإضبارة، رقم الوثيقة، التاريخ، والبقية: بالترتيب، وأولها ظاهر من أول نظرة
       expect(t.widget<Text>(k('manual_where')).data, contains('اكتب القسم ورقم الإضبارة'));
       final section = t.getRect(k('manual_section')), ref = t.getRect(k('manual_ref_field'));
       expect(section.bottom < size.height && ref.bottom < size.height, isTrue, reason: 'القسم ورقم الإضبارة ظاهران بلا تمرير: $section $ref');
-      expect(section.top < ref.top, isTrue);
-      final order = [for (final x in ['manual_number', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) t.getTopLeft(k(x)).dy];
+      final order = [for (final x in ['manual_section', 'manual_ref_field', 'manual_number', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) t.getTopLeft(k(x)).dy];
       expect(order, [...order]..sort());
-      expect(ref.bottom <= order.first, isTrue, reason: 'رقم الإضبارة قبل رقم الوثيقة');
       // كلها في بطاقة واحدة: «بيانات الكتاب» (طلب عباس 31 ديسمبر 2026)
       final card = find.ancestor(of: k('manual_number'), matching: find.byType(FormGroup));
       for (final x in ['manual_section', 'manual_ref_field', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) {
@@ -194,13 +202,16 @@ void main() {
       expect(find.descendant(of: k('manual_ref_field'), matching: find.text('رقم الإضبارة')), findsOneWidget);
       expect(find.text('الوحدة أو الجهة أو الدائرة الوارد منها'), findsOneWidget);
 
-      await t.enterText(k('manual_section'), '1');
+      // أول رقم = القسم، ثاني رقم = الإضبارة، ثالث رقم = التخصيص
+      await t.enterText(k('manual_section_key'), '1');
       await t.pump(const Duration(milliseconds: 200));
-      expect(box('manual_section_key'), '1');
+      expect(box('manual_section'), 'الإدارة');
       await t.enterText(k('manual_fileref'), '2');
       await t.enterText(k('manual_spec'), '2');
       await t.pump(const Duration(milliseconds: 200));
       expect(has(k('manual_target_found')), isTrue);
+      expect(t.widget<ChoiceChip>(k('manual_spec_2')).selected, isTrue);
+      await shot('1_ref');
       expect(t.widget<Text>(k('manual_where')).data, 'المكان: الإدارة ← النقل ${showNumber('1/2/2')}');
 
       Future<void> choose(String field, String text) async {

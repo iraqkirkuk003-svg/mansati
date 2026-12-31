@@ -17,6 +17,23 @@ List<String> _parts(String number) => [for (final p in numberKey(folderNumberOnl
 /// الجزء الثالث من رقم الإضبارة: ١/٢/١ نقل وتعيين الضباط، ٢/٢/١ نقل وتعيين المراتب.
 const folderSpecs = {'1': 'الضباط', '2': 'المراتب'};
 
+/// أسماء التخصيص: المعروفة، وما يتعلمه من أسماء أضابيرك: «إجازات للموظفين ٣/٥/١» ← ٣ = الموظفين.
+Map<String, String> specNames(ArchiveStore s) {
+  final keys = SectionKeys.of(s), seen = <String, Map<String, int>>{};
+  for (final f in s.folders) {
+    final spec = keys.read(f.number)?.spec ?? '';
+    if (spec.isEmpty || folderSpecs.containsKey(spec)) continue;
+    final last = f.name.trim().split(RegExp(r'\s+')).last;
+    if (!last.startsWith('لل') || last.length < 5) continue;
+    final n = seen[spec] ??= {}, w = 'ال${last.substring(2)}';
+    n[w] = (n[w] ?? 0) + 1;
+  }
+  return {
+    ...folderSpecs,
+    for (final k in seen.keys.toList()..sort()) k: (seen[k]!.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key,
+  };
+}
+
 /// اسم الإضبارة نفسها بتخصيص آخر: «الاجازات للمراتب» ← «الاجازات للضباط». null إذا لم يُذكر التخصيص في الاسم.
 String? nameForSpec(String name, String spec) {
   final to = folderSpecs[spec];

@@ -538,7 +538,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             if (_done.isNotEmpty) _resultCard(),
             _topRow(),
             const SizedBox(height: 6),
-            // كل بيانات الكتاب ببطاقة واحدة أولها القسم ورقم الإضبارة (طلب عباس)، والصورة قبلها على الهاتف وبجانبها على الحاسوب
+            // كل بيانات الكتاب ببطاقة واحدة، أولها القسم ثم رقم الإضبارة ثم رقم الوثيقة والبقية (طلب عباس 31 ديسمبر 2026، 19:24)، والصورة قبلها على الهاتف وبجانبها على الحاسوب
             if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(flex: 6, child: fields),
@@ -701,7 +701,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             hint: 'سنة/شهر/يوم', suffix: IconButton(tooltip: 'اختيار التاريخ من التقويم', key: const Key('manual_pick_date'), icon: const Icon(Icons.calendar_month_rounded), onPressed: _pickDate)),
       );
     return FormGroup(title: 'بيانات الكتاب', icon: Icons.description_rounded, children: [
-      _placeFields(),
+      _placeFields(), // أول شيء: القسم ورقم الإضبارة (أول رقم = القسم، الثاني = الإضبارة، الثالث = التخصيص)
       if (wide)
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: number), const SizedBox(width: 10), Expanded(child: date)])
       else ...[number, date],
@@ -814,6 +814,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         controller: c,
         textAlign: TextAlign.center,
         keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.next,
         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         inputFormatters: [_digitsOnly, NumeralsFormatter()],
         decoration: InputDecoration(
@@ -842,7 +843,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
   Widget _placeFields() {
     final cs = Theme.of(context).colorScheme, keys = SectionKeys.of(s), t = _target, ref = _fileRef;
     final typed = _new.section.text.trim(), section = typed.isEmpty ? null : keys.resolve(typed);
-    final specName = folderSpecs[westernDigits(_spec.text.trim())];
+    final specs = specNames(s), specName = specs[westernDigits(_spec.text.trim())];
     const slash = Text('/', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800));
     // أضابير القسم المختار، للاختيار بضغطة
     final sec = section == null ? null : s.sectionsOf(_yearId).where((x) => sectionNameKey(x.name) == sectionNameKey(section)).firstOrNull;
@@ -878,7 +879,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             ),
             if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) const SizedBox(height: 8),
             if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) Wrap(spacing: 8, runSpacing: 6, children: [
-              for (final (v, label) in [('', 'عام'), for (final e in folderSpecs.entries) (e.key, '${e.value} (${screenDigits(e.key)})')])
+              for (final (v, label) in [('', 'عام'), for (final e in specs.entries) (e.key, '${e.value} (${screenDigits(e.key)})')])
                 ChoiceChip(
                   key: Key('manual_spec_${v.isEmpty ? 'none' : v}'),
                   label: Text(label),

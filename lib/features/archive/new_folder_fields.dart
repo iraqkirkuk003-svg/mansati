@@ -112,7 +112,7 @@ class NewFolderFields extends StatelessWidget {
     final chips = known && raw.isNotEmpty ? const <String>[] : (match.isEmpty ? const <String>[] : match);
     final isNew = target.folder == null && numberKey(number).isNotEmpty;
     final exists = here.any((x) => sectionNameKey(x) == k);
-    final want = keys.sectionFor(number);
+    final want = keys.sectionFor(number), specs = specNames(store);
 
     void sectionChanged() {
       if (onSection != null) {
@@ -142,7 +142,7 @@ class NewFolderFields extends StatelessWidget {
       controller: input.section,
       decoration: InputDecoration(
         labelText: 'اسم القسم',
-        hintText: 'مثل: الإدارة، أو مفتاحها ${screenDigits('1')}',
+        hintText: numberRow == null ? 'مثل: الإدارة، أو مفتاحها ${screenDigits('1')}' : 'اكتبه، أو يُعرف من أول رقم',
         floatingLabelBehavior: FloatingLabelBehavior.always,
         prefixIcon: const Icon(Icons.apartment_rounded),
         suffixIcon: raw.isEmpty
@@ -160,6 +160,7 @@ class NewFolderFields extends StatelessWidget {
       onChanged: (_) => sectionChanged(),
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      // القسم ثم رقم الإضبارة، وأول رقم فيه يكتب القسم وحده
       if (numberRow != null)
         sectionField
       else
@@ -194,14 +195,14 @@ class NewFolderFields extends StatelessWidget {
           Wrap(spacing: 6, runSpacing: 6, children: [for (final c in chips.take(20)) chip(c)]),
       ],
       if (byKey) note('manual_section_bykey', resolved == null ? 'لا يوجد قسم مفتاحه $raw: اكتب اسم القسم' : 'المفتاح $raw: قسم «$typed»', bad: resolved == null, bold: true),
-      if (numberRow != null) ...[const SizedBox(height: 12), numberRow!],
+      if (numberRow != null) ...[const SizedBox(height: 14), numberRow!],
       if (isNew) ...[
         if (target.refSection != null)
           note('manual_target_ref', 'غير موجودة في هذه السنة: ستُنشأ من المرجع «${target.refName}» في قسم «${typed.isEmpty ? target.refSection : typed}»', bold: true)
         else
           note('manual_target_new', 'إضبارة جديدة: ستُنشأ مع نموذج ترحيلها وواجهتها وسجلات قسمها ومجلدات صورها', bold: true),
         if (read != null && typed.isNotEmpty)
-          note('manual_number_read', 'قسم «$typed» • الإضبارة ${screenDigits(read.folder)}${folderSpecs[read.spec] == null ? '' : ' • ${folderSpecs[read.spec]}'}'),
+          note('manual_number_read', 'قسم «$typed» • الإضبارة ${screenDigits(read.folder)}${specs[read.spec] == null ? '' : ' • ${specs[read.spec]}'}'),
         if (typed.isNotEmpty && !exists) note('manual_section_new', 'القسم «$typed» غير موجود في هذه السنة: سيُنشأ'),
         if (typed.isNotEmpty && want != null && sectionNameKey(want) != k) note('manual_section_warn', 'انتبه: الرقم ${showNumber(number)} يبدأ بمفتاح قسم «$want»', bad: true),
         const SizedBox(height: 10),
