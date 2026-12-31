@@ -1,11 +1,2 @@
-test/ar_text_test.dart
-test/archive_test.dart
-test/dup_series_screen_test.dart
-test/sweep_archive_test.dart
-test/sweep_docs_test.dart
-test/sweep_files_test.dart
-test/sweep_media_test.dart
-test/sweep_other_test.dart
-test/sweep_settings_test.dart
-test/sweep_laptop_test.dart
-test/editors_sweep_test.dart
+test/history_test.dart
+test/sweep_rest_test.dart

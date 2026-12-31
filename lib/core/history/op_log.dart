@@ -60,6 +60,7 @@ class OpLog {
 
   final File _file;
   List<OpEntry>? _entries;
+  static var _seq = 0;
 
   static Future<OpLog> instance() async {
     if (_instance != null) return _instance!;
@@ -102,7 +103,7 @@ class OpLog {
   Future<OpEntry> add(String title, List<(String, String)> outputs, {List<String> changes = const []}) async {
     final list = await entries();
     final e = OpEntry(
-      id: '${DateTime.now().microsecondsSinceEpoch}',
+      id: '${DateTime.now().microsecondsSinceEpoch}_${_seq++}',
       time: DateTime.now(),
       title: title,
       outputs: outputs,

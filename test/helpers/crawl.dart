@@ -41,6 +41,10 @@ class Crawler {
   final bad = <String>{}, said = <String>{}, made = <String>[];
   final _done = <String>{}, _routes = <String>{}, _seenFiles = <String>{};
   final _keys = <String>{};
+
+  /// أسماء الملفات المطلوبة في كل نافذة اختيار بالترتيب (الأخير يتكرر)، أو أول ملفين.
+  List<String>? pickOrder;
+  var _picks = 0;
   var presses = 0, _last = '', _page = '';
 
   static const _names = {
@@ -50,7 +54,7 @@ class Crawler {
   };
 
   /// يُستدعى مرة لكل ملف اختبار.
-  static void setUp() {
+  static void setUp({Map<String, String>? files}) {
     setUpAll(() async {
       final m = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
       tmp = Directory.systemTemp.createTempSync('nexa_crawl');
@@ -67,7 +71,7 @@ class Crawler {
       await loadFonts();
       await pdfrxInitialize();
       store = await FileStore.instance();
-      for (final e in _names.entries) {
+      for (final e in (files ?? _names).entries) {
         await store.add(e.value, File('test/fixtures/${e.key}').readAsBytesSync());
       }
     });
@@ -243,7 +247,7 @@ class Crawler {
 
   NavigatorState get _nav => t.state<NavigatorState>(find.byType(Navigator).first);
 
-  Future<void> start(Size size, {Map<String, Object> prefs = const {}, Future<void> Function()? before}) async {
+  Future<void> start(Size size, {Map<String, Object> prefs = const {}, Future<void> Function()? before, Future<void> Function(AppState state)? account}) async {
     t.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -251,7 +255,9 @@ class Crawler {
     SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true, ...prefs});
     if (before != null) await t.runAsync(before);
     final p = await SharedPreferences.getInstance();
-    await t.pumpWidget(RepaintBoundary(key: _shotKey, child: MansatiApp(state: AppState(p))));
+    final state = AppState(p);
+    if (account != null) await t.runAsync(() => account(state));
+    await t.pumpWidget(RepaintBoundary(key: _shotKey, child: MansatiApp(state: state)));
     await calm();
     _seenFiles.addAll([for (final f in store.files) f.id]);
   }
@@ -261,8 +267,14 @@ class Crawler {
     await t.tap(find.byKey(const Key('pick_store')));
     await calm();
     final rows = find.byWidgetPredicate((w) => w is CheckboxListTile && '${(w.key as ValueKey?)?.value}'.startsWith('pick_') && (w.key as ValueKey?)?.value != 'pick_all').hitTestable();
-    final n = rows.evaluate().length;
-    for (final i in {if (n > 0) 0, if (n > 1) 1}) {
+    final n = rows.evaluate().length, order = pickOrder;
+    if (order != null) {
+      // المطلوب بالدور: المرجع ثم الملفات
+      final row = find.ancestor(of: find.textContaining(order[(_picks++).clamp(0, order.length - 1)]), matching: rows);
+      if (row.evaluate().isNotEmpty) await t.tap(row.first);
+      await _pump();
+    }
+    for (final i in order != null ? const <int>{} : {if (n > 0) 0, if (n > 1) 1}) {
       if (i < rows.evaluate().length) await t.tap(rows.at(i));
       await _pump();
     }
@@ -365,12 +377,14 @@ class Crawler {
 
 /// نافذة اختيار الملفات التي ألغاها المستخدم.
 class NoPicker extends FilePickerPlatform {
+  /// المجلد الذي «يختاره» المستخدم.
+  static String? pickDir;
   @override
   Future<List<PlatformFile>> pickFiles({String? dialogTitle, String? initialDirectory, FileType type = FileType.any, List<String>? allowedExtensions, dynamic Function(FilePickerStatus)? onFileLoading, int compressionQuality = 0, AndroidOptions androidOptions = const AndroidOptions(), DarwinOptions darwinOptions = const DarwinOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => const [];
   @override
   Future<Uri?> saveFile({required String fileName, required Uint8List bytes, required String mimeType, String? dialogTitle, String? initialDirectory, List<String>? allowedExtensions, dynamic Function(FilePickerStatus)? onFileSaving, DarwinOptions darwinOptions = const DarwinOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => null;
   @override
-  Future<String?> getDirectoryPath({String? dialogTitle, String? initialDirectory, AndroidOptions androidOptions = const AndroidOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => null;
+  Future<String?> getDirectoryPath({String? dialogTitle, String? initialDirectory, AndroidOptions androidOptions = const AndroidOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => pickDir;
 }
 
 /// اختبار لكل صفحة بمقاس محدد.
