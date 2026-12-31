@@ -149,6 +149,23 @@ void main() {
     expect(coverTemplate(s2), contains('واجهتي'));
   });
 
+  test('أرشيف بيه النموذج الجاهز القديم (مربعه طالع عن الورقة) يتبدّل نموذجه، والمعدّل من المستخدم ما ينلمس', () async {
+    final asset = File('assets/templates/cover.docx').readAsBytesSync(), old = File('test/fixtures/cover_v1.docx').readAsBytesSync();
+    for (final (mine, want) in [(old, asset), (coverDocx(), coverDocx())]) {
+      final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('cover_up'));
+      await attachCoverTemplate(s, 'نموذج واجهة الاضبارة.docx', mine);
+      s.extra['builtinCover'] = 1;
+      expect(await installBuiltinCover(s, asset), isTrue);
+      expect(File('${s.root.path}$sep${coverTemplate(s)}').readAsBytesSync().length, want.length);
+      expect(await installBuiltinCover(s, asset), isFalse);
+    }
+    // المستخدم شال الواجهة: ما ترجع وحدها
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('cover_none'));
+    s.extra['builtinCover'] = 1;
+    await installBuiltinCover(s, asset);
+    expect(coverTemplate(s), isNull);
+  });
+
   test('وحدتي من السجلات القديمة: نفس الوحدة بأكثر من شكل', () async {
     final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('own'));
     final units = [

@@ -170,7 +170,8 @@ String _ref(String s) {
 }
 
 /// يحوّل قراءة الذكاء لنتيجة قراءة البرنامج، ويفحص كل حقل. [folder] الاضبارة الي انضاف بيها الكتاب.
-ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder folder) {
+/// [picked] = false: لم يختر المستخدم إضبارة، فالوارد بلا رقم إضبارة مكتوب عليه يبقى مجهولاً (يُسأل عنه).
+ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder folder, {bool picked = true}) {
   final r = ReadResult();
   final folders = [for (final f in s.folders) f.number];
   r.aiVals = {
@@ -223,7 +224,11 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
     final ref = _ref(a.fileRef);
     if (ref.isEmpty) {
       // ماكو رقم مكتوب باليد: الاضبارة هي الي اخترتها وانت تضيف الكتاب (معلومة، مو تخمين)
-      r.fileRef = folderNumberOnly(folder.number);
+      if (picked) {
+        r.fileRef = folderNumberOnly(folder.number);
+      } else {
+        doubt('fileRef', 'لا يوجد رقم إضبارة مكتوب على الكتاب: اختر إضبارته');
+      }
     } else {
       r.fileRef = matchFolderNumber(ref, folders) ?? ref;
       if (a.unclear.contains('fileRef')) doubt('fileRef', 'رقم الإضبارة المكتوب بخط اليد غير واضح: تأكد منه');
@@ -383,7 +388,8 @@ void _take(AiRead to, AiRead from, String f) {
 /// - قراءة وحدة بس (الثاني فشل) والحَكَم ما أكدها = الأرقام والتاريخ «مشكوك».
 /// يرجع null إذا ماكو نت/مفتاح أو كل القراءات فشلت (البرنامج يقرا بالقارئ الداخلي).
 Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder folder,
-    {GeminiClient? second,
+    {bool picked = true,
+    GeminiClient? second,
     GeminiClient? judge,
     Duration timeout = const Duration(seconds: 40),
     Duration? judgeTimeout,
@@ -399,15 +405,15 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
   final a = reads[0];
   final b = reads.length > 1 ? reads[1] : null;
   if (a == null && b == null) return null;
-  if (second == null) return aiToResult(s, a!, kind, folder);
+  if (second == null) return aiToResult(s, a!, kind, folder, picked: picked);
   final base = a ?? b!;
   final other = a == null ? null : b;
-  final ra = aiToResult(s, base, kind, folder);
+  final ra = aiToResult(s, base, kind, folder, picked: picked);
   final ka = _compareKeys(ra);
   final unsure = <String>{};
   var diff = <String>{};
   if (other != null) {
-    final kb = _compareKeys(aiToResult(s, other, kind, folder));
+    final kb = _compareKeys(aiToResult(s, other, kind, folder, picked: picked));
     diff = {for (final f in ka.keys) if (ka[f] != kb[f]) f};
     // الصادرة: الجهة هي وحدتي المثبّتة (شكل الترويسة يتفحص بكل قراءة لحاله)
     if (kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty) diff.remove('unit');
@@ -415,7 +421,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     base.handwritten.addAll(other.handwritten);
     if (diff.isNotEmpty) {
       final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
-      final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder));
+      final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder, picked: picked));
       for (final f in diff) {
         if (kc != null && kc[f] == ka[f]) continue; // الحَكَم ويه الأول
         if (kc != null && kc[f] == kb[f]) {
@@ -431,7 +437,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     if (c == null) {
       unsure.addAll(['number', 'date', if (kind == DocKind.outgoing) 'fileRef']);
     } else {
-      final kc = _compareKeys(aiToResult(s, c, kind, folder));
+      final kc = _compareKeys(aiToResult(s, c, kind, folder, picked: picked));
       unsure.addAll([
         for (final f in ka.keys)
           if (ka[f] != kc[f] && !(f == 'unit' && kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty)) f
@@ -439,7 +445,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     }
   }
   base.unclear.addAll(unsure.where(aiFields.contains));
-  final r = aiToResult(s, base, kind, folder);
+  final r = aiToResult(s, base, kind, folder, picked: picked);
   // الصنف المختلف: يسأل (ما يختار)
   if (unsure.contains('grade') && r.gradeText.isNotEmpty) {
     r.doubts.add('grade');

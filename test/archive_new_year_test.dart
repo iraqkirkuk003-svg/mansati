@@ -176,7 +176,9 @@ void main() {
     });
     await t.pumpWidget(host(Builder(builder: (ctx) => Scaffold(body: TextButton(onPressed: () => Navigator.push(ctx, MaterialPageRoute<void>(builder: (_) => DocScreen(ctx: c, doc: d))), child: const Text('go'))))));
     await t.tap(find.text('go'));
-    await until(t, () => has(k('archive_approve')), 'شاشة الكتاب');
+    await until(t, () => has(k('archive_field_number')), 'شاشة الكتاب');
+    await t.scrollUntilVisible(k('archive_approve'), 200, scrollable: find.descendant(of: k('archive_doc_form'), matching: find.byType(Scrollable)).first);
+    await t.pump(const Duration(milliseconds: 200));
     await t.tap(k('archive_approve'));
     await until(t, () => has(k('later_year_move')), 'السؤال');
     await shot(t, 'doc_ask');

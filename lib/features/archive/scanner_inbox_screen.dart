@@ -16,7 +16,7 @@ class ScannerInboxScreen extends StatefulWidget {
     super.key,
     required this.dir,
     required this.kind,
-    required this.folderName,
+    this.folderName,
     required this.onAdd,
     this.onChangeDir,
     this.interval = const Duration(seconds: 2),
@@ -24,11 +24,12 @@ class ScannerInboxScreen extends StatefulWidget {
 
   final String dir;
   final DocKind kind;
-  final String folderName;
+  /// null = كل كتاب إلى إضبارته حسب رقمها.
+  final String? folderName;
 
   /// يضيف الكتب: كل مجموعة = كتاب، أول ورقة بيها الأصل والباقي مرفقاته.
-  /// [keepOriginal]: المستخدم حدد الأصل بنفسه (البرنامج ما يرتب). يرجع عدد الوثائق الي انضافت (0 = الأوراق تبقى).
-  final Future<int> Function(List<List<File>> groups, bool keepOriginal) onAdd;
+  /// [keepOriginal]: المستخدم حدد الأصل بنفسه (البرنامج ما يرتب). يرجع أرقام المجموعات الي انضافت فعلاً (أوراق الباقي تبقى حتى ما يضيع كتاب).
+  final Future<Set<int>> Function(List<List<File>> groups, bool keepOriginal) onAdd;
 
   /// يختار مجلد السكنر من جديد (يرجع المسار أو null).
   final Future<String?> Function()? onChangeDir;
@@ -97,10 +98,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     setState(() => _busy = true);
     try {
       final n = await widget.onAdd(groups, keepOriginal);
-      if (n > 0) {
-        final done = [for (final g in groups) ...g];
+      if (n.isNotEmpty) {
+        final done = [for (final (i, g) in groups.indexed) if (n.contains(i)) ...g];
         await _w.markDone(done);
-        _added += n;
+        _added += n.length;
         _pages.removeWhere(done.contains);
         _groups.clear();
         _userOriginal = false;
@@ -178,7 +179,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('إضبارة «${widget.folderName}» • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('${widget.folderName == null ? 'كل كتاب إلى إضبارته حسب رقمها' : 'إضبارة «${widget.folderName}»'} • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
                       _marking

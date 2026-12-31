@@ -507,6 +507,7 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
       if (s != null && s != '0' && ref != null) styleOf[colIndexOfRef(ref)] = s;
     }
   }
+  final fitRow = _rowFitter(pkg, rels, doc);
   final dateStyled = dateCol >= 0 && styleOf.containsKey(dateCol) && _isDateStyle(pkg, rels, int.parse(styleOf[dateCol]!));
   for (var r = firstRow; r < firstRow + count; r++) {
     final row = rowAt(r);
@@ -542,6 +543,7 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
       }
     }
     row.attributes.removeWhere((a) => a.name.local == 'spans');
+    fitRow(row, have);
     if (dateStyled) {
       final c = have[dateCol];
       if (c == null) continue;
@@ -563,6 +565,48 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
     }
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// يكبّر ارتفاع الصف حتى يظهر الموضوع الطويل كاملاً (ارتفاع صفوف النموذج ثابت، فالسطر الثاني جان ينقص).
+/// للخلايا الملتفة النص فقط، والصف ما يصغر أبداً.
+void Function(XmlElement row, Map<int, XmlElement> cells) _rowFitter(OoxmlPackage pkg, Map<String, String> rels, XmlDocument sheet) {
+  final widths = <(int, int, double)>[
+    for (final c in descendantsNamed(sheet, 'col'))
+      (int.tryParse(attr(c, 'min') ?? '') ?? 0, int.tryParse(attr(c, 'max') ?? '') ?? 0, double.tryParse(attr(c, 'width') ?? '') ?? 8.43),
+  ];
+  double widthOf(int col) => widths.where((w) => col + 1 >= w.$1 && col + 1 <= w.$2).firstOrNull?.$3 ?? 8.43;
+  final sp = rels.values.firstWhere((p) => p.endsWith('styles.xml'), orElse: () => ''), st = sp.isEmpty ? null : pkg.xml(sp);
+  final xfs = st == null ? const <XmlElement>[] : [for (final x in descendantsNamed(st, 'cellXfs').take(1)) ...childrenNamed(x, 'xf')];
+  final fonts = st == null ? const <XmlElement>[] : [for (final x in descendantsNamed(st, 'fonts').take(1)) ...childrenNamed(x, 'font')];
+  return (row, cells) {
+    var need = 0.0;
+    for (final e in cells.entries) {
+      final text = descendantsNamed(e.value, 't').map((t) => t.innerText).join().trim();
+      final xf = xfs.elementAtOrNull(int.tryParse(attr(e.value, 's') ?? '') ?? 0);
+      if (text.isEmpty || xf == null || !descendantsNamed(xf, 'alignment').any((a) => attr(a, 'wrapText') == '1' || attr(a, 'wrapText') == 'true')) continue;
+      final font = fonts.elementAtOrNull(int.tryParse(attr(xf, 'fontId') ?? '') ?? 0);
+      final size = double.tryParse(font == null ? '' : attr(descendantsNamed(font, 'sz').firstOrNull ?? font, 'val') ?? '') ?? 11;
+      // كم حرف يسع السطر (عرض العمود بأحرف خط 11، بهامش أمان)، والكلمات تنزل كاملة
+      final fit = math.max(3.0, (widthOf(e.key) - 1.5) * 11 / size / 1.08);
+      var lines = 1, used = 0.0;
+      for (final w in text.split(RegExp(r'\s+'))) {
+        final add = w.length + (used == 0 ? 0 : 1);
+        if (used + add <= fit) {
+          used += add;
+        } else {
+          lines += used == 0 ? (w.length / fit).ceil() - 1 : (w.length / fit).ceil();
+          used = w.length % fit;
+        }
+      }
+      if (lines > 1) need = math.max(need, lines * size * 1.45 + 4);
+    }
+    final now = double.tryParse(attr(row, 'ht') ?? '') ?? 15;
+    if (need <= now) return;
+    row.attributes.removeWhere((a) => a.name.local == 'ht' || a.name.local == 'customHeight');
+    row.attributes
+      ..add(XmlAttribute(XmlName('ht'), math.min(need, 400).toStringAsFixed(1)))
+      ..add(XmlAttribute(XmlName('customHeight'), '1'));
+  };
 }
 
 /// رقم التاريخ بإكسل (أيام من 1899/12/30) من «yyyy/MM/dd»، أو null.
@@ -818,7 +862,7 @@ Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
       bytes = renderRegister(s, sectionBookDocs(s, sec, k), m, await tplFile.readAsBytes());
       if (isDocxTemplate(m.file)) path = '${path.substring(0, path.length - 5)}.docx';
     } else {
-      bytes = buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))]);
+      bytes = buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))], grid: true);
     }
     final f = File(path);
     await f.parent.create(recursive: true);

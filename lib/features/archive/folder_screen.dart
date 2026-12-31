@@ -19,6 +19,7 @@ import '../../core/work/background_work.dart';
 import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
+import 'doc_intake.dart';
 import 'doc_screen.dart';
 import 'folder_rename_ui.dart';
 import 'forms_delete_screen.dart';
@@ -42,7 +43,7 @@ class FolderScreen extends StatefulWidget {
   State<FolderScreen> createState() => _FolderScreenState();
 }
 
-class _FolderScreenState extends State<FolderScreen> {
+class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen> {
   _Filter _filter = _Filter.all;
   String _query = '';
   bool _busy = false;
@@ -61,363 +62,15 @@ class _FolderScreenState extends State<FolderScreen> {
     messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
-  /// مصدر الوثيقة: ماسح الهاتف، صور أو PDF. كل ملف/مسح = وثيقة (الصفحة الأولى أساس والباقي مرفقات).
-  Future<void> _add(DocKind kind) async {
-    final src = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('إضافة وثيقة ${kind.label} إلى إضبارة «${widget.folder.name}»', style: const TextStyle(fontWeight: FontWeight.w700)),
-          ),
-          if (Platform.isAndroid)
-            ListTile(
-              key: const Key('archive_src_scan'),
-              leading: const Icon(Icons.document_scanner_rounded),
-              title: const Text('ماسح الهاتف'),
-              subtitle: const Text('أكثر من صفحة؟ تحدّد الأصل والمرفقات بعد المسح'),
-              onTap: () => Navigator.pop(ctx, 'scan'),
-            ),
-          ListTile(
-            key: const Key('archive_src_scanner'),
-            leading: const Icon(Icons.scanner_rounded),
-            title: const Text('سحب من جهاز الأرشيف (الماسح الضوئي)'),
-            subtitle: const Text('يسحب الأوراق من مجلد الماسح الضوئي، ويضع كل كتاب في إضبارته، ويُرحَّل المكتمل إلى النموذج'),
-            onTap: () => Navigator.pop(ctx, 'scanner'),
-          ),
-          ListTile(
-            key: const Key('archive_src_single'),
-            leading: const Icon(Icons.description_rounded),
-            title: const Text('كتاب (مع مرفقاته إن وُجدت)'),
-            subtitle: const Text('حدّد صورة الكتاب ومرفقاته دفعة واحدة: أول صورة تختارها هي الأصل ⭐ (ويمكنك تغييرها)'),
-            onTap: () => Navigator.pop(ctx, 'single'),
-          ),
-          ListTile(
-            key: const Key('archive_src_with_att'),
-            leading: const Icon(Icons.picture_as_pdf_rounded),
-            title: const Text('كتاب من ملف PDF أو من الملفات'),
-            subtitle: const Text('الطريقة نفسها من مدير الملفات (PDF أو صور): أول ملف هو الأصل والباقي مرفقات'),
-            onTap: () => Navigator.pop(ctx, 'withAtt'),
-          ),
-          ListTile(
-            key: const Key('archive_src_many_att'),
-            leading: const Icon(Icons.library_add_rounded),
-            title: const Text('عدة كتب مع مرفقاتها'),
-            subtitle: const Text('كل كتاب مع مرفقاته: يرتّبها البرنامج من «المرفقات» و«إلى/» وأنت تراجعها'),
-            onTap: () => Navigator.pop(ctx, 'manyAtt'),
-          ),
-          ListTile(
-            key: const Key('archive_src_files'),
-            leading: const Icon(Icons.photo_library_rounded),
-            title: const Text('عدة كتب بدون مرفقات'),
-            subtitle: const Text('اختر مجموعة كتب دفعة واحدة (عشرة مثلاً): يُقرأ كل كتاب ويملأ النموذج، ويُرحَّل المكتمل تلقائياً'),
-            onTap: () => Navigator.pop(ctx, 'files'),
-          ),
-          ListTile(
-            key: const Key('archive_src_manual'),
-            leading: const Icon(Icons.edit_note_rounded),
-            title: const Text('كتابة يدوية (بدون صورة)'),
-            subtitle: const Text('تكتب الرقم والتاريخ والوحدة والموضوع، فتُرحَّل إلى النموذج'),
-            onTap: () => Navigator.pop(ctx, 'manual'),
-          ),
-        ])),
-      ),
-    );
-    if (src == null || !mounted) return;
-    if (src == 'manual') {
-      final c = widget.ctx;
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => ManualDocScreen(ctx: c, yearId: c.store.yearOf(c.store.sectionOf(widget.folder)).id, folder: widget.folder, kind: kind),
-        ),
-      );
-      if (mounted) setState(() {});
-      return;
-    }
-    if (src == 'scanner') {
-      await _fromScanner(kind);
-      return;
-    }
-    final groups = <List<File>>[];
-    if (src == 'scan') {
-      final pages = await scanPagesAuto(context);
-      if (pages.isEmpty) return;
-      final files = <File>[];
-      for (var i = 0; i < pages.length; i++) {
-        final f = File('${Directory.systemTemp.path}${Platform.pathSeparator}scan_${DateTime.now().microsecondsSinceEpoch}_$i.jpg');
-        await f.writeAsBytes(pages[i]);
-        files.add(f);
-      }
-      groups.add(files);
-    } else {
-      final picked = src == 'single'
-          ? await pickImagesOf(title: 'اختر الكتاب ومرفقاته')
-          : await pickFilesOf(
-        ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
-        title: switch (src) {
-          'single' => 'اختر الكتاب',
-          'withAtt' => 'اختر الكتاب ومرفقاته',
-          'manyAtt' => 'اختر الكتب ومرفقاتها',
-          _ => 'اختر الكتب',
-        },
-      );
-      // نسخة مؤقتة من كل ملف (الأصل ما يتغير، وبعض الأجهزة ما تعطي مسار مباشر)
-      final paths = <String>[];
-      for (final pf in picked) {
-        final t = File('${Directory.systemTemp.path}${Platform.pathSeparator}in_${DateTime.now().microsecondsSinceEpoch}_${safeName(pf.name)}');
-        await t.writeAsBytes(await pf.readAsBytes());
-        paths.add(t.path);
-      }
-      if (paths.isEmpty) return;
-      if (src == 'single' || src == 'withAtt') {
-        // كتاب ويه مرفقاته بخطوة وحدة: كلشي وثيقة وحدة، أول وحدة اختارها = الأصل ⭐
-        final pages = await pagesFromFiles(paths);
-        if (pages.length == 1) {
-          await _ingest(kind, [pages], route: true, autoApprove: true);
-          return;
-        }
-        if (!mounted) return;
-        final ordered = await Navigator.push<List<List<File>>>(
-            context, MaterialPageRoute(builder: (_) => GroupPagesScreen(groups: [pages], kind: kind, oneDoc: true)));
-        if (ordered == null || ordered.isEmpty) return;
-        await _ingest(kind, ordered, route: true, autoApprove: true, keepOriginal: true);
-        return;
-      }
-      for (final p in paths) {
-        groups.add(await pagesFromFiles([p]));
-      }
-      // عدة كتب بدون مرفقات: كل ملف وثيقة، بدون شاشة التقسيم
-      if (src == 'files') {
-        await _ingest(kind, groups, route: true, autoApprove: true);
-        return;
-      }
-    }
-    // أكثر من صفحة: المستخدم يحدد كل صفحة أساسية (وثيقة جديدة) لو مرفق للي قبلها
-    final total = groups.fold<int>(0, (a, g) => a + g.length);
-    if (total > 1) {
-      if (!mounted) return;
-      final regrouped = await Navigator.push<List<List<File>>>(
-          context,
-          MaterialPageRoute(
-              builder: (_) => GroupPagesScreen(
-                    groups: groups,
-                    kind: kind,
-                    oneDoc: src == 'withAtt',
-                    ownNames: s.ownNames,
-                    textReader: (f) async {
-                      final e = await widget.ctx.engine();
-                      return e == null ? null : _pageText(e, f);
-                    },
-                  )));
-      if (regrouped == null || regrouped.isEmpty) return;
-      groups
-        ..clear()
-        ..addAll(regrouped);
-    }
-    await _ingest(kind, groups, route: true, autoApprove: true);
-  }
-
-  static const scannerDirKey = 'archive_scanner_dir';
-
-  Future<String?> _pickScannerDir() async {
-    final d = await FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد الذي يحفظ فيه الماسح الضوئي');
-    if (d == null) return null;
-    await (await SharedPreferences.getInstance()).setString(scannerDirKey, d);
-    return d;
-  }
-
-  /// جهاز الأرشيف (السكنر): أول مرة يختار مجلده (ينحفظ)، وبعدها يسحب منه مباشرة.
-  Future<void> _fromScanner(DocKind kind) async {
-    var dir = (await SharedPreferences.getInstance()).getString(scannerDirKey);
-    if (dir == null || !await Directory(dir).exists()) dir = await _pickScannerDir();
-    if (dir == null || !mounted) return;
-    await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => ScannerInboxScreen(
-                  dir: dir!,
-                  kind: kind,
-                  folderName: widget.folder.name,
-                  onChangeDir: _pickScannerDir,
-                  onAdd: (groups, keepOriginal) => _addScanned(kind, groups, keepOriginal),
-                )));
-    if (mounted) setState(() {});
-  }
-
-  /// أوراق السكنر ← وثائق: كل مجموعة كتاب (أول ورقة الأصل والباقي مرفقاته).
-  /// كل كتاب ينحفظ باضبارته، والكامل بدون شك يترحّل.
-  Future<int> _addScanned(DocKind kind, List<List<File>> files, bool keepOriginal) async {
-    final groups = <List<File>>[];
-    for (final g in files) {
-      groups.add(await pagesFromFiles([for (final f in g) f.path]));
-    }
-    return _ingest(kind, groups, route: true, autoApprove: true, keepOriginal: keepOriginal);
-  }
-
-  Future<String> _pageText(OcrEngine engine, File f) async => (await _pageOcr(engine, f)).text;
-
-  Future<OcrResult> _pageOcr(OcrEngine engine, File f) => readFileOcr(engine, f);
-
-  /// كل وثيقة لحالها: تنحفظ، تنقرى حسب الشكل المتعلّم (إذا موجود)، وتبقى «جديدة» لحد الاعتماد.
-  /// فشل وحدة ما يوقف الباقي.
-  /// [route]: كل كتاب ينحفظ باضبارته حسب رقمها المقروء (بنفس السنة)، والي ما يطابق يبقى هنا.
-  /// [autoApprove]: الكتاب الي انقرى كامل بدون أي شك يعتمد ويترحّل بالنموذج وحده؛ الباقي يبقى «جديد» للمراجعة.
-  /// [keepOriginal]: أول صفحة هي الأصل (المستخدم علّم عليها)، البرنامج ما يرتب.
-  Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
-    setState(() => _busy = true);
-    // يكمل بالخلفية لو طلعت من البرنامج (إشعار بالعدد)
-    await BackgroundWork.start('إضافة ${counted(groups.length, 'كتاب', gen: true)} ${kind.label}');
-    try {
-      return await _ingestAll(kind, groups, route: route, autoApprove: autoApprove, keepOriginal: keepOriginal);
-    } catch (e) {
-      // خطأ بالحفظ (قرص ممتلي، ملف مقفول…): الشاشة ما تبقى معلّكة، والي انضاف يبقى «جديد» سليم
-      _snack('تعذّر إكمال الإضافة: ${friendlyError(e)}');
-      return 0;
-    } finally {
-      if (mounted) setState(() => _busy = false);
-      await BackgroundWork.stop();
-    }
-  }
-
-  Future<int> _ingestAll(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
-    final c = widget.ctx;
-    var ok = 0, aiCount = 0, offline = 0;
-    final failed = <String>[];
-    final added = <ArchiveDoc>[];
-    final engine = await c.engine();
-    final digits = c.digits;
-    var layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
-    var gi = 0;
-    for (var pages in groups) {
-      gi++;
-      BackgroundWork.update((gi - 1) / groups.length, 'كتاب $gi من ${groups.length}');
-      if (pages.isEmpty) continue;
-      try {
-        // الأصل معروف (صفحة وحدة، أو المستخدم علّم ⭐): القراءة الذكية تبدي هسه بنفس وقت القارئ الداخلي
-        // (بدل ما تنتظره)، فالإضافة أسرع بكثير
-        final known = keepOriginal || pages.length == 1;
-        final aiEarly = known ? c.aiRead(pages.first, kind, widget.folder) : null;
-        // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته
-        List<String>? texts;
-        var conf = 0.0;
-        if (engine != null) {
-          try {
-            texts = [];
-            for (var i = 0; i < pages.length; i++) {
-              final o = await _pageOcr(engine, pages[i]);
-              texts.add(o.text);
-              if (i == 0) conf = o.confidence;
-            }
-          } catch (_) {
-            texts = null;
-          }
-        }
-        if (texts != null && pages.length > 1 && !keepOriginal) {
-          final o = pickOriginal(texts, s.ownNames, outgoing: kind == DocKind.outgoing);
-          if (o > 0) {
-            pages = [pages[o], ...pages.where((p) => p != pages[o])];
-            texts = [texts[o], ...[for (var i = 0; i < texts.length; i++) if (i != o) texts[i]]];
-            conf = -1; // ثقة الأصل الجديد تنحسب من جديد تحت
-          }
-        }
-        final d = await s.addDoc(widget.folder, kind, pages);
-        added.add(d);
-        if (conf < 0 && engine != null) conf = (await _pageOcr(engine, await s.pageFile(d.pages.first))).confidence;
-        // التعبئة التلقائية بـ Gemini (أدق بالأرقام العربية وخط اليد)، وبدون نت يرجع للقارئ الداخلي تحت
-        final byAi = await (aiEarly ?? c.aiRead(await s.pageFile(d.pages.first), kind, widget.folder));
-        if (byAi != null) {
-          aiCount++;
-          await applyRead(s, d, byAi);
-          if (byAi.attachNames == null && texts != null) {
-            d.attachNames = parseAttachmentList(texts.first);
-            await s.place(d);
-          }
-          ok++;
-          continue;
-        }
-        offline++;
-        // تعبئة تلقائية من نص الكتاب كامل (حتى بدون تعليم مواضع)
-        final fromText = texts == null ? null : readFromText(s, texts.first, conf, kind: kind);
-        ReadResult? best;
-        // أول كتاب من هذا النوع: يحدد المواضع وحده من «العدد/التاريخ/الموضوع» ويحفظها (تتصحح بعدين)
-        final page = engine == null ? null : await loadPage(s, d);
-        // فحص الصفحة مرة وحدة: وين «العدد» و«التاريخ» و«الموضوع» بهالكتاب بالذات
-        final scan = page == null ? null : await scanPage(page, engine!, kind: kind);
-        if (layouts.isEmpty && scan?.layout != null) {
-          final auto = scan!.layout!;
-          final all = layoutsOf(s)..add(auto);
-          saveLayouts(s, all);
-          layouts = [auto];
-        }
-        if (layouts.isNotEmpty) {
-          final pg = page ?? await loadPage(s, d);
-          if (pg != null) {
-            // أكثر من شكل للواردة: نختار الي يطلع بأقل شك. كل شكل ينحط على هالصفحة حسب مكان الكلمات
-            // (مو بمكان ثابت)، حتى لو الترويسة أطول أو الصورة مزاحة
-            for (final l in layouts.take(4)) {
-              final r = await readDocument(s, pg, placeLayout(l, scan), engine, digits, kind: kind);
-              if (best == null || r.doubts.length < best.doubts.length) best = r;
-            }
-          }
-        }
-        final read = best != null && fromText != null ? mergeReads(best, fromText) : (best ?? fromText);
-        if (read != null) {
-          await applyRead(s, d, read);
-        } else {
-          d.doubts.addAll(['number', 'date', 'subject', if (kind == DocKind.incoming) 'unit']);
-        }
-        // «المرفقات» المكتوبة بالكتاب الأصلي: أسماء المرفقات وعددها (للتنبيه إذا ناقص)
-        if (texts != null) {
-          d.attachNames = parseAttachmentList(texts.first);
-          await s.place(d);
-        }
-        ok++;
-      } catch (e) {
-        failed.add(friendlyError(e));
-      }
-    }
-    // التوزيع على الاضابير والترحيل التلقائي (السكنر)
-    final rt = (route || autoApprove)
-        ? await routeAndApprove(s, widget.folder, added, route: route, autoApprove: autoApprove)
-        : (touched: <ArchiveFolder>{widget.folder}, approved: 0, routed: 0, alerts: <String>[]);
-    final touched = rt.touched, approved = rt.approved, routed = rt.routed, alerts = rt.alerts;
-    try {
-      await c.commit(registers: touched);
-    } catch (e) {
-      // الكتب انضافت (العدد يرجع صحيح حتى أوراق السكنر ما تنضاف مرتين)؛ الحفظ يتعاد بالعملية الجاية
-      failed.add('الحفظ: ${friendlyError(e)}');
-    }
-    if (!mounted) return ok;
-    setState(() => _busy = false);
-    final how = c.ai == null
-        ? ''
-        : offline > 0 && aiCount == 0
-            ? ' • لا يوجد اتصال بالإنترنت: قُرئت بالقارئ الداخلي'
-            : offline > 0
-                ? ' • $offline منها بالقارئ الداخلي (انقطع الإنترنت)'
-                : '';
-    final auto = route || autoApprove
-        ? ' • رُحّلت تلقائياً $approved${routed > 0 ? ' • حُفظت $routed في أضابيرها' : ''} • تحتاج إلى مراجعة ${ok - approved}'
-        : ' (جديدة: راجعها واعتمدها)';
-    _snack('أُضيفت ${counted(ok, 'وثيقة')} ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
-    if (alerts.isNotEmpty && mounted) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const Key('archive_folder_alert'),
-          icon: const Icon(Icons.warning_amber_rounded),
-          title: const Text('كتب لا تخص هذه الإضبارة'),
-          content: SingleChildScrollView(child: Text(alerts.join('\n\n'))),
-          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
-        ),
-      );
-    }
-    return ok;
+  @override
+  ArchiveCtx get intakeCtx => widget.ctx;
+  @override
+  ArchiveFolder? get intakeFolder => widget.folder;
+  @override
+  String get intakeYearId => s.sectionOf(widget.folder).yearId;
+  @override
+  void intakeBusy(bool on) {
+    if (mounted) setState(() => _busy = on);
   }
 
   Future<void> _template() async {
@@ -531,13 +184,13 @@ class _FolderScreenState extends State<FolderScreen> {
               key: const Key('archive_add_out'),
               icon: const Icon(Icons.outbox_rounded),
               label: const Text('إضافة وثيقة صادرة'),
-              onPressed: () => _add(DocKind.outgoing),
+              onPressed: () => addDocs(DocKind.outgoing),
             );
             final inc = FilledButton.tonalIcon(
               key: const Key('archive_add_in'),
               icon: const Icon(Icons.move_to_inbox_rounded),
               label: const Text('إضافة وثيقة واردة'),
-              onPressed: () => _add(DocKind.incoming),
+              onPressed: () => addDocs(DocKind.incoming),
             );
             if (MediaQuery.sizeOf(context).width >= wideLayoutWidth) {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [out, const SizedBox(height: 8), inc]);

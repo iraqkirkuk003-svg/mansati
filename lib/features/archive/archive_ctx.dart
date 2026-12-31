@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/ai_reader.dart';
 import '../../core/archive/archive_excel.dart';
-import '../../core/archive/archive_cover.dart' show coverPath, coverTemplate, installBuiltinCover;
+import '../../core/archive/archive_cover.dart' show builtinCoverVersion, coverPath, coverTemplate, installBuiltinCover, writeCover;
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/archive_move.dart' show findExistingArchives;
@@ -306,9 +306,12 @@ class ArchiveCtx {
       } catch (_) {}
     }
     // واجهة الاضبارة الجاهزة (وورد): كل اضبارة إلها واجهة بمجلدها، مرة وحدة
-    if (s.extra['builtinCover'] != 1) {
+    if (s.extra['builtinCover'] != builtinCoverVersion) {
       try {
         await installBuiltinCover(s, (await rootBundle.load('assets/templates/cover.docx')).buffer.asUint8List());
+        for (final f in s.folders) {
+          await writeCover(s, f);
+        }
         await s.save();
       } catch (_) {}
     }
@@ -393,8 +396,9 @@ class ArchiveCtx {
     return _ai;
   }
 
+  /// [picked]: المستخدم اختار [folder]؛ وإلا هي أي إضبارة من السنة (لمعرفة أرقام أضابيرها فقط).
   /// يقرا الكتاب بـ Gemini من صورة صفحته الأولى. null = ماكو نت/مفتاح أو ما انفهم الجواب (يرجع للقارئ الداخلي).
-  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false}) async {
+  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false, bool picked = true}) async {
     final c = ai;
     if (c == null || !c.first.hasKey) return null;
     // النت انقطع قبل شوية: باقي الكتب بالدفعة تنقرا بالقارئ الداخلي مباشرة (بدون انتظار كل مرة)
@@ -402,7 +406,7 @@ class ArchiveCtx {
     try {
       final bytes = await compute(shrinkForAi, await firstPage.readAsBytes());
       Object? err;
-      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, onError: (e) => err = e);
+      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, picked: picked, onError: (e) => err = e);
       // كل القراءات فشلت بخطأ (نت/زحمة): الدفعة تكمل بالقارئ الداخلي دقيقتين بدون انتظار
       if (r == null && err != null) _aiDownUntil = DateTime.now().add(const Duration(minutes: 2));
       if (r != null) _aiDownUntil = null;

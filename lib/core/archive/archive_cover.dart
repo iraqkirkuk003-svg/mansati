@@ -38,12 +38,23 @@ void detachCoverTemplate(ArchiveStore s) => s.extra.remove('coverTemplate');
 
 /// نموذج الواجهة الجاهز (بالبرنامج): ينضاف مرة وحدة إذا ما مضاف نموذج، حتى كل اضبارة إلها واجهة من أول يوم.
 /// ترويسته تنكتب من اسم وحدتي (سطر لكل مستوى). نموذج المستخدم (ويه الشعار) يتبدّل من «النماذج».
+///
+/// الإصدار 2: مربع البيانات جان طالع عن حافة الورقة اليمين وآخر سطر مقصوص. الأرشيف الي بيه النموذج الجاهز القديم
+/// يتبدّل نموذجه، ونموذج المستخدم ما ينلمس. true = الواجهات لازم تنكتب من جديد.
 Future<bool> installBuiltinCover(ArchiveStore s, Uint8List bytes) async {
-  if (s.extra['builtinCover'] == 1) return false;
-  if (coverTemplate(s) == null) await attachCoverTemplate(s, 'نموذج واجهة الاضبارة.docx', bytes);
-  s.extra['builtinCover'] = 1;
+  if (s.extra['builtinCover'] == builtinCoverVersion) return false;
+  final first = s.extra['builtinCover'] == null, rel = coverTemplate(s);
+  if (first) {
+    if (rel == null) await attachCoverTemplate(s, 'نموذج واجهة الاضبارة.docx', bytes);
+  } else if (rel != null) {
+    final f = File('${s.root.path}${Platform.pathSeparator}$rel');
+    if (await f.exists() && getCrc32(await f.readAsBytes()) == _oldCoverCrc) await writeFileAtomic(f, bytes);
+  }
+  s.extra['builtinCover'] = builtinCoverVersion;
   return true;
 }
+
+const builtinCoverVersion = 2, _oldCoverCrc = 1429017640;
 
 /// اسم الوحدة الكامل ← أسطر الترويسة من الأكبر للأصغر: «فوج … لواء … قيادة فرقة …» = [قيادة فرقة …، لواء …، فوج …].
 List<String> unitLines(String unit) {
