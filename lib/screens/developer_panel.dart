@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/errors.dart';
 import '../app_state.dart';
 import '../core/license/license.dart';
 import '../core/ar_text.dart';
@@ -96,7 +97,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
         _hasPass = h;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -111,7 +112,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم: ${friendlyError(e)}')));
       }
     }
   }

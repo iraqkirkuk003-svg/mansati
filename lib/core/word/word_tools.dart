@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -710,22 +711,28 @@ Uint8List docxMerge(List<Uint8List> files, {bool pageBreak = true}) {
   for (var k = 1; k < files.length; k++) {
     final src = DocxPkg(files[k]);
     final srcRels = src.relMap('word/document.xml');
-    final relMapNew = <String, String>{};
+    final relMapNew = <String, String?>{}, copied = <String, String>{};
+    _adoptIgnorable(base.document.rootElement, src.document.rootElement);
     // الأنماط المفقودة
     _copyStyles(base, src);
     final numMap = _copyNumbering(base, src, 1000 * k);
-    final blocks = src.body.childElements.where((e) => e.localName != 'sectPr').map((e) => e.copy()).toList();
+    final blocks = src.body.childElements.where((e) => e.localName != 'sectPr').map(detached).toList();
     for (final b in blocks) {
       // ما لا يمكن نقله بأمان: مراجع الحواشي والتعليقات، وأقسام الملف المضاف برؤوسه
       for (final x in [...elems(b, 'footnoteReference'), ...elems(b, 'endnoteReference'), ...elems(b, 'commentReference'), ...elems(b, 'commentRangeStart'), ...elems(b, 'commentRangeEnd'), ...elems(b, 'sectPr')]) {
         x.parent?.children.remove(x);
       }
+      final broken = <XmlElement>[];
       for (final e in [b, ...b.descendants.whereType<XmlElement>()]) {
-        for (final a in e.attributes) {
-          final isRel = a.name.prefix == 'r' && (a.name.local == 'id' || a.name.local == 'embed' || a.name.local == 'link' || a.name.local == 'pict');
-          if (isRel) {
-            final old = a.value;
-            a.value = relMapNew[old] ??= _copyRel(base, src, srcRels[old]);
+        for (final a in e.attributes.toList()) {
+          if (a.name.prefix != 'r' || !srcRels.containsKey(a.value) && !const {'id', 'embed', 'link', 'pict'}.contains(a.name.local)) continue;
+          final to = relMapNew.putIfAbsent(a.value, () => _copyRel(base, src, srcRels[a.value], copied));
+          if (to != null) {
+            a.value = to;
+          } else {
+            // إشارة إلى جزء مفقود: بقاؤها يمنع وورد من فتح الملف
+            e.attributes.remove(a);
+            if (e.localName != 'hyperlink') broken.add(e);
           }
         }
         if (e.localName == 'docPr' || e.localName == 'cNvPr') {
@@ -738,6 +745,13 @@ Uint8List docxMerge(List<Uint8List> files, {bool pageBreak = true}) {
         if (e.localName == 'numId' && e.parentElement?.localName == 'numPr') {
           final v = wAttr(e, 'val');
           if (v != null && numMap.containsKey(v)) setWAttr(e, 'val', numMap[v]!, pfx);
+        }
+      }
+      for (final e in broken) {
+        for (XmlElement? up = e; up != null; up = up.parentElement) {
+          if (!const {'drawing', 'pict', 'object'}.contains(up.localName)) continue;
+          up.parent?.children.remove(up);
+          break;
         }
       }
     }
@@ -755,20 +769,46 @@ Uint8List docxMerge(List<Uint8List> files, {bool pageBreak = true}) {
   return base.save();
 }
 
-String _copyRel(DocxPkg base, DocxPkg src, (String, String, bool)? rel) {
-  if (rel == null) return 'rIdMissing';
+/// خصائص الإصدارات الأحدث (w14، w16…) يعلنها الملف المضاف «قابلة للتجاهل»: نعلنها في الأساس أيضاً، وإلا رفض وورد الملف.
+void _adoptIgnorable(XmlElement base, XmlElement src) {
+  const mc = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+  XmlAttribute? attr(XmlElement e) => e.attributes.where((a) => a.name.local == 'Ignorable').firstOrNull;
+  String? ns(XmlElement e, String p) => e.attributes.where((a) => a.name.prefix == 'xmlns' && a.name.local == p).firstOrNull?.value;
+  List<String> names(XmlElement e) => (attr(e)?.value ?? '').split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+  final known = names(base), add = [for (final p in names(src)) if (!known.contains(p) && ns(src, p) != null) p];
+  if (add.isEmpty) return;
+  for (final p in add) {
+    if (ns(base, p) == null) base.setAttribute('xmlns:$p', ns(src, p));
+  }
+  final all = [...known, ...add].join(' '), now = attr(base);
+  if (now != null) {
+    now.value = all;
+  } else {
+    if (ns(base, 'mc') == null) base.setAttribute('xmlns:mc', mc);
+    base.setAttribute('mc:Ignorable', all);
+  }
+}
+
+/// ينقل ما تشير إليه العلاقة إلى الملف الأساس ويرجع معرّفها الجديد، أو null إذا كان مفقوداً في مصدره.
+String? _copyRel(DocxPkg base, DocxPkg src, (String, String, bool)? rel, Map<String, String> copied) {
+  if (rel == null) return null;
   final (type, target, external) = rel;
   if (external) return base.addRel('word/document.xml', type, target, external: true);
   final srcPath = target.startsWith('/') ? target.substring(1) : 'word/$target';
-  final data = src.parts[srcPath];
-  if (data == null) return 'rIdMissing';
-  final file = srcPath.substring(srcPath.lastIndexOf('/') + 1);
-  final dot = file.lastIndexOf('.');
-  final ext = dot < 0 ? 'bin' : file.substring(dot + 1);
-  final stem = dot < 0 ? file : file.substring(0, dot);
-  final dir = srcPath.substring(0, srcPath.lastIndexOf('/'));
-  final dest = base.freeName(dir, '${stem}_m', ext);
-  base.parts[dest] = data;
+  if (!src.has(srcPath)) return null;
+  return base.addRel('word/document.xml', type, '/${_copyPart(base, src, srcPath, copied)}');
+}
+
+/// ينقل جزءاً (صورة، رسم بياني…) مع كل ما يتبعه (جدول بيانات الرسم، ألوانه…) باسم جديد لا يتعارض.
+String _copyPart(DocxPkg base, DocxPkg src, String srcPath, Map<String, String> copied) {
+  final was = copied[srcPath];
+  if (was != null) return was;
+  final file = srcPath.substring(srcPath.lastIndexOf('/') + 1), dot = file.lastIndexOf('.');
+  final ext = dot < 0 ? 'bin' : file.substring(dot + 1), stem = dot < 0 ? file : file.substring(0, dot);
+  final cut = srcPath.lastIndexOf('/'), dest = base.freeName(cut < 0 ? 'word' : srcPath.substring(0, cut), '${stem}_m', ext);
+  copied[srcPath] = dest;
+  src.flush({srcPath});
+  base.parts[dest] = src.parts[srcPath]!;
   final ct = switch (ext.toLowerCase()) {
     'png' => 'image/png',
     'jpg' || 'jpeg' => 'image/jpeg',
@@ -790,17 +830,27 @@ String _copyRel(DocxPkg base, DocxPkg src, (String, String, bool)? rel) {
     if (o.isNotEmpty) base.ensureOverride(dest, o.first.getAttribute('ContentType')!);
     if (d.isNotEmpty) base.ensureDefault(ext, d.first.getAttribute('ContentType')!);
   }
-  return base.addRel('word/document.xml', type, dest.substring('word/'.length));
+  if (src.has(OpcPkg.relsOf(srcPath))) {
+    final rels = XmlDocument.parse(src.rels(srcPath).toXmlString());
+    for (final e in rels.rootElement.childElements.toList()) {
+      if (e.getAttribute('TargetMode') == 'External') continue;
+      final t = src.target(srcPath, e.getAttribute('Id'));
+      t == null || !src.has(t) ? e.parent!.children.remove(e) : e.setAttribute('Target', '/${_copyPart(base, src, t, copied)}');
+    }
+    base.parts[OpcPkg.relsOf(dest)] = utf8.encode(rels.toXmlString());
+  }
+  return dest;
 }
 
 void _copyStyles(DocxPkg base, DocxPkg src) {
   final bs = base.xml('word/styles.xml'), ss = src.xml('word/styles.xml');
   if (bs == null || ss == null) return;
   final have = {for (final s in elems(bs, 'style')) wAttr(s, 'styleId')};
+  _adoptIgnorable(bs.rootElement, ss.rootElement);
   for (final s in elems(ss, 'style')) {
     final id = wAttr(s, 'styleId');
     if (id == null || have.contains(id)) continue;
-    bs.rootElement.children.add(s.copy());
+    bs.rootElement.children.add(detached(s));
     have.add(id);
   }
 }
@@ -821,8 +871,13 @@ Map<String, String> _copyNumbering(DocxPkg base, DocxPkg src, int offset) {
   final pfx = wPrefix(root);
   final map = <String, String>{};
   final abs = <XmlElement>[], nums = <XmlElement>[];
+  _adoptIgnorable(root, sn.rootElement);
   for (final a in elems(sn, 'abstractNum')) {
-    final c = a.copy();
+    final c = detached(a);
+    // نقاط على شكل صور: صورها لا تنتقل
+    for (final x in elems(c, 'lvlPicBulletId').toList()) {
+      x.parent?.children.remove(x);
+    }
     final id = int.tryParse(wAttr(c, 'abstractNumId') ?? '');
     if (id == null) continue;
     setWAttr(c, 'abstractNumId', '${id + offset}', pfx);
@@ -831,7 +886,7 @@ Map<String, String> _copyNumbering(DocxPkg base, DocxPkg src, int offset) {
     abs.add(c);
   }
   for (final n in elems(sn, 'num')) {
-    final c = n.copy();
+    final c = detached(n);
     final id = wAttr(c, 'numId');
     if (id == null) continue;
     final nid = '${(int.tryParse(id) ?? 0) + offset}';

@@ -280,12 +280,12 @@ String _date(DateTime d) {
 }
 
 Future<void> shareStoredFile(BuildContext context, StoredFile f) async {
-  final box = context.findRenderObject() as RenderBox?;
+  final box = shareOrigin(context);
   try {
     await SharePlus.instance.share(ShareParams(
       files: [XFile(f.path)],
       fileNameOverrides: [f.name],
-      sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      sharePositionOrigin: box,
     ));
   } catch (e) {
     if (context.mounted) {

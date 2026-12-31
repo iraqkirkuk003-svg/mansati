@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/convert/fonts.dart';
+import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/word/word_compose.dart';
@@ -67,9 +68,9 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
       if (!mounted) return;
       final t = widget.target;
       await deliverOutputs(context, [(t == null ? '${_name.trim().isEmpty ? 'مستند جديد' : _name.trim()}.docx' : '${baseName(t.name)} (مع إضافات).docx', b)],
-          op: t == null ? 'إنشاء مستند وورد' : 'إضافة إلى مستند', changes: ['${_blocks.length} قطعة']);
+          op: t == null ? 'إنشاء مستند وورد' : 'إضافة إلى مستند', changes: [counted(_blocks.length, 'قطعة')]);
     } catch (e) {
-      _snack('تعذّر بناء الملف: $e');
+      _snack('تعذّر بناء الملف: ${friendlyError(e)}');
     }
   }
 

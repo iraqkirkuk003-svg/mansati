@@ -433,16 +433,19 @@ class ArchiveStore {
   /// آخر سبب ما انتقلت بيه صور لـ zip الاضبارة (null = كلشي بمكانه).
   String? placeIssue;
 
-  /// كتابة وحدة بالأرشيف بنفس الوقت (الحفظ، كتابة النماذج، والنسخة المتزامنة ما يتداخلون).
-  /// داخلها تكدر تنادي نفسها (ما تعلك).
+  /// كتابة وحدة بالأرشيف بنفس الوقت (الحفظ، كتابة النماذج، والنسخة المتزامنة ما يتداخلون)،
+  /// حتى لو المجلد نفسه مفتوح مرتين بالبرنامج. داخلها تكدر تنادي نفسها (ما تعلك)،
+  /// والي ينادى بعد ما تخلص (من مؤقت أو رد متأخر) ياخذ دوره مثل غيره.
   Future<T> exclusive<T>(Future<T> Function() f) {
-    if (Zone.current[_lockKey] == this) return f();
-    final prev = _lockTail;
-    final done = Completer<void>();
-    _lockTail = done.future;
+    final key = root.absolute.path, held = Zone.current[_lockKey];
+    if (held is _Held && held.on && held.root == key) return f();
+    final prev = _tails[key] ?? Future<void>.value(), done = Completer<void>(), mine = _Held(key);
+    _tails[key] = done.future;
     _queued++;
-    return prev.then((_) => runZoned(f, zoneValues: {_lockKey: this})).whenComplete(() {
+    return prev.then((_) => runZoned(f, zoneValues: {_lockKey: mine})).whenComplete(() {
+      mine.on = false;
       _queued--;
+      if (_tails[key] == done.future) _tails.remove(key);
       done.complete();
     });
   }
@@ -452,7 +455,7 @@ class ArchiveStore {
   /// أكو كتابة بالأرشيف شغالة أو بالدور (الحفظ، النماذج، التزامن).
   bool get busy => _queued > 0;
 
-  Future<void> _lockTail = Future<void>.value();
+  static final _tails = <String, Future<void>>{};
   static final _lockKey = Object();
 
   /// بصمات الصور المستخدمة بس (الي انشالت أو تغيّر مكانها ما تبقى).
@@ -2099,4 +2102,11 @@ Future<void> writeFileAtomic(File f, List<int> bytes) async {
     } catch (_) {}
     rethrow;
   }
+}
+
+/// قفل مجلد أرشيف ما دامت الكتابة شغالة.
+class _Held {
+  _Held(this.root);
+  final String root;
+  bool on = true;
 }

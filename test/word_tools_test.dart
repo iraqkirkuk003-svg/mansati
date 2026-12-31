@@ -12,6 +12,8 @@ import 'package:nexa/core/word/word_compose.dart';
 import 'package:nexa/core/word/word_tools.dart';
 import 'package:xml/xml.dart';
 
+import 'ooxml_check.dart';
+
 /// أدوات وورد على ملفات حقيقية: نعيد فتح الناتج ونفحص XML ونصه. الملفات تُكتب في build/test_out/word
 /// وتُفحص بعدها ببرامج مستقلة (python-docx وليبر أوفيس).
 void main() {
@@ -212,6 +214,54 @@ void main() {
     // abstractNum كلها قبل أول num
     final kids = [for (final e in pkg.xml('word/numbering.xml')!.rootElement.childElements) e.localName];
     expect(kids.lastIndexOf('abstractNum'), lessThan(kids.indexOf('num')));
+  });
+
+  test('الدمج مع ملفات برامج أخرى: البادئات، الرسوم البيانية بتوابعها، والإشارات المفقودة لا تتلف الناتج', () {
+    // الأساس من برنامج لا يعرّف بادئة الرسم في رأس المستند، والمضاف من وورد حديث بخصائص w14
+    final bare = DocxPkg(sample(pages: 1));
+    final root = bare.document.rootElement;
+    root.attributes.removeWhere((a) => a.name.prefix == 'xmlns' && const {'a', 'pic', 'wp', 'r'}.contains(a.name.local));
+    for (final d in elems(root, 'p').where((p) => elems(p, 'drawing').isNotEmpty || p.toXmlString().contains(RegExp(r'\br:'))).toList()) {
+      d.parent!.children.remove(d);
+    }
+    root.descendants.whereType<XmlElement>().where((e) => e.attributes.any((a) => a.name.prefix == 'r')).toList().forEach((e) => e.parent!.children.remove(e));
+    final base = bare.save();
+    expect(ooxmlProblems(base), isEmpty, reason: 'الأساس');
+
+    final other = DocxPkg(buildComposedDocx(WDocSpec(blocks: [const WHeading('ملحق'), WImage(png(60, 40)), WImage(png(50, 40, seed: 5)), const WList(['س', 'ص'])])));
+    final o = other.document.rootElement;
+    o.setAttribute('xmlns:mc', 'http://schemas.openxmlformats.org/markup-compatibility/2006');
+    o.setAttribute('xmlns:w14', 'http://schemas.microsoft.com/office/word/2010/wordml');
+    o.setAttribute('mc:Ignorable', 'w14');
+    elems(o, 'p').first.setAttribute('w14:paraId', '12345678');
+    // رسم بياني له ملف تابع
+    other.parts['word/charts/chart1.xml'] = Uint8List.fromList('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart/><c:externalData r:id="rId1"/></c:chartSpace>'.codeUnits);
+    other.ensureOverride('word/charts/chart1.xml', 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');
+    other.parts['word/embeddings/b.xlsx'] = Uint8List.fromList([1, 2, 3]);
+    other.ensureDefault('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    other.addRel('word/charts/chart1.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package', '../embeddings/b.xlsx');
+    final rid = other.addRel('word/document.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart', 'charts/chart1.xml');
+    final frame = elems(o, 'drawing').first.copy();
+    final data = elems(frame, 'graphicData').first;
+    data.setAttribute('uri', 'http://schemas.openxmlformats.org/drawingml/2006/chart');
+    data.children
+      ..clear()
+      ..add(XmlDocument.parse('<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="$rid"/>').rootElement.copy());
+    final pics = elems(o, 'drawing').toList();
+    pics[0].parent!.children.add(frame);
+    // الصورة الثانية مفقودة من الملف المضاف
+    for (final e in elems(pics[1], 'blip')) {
+      e.setAttribute('r:embed', 'rId999');
+    }
+    final m = docxMerge([base, other.save(), other.save()], pageBreak: false);
+    save('merged_foreign', m);
+    expect(ooxmlProblems(m), isEmpty);
+    final pkg = DocxPkg(m);
+    expect(pkg.parts.keys.where((k) => k.startsWith('word/charts/') && k.endsWith('.xml')).length, 2);
+    expect(pkg.parts.keys.where((k) => k.startsWith('word/embeddings/')).length, 2);
+    expect(elems(pkg.document, 'chart').length, 2);
+    expect(elems(pkg.document, 'blip').length, 2, reason: 'الصورة المفقودة وحدها تُحذف');
+    expect(pkg.document.rootElement.getAttribute('mc:Ignorable'), contains('w14'), reason: 'وإلا رفض وورد الملف');
   });
 
   test('الصفحات: العدّ، الاستخراج بالترتيب، والتقسيم', () {

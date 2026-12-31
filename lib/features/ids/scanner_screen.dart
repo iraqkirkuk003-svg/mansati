@@ -91,14 +91,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
     setState(() => _busy = true);
     try {
       final store = await FileStore.instance();
-      final box = context.findRenderObject() as RenderBox?;
+      final box = shareOrigin(context);
       final files = _asPdf
           ? [await store.add(_pdfName, await _pdf())]
           : [for (final (n, b) in _images) await store.add(n, b)];
       await SharePlus.instance.share(ShareParams(
         files: [for (final f in files) XFile(f.path)],
         fileNameOverrides: [for (final f in files) f.name],
-        sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+        sharePositionOrigin: box,
       ));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: ${friendlyError(e)}')));

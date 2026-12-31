@@ -112,6 +112,7 @@ class FileStore {
 
   Future<void>? _saving;
   bool _dirty = false;
+  int _writes = 0;
 
   /// حفظ الفهرس: عمليات كثيرة معاً (استقبال مجلد، دفعة ملفات) تُجمع بحفظ واحد بعد الآخر،
   /// ولا تكتب عمليتان الملف نفسه في اللحظة نفسها.
@@ -295,7 +296,7 @@ class FileStore {
   Future<StoredFile> overwrite(StoredFile f, Uint8List bytes) async {
     final i = _files.indexWhere((x) => x.id == f.id);
     if (i < 0) return add(f.name, bytes);
-    final tmp = File('${f.path}.tmp');
+    final tmp = File('${f.path}.${++_writes}.tmp'); // حفظان سريعان متتاليان: لكل منهما ملفه المؤقت
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.rename(f.path);
     final n = StoredFile(id: f.id, name: f.name, kind: f.kind, size: bytes.length, added: DateTime.now(), path: f.path);

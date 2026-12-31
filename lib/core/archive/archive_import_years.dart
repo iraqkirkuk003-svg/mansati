@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../errors.dart';
 import '../tables/table_source.dart';
 import 'archive_excel.dart';
 import 'archive_index.dart';
@@ -150,7 +151,7 @@ Future<List<OldYear>> scanOldYears(Directory root, ArchiveStore s) async {
           if (x.unit.isNotEmpty) oy.units[x.unit] = (oy.units[x.unit] ?? 0) + 1;
         }
       } catch (e) {
-        r.problem = '$e';
+        r.problem = friendlyError(e);
       }
       oy.registers.add(r);
     }

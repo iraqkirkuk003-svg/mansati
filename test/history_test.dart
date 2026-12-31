@@ -59,6 +59,15 @@ void main() {
     expect(await OpLog(file).entries(), isEmpty);
   });
 
+  test('السجل: عمليات كثيرة معاً لا تتصادم ولا يضيع منها شيء', () async {
+    final file = File('${Directory.systemTemp.createTempSync('oplog2').path}/op_log.json');
+    final log = OpLog(file);
+    await log.add('الأولى', const []);
+    await Future.wait([for (var i = 0; i < 30; i++) log.add('معاً $i', const [])]);
+    expect((await OpLog(file).entries()).length, 31);
+    expect(file.parent.listSync().length, 1, reason: 'لا ملف مؤقتاً متروكاً');
+  });
+
   test('تغييرات كثيرة جداً تنقص ويبقى سطر يقول كم باقي', () async {
     final dir = Directory.systemTemp.createTempSync('oplog2');
     final log = OpLog(File('${dir.path}/l.json'));

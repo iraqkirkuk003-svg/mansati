@@ -213,7 +213,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
     try {
       pages = _pages();
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
       return null;
     }
     return runWithProgress(context, 'جارٍ تجهيز الطباعة...', () => layoutForPrint(pdf, _spec(pages)));

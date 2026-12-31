@@ -80,11 +80,23 @@ class OpLog {
     return _entries = [];
   }
 
-  Future<void> _save() async {
-    await _file.parent.create(recursive: true);
-    final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(jsonEncode([for (final e in _entries!) e.toJson()]));
-    await tmp.rename(_file.path);
+  Future<void>? _saving;
+  var _dirty = false;
+
+  /// عمليتان معاً (واحدة بالخلفية وتراجع عن أخرى) لا تكتبان الملف نفسه في اللحظة نفسها: حفظ واحد يجمعهما.
+  Future<void> _save() {
+    _dirty = true;
+    return _saving ??= _saveLoop().whenComplete(() => _saving = null);
+  }
+
+  Future<void> _saveLoop() async {
+    while (_dirty) {
+      _dirty = false;
+      await _file.parent.create(recursive: true);
+      final tmp = File('${_file.path}.tmp');
+      await tmp.writeAsString(jsonEncode([for (final e in _entries!) e.toJson()]));
+      await tmp.rename(_file.path);
+    }
   }
 
   Future<OpEntry> add(String title, List<(String, String)> outputs, {List<String> changes = const []}) async {

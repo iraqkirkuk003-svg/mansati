@@ -517,35 +517,9 @@ XmlElement addChartShape(PptxPkg pkg, String slidePath, ChartKind kind, List<Lis
   return e;
 }
 
-/// نسخة تحمل معها تعريف كل بادئة تستعملها ومعرّفة في أصل ملفها (a14، p14…): بدونه يصير الملف تالفاً في الشريحة الأخرى.
-XmlElement _detach(XmlElement el) {
-  final e = el.copy(), need = <String>{}, have = <String>{};
-  for (final x in [e, ...e.descendants.whereType<XmlElement>()]) {
-    for (final n in [x.name, for (final a in x.attributes) a.name]) {
-      final p = n.prefix;
-      if (p != null && p != 'xmlns' && p != 'xml') need.add(p);
-    }
-    for (final a in x.attributes) {
-      if (a.name.prefix == 'xmlns') have.add(a.name.local);
-    }
-    // بادئات مذكورة كنص (mc:Choice Requires="p14")
-    need.addAll((x.getAttribute('Requires') ?? '').split(' ').where((s) => s.isNotEmpty));
-  }
-  for (final p in need.difference(have)) {
-    for (XmlElement? up = el; up != null; up = up.parentElement) {
-      final a = up.attributes.where((a) => a.name.prefix == 'xmlns' && a.name.local == p).firstOrNull;
-      if (a != null) {
-        e.attributes.add(a.copy());
-        break;
-      }
-    }
-  }
-  return e;
-}
-
 /// نسخة من شكل في الشريحة نفسها أو غيرها (الصور تتبعه)، مزاحة قليلاً.
 XmlElement copyShape(PptxPkg pkg, String from, XmlElement el, String to, {double shift = 14}) {
-  final slide = pkg.xml(to)!.rootElement, e = _detach(el);
+  final slide = pkg.xml(to)!.rootElement, e = detached(el);
   var id = _nextId(slide);
   for (final c in elems(e, 'cNvPr')) {
     c.setAttribute('id', '${id++}');
@@ -1222,7 +1196,7 @@ void importSlide(PptxPkg to, PptxPkg src, int i, int at, {required bool keepLook
 
 /// ينسخ أشكالاً من ملف آخر (الصور والرسوم معها).
 XmlElement importShape(PptxPkg to, String toSlide, PptxPkg src, String srcSlide, XmlElement el) {
-  final e = _detach(el), slide = to.xml(toSlide)!.rootElement, seen = <String, String>{};
+  final e = detached(el), slide = to.xml(toSlide)!.rootElement, seen = <String, String>{};
   var id = _nextId(slide);
   for (final c in elems(e, 'cNvPr')) {
     c.setAttribute('id', '${id++}');

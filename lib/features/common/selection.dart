@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/ar_text.dart';
 import '../../core/errors.dart';
 import '../archive/device_folder.dart';
 
@@ -42,7 +43,7 @@ Future<bool> confirmDelete(BuildContext context, int n, {String what = 'من ن�
     await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('حذف $n ${n == 1 ? 'عنصر' : 'عناصر'} $what؟'),
+        title: Text('حذف ${counted(n, 'عنصر', gen: true)} $what؟'),
         content: note.isEmpty ? null : Text(note),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -52,14 +53,20 @@ Future<bool> confirmDelete(BuildContext context, int n, {String what = 'من ن�
     ) ==
     true;
 
+/// مكان الزر الذي بدأ المشاركة (نافذة المشاركة تشير إليه في الشاشات الكبيرة)، أو null من داخل قائمة أو شبكة.
+Rect? shareOrigin(BuildContext context) {
+  final o = context.findRenderObject();
+  return o is RenderBox && o.hasSize ? o.localToGlobal(Offset.zero) & o.size : null;
+}
+
 /// مشاركة عدة ملفات مرة وحدة.
 Future<void> shareFiles(BuildContext context, List<(String name, String path)> files) async {
-  final box = context.findRenderObject() as RenderBox?;
+  final box = shareOrigin(context);
   try {
     await SharePlus.instance.share(ShareParams(
       files: [for (final f in files) XFile(f.$2)],
       fileNameOverrides: [for (final f in files) f.$1],
-      sharePositionOrigin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      sharePositionOrigin: box,
     ));
   } catch (e) {
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّرت المشاركة: ${friendlyError(e)}')));
