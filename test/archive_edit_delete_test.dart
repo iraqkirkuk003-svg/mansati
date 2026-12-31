@@ -20,6 +20,8 @@ import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'screens_test.dart' show loadFonts;
+
 /// إضافة وتعديل وحذف: إضبارة وقسم وسنة ومفتاح ومرجع، من الشاشات وبنتائجها على القرص. بيانات وهمية.
 void main() {
   final sep = Platform.pathSeparator;
@@ -99,6 +101,7 @@ void main() {
   ArchiveFolder? byNum(String n) => st().folders.where((f) => numberKey(f.number) == n).firstOrNull;
   Directory dirOf(ArchiveFolder f) => Directory('${st().root.path}$sep${st().folderPath(f)}');
 
+  setUpAll(loadFonts);
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() async => ArchiveCtx.close());
 

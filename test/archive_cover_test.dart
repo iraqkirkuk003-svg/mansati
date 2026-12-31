@@ -9,6 +9,7 @@ import 'package:nexa/core/archive/archive_cover.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_import_years.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 
 /// واجهة الاضبارة: نموذج وورد بمربعات نص (عنوان : قيمة) ينملي لكل اضبارة بمجلدها،
@@ -139,7 +140,7 @@ void main() {
       expect(t, contains('لواء التجربة الأول'));
       expect(t, contains('الفوج التجريبي الثاني'));
       expect(t, isNot(contains('[[وحدة')));
-      expect(t, contains(': ${f.number}'));
+      expect(t, contains(': ${rtlNumber(f.number)}'));
     }
     expect(textOf(File('${s.root.path}$sep${coverPath(s, a)}').readAsBytesSync()), contains('(1)'), reason: 'كتاب صنف ج واحد');
     // نموذج المستخدم قبل الجاهز: يبقى
