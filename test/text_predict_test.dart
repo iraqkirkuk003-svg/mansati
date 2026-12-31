@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/text_predict.dart';
 import 'package:nexa/core/long_dir.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/folder_screen.dart' show applyRead;
 import 'package:nexa/features/archive/manual_doc_screen.dart';
+import 'package:nexa/features/common/ui.dart' show FormGroup;
 import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -177,12 +179,19 @@ void main() {
 
       await shot('0');
       // القسم ثم رقم الإضبارة ثم الوثيقة ثم الموضوع: ظاهرة من أول نظرة وبالترتيب
-      final section = t.getRect(k('manual_section')), ref = t.getRect(k('manual_fileref'));
+      expect(t.widget<Text>(k('manual_where')).data, contains('اكتب القسم ورقم الإضبارة'));
+      final section = t.getRect(k('manual_section')), ref = t.getRect(k('manual_ref_field'));
       expect(section.bottom < size.height && ref.bottom < size.height, isTrue, reason: 'القسم ورقم الإضبارة ظاهران بلا تمرير: $section $ref');
       expect(section.top < ref.top, isTrue);
       final order = [for (final x in ['manual_number', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) t.getTopLeft(k(x)).dy];
       expect(order, [...order]..sort());
-      if (size.width < 1000) expect(ref.top < order.first, isTrue);
+      expect(ref.bottom <= order.first, isTrue, reason: 'رقم الإضبارة قبل رقم الوثيقة');
+      // كلها في بطاقة واحدة: «بيانات الكتاب» (طلب عباس 31 ديسمبر 2026)
+      final card = find.ancestor(of: k('manual_number'), matching: find.byType(FormGroup));
+      for (final x in ['manual_section', 'manual_ref_field', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) {
+        expect(find.descendant(of: card, matching: k(x)), findsOneWidget, reason: '$x ضمن بيانات الكتاب');
+      }
+      expect(find.descendant(of: k('manual_ref_field'), matching: find.text('رقم الإضبارة')), findsOneWidget);
       expect(find.text('الوحدة أو الجهة أو الدائرة الوارد منها'), findsOneWidget);
 
       await t.enterText(k('manual_section'), '1');
@@ -192,6 +201,7 @@ void main() {
       await t.enterText(k('manual_spec'), '2');
       await t.pump(const Duration(milliseconds: 200));
       expect(has(k('manual_target_found')), isTrue);
+      expect(t.widget<Text>(k('manual_where')).data, 'المكان: الإدارة ← النقل ${showNumber('1/2/2')}');
 
       Future<void> choose(String field, String text) async {
         final chip = find.descendant(of: k('suggest_bar'), matching: find.text(text));

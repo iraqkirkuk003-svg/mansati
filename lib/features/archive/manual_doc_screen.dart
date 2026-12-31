@@ -498,9 +498,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width, wide = width >= 1000;
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
     final list = [for (final d in _added) if (s.docs.contains(d) && !d.isDeleted) d];
-    final photos = _photosCard(), fields = _fieldsCard(), place = _placeCard();
+    final photos = _photosCard(), fields = _fieldsCard();
     return Scaffold(
       appBar: AppBar(
         title: Text(s.years.length > 1 ? 'إضافة وثيقة' : 'إضافة وثيقة ${screenDigits('${s.years.firstWhere((y) => y.id == _yearId).year}')}'),
@@ -515,12 +515,16 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-          child: FilledButton.icon(
-            key: const Key('manual_save'),
-            icon: const Icon(Icons.save_rounded),
-            label: const Text('حفظ وترحيل'),
-            onPressed: _busy ? null : _save,
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _whereLine(),
+            const SizedBox(height: 5),
+            FilledButton.icon(
+              key: const Key('manual_save'),
+              icon: const Icon(Icons.save_rounded),
+              label: const Text('حفظ وترحيل'),
+              onPressed: _busy ? null : _save,
+            ),
+          ]),
         ),
       ),
       body: AbsorbPointer(
@@ -534,30 +538,19 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             if (_done.isNotEmpty) _resultCard(),
             _topRow(),
             const SizedBox(height: 6),
-            // شاشة الحاسوب: الصورة والبيانات والوجهة أمامك معاً
-            if (width >= 1240) ...[
+            // كل بيانات الكتاب ببطاقة واحدة أولها القسم ورقم الإضبارة (طلب عباس)، والصورة قبلها على الهاتف وبجانبها على الحاسوب
+            if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(flex: 5, child: place),
+                Expanded(flex: 6, child: fields),
                 const SizedBox(width: 12),
-                Expanded(flex: 4, child: photos),
-                const SizedBox(width: 12),
-                Expanded(flex: 5, child: fields),
-              ]),
-              if (list.isNotEmpty) _addedCard(list),
-            ] else if (wide)
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(flex: 4, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [place, photos])),
-                const SizedBox(width: 12),
-                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [fields, if (list.isNotEmpty) _addedCard(list)])),
+                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [photos, if (list.isNotEmpty) _addedCard(list), _batchCard()])),
               ])
             else ...[
-              // الصورة تملأ الباقي (سطر واحد إذا فارغة)، ثم القسم ورقم الإضبارة أول ما يُكتب
               photos,
-              place,
               fields,
               if (list.isNotEmpty) _addedCard(list),
+              _batchCard(),
             ],
-            _batchCard(),
           ]),
         )),
           if (!wide) _suggestBar(),
@@ -690,8 +683,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     // النظام يتعلم من كتبك: أين حفظت ما يشبه هذا الموضوع
     final near = _fileRef.isNotEmpty && !_doubt.contains('fileRef') || _subject.text.trim().isEmpty ? const <ArchiveFolder>[] : suggestFolders(s, _yearId, subject: _subject.text, unit: _unit.text, kind: _kind);
     final out = _kind == DocKind.outgoing;
-    return FormGroup(title: 'بيانات الكتاب', icon: Icons.description_rounded, children: [
-      TextField(
+    final number = TextField(
         key: const Key('manual_number'),
         controller: _number,
         focusNode: _numberFocus,
@@ -700,14 +692,19 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         onChanged: (_) => _touched('number'),
         decoration: _deco('number', 'رقم الوثيقة (العدد)', Icons.tag_rounded),
       ),
-      TextField(
+      date = TextField(
         key: const Key('manual_date'),
         controller: _date,
         inputFormatters: [NumeralsFormatter()],
         onChanged: (_) => _touched('date'),
         decoration: _deco('date', 'التاريخ', Icons.event_rounded,
             hint: 'سنة/شهر/يوم', suffix: IconButton(tooltip: 'اختيار التاريخ من التقويم', key: const Key('manual_pick_date'), icon: const Icon(Icons.calendar_month_rounded), onPressed: _pickDate)),
-      ),
+      );
+    return FormGroup(title: 'بيانات الكتاب', icon: Icons.description_rounded, children: [
+      _placeFields(),
+      if (wide)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: number), const SizedBox(width: 10), Expanded(child: date)])
+      else ...[number, date],
       TextField(
         key: const Key('manual_unit'),
         controller: _unit,
@@ -819,26 +816,41 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         keyboardType: TextInputType.number,
         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         inputFormatters: [_digitsOnly, NumeralsFormatter()],
-        decoration: InputDecoration(labelText: label, contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14)),
+        decoration: InputDecoration(
+          hintText: label,
+          hintStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        ),
         onChanged: (_) => _boxChanged(c),
       );
 
-  Widget _placeCard() {
+  /// أين سيُحفظ الكتاب، ظاهر دائماً فوق زر الحفظ مهما نزلت الشاشة.
+  Widget _whereLine() {
+    final cs = Theme.of(context).colorScheme, t = _target, f = t.folder, ref = _fileRef;
+    final name = _new.section.text.trim(), sec = f != null ? s.sectionOf(f).name : (SectionKeys.of(s).resolve(name) ?? (name.isEmpty ? (t.refSection ?? '') : name));
+    final bad = _doubt.contains('fileRef') || ref.isEmpty;
+    final text = ref.isEmpty
+        ? 'اكتب القسم ورقم الإضبارة ليعرف البرنامج مكان الكتاب'
+        : 'المكان: ${sec.isEmpty ? 'اكتب اسم القسم' : sec} ← ${f?.name ?? t.refName ?? 'إضبارة جديدة'} ${showNumber(f?.number ?? ref)}${_doubt.contains('fileRef') ? ' (تأكد منه)' : ''}';
+    return Text(text, key: const Key('manual_where'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: bad ? cs.error : cs.primary, fontWeight: FontWeight.w700));
+  }
+
+  Widget _placeFields() {
     final cs = Theme.of(context).colorScheme, keys = SectionKeys.of(s), t = _target, ref = _fileRef;
     final typed = _new.section.text.trim(), section = typed.isEmpty ? null : keys.resolve(typed);
     final specName = folderSpecs[westernDigits(_spec.text.trim())];
-    const slash = Padding(padding: EdgeInsets.only(top: 14), child: Text(' / ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)));
+    const slash = Text('/', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800));
     // أضابير القسم المختار، للاختيار بضغطة
     final sec = section == null ? null : s.sectionsOf(_yearId).where((x) => sectionNameKey(x.name) == sectionNameKey(section)).firstOrNull;
     final no = westernDigits(_folderNo.text.trim());
     final picks = sec == null || t.folder != null
         ? const <ArchiveFolder>[]
         : ([for (final f in s.foldersOf(sec.id)) if (no.isEmpty || (keys.read(f.number)?.folder ?? numberKey(f.number)).startsWith(no)) f]..sort((a, b) => compareFolderNumbers(a.number, b.number)));
-    return FormGroup(
-      title: 'القسم والإضبارة',
-      icon: Icons.folder_copy_rounded,
-      children: [
-        NewFolderFields(
+    return NewFolderFields(
           store: s,
           yearId: _yearId,
           input: _new,
@@ -847,17 +859,25 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           onChanged: () => setState(() {}),
           onSection: _sectionChanged,
           numberRow: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('رقم الإضبارة', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 10),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _box('manual_section_key', 'القسم', _key)),
-              slash,
-              Expanded(child: _box('manual_fileref', 'الإضبارة', _folderNo)),
-              slash,
-              Expanded(child: _box('manual_spec', 'التخصيص', _spec)),
-            ]),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 6, children: [
+            // خانة واحدة مثل بقية الخانات، بداخلها الأجزاء الثلاثة من اليمين
+            InputDecorator(
+              key: const Key('manual_ref_field'),
+              decoration: const InputDecoration(
+                labelText: 'رقم الإضبارة',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                prefixIcon: Icon(Icons.folder_rounded),
+                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
+              child: Row(children: [
+                Expanded(child: _box('manual_section_key', 'القسم', _key)),
+                slash,
+                Expanded(child: _box('manual_fileref', 'الإضبارة', _folderNo)),
+                slash,
+                Expanded(child: _box('manual_spec', 'التخصيص', _spec)),
+              ]),
+            ),
+            if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) const SizedBox(height: 8),
+            if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) Wrap(spacing: 8, runSpacing: 6, children: [
               for (final (v, label) in [('', 'عام'), for (final e in folderSpecs.entries) (e.key, '${e.value} (${screenDigits(e.key)})')])
                 ChoiceChip(
                   key: Key('manual_spec_${v.isEmpty ? 'none' : v}'),
@@ -899,9 +919,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
               ]),
             ],
           ]),
-        ),
-      ],
-    );
+        );
   }
 
   Widget _resultCard() {

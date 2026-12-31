@@ -128,6 +128,15 @@ class NewFolderFields extends StatelessWidget {
           child: Text(text, key: Key(key), style: TextStyle(color: bad ? cs.error : cs.primary, fontWeight: bold ? FontWeight.w600 : null, height: 1.6)),
         );
 
+    Widget chip(String n) => ActionChip(
+          key: Key('manual_sec_$n'),
+          label: Text(keys.keyOf(n) == null ? n : '$n ${screenDigits(keys.keyOf(n)!)}'),
+          onPressed: () {
+            input.section.text = n;
+            sectionChanged();
+          },
+        );
+
     final sectionField = TextField(
       key: const Key('manual_section'),
       controller: input.section,
@@ -172,17 +181,17 @@ class NewFolderFields extends StatelessWidget {
         ]),
       if (chips.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final n in chips.take(20))
-            ActionChip(
-              key: Key('manual_sec_$n'),
-              label: Text(keys.keyOf(n) == null ? n : '$n ${screenDigits(keys.keyOf(n)!)}'),
-              onPressed: () {
-                input.section.text = n;
-                sectionChanged();
-              },
-            ),
-        ]),
+        // مع خانات الرقم على الهاتف: سطر واحد يُسحب، فتبقى بقية الخانات أمامك
+        if (numberRow != null && MediaQuery.sizeOf(context).width < 1000)
+          SingleChildScrollView(
+            key: const Key('manual_sections_row'),
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final c in chips.take(20)) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: chip(c)),
+            ]),
+          )
+        else
+          Wrap(spacing: 6, runSpacing: 6, children: [for (final c in chips.take(20)) chip(c)]),
       ],
       if (byKey) note('manual_section_bykey', resolved == null ? 'لا يوجد قسم مفتاحه $raw: اكتب اسم القسم' : 'المفتاح $raw: قسم «$typed»', bad: resolved == null, bold: true),
       if (numberRow != null) ...[const SizedBox(height: 12), numberRow!],
