@@ -28,7 +28,7 @@ class IdTemplate {
 
   double get aspect => widthMm / heightMm;
 
-  String get sizeLabel => '${_fmt(widthMm)} × ${_fmt(heightMm)} ملم';
+  String get sizeLabel => '\u2066${_fmt(widthMm)} × ${_fmt(heightMm)}\u2069 ملم';
 
   static String _fmt(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
@@ -74,10 +74,10 @@ const builtInTemplates = <IdTemplate>[
   IdTemplate(id: 'residence_cert', name: 'تأييد السكن', widthMm: 210, heightMm: 297,
       kind: TemplateKind.document),
   IdTemplate(id: 'a4', name: 'ورقة A4', widthMm: 210, heightMm: 297, kind: TemplateKind.document),
-  IdTemplate(id: 'photo_3x4', name: 'صورة شخصية 3×4', widthMm: 30, heightMm: 40, kind: TemplateKind.photo),
-  IdTemplate(id: 'photo_35x45', name: 'صورة جواز 3.5×4.5', widthMm: 35, heightMm: 45, kind: TemplateKind.photo),
-  IdTemplate(id: 'photo_4x6', name: 'صورة شخصية 4×6', widthMm: 40, heightMm: 60, kind: TemplateKind.photo),
-  IdTemplate(id: 'photo_2x3', name: 'صورة صغيرة 2×3', widthMm: 20, heightMm: 30, kind: TemplateKind.photo),
+  IdTemplate(id: 'photo_3x4', name: 'صورة شخصية 3\u200E×\u200E4', widthMm: 30, heightMm: 40, kind: TemplateKind.photo),
+  IdTemplate(id: 'photo_35x45', name: 'صورة جواز 3.5\u200E×\u200E4.5', widthMm: 35, heightMm: 45, kind: TemplateKind.photo),
+  IdTemplate(id: 'photo_4x6', name: 'صورة شخصية 4\u200E×\u200E6', widthMm: 40, heightMm: 60, kind: TemplateKind.photo),
+  IdTemplate(id: 'photo_2x3', name: 'صورة صغيرة 2\u200E×\u200E3', widthMm: 20, heightMm: 30, kind: TemplateKind.photo),
 ];
 
 /// القوالب: الجاهزة (مع تعديلاتك عليها) + الي تضيفها.

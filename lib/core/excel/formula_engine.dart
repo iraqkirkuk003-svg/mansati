@@ -127,6 +127,10 @@ _N _parse(String f) {
 String? formulaProblem(String f) {
   try {
     _parse(f);
+    // دالة بلا قيم ليست من الدوال التي تعمل وحدها (مثل TODAY)
+    for (final m in RegExp(r'([A-Za-z][A-Za-z0-9.]*)\(\s*\)').allMatches(f.replaceAll(RegExp('"[^"]*"'), ''))) {
+      if (!const {'PI', 'NOW', 'TODAY', 'RAND', 'TRUE', 'FALSE', 'NA', 'ROW', 'COLUMN', 'SHEET', 'SHEETS'}.contains(m[1]!.toUpperCase())) return 'اكتب بين قوسي ${m[1]!.toUpperCase()} النطاق أو القيم';
+    }
     return null;
   } on FxSyntax catch (e) {
     return e.message;

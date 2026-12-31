@@ -314,7 +314,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
           SegmentedButton<String>(
             segments: const [
               ButtonSegment(value: 'a4', label: Text('ورقة A4')),
-              ButtonSegment(value: '4x6', label: Text('ورق صور 10×15')),
+              ButtonSegment(value: '4x6', label: Text('ورق صور 10\u200E×\u200E15')),
             ],
             selected: {_paper},
             onSelectionChanged: (s) => setState(() => _paper = s.first),
@@ -357,7 +357,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
         subtitle: 'اختر صورة، وحدد عدد النسخ والورق، وتُطبع بالقياس الحقيقي.',
         cards: [
           InfoTile(icon: Icons.description_rounded, title: 'ورقة A4', text: 'عدة نسخ مرتبة على الورقة'),
-          InfoTile(icon: Icons.photo_size_select_actual_rounded, title: 'ورق صور 10×15', text: 'لطابعات الصور'),
+          InfoTile(icon: Icons.photo_size_select_actual_rounded, title: 'ورق صور 10\u200E×\u200E15', text: 'لطابعات الصور'),
         ],
       ),
     );

@@ -12,6 +12,7 @@ import '../../core/word/word_tools.dart' show docxMerge;
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../reader/viewers.dart' show PdfFileView;
+import '../../core/ar_text.dart';
 
 /// إنشاء مستند وورد جديد قطعة قطعة (عنوان، فقرة، قائمة، جدول، صورة، خط، مربع، فاصل صفحة)،
 /// أو إضافة هذه القطع إلى نهاية مستند موجود ([target]).
@@ -131,7 +132,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
         WHeading() => 'عنوان ${b.level}: ${b.text}',
         WPara() => b.text,
         WList() => '${b.numbered ? 'قائمة مرقمة' : 'قائمة نقطية'}: ${b.items.join('، ')}',
-        WTable() => 'جدول ${b.rows.length} × ${b.rows.isEmpty ? 0 : b.rows.first.length}',
+        WTable() => 'جدول ${counted(b.rows.length, 'صف')}، ${counted(b.rows.isEmpty ? 0 : b.rows.first.length, 'عمود')}',
         WImage() => 'صورة بعرض ${b.widthPct.round()}٪',
         WPageBreak() => 'صفحة جديدة',
         WLine() => 'خط فاصل',

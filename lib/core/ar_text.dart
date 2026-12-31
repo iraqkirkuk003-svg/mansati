@@ -8,7 +8,7 @@ String countAr(int n, {required String one, required String two, required String
       _ => n % 100 >= 3 && n % 100 <= 10
           ? '$n $few'
           // 0 و100 و101 و200…: المعدود مفرد بلا تنوين
-          : '$n ${n % 100 < 3 && many.endsWith('اً') ? many.substring(0, many.length - 2) : many}',
+          : '$n ${n % 100 < 3 ? many.replaceAll('اً', '') : many}',
     };
 
 const _plurals = {

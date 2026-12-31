@@ -13,6 +13,7 @@ import 'folder_refs_ui.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import '../common/hint.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -361,7 +362,7 @@ class _TrashScreenState extends State<TrashScreen> {
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator()) : null,
       ),
       body: list.isEmpty
-          ? const Center(child: Text('السلة فارغة'))
+          ? const EmptyState(icon: Icons.delete_outline_rounded, title: 'السلة فارغة', hint: 'الوثائق المحذوفة تبقى هنا 30 يوماً ويمكن استعادتها.')
           : ListView(children: [
               for (final d in list)
                 ListTile(

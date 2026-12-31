@@ -53,11 +53,11 @@ Future<UpdateInfo?> checkForUpdate(String current, {http.Client? client}) async 
     return await _checkApi(current, client);
   } on UpdateUnavailable {
     rethrow;
-  } catch (e) {
+  } catch (_) {
     try {
       return await _checkWeb(current, client);
     } catch (_) {
-      throw UpdateUnavailable('تعذّر الوصول إلى GitHub من هذا الجهاز ($e). '
+      throw UpdateUnavailable('تعذّر الوصول إلى GitHub من هذا الجهاز. '
           'تحقق من الإنترنت، أو افتح صفحة الإصدارات بالمتصفح.');
     }
   }

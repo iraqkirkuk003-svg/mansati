@@ -12,6 +12,11 @@ import 'package:image/image.dart' as img;
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/file_store.dart';
+import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
+import 'package:nexa/features/pdf_edit/pdf_edit_screen.dart';
+import 'package:nexa/features/pptx_editor/pptx_editor_screen.dart';
+import 'package:nexa/features/print/print_options_screen.dart';
+import 'package:nexa/features/word_editor/word_editor_screen.dart';
 import 'package:nexa/main.dart';
 import 'package:nexa/screens/home_screen.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -272,6 +277,12 @@ class Crawler {
       }
       if (!_nav.canPop()) break;
       final where = _where();
+      // المحررات والقارئ لها زاحفها الخاص: صورة ثم رجوع، حتى تُضغط كل أدوات القسم
+      if (_page != 'القارئ' && _page != 'المحرر' && find.byWidgetPredicate((w) => w is WordEditorScreen || w is ExcelEditorScreen || w is PptxEditorScreen || w is PrintOptionsScreen || w is PdfEditScreen).hitTestable().evaluate().isNotEmpty) {
+        if (_routes.add(where) && _routes.length < 40) await _shot('${_routes.length}_$where');
+        _nav.pop();
+        continue;
+      }
       if (_routes.add(where) && _routes.length < 40) await _shot('${_routes.length}_$where');
       // الخانات الفارغة تُملأ أولاً بقيمة مقبولة لنوعها
       for (final e in find.byType(TextField).hitTestable().evaluate().toList()) {
@@ -323,7 +334,7 @@ class Crawler {
   }
 
   void report() {
-    debugPrint('【$tag】 $presses ضغطة، ${_routes.length} نافذة وصفحة، ${made.length} ملف ناتج، ${bad.length} مشكلة');
+    debugPrint('【$_page $tag】 $presses ضغطة، ${_routes.length} نافذة وصفحة، ${made.length} ملف ناتج، ${bad.length} مشكلة');
     for (final x in made) {
       debugPrint('  ملف: $x');
     }

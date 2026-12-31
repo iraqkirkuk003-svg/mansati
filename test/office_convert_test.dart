@@ -48,7 +48,9 @@ void main() {
     final t = p.slides[1].items.whereType<SlideTable>().single;
     expect(t.rows.first, ['ت', 'الاسم', 'الرتبة']);
     expect(t.rows[1], ['1', 'اسم رقم 1 عبد الأمير', 'عريف']);
-    expect(p.slides[3].items.whereType<SlideTable>().single.rows.length, 1 + 2, reason: 'العناوين تتكرر');
+    final all = [for (final s in p.slides.skip(1)) s.items.whereType<SlideTable>().single.rows];
+    expect(all.every((r) => r.first.join() == 'تالاسمالرتبة' && r.length <= 15), isTrue, reason: 'العناوين تتكرر');
+    expect(all.fold(0, (a, r) => a + r.length - 1), 30);
     // رموز خاصة ما تخرب الملف
     final tricky = buildPptx([PptSlide(title: 'A & B <C> "D"', lines: ['سطر\u0001 فيه رمز تحكم'])]);
     expect(parsePptx(tricky).slides.single.plainText, contains('A & B <C> "D"'));

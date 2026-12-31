@@ -165,7 +165,8 @@ void main() {
     final p = protectText(v);
     expect(unprotectText(p), v);
     expect(isProtected(p), Platform.isWindows);
-    if (Platform.isWindows) expect(p.contains('123'), isFalse);
+    // النص المشفَّر عشوائي، فقد يصادف فيه «123»: نبحث عن المفتاح كاملاً أو بترميزه
+    if (Platform.isWindows) expect(p.contains(v) || utf8.decode(base64Decode(p.split(':').last), allowMalformed: true).contains('تجريبي'), isFalse);
     expect(unprotectText('dpapi1:AAAA'), isNull);
     expect(unprotectText(null), isNull);
   });

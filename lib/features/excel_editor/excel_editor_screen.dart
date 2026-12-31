@@ -1696,6 +1696,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
             key: const Key('xed_formula'),
             controller: _formula,
             focusNode: _formulaFocus,
+            // المعادلة تُقرأ من اليسار: =SUM(A1:B5)
+            textDirection: _formula.text.startsWith('=') ? TextDirection.ltr : null,
             decoration: const InputDecoration(isDense: true, hintText: 'قيمة أو =معادلة', hintMaxLines: 1),
             onChanged: (_) => setState(() {}),
             onSubmitted: (v) {

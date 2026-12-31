@@ -27,6 +27,7 @@ import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import '../common/hint.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -431,6 +432,16 @@ class _FolderScreenState extends State<FolderScreen> {
     await deliverOutputs(context, [for (final f in files) (f.uri.pathSegments.last, await f.readAsBytes())], title: 'سجل الترحيل');
   }
 
+  /// لا شيء في القائمة: إضبارة جديدة، أو بحث بلا نتيجة.
+  Widget _noDocs() {
+    final searching = _query.isNotEmpty || _filter != _Filter.all;
+    return EmptyState(
+      icon: searching ? Icons.search_off_rounded : Icons.description_outlined,
+      title: searching ? 'لا توجد وثائق مطابقة' : 'لا توجد وثائق بعد',
+      hint: searching ? 'غيّر البحث أو اختر «الكل».' : 'أضف وثيقة صادرة أو واردة من الزرين.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final f = widget.folder;
@@ -545,7 +556,7 @@ class _FolderScreenState extends State<FolderScreen> {
           ),
           const SizedBox(height: 8),
           if (list.isEmpty && MediaQuery.sizeOf(context).width < wideLayoutWidth)
-            const Padding(padding: EdgeInsets.all(24), child: Text('لا توجد وثائق بعد', textAlign: TextAlign.center)),
+            Padding(padding: const EdgeInsets.only(top: 40), child: _noDocs()),
           if (list.isNotEmpty && !selecting)
             Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
           ];
@@ -570,7 +581,7 @@ class _FolderScreenState extends State<FolderScreen> {
               VerticalDivider(width: 1, color: cs.outlineVariant.withValues(alpha: 0.5)),
               Expanded(
                 child: list.isEmpty
-                    ? const Center(child: Text('لا توجد وثائق بعد'))
+                    ? _noDocs()
                     : ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                         itemCount: list.length,
