@@ -136,6 +136,12 @@ String normalizeDate(String s) {
   return '$y/${m.toString().padLeft(2, '0')}/${d.toString().padLeft(2, '0')}';
 }
 
+/// يوم موجود في التقويم («2027/02/31» قراءة أو كتابة غلط).
+bool isRealDate(String date) {
+  final p = normalizeDate(date).split('/');
+  return p.length == 3 && DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2])).month == int.parse(p[1]);
+}
+
 /// توحيد الكتابة العربية للمقارنة (أ إ آ = ا، ة = ه، ى = ي، بدون تطويل وحركات وفراغات زايدة).
 String arabicKey(String s) => westernDigits(s)
     .replaceAll(RegExp('[\u064B-\u065F\u0670\u0640]'), '')

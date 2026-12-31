@@ -1651,6 +1651,8 @@ class ArchiveStore {
       ch('الإضبارة', describe(folderOf(d)), describe(folder));
       d.folderId = folder.id;
       d.doubts.remove('folder');
+      // رقم الإضبارة بالوثيقة ينطبع بالنموذج: لازم يصير رقم إضبارتها الجديدة (جان يبقى القديم بعد «نقل»)
+      if (fileRef == null) d.fileRef = plainNumber(folder.number);
     }
     await place(d);
     if (changes.isNotEmpty) {
@@ -1965,12 +1967,13 @@ class ArchiveStore {
     _log('إرجاع للمراجعة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
-  void restore(ArchiveDoc d) {
+  /// [at]: «تراجع» مباشر عن الحذف: ترجع لنفس تسلسلها.
+  void restore(ArchiveDoc d, {DateTime? at}) {
     // مسترجعة من قبل (ضغطة «تراجع» ثانية): ما يتغير تسلسلها
     if (!d.isDeleted) return;
     d.deletedAt = null;
     // ترجع بآخر التسلسل (وقت الاسترجاع)
-    if (d.status == DocStatus.approved) d.approvedAt = _nextApprovedAt();
+    if (d.status == DocStatus.approved) d.approvedAt = at ?? _nextApprovedAt();
     _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 

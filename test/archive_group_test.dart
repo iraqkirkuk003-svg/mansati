@@ -42,14 +42,14 @@ void main() {
     ));
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
-    expect(find.text('وثيقة 1 (أساسية)'), findsOneWidget);
-    expect(find.text('مرفق 2 للوثيقة 1'), findsOneWidget, reason: 'الماسح/ملف واحد: الأولى أساسية والباقي مرفقات');
+    expect(find.text('كتاب 1: الأصل'), findsOneWidget);
+    expect(find.text('كتاب 1: مرفق 2'), findsOneWidget, reason: 'الماسح/ملف واحد: الأولى أساسية والباقي مرفقات');
     await tester.tap(find.byKey(const Key('group_page_2')));
     await tester.pumpAndSettle();
-    expect(find.text('وثيقة 2 (أساسية)'), findsOneWidget);
+    expect(find.text('كتاب 2: الأصل'), findsOneWidget);
     await tester.tap(find.byKey(const Key('group_all_main')));
     await tester.pumpAndSettle();
-    expect(find.text('وثيقة 3 (أساسية)'), findsOneWidget);
+    expect(find.text('كتاب 3: الأصل'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('archive_group_mode'), 'all');
     await tester.tap(find.byKey(const Key('group_ok')));
     await tester.pumpAndSettle();

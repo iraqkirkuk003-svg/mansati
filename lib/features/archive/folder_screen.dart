@@ -20,6 +20,7 @@ import 'doc_screen.dart';
 import 'folder_rename_ui.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
+import 'page_zoom.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
@@ -53,7 +54,10 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
   ArchiveStore get s => widget.ctx.store;
 
   void _snack(String m) {
-    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
+    // الرسالة الجديدة تبدّل ما قبلها فوراً (لا تنتظر دورها)
+    messengerOf(mounted ? context : null)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override
@@ -267,19 +271,20 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
       ),
     );
     if (ok != true) return;
+    final at = {for (final d in docs) d.id: d.approvedAt};
     for (final d in docs) {
       s.trash(d);
     }
     await widget.ctx.commit(registers: [widget.folder]);
     if (!mounted) return;
     setState(_sel.clear);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
       content: Text('حُذفت ${counted(docs.length, 'وثيقة')} (في السلة)'),
       action: SnackBarAction(
           label: 'تراجع',
           onPressed: () async {
             for (final d in docs) {
-              s.restore(d);
+              s.restore(d, at: at[d.id]);
             }
             await widget.ctx.commit(registers: [widget.folder]);
             if (mounted) setState(() {});
@@ -292,6 +297,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
     final docs = _selected;
     if (docs.isEmpty) return;
     final year = s.sectionOf(widget.folder).yearId;
+    if (s.foldersOfYear(year).length < 2) return _snack('لا توجد إضبارة أخرى في هذه السنة');
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -322,7 +328,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
       }
       await widget.ctx.commit(registers: [widget.folder, target]);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
           content: Text('نُقلت ${counted(docs.length, 'وثيقة')}'),
           action: SnackBarAction(
               label: 'تراجع',
@@ -614,20 +620,22 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     final groups = groupPages(_pages, _main);
     final one = widget.oneDoc;
     var docNo = 0, attNo = 0;
-    final labels = <String>[];
+    final labels = <String>[], marks = <int>[]; // العلامة على الصورة: ٠ = ⭐ الأصل، وإلا رقم المرفق
     for (var i = 0; i < _pages.length; i++) {
       if (one) {
         labels.add(i == 0 ? '⭐ الأصل' : 'مرفق $i');
+        marks.add(i);
         continue;
       }
       if (i == 0 || _main[i]) {
         docNo++;
         attNo = 0;
-        labels.add('وثيقة $docNo (أساسية)');
+        labels.add('كتاب $docNo: الأصل');
       } else {
         attNo++;
-        labels.add('مرفق $attNo للوثيقة $docNo');
+        labels.add('كتاب $docNo: مرفق $attNo');
       }
+      marks.add(attNo);
     }
     return Scaffold(
       appBar: AppBar(
@@ -640,7 +648,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             OutlinedButton.icon(
               key: const Key('group_all_main'),
               icon: const Icon(Icons.library_books_rounded),
-              label: const Text('كلها أساسية'),
+              label: const Text('كل صفحة كتاب'),
               onPressed: () => setState(() {
                 _setAll('all');
                 _remember('all');
@@ -649,7 +657,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             OutlinedButton.icon(
               key: const Key('group_first_main'),
               icon: const Icon(Icons.attach_file_rounded),
-              label: const Text('الأولى أساسية والباقي مرفقات'),
+              label: const Text('الأولى أصل والباقي مرفقات'),
               onPressed: () => setState(() {
                 _setAll('first');
                 _remember('first');
@@ -666,7 +674,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
           child: Text(
               one
                   ? 'أول صورة اخترتها هي الأصل ⭐ والباقي مرفقاته (تُحفظ في مجلد باسم رقم الأصل). هل الأصل خطأ؟ اضغط على الصورة الصحيحة لتصبح هي الأصل.'
-                  : 'اضغط على أي صفحة لتبدّلها بين «أساسية» (وثيقة جديدة) و«مرفق» للصفحة التي قبلها. ⭐ على المرفق تعني أنه الكتاب الأصلي.',
+                  : '⭐ = أصل كتاب، والرقم = مرفق له. اضغط على أي صفحة لتبدّلها بين أصل كتاب جديد ومرفق للكتاب الذي قبلها. ونجمة المرفق ☆ تجعله أصل كتابه.',
               style: TextStyle(fontSize: one ? 14 : 12)),
         ),
         Expanded(
@@ -700,25 +708,16 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
                     Expanded(
                       child: Stack(children: [
                         Positioned.fill(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
-                        if (one && i == 0)
-                          Positioned(
-                            top: 4,
-                            left: 4,
-                            child: CircleAvatar(
-                              key: const Key('group_original_badge'),
-                              radius: 16,
-                              backgroundColor: scheme.primary,
-                              child: Icon(Icons.star_rounded, size: 20, color: scheme.onPrimary),
-                            ),
-                          ),
+                        PositionedDirectional(top: 4, start: 4, child: IgnorePointer(child: PageMark(key: one && i == 0 ? const Key('group_original_badge') : null, index: marks[i]))),
+                        PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(key: Key('group_zoom_$i'), page: _pages[i], title: labels[i])),
                         if (!main)
-                          Positioned(
+                          PositionedDirectional(
                             top: 0,
-                            left: 0,
+                            end: 0,
                             child: IconButton.filledTonal(
                               key: Key('group_make_original_$i'),
                               tooltip: 'هذا الكتاب الأصلي',
-                              icon: const Icon(Icons.star_rounded, size: 18),
+                              icon: const Icon(Icons.star_outline_rounded, size: 20),
                               onPressed: () => setState(() => one ? _pages.insert(0, _pages.removeAt(i)) : _makeOriginal(i)),
                             ),
                           ),

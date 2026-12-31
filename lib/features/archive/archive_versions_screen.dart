@@ -115,7 +115,7 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
     try {
       final rep = await mergeArchiveData(s, j, (rel) => versionEntry(s, widget.ctx.mirror, rel));
       await widget.ctx.commit(registers: {...rep.changedFolders, ...s.folders});
-      for (final y in s.years) {
+      for (final y in s.years.toList()) {
         try {
           await writeIndex(s, y);
         } catch (_) {}

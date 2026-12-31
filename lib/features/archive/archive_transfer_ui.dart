@@ -139,11 +139,10 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         if (done == null) return null;
         inc = IncomingArchive.fromZipFile(f);
       case 'file':
-        final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة الأرشيف (.zip)');
-        final p = picked.firstOrNull;
+        final p = await pickPackage('حزمة الأرشيف (.zip)', ext: const ['zip']);
         if (p == null || !context.mounted) return null;
         source = p.name;
-        final f = temp = await runWithProgress(context, 'جارٍ قراءة الحزمة…', () => pickedToFile(p));
+        final f = temp = await runWithProgress(context, 'جارٍ قراءة الحزمة…', p.file);
         if (f == null) return null;
         inc = IncomingArchive.fromZipFile(f);
       case 'folder':
@@ -228,7 +227,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
     final c = await ArchiveCtx.open(target.path);
     await c.store.ensureFolders();
     await c.commit(registers: c.store.folders);
-    for (final y in c.store.years) {
+    for (final y in c.store.years.toList()) {
       try {
         await writeIndex(c.store, y);
       } catch (_) {}

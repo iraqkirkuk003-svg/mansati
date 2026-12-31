@@ -23,6 +23,7 @@ import 'doc_screen.dart';
 import 'folder_screen.dart' show applyRead;
 import 'forms_delete_screen.dart';
 import 'new_folder_fields.dart';
+import 'page_zoom.dart';
 import 'new_year.dart';
 import '../../core/archive/folder_suggest.dart';
 
@@ -339,7 +340,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final number = numberKey(r.number), ref = numberKey(folderNumberOnly(plainNumber(r.fileRef)));
     put('number', _number, okNum.hasMatch(number) ? showNumber(number) : '');
     put('date', _date, screenDigits(normalizeDate(r.date)));
-    if (normalizeDate(r.date).isEmpty) _doubt.add('date');
+    if (!isRealDate(r.date)) _doubt.add('date');
     if (_kind == DocKind.incoming) {
       put('unit', _unit, r.unit);
       put('inRef', _inRef, okRef.hasMatch(numberKey(r.inRef)) ? showNumber(plainNumber(r.inRef)) : '');
@@ -387,23 +388,18 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     if (i == 0 && _pages.isNotEmpty) _readPage();
   }
 
-  Future<void> _viewPage(int i) => showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog.fullscreen(
-          child: Scaffold(
-            appBar: AppBar(title: Text(i == 0 ? 'الكتاب' : 'مرفق ${screenDigits('$i')}')),
-            body: InteractiveViewer(maxScale: 8, child: Center(child: Image.file(_pages[i], fit: BoxFit.contain))),
-          ),
-        ),
-      );
+  Future<void> _viewPage(int i) => showPageZoom(context, _pages[i], i == 0 ? 'الكتاب' : 'مرفق ${screenDigits('$i')}');
 
   // ───── الحفظ ─────
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final p = normalizeDate(_date.text).split('/');
-    final init = p.length == 3 ? DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2])) : now;
-    final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(1950), lastDate: DateTime(now.year + 2));
+    final first = DateTime(1950), last = DateTime(now.year + 2);
+    var init = p.length == 3 ? DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2])) : now;
+    // سنة قُرئت خطأً (1027، 2207): التقويم يُفتح على اليوم بدل أن يتعطل
+    if (init.isBefore(first) || init.isAfter(last)) init = now;
+    final d = await showDatePicker(context: context, initialDate: init, firstDate: first, lastDate: last);
     if (d != null && mounted) {
       setState(() {
         _doubt.remove('date');
@@ -424,6 +420,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     ];
     if (miss.isNotEmpty) return _snack('اكتب: ${miss.join('، ')}');
     if (normalizeDate(_date.text).isEmpty) return _snack('التاريخ غير مفهوم: اكتبه سنة/شهر/يوم (مثل 2026/12/27) أو اختره من التقويم');
+    if (!isRealDate(_date.text)) return _snack('التاريخ ${screenDigits(normalizeDate(_date.text))} غير موجود في التقويم: صحّح اليوم أو الشهر');
     // ما شكّ به القارئ ولم تؤكده: لا يدخل السجل قبل نظرتك
     final open = [for (final e in _fieldNames.entries) if (_doubt.contains(e.key)) e];
     if (open.isNotEmpty) {
@@ -696,7 +693,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     return FormGroup(
       title: 'صورة الكتاب',
       icon: Icons.add_a_photo_rounded,
-      subtitle: _pages.isEmpty ? 'اختيارية: يملأ البرنامج الخانات منها وأنت تدقق. الأولى الكتاب والباقي مرفقاته.' : null,
+      subtitle: _pages.isEmpty ? 'اختيارية: يملأ البرنامج الخانات منها وأنت تدقق. اختر الكتاب الأصل ⭐ أولاً ثم مرفقاته.${Platform.isAndroid ? ' وفي «ملف أو PDF» اضغط مطولاً على أول ملف لاختيار أكثر من واحد.' : ''}' : null,
       children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (Platform.isAndroid)
@@ -706,14 +703,14 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         ]),
         if (_pages.isNotEmpty) ...[
           SizedBox(
-            height: 150,
+            height: 196,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _pages.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) => SizedBox(
                 key: Key('page_$i'),
-                width: 104,
+                width: 128,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
@@ -725,6 +722,27 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                           onTap: () => _viewPage(i),
                           child: Image.file(_pages[i], fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 320, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded)),
                         ),
+                      ),
+                      // ⭐ الأصل. الضغط على نجمة أي مرفق يجعله الأصل
+                      PositionedDirectional(
+                        top: 4,
+                        start: 4,
+                        child: i == 0
+                            ? const IgnorePointer(child: PageMark(key: Key('page_star'), index: 0))
+                            : Tooltip(
+                                message: 'اجعله الأصل',
+                                child: InkWell(
+                                  key: Key('page_first_$i'),
+                                  customBorder: const CircleBorder(),
+                                  onTap: () => _changeOriginal(i),
+                                  child: Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.55), border: Border.all(color: Colors.white, width: 2)),
+                                    child: const Icon(Icons.star_outline_rounded, color: Colors.white, size: 22),
+                                  ),
+                                ),
+                              ),
                       ),
                       PositionedDirectional(
                         top: 2,
@@ -740,21 +758,15 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                       ),
                     ]),
                   ),
-                  i == 0
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.star_rounded, size: 18, color: cs.primary), const SizedBox(width: 4), const Text('الكتاب', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5))]),
-                        )
-                      : TextButton(
-                          key: Key('page_first_$i'),
-                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
-                          onPressed: () => _changeOriginal(i),
-                          child: Text('مرفق ${screenDigits('$i')} • اجعله الكتاب', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(i == 0 ? 'الكتاب الأصل' : 'مرفق ${screenDigits('$i')}', textAlign: TextAlign.center, maxLines: 1, style: TextStyle(fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600, fontSize: 12.5)),
+                  ),
                 ]),
               ),
             ),
           ),
+          if (_pages.length > 1) const Text('النجمة ⭐ على الكتاب الأصل، والباقي مرفقاته. إذا كان الأصل صورة أخرى فاضغط نجمتها.', key: Key('star_hint'), style: TextStyle(height: 1.5)),
           if (_reading)
             const Row(children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)), SizedBox(width: 10), Expanded(child: Text('تُقرأ بيانات الكتاب من صورته…'))])
           else

@@ -7,6 +7,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/scanner_inbox.dart';
 import '../../core/ar_text.dart';
 import '../common/ui.dart' show OnBar;
+import 'page_zoom.dart';
 
 /// استقبال من جهاز السكنر: المستخدم يختار الاضبارة والنوع، يمسح الكتاب ومرفقاته بالسكنر،
 /// وكل ورقة توصل هنا وحدها. بعدين يضغط «كتاب واحد ويه مرفقاته» (أو كل ورقة كتاب، أو رتبها)،
@@ -61,8 +62,9 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   /// كتاب واحد: المستخدم علّم الأصل بنفسه.
   bool _userOriginal = false;
 
-  /// تحديد عدة كتب: كل كتاب = [الأصل، مرفقاته...] بترتيب ما علّم عليها.
-  bool _marking = false;
+  /// الضغطة على أي صورة تختارها: أول وحدة ⭐ الأصل والي بعدها مرفقاته، و«أصل جديد» يبدي كتاب ثاني.
+  /// كل كتاب = [الأصل، مرفقاته...] بترتيب الاختيار. من مجلد: ما ينضاف إلا المختار.
+  bool get _marking => _groups.isNotEmpty || widget.browse;
   bool _nextOriginal = true;
   final _groups = <List<File>>[];
 
@@ -168,7 +170,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
       if (w != null) {
         // ضغطة ثانية: تنشال من التحديد
         _groups[w.$1].removeAt(w.$2);
-        if (_groups[w.$1].isEmpty) _groups.removeAt(w.$1);
+        if (_groups[w.$1].isEmpty) {
+          _groups.removeAt(w.$1);
+          _nextOriginal = true;
+        }
         return;
       }
       if (_nextOriginal || _groups.isEmpty) {
@@ -180,11 +185,19 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     });
   }
 
+  /// صورة مختارة تصير أصل كتابها، والأصل السابق مرفق.
+  void _star(File f) {
+    final w = _where(f);
+    if (w == null) return;
+    setState(() => _groups[w.$1].insert(0, _groups[w.$1].removeAt(w.$2)));
+  }
+
   String _label(int i) {
     if (!_marking) return i == 0 ? 'الأصل' : 'مرفق $i';
     final w = _where(_pages[i]);
-    if (w == null) return 'غير محدد';
-    return 'كتاب ${w.$1 + 1} • ${w.$2 == 0 ? 'الأصل' : 'مرفق ${w.$2}'}';
+    if (w == null) return '';
+    final name = w.$2 == 0 ? 'الأصل' : 'مرفق ${w.$2}';
+    return _groups.length == 1 ? name : 'كتاب ${w.$1 + 1} • $name';
   }
 
   @override
@@ -217,11 +230,9 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                   Text('${widget.folderName == null ? 'كل كتاب إلى إضبارته حسب رقمها' : 'إضبارة «${widget.folderName}»'} • ${widget.kind.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
-                      _marking
-                          ? 'حدّد أصل الكتاب الأول، ثم مرفقاته، ثم اضغط «أصل جديد» وحدّد الكتاب الثاني ومرفقاته… يُقرأ كل أصل ويملأ النموذج، وتُحفظ مرفقاته معه في مجلد باسم رقمه.'
-                          : widget.browse
-                              ? 'صور وملفات PDF من المجلد ومجلداته الفرعية. ملفاتك تبقى في مكانها. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».'
-                              : 'تصل كل ورقة إلى هنا تلقائياً. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».',
+                      widget.browse
+                          ? 'اضغط على صورة الكتاب الأصل أولاً ⭐ ثم على مرفقاته. لكتاب آخر اضغط «أصل جديد». ملفاتك تبقى في مكانها.'
+                          : 'تصل كل ورقة إلى هنا تلقائياً: الأولى الأصل ⭐ والباقي مرفقاته. أو اضغط على الصور التي تريدها: الأصل أولاً ثم مرفقاته.',
                       style: theme.textTheme.bodySmall),
                   Text('${widget.browse ? 'المجلد' : 'مجلد الماسح الضوئي'}: ${ltr(_dir)}', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall),
                   if (_missing) Text(widget.browse ? 'المجلد غير موجود: تأكد من توصيل القرص' : 'المجلد غير موجود: تأكد من توصيل الماسح الضوئي واختر مجلده', style: TextStyle(color: theme.colorScheme.error)),
@@ -244,33 +255,33 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                 ]),
               ),
             ),
-            Row(children: [
-              FilterChip(
-                key: const Key('scanner_mark_toggle'),
-                label: const Text('تحديد عدة كتب'),
-                selected: _marking,
-                onSelected: _busy
-                    ? null
-                    : (v) => setState(() {
-                          _marking = v;
-                          _groups.clear();
-                          _nextOriginal = true;
-                        }),
-              ),
-              const SizedBox(width: 8),
-              if (_marking)
+            if (_groups.isNotEmpty)
+              Row(children: [
                 Expanded(
                   child: SegmentedButton<bool>(
                     key: const Key('scanner_mark_mode'),
+                    showSelectedIcon: false,
                     segments: const [
-                      ButtonSegment(value: true, icon: Icon(Icons.star_rounded), label: Text('أصل جديد')),
                       ButtonSegment(value: false, icon: Icon(Icons.attach_file_rounded), label: Text('مرفق')),
+                      ButtonSegment(value: true, icon: Icon(Icons.star_rounded), label: Text('أصل جديد')),
                     ],
                     selected: {_nextOriginal},
-                    onSelectionChanged: (v) => setState(() => _nextOriginal = v.first),
+                    onSelectionChanged: _busy ? null : (v) => setState(() => _nextOriginal = v.first),
                   ),
                 ),
-            ]),
+                const SizedBox(width: 6),
+                IconButton(
+                  key: const Key('scanner_clear'),
+                  tooltip: 'إلغاء الاختيار',
+                  icon: const Icon(Icons.deselect_rounded),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                            _groups.clear();
+                            _nextOriginal = true;
+                          }),
+                ),
+              ]),
             const SizedBox(height: 8),
             Expanded(
               child: n == 0
@@ -292,7 +303,8 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                         return Stack(fit: StackFit.expand, children: [
                           GestureDetector(
                             key: Key('scanner_page_$i'),
-                            onTap: _marking && !_busy ? () => _tapMark(_pages[i]) : null,
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _busy ? null : () => _tapMark(_pages[i]),
                             child: Container(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(10),
@@ -301,8 +313,8 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                                     color: !_marking || w == null
                                         ? Colors.transparent
                                         : isOrig
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.tertiary),
+                                            ? const Color(0xFFE8B23F)
+                                            : theme.colorScheme.primary),
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
@@ -317,30 +329,43 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                             ),
                           ),
                           PositionedDirectional(
-                            top: 4,
-                            start: 4,
-                            child: IgnorePointer(
-                              child: Chip(
-                                  visualDensity: VisualDensity.compact,
-                                  avatar: isOrig ? const Icon(Icons.star_rounded, size: 18) : null,
-                                  label: Text(_label(i), key: Key('scanner_label_$i'))),
-                            ),
+                            top: 6,
+                            start: 6,
+                            child: IgnorePointer(child: PageMark(key: Key('scanner_mark_$i'), index: _marking ? w?.$2 : i)),
                           ),
-                          // كتاب واحد: المستخدم يعلّم الأصل، ينقرا ويملي النموذج، والباقي مرفقات بمجلد باسم رقمه
-                          if (!_marking && i > 0)
+                          if (_label(i).isNotEmpty)
                             PositionedDirectional(
-                              bottom: 0,
-                              start: 0,
+                              bottom: 4,
+                              start: 4,
+                              end: 44,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(8)),
+                                  child: Text(_label(i), key: Key('scanner_label_$i'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
+                                ),
+                              ),
+                            ),
+                          PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(key: Key('scanner_zoom_$i'), page: _pages[i], title: _pages[i].path.split(RegExp(r'[\\/]')).last)),
+                          // النجمة: تنقل الأصل لهذه الصورة، والأصل السابق يصير مرفقاً
+                          if (_marking ? (w != null && w.$2 > 0) : i > 0)
+                            PositionedDirectional(
+                              top: 42,
+                              start: 1,
                               child: IconButton.filledTonal(
                                 key: Key('scanner_original_$i'),
-                                tooltip: 'هذا الأصل',
+                                tooltip: 'اجعلها الأصل',
+                                visualDensity: VisualDensity.compact,
+                                iconSize: 20,
                                 icon: const Icon(Icons.star_outline_rounded),
                                 onPressed: _busy
                                     ? null
-                                    : () => setState(() {
-                                          _userOriginal = true;
-                                          _pages.insert(0, _pages.removeAt(i));
-                                        }),
+                                    : () => _marking
+                                        ? _star(_pages[i])
+                                        : setState(() {
+                                            _userOriginal = true;
+                                            _pages.insert(0, _pages.removeAt(i));
+                                          }),
                               ),
                             ),
                           if (!_marking)
@@ -365,20 +390,27 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
             ),
             if (_busy) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: LinearProgressIndicator()),
             const SizedBox(height: 8),
-            if (_marking)
+            if (_groups.isNotEmpty)
               FilledButton.icon(
                 key: const Key('scanner_add_marked'),
                 icon: const Icon(Icons.library_add_check_rounded),
-                label: Text('إضافة المحدد (${counted(_groups.length, 'كتاب')})'),
-                onPressed: _groups.isEmpty || _busy ? null : () => _add([for (final g in _groups) List<File>.of(g)], true),
+                label: Text(_groups.length > 1
+                    ? 'إضافة المختار (${counted(_groups.length, 'كتاب')})'
+                    : _groups.single.length == 1
+                        ? 'إضافة الكتاب بلا مرفقات'
+                        : 'إضافة الكتاب مع ${counted(_groups.single.length - 1, 'مرفق', gen: true)}'),
+                onPressed: _busy ? null : () => _add([for (final g in _groups) List<File>.of(g)], true),
               )
             else ...[
-              FilledButton.icon(
-                key: const Key('scanner_one_doc'),
-                icon: const Icon(Icons.description_rounded),
-                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته (${counted(n, 'ورقة')})'),
-                onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
-              ),
+              if (!widget.browse || n == 1)
+                FilledButton.icon(
+                  key: const Key('scanner_one_doc'),
+                  icon: const Icon(Icons.description_rounded),
+                  label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته (${counted(n, 'ورقة')})'),
+                  onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
+                )
+              else if (n > 1)
+                const Text('أو أضف الكل دفعة واحدة:', textAlign: TextAlign.center),
               if (widget.browse && _byFolder.length > 1) ...[
                 const SizedBox(height: 6),
                 FilledButton.tonalIcon(

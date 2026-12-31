@@ -55,7 +55,10 @@ class _DocScreenState extends State<DocScreen> {
   }
 
   void _snack(String m) {
-    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
+    // الرسالة الجديدة تبدّل ما قبلها فوراً (لا تنتظر دورها)
+    messengerOf(mounted ? context : null)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// يحفظ الحقول بالوثيقة (والمعدّل ما يبقى مشكوك).
@@ -63,6 +66,11 @@ class _DocScreenState extends State<DocScreen> {
     final date = _date.text.trim().isEmpty ? '' : normalizeDate(_date.text);
     if (_date.text.trim().isNotEmpty && date.isEmpty) {
       _snack('التاريخ غير مفهوم: اكتبه مثل 2026/12/22');
+      return false;
+    }
+    // تاريخ قديم محفوظ هكذا (سجل مستورد) لا يمنع حفظ بقية الحقول
+    if (date.isNotEmpty && date != d.date && !isRealDate(date)) {
+      _snack('التاريخ $date غير موجود في التقويم: صحّح اليوم أو الشهر');
       return false;
     }
     String? changed(TextEditingController c, String old) => c.text.trim() == old ? null : c.text.trim();
@@ -262,7 +270,19 @@ class _DocScreenState extends State<DocScreen> {
           const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('إضافة مرفق للكتاب', style: TextStyle(fontWeight: FontWeight.w700))),
           if (Platform.isAndroid)
             ListTile(leading: const Icon(Icons.document_scanner_rounded), title: const Text('ماسح الهاتف'), onTap: () => Navigator.pop(ctx, 'scan')),
-          ListTile(key: const Key('archive_attach_files'), leading: const Icon(Icons.photo_library_rounded), title: const Text('صور أو PDF'), onTap: () => Navigator.pop(ctx, 'files')),
+          ListTile(
+              key: const Key('archive_attach_files'),
+              leading: const Icon(Icons.photo_library_rounded),
+              title: Text(Platform.isAndroid ? 'صور من الاستوديو' : 'صور أو PDF'),
+              subtitle: const Text('يمكنك اختيار أكثر من صورة'),
+              onTap: () => Navigator.pop(ctx, 'images')),
+          if (Platform.isAndroid)
+            ListTile(
+                key: const Key('archive_attach_pdf'),
+                leading: const Icon(Icons.picture_as_pdf_rounded),
+                title: const Text('ملف PDF أو صور من الملفات'),
+                subtitle: const Text('لأكثر من ملف: اضغط مطولاً على الأول ثم اختر الباقي'),
+                onTap: () => Navigator.pop(ctx, 'files')),
         ]),
       ),
     );
@@ -276,7 +296,7 @@ class _DocScreenState extends State<DocScreen> {
         files.add(f);
       }
     } else {
-      final picked = await pickFilesOf(ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], title: 'المرفقات');
+      final picked = src == 'images' ? await pickImagesOf(title: 'المرفقات') : await pickFilesOf(ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], title: 'المرفقات');
       final paths = <String>[];
       for (final pf in picked) {
         final t = File('${Directory.systemTemp.path}${Platform.pathSeparator}att_${DateTime.now().microsecondsSinceEpoch}_${safeName(pf.name)}');
@@ -429,14 +449,14 @@ class _DocScreenState extends State<DocScreen> {
     // تراجع مباشر من الرسالة (غير السلة)
     final messenger = ScaffoldMessenger.of(context);
     final ctx = widget.ctx;
-    final doc = d;
+    final doc = d, at = d.approvedAt;
     Navigator.pop(context);
     messenger.showSnackBar(SnackBar(
       content: const Text('حُذفت (في السلة)'),
       action: SnackBarAction(
           label: 'تراجع',
           onPressed: () async {
-            ctx.store.restore(doc);
+            ctx.store.restore(doc, at: at);
             await ctx.commit(registers: [ctx.store.folderOf(doc)]);
           }),
     ));
@@ -517,11 +537,29 @@ class _DocScreenState extends State<DocScreen> {
       ),
     );
     if (ok != true) return;
-    final from = s.folderOf(d);
-    await s.updateDoc(d, folder: target);
-    await widget.ctx.commit(registers: [from, target]);
-    if (mounted) setState(() {});
+    await _moveFolder(target);
   }
+
+  Future<void> _moveFolder(ArchiveFolder target) => _guard(() async {
+        final from = s.folderOf(d);
+        await s.updateDoc(d, folder: target);
+        await widget.ctx.commit(registers: [from, target]);
+        // رقم الإضبارة على الشاشة = رقم الجديدة، حتى الحفظ بعدها لا يرجع القديم
+        if (mounted) setState(() => _fileRef.text = d.fileRef);
+        _snack('نُقلت إلى إضبارة «${target.name}» ${showNumber(target.number)}');
+      });
+
+  /// تغيير الصنف: صور الكتاب تنتقل لمجلد صنفها، والمرحّلة ينتقل سطرها لسجل صنفها، فوراً.
+  Future<void> _setGrade(String g) => _guard(() async {
+        s.setGrade(d, g);
+        await s.place(d);
+        if (d.status == DocStatus.approved) {
+          await widget.ctx.commit(registers: [s.folderOf(d)]);
+        } else {
+          await s.save();
+        }
+        if (mounted) setState(() {});
+      });
 
   Widget _field(String key, String label, TextEditingController c, {int lines = 1, String? hint}) {
     final doubt = d.doubts.contains(key);
@@ -785,12 +823,7 @@ class _DocScreenState extends State<DocScreen> {
             ),
             if (match != null)
               TextButton(
-                onPressed: () async {
-                  final from = s.folderOf(d);
-                  await s.updateDoc(d, folder: match);
-                  await widget.ctx.commit(registers: [from, match]);
-                  if (mounted) setState(() {});
-                },
+                onPressed: _busy ? null : () => _moveFolder(match),
                 child: Text('انقلها إلى ${match.name}'),
               ),
             TextButton(onPressed: _moveTo, child: const Text('اختر إضبارة')),
@@ -853,7 +886,7 @@ class _DocScreenState extends State<DocScreen> {
           key: const Key('archive_grade'),
           segments: [for (final g in ArchiveStore.grades) ButtonSegment(value: g, label: Text(g))],
           selected: {d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade},
-          onSelectionChanged: (v) => setState(() => s.setGrade(d, v.first)),
+          onSelectionChanged: _busy ? null : (v) => _setGrade(v.first),
         ),
         if (d.doubts.contains('grade')) ...[
           const SizedBox(width: 4),
@@ -861,7 +894,7 @@ class _DocScreenState extends State<DocScreen> {
               key: const Key('archive_grade_ok'),
               tooltip: 'تأكيد الصنف',
               icon: const Icon(Icons.check_circle_outline_rounded),
-              onPressed: () => setState(() => s.setGrade(d, d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade))),
+              onPressed: _busy ? null : () => _setGrade(d.grade.isEmpty ? s.defaultGrade(f, d.kind) : d.grade)),
           Expanded(child: Text(_notes['grade'] ?? 'اختر الصنف', style: TextStyle(color: Theme.of(context).colorScheme.error))),
         ],
       ]),
@@ -885,7 +918,7 @@ class _DocScreenState extends State<DocScreen> {
           OutlinedButton.icon(key: const Key('archive_read'), icon: const Icon(Icons.document_scanner_outlined), label: const Text('اقرأ من جديد'), onPressed: _busy ? null : () => _read()),
         ],
         OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: Text(d.pages.isEmpty ? 'إضافة صورة' : 'إضافة مرفق'), onPressed: _busy ? null : _attach),
-        OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _moveTo),
+        OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _busy ? null : _moveTo),
         if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
         OutlinedButton.icon(
             key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : _delete),

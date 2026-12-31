@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../common/hint.dart';
 import '../common/ui.dart';
@@ -105,9 +104,9 @@ class _BackupScreenState extends State<BackupScreen> {
   Future<void> _share() => _local(share: true);
 
   Future<void> _restoreFile() => _run(() async {
-        final picked = await FilePicker.pickFiles(dialogTitle: 'اختر ملف النسخة (.zip)');
-        if (picked.isEmpty) return;
-        final f = await pickedToFile(picked.first);
+        final p = await pickPackage('اختر ملف النسخة (.zip)');
+        if (p == null) return;
+        final f = await p.file();
         try {
           if (mounted) await restoreFlow(context, f);
         } finally {

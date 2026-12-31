@@ -663,10 +663,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
 
-    await tapKey('scanner_mark_toggle');
     await tapKey('scanner_page_0');
     await tapKey('scanner_page_1');
-    expect((tester.widget(find.byKey(const Key('scanner_label_1'))) as Text).data, 'كتاب 1 • مرفق 1');
+    expect((tester.widget(find.byKey(const Key('scanner_label_1'))) as Text).data, 'مرفق 1');
     await tester.tap(find.text('أصل جديد'));
     await tester.pump(const Duration(milliseconds: 200));
     await tapKey('scanner_page_2');

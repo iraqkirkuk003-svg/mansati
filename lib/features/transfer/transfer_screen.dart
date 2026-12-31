@@ -18,10 +18,19 @@ import '../../core/ar_text.dart';
 /// مجلد الاستلام بالجهاز: التنزيلات/نيكسا - المستلمة (وإذا ما يسمح الجهاز، مجلد نيكسا الخاص).
 Future<Directory> receiveFolder() async {
   const name = 'نيكسا - المستلمة';
+  // لينكس وبعض الأجهزة بلا مجلد تنزيلات: يُستعمل مجلد المستندات
+  Future<Directory?> downloads() async {
+    try {
+      return await getDownloadsDirectory();
+    } catch (_) {
+      return null;
+    }
+  }
+
   final tries = <Directory>[
     if (Platform.isAndroid) Directory('/storage/emulated/0/Download/$name'),
     if (!Platform.isAndroid) ...[
-      if (await getDownloadsDirectory() case final d?) Directory('${d.path}${Platform.pathSeparator}$name'),
+      if (await downloads() case final d?) Directory('${d.path}${Platform.pathSeparator}$name'),
     ],
     if (Platform.isAndroid)
       if (await getExternalStorageDirectory() case final d?) Directory('${d.path}/$name'),
@@ -448,6 +457,11 @@ class _SendState extends State<_Send> {
             _SendButton(icon: Icons.inventory_2_rounded, label: 'من ملفاتي في نيكسا', onTap: _busy ? null : _sendStored),
           ],
         ),
+        if (Platform.isAndroid)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('في «ملفات أو مستندات»: اضغط مطولاً على أول ملف ثم اختر الباقي.'),
+          ),
         if (_busy)
           Padding(
             padding: const EdgeInsets.only(top: 12),

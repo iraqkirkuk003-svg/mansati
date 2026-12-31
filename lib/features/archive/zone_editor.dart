@@ -31,6 +31,12 @@ class ZoneEditor extends StatefulWidget {
   State<ZoneEditor> createState() => _ZoneEditorState();
 }
 
+/// بدالة مستقلة: دالة الخيط داخل الشاشة تأخذ الشاشة معها فيرفضها الخيط، ويبقى اللمس على «جارٍ تجهيز الصفحة».
+Future<InkMap?> _inkOf(String path) => Isolate.run(() {
+      final im = img.decodeImage(File(path).readAsBytesSync());
+      return im == null ? null : InkMap.fromImage(img.bakeOrientation(im));
+    });
+
 class _ZoneEditorState extends State<ZoneEditor> {
   late final Map<String, Rect> _zones = {
     for (final z in widget.existing?.zones ?? const <Zone>[]) z.field: Rect.fromLTRB(z.l, z.t, z.r, z.b),
@@ -105,10 +111,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
     // خريطة الحبر للتحديد باللمس (بخيط منفصل حتى الشاشة ما تعلك)
     final path = widget.image.path;
     try {
-      final m = await Isolate.run(() {
-        final im = img.decodeImage(File(path).readAsBytesSync());
-        return im == null ? null : InkMap.fromImage(img.bakeOrientation(im));
-      });
+      final m = await _inkOf(path);
       if (mounted) setState(() => _inkMap = m);
     } catch (_) {}
   }
@@ -126,7 +129,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
     if (!mounted) return;
     setState(() => _autoBusy = false);
     if (lay == null || lay.zones.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يُعثر على «العدد/التاريخ/الموضوع» بوضوح: حدّدها باللمس')));
+      (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(const SnackBar(content: Text('لم يُعثر على «العدد/التاريخ/الموضوع» بوضوح: حدّدها باللمس')));
       return;
     }
     final found = lay;
@@ -140,7 +143,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
       if (_fields.contains(z.field)) await _done(z.field, Rect.fromLTRB(z.l, z.t, z.r, z.b));
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
           content: Text('حُدّدت ${counted(found.zones.length, 'موضع')} من كلمات الكتاب: راجع «المقروء» لكل حقل، وصحّح ما يلزم، ثم احفظ')));
     }
   }
@@ -149,12 +152,12 @@ class _ZoneEditorState extends State<ZoneEditor> {
   void _tapAt(Offset n) {
     final m = _inkMap;
     if (m == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لحظة… جارٍ تجهيز الصفحة')));
+      (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(const SnackBar(content: Text('لحظة… جارٍ تجهيز الصفحة')));
       return;
     }
     final f = m.fitAt(n.dx, n.dy);
     if (f == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لا توجد كتابة هنا: اضغط على الكلمة أو الرقم نفسه')));
+      (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(const SnackBar(content: Text('لا توجد كتابة هنا: اضغط على الكلمة أو الرقم نفسه')));
       return;
     }
     var rect = Rect.fromLTRB(f.l, f.t, f.r, f.b);
@@ -420,7 +423,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                                 // مربع حقيقي بس (مو سحبة طولية أو لمسة): عرضه أكبر من ارتفاعه شوية على الأقل
                                 if (r.width < 0.03 || r.height < 0.008 || (!editing && r.height > r.width * 1.5)) {
                                   if (!editing) {
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                    (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(const SnackBar(
                                         content: Text('لم يُرسم: اسحب قطرياً من زاوية إلى زاوية فوق المكان (العرض أكبر من الطول)')));
                                   }
                                   return;

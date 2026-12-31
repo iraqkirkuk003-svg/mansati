@@ -72,7 +72,7 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       learnFolderRef(s, s.sectionOf(f).name, f.name, f.number);
       _done(f);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is StateError ? e.message : friendlyError(e))));
+      (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(content: Text(e is StateError ? e.message : friendlyError(e))));
     }
   }
 

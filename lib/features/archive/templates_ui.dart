@@ -1,4 +1,3 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -17,7 +16,7 @@ import 'folder_screen.dart' show TemplateMapDialog;
 /// بس، أو كل وثائق صنف (أ/ب/ج) بكل الاضبارات. يرجع رسالة النتيجة (أو null إذا ألغى).
 Future<String?> pickRegisterTemplate(BuildContext context, ArchiveCtx c, {ArchiveFolder? folder, String? grade}) async {
   final s = c.store;
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج الترحيل (إكسل أو وورد)');
+  final picked = await pickFilesOf(ext: ['xlsx', 'docx'], title: 'نموذج الترحيل (إكسل أو وورد)');
   final p = picked.firstOrNull;
   if (p == null || !context.mounted) return null;
   final bytes = await p.readAsBytes();
@@ -113,7 +112,7 @@ Future<String?> pickCoverTemplate(BuildContext context, ArchiveCtx c) async {
 /// وكل سجلات الأقسام تنكتب بيه من جديد.
 Future<String?> pickBookTemplate(BuildContext context, ArchiveCtx c, DocKind kind) async {
   final s = c.store;
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx'], dialogTitle: 'نموذج سجل أرقام الكتب');
+  final picked = await pickFilesOf(ext: ['xlsx', 'docx'], title: 'نموذج سجل أرقام الكتب');
   final p = picked.firstOrNull;
   if (p == null || !context.mounted) return null;
   final bytes = await p.readAsBytes();
@@ -129,10 +128,9 @@ Future<String?> pickBookTemplate(BuildContext context, ArchiveCtx c, DocKind kin
   if (ok == null) return null;
   learnHeaders(s, templateHeaders(p.name, bytes, ok), ok);
   await attachBookTemplate(s, kind, p.name, bytes, ok);
-  await s.save();
-  for (final sec in s.sections) {
-    await writeSectionBooks(s, sec);
-  }
+  // بالحفظ العام: سجل مفتوح في إكسل لا يوقف الباقي ويُعاد وحده
+  s.sections.forEach(c.rewrite);
+  await c.commit();
   return 'اعتُمد «${p.name}» لسجل أرقام الكتب ${kind == DocKind.outgoing ? 'الصادرة' : 'الواردة'}، وكُتبت كل السجلات به. السابق محفوظ.';
 }
 
@@ -145,7 +143,7 @@ String? _gradeIn(String name) {
 /// نموذج فهرس الأضابير (وورد): للفهرس العام أو لصنف.
 Future<String?> pickIndexTemplate(BuildContext context, ArchiveCtx c, String scope) async {
   final s = c.store;
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'نموذج فهرس الأضابير (وورد)');
+  final picked = await pickFilesOf(ext: ['docx'], title: 'نموذج فهرس الأضابير (وورد)');
   final p = picked.firstOrNull;
   if (p == null) return null;
   final bytes = await p.readAsBytes();
@@ -156,10 +154,10 @@ Future<String?> pickIndexTemplate(BuildContext context, ArchiveCtx c, String sco
     return 'تعذّر قراءة النموذج: ${friendlyError(e)}';
   }
   await attachIndexTemplate(s, scope, p.name, bytes);
-  await s.save();
   for (final y in s.years) {
-    await writeIndex(s, y);
+    c.rewriteYear(y.id);
   }
+  await c.commit();
   return 'اعتُمد نموذج الفهرس «${p.name}»${scope == 'all' ? '' : ' لصنف $scope'}.';
 }
 
@@ -176,11 +174,21 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
 
   String _name(String? rel) => rel == null || rel.isEmpty ? 'الافتراضي' : rel.split(RegExp(r'[\\/]')).last;
 
+  bool _busy = false;
   Future<void> _do(Future<String?> Function() f) async {
-    final msg = await f();
+    if (_busy) return; // ضغطتان متتاليتان
+    _busy = true;
+    String? msg;
+    try {
+      msg = await f();
+    } catch (e) {
+      msg = 'تعذّر: ${e is StateError ? e.message : friendlyError(e)}';
+    } finally {
+      _busy = false;
+    }
     if (!mounted) return;
     setState(() {});
-    if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    if (msg != null) (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   @override
@@ -201,10 +209,10 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
           ]),
         );
     Future<String?> rewriteAll(String msg) async {
-      await widget.ctx.commit(registers: s.folders);
       for (final y in s.years) {
-        await writeIndex(s, y);
+        widget.ctx.rewriteYear(y.id);
       }
+      await widget.ctx.commit(registers: s.folders);
       return msg;
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -241,10 +249,8 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
                     ? null
                     : () => _do(() async {
                           detachBookTemplate(s, k);
-                          await s.save();
-                          for (final sec in s.sections) {
-                            await writeSectionBooks(s, sec);
-                          }
+                          s.sections.forEach(widget.ctx.rewrite);
+                          await widget.ctx.commit();
                           return 'عاد إلى الجدول الجاهز';
                         })),
         ],
@@ -299,7 +305,7 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
 }
 
 Future<String?> learnRegisterFile(BuildContext context, ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['xlsx', 'docx', 'xls'], dialogTitle: 'سجل ترحيل مملوء');
+  final picked = await pickFilesOf(ext: ['xlsx', 'docx', 'xls'], title: 'سجل ترحيل مملوء');
   final p = picked.firstOrNull;
   if (p == null) return null;
   try {
@@ -312,7 +318,7 @@ Future<String?> learnRegisterFile(BuildContext context, ArchiveCtx c) async {
 }
 
 Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['docx'], dialogTitle: 'فهرس أضابير مملوء');
+  final picked = await pickFilesOf(ext: ['docx'], title: 'فهرس أضابير مملوء');
   final p = picked.firstOrNull;
   if (p == null) return null;
   final bytes = await p.readAsBytes();
@@ -340,10 +346,15 @@ Future<String?> learnIndexFile(BuildContext context, ArchiveCtx c) async {
   if (go != true) return null;
   try {
     final s = c.store;
+    final before = {for (final f in s.folders) f.id};
     final r = learnFromFilledIndex(s, bytes, section: sec.text.trim().isEmpty ? 'الأضابير' : sec.text.trim());
     if (useAsTemplate.value) await attachIndexTemplate(s, 'all', p.name, bytes);
     await s.ensureFolders();
-    await s.save();
+    // الأضابير الجديدة بسجلاتها، والفهرس بالنموذج الجديد حالاً
+    for (final y in s.years) {
+      c.rewriteYear(y.id);
+    }
+    await c.commit(registers: [for (final f in s.folders) if (!before.contains(f.id)) f]);
     return 'تعلّم من «${p.name}»: $r';
   } catch (e) {
     return 'تعذّر: ${friendlyError(e)}';

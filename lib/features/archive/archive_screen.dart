@@ -260,7 +260,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   void _snack(String m) {
-    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
+    // الرسالة الجديدة تبدّل ما قبلها فوراً (لا تنتظر دورها)
+    messengerOf(mounted ? context : null)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// يدوّر على أرشيف نيكسا سابق: المستندات (ومجلداتها)، ومجلد البرنامج. بالهاتف يحتاج إذن الملفات
@@ -697,7 +700,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       }
     }
     // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
-    for (final x in c.store.years.where((x) => x.id == _yearId)) {
+    for (final x in c.store.years.where((x) => x.id == _yearId).toList()) {
       try {
         await writeIndex(c.store, x);
       } catch (_) {}
@@ -936,7 +939,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             _ => null,
           });
       await c.commit(registers: touched);
-      for (final y in s.years.where((y) => plan.any((p) => p.year == y.year))) {
+      for (final y in s.years.where((y) => plan.any((p) => p.year == y.year)).toList()) {
         await writeIndex(s, y);
       }
       return rep;
@@ -1255,7 +1258,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             child: ListTile(
               leading: const Icon(Icons.move_to_inbox_rounded),
               title: const Text('وصل أرشيف من جهاز آخر'),
-              subtitle: Text(f.uri.pathSegments.last),
+              subtitle: Text(f.uri.pathSegments.last.replaceAll('.zip', '')),
               trailing: FilledButton(
                 onPressed: () async {
                   try {

@@ -275,6 +275,8 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? fol
   r.date = normalizeDate(a.date);
   if (r.date.isEmpty) {
     doubt('date', 'لم يُقرأ التاريخ كاملاً (يوم/شهر/سنة): اكتبه');
+  } else if (!isRealDate(r.date)) {
+    doubt('date', 'التاريخ ${r.date} غير موجود في التقويم: تأكد من اليوم والشهر');
   } else if (a.unclear.contains('date')) {
     doubt('date', 'التاريخ غير واضح في الصورة: تأكد منه');
   }

@@ -16,6 +16,7 @@ import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/folder_refs.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
+import 'package:nexa/features/archive/page_zoom.dart';
 import 'package:nexa/features/archive/doc_intake.dart' show debugPickFolder, targetByRef;
 import 'package:nexa/features/common/pick_files.dart';
 import 'package:nexa/glass.dart';
@@ -419,6 +420,67 @@ void main() {
     await t.tap(k('scanner_refresh'));
     await until(t, () => has(k('scanner_take_old')), 'أُضيفت من قبل');
     expect(has(k('scanner_page_0')), isFalse);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('من مجلد: الضغطة تختار، الأول ⭐ أصل والبقية مرفقات، والنجمة تتبدل، ولا يُضاف إلا المختار', (t) async {
+    final c = await open(t, const Size(412, 915)), s = c.store, year = '${DateTime.now().year}', sep = Platform.pathSeparator;
+    final disk = Directory('${docs.path}${sep}واتساب')..createSync();
+    final src = [for (var i = 0; i < 6; i++) File(photo(61 + i)).copySync('${disk.path}$sep${i + 1}.jpg')];
+    debugPickFolder = () async => disk.path;
+    addTearDown(() => debugPickFolder = null);
+    String book(int n) => '{"file_ref":"47/1","number":"$n","date":"$year/02/03","subject":"مختار $n","sender":"اللواء التجريبي الثاني","unclear":[]}';
+    answers.addAll([book(861), book(862)]);
+    await t.ensureVisible(k('add_folder'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(k('add_folder'));
+    await until(t, () => has(k('scanner_page_5')), 'صور المجلد');
+    int? mark(int i) => t.widget<PageMark>(k('scanner_mark_$i')).index;
+    Future<void> tap(String key) async {
+      await t.ensureVisible(k(key));
+      await t.pump(const Duration(milliseconds: 200));
+      await t.tap(k(key));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    expect([for (var i = 0; i < 6; i++) mark(i)], everyElement(isNull), reason: 'لا شيء مختار في البداية');
+    expect(has(k('scanner_add_marked')), isFalse);
+    await tap('scanner_page_2');
+    await tap('scanner_page_0');
+    await tap('scanner_page_4');
+    expect([for (var i = 0; i < 6; i++) mark(i)], [1, null, 0, null, 2, null], reason: 'أول ضغطة الأصل والبقية مرفقات بترتيب الضغط');
+    await shot(t, 'pick_1');
+    // إلغاء مرفق، ثم الأصل: التالي يصير الأصل
+    await tap('scanner_page_0');
+    expect([mark(0), mark(2), mark(4)], [null, 0, 1]);
+    await tap('scanner_page_2');
+    expect([mark(2), mark(4)], [null, 0]);
+    await tap('scanner_page_2');
+    expect([mark(4), mark(2)], [0, 1]);
+    // النجمة تنقل الأصل
+    await tap('scanner_original_2');
+    expect([mark(2), mark(4)], [0, 1]);
+    // كتاب ثانٍ في نفس المرة
+    await t.tap(find.text('أصل جديد'));
+    await t.pump(const Duration(milliseconds: 200));
+    await tap('scanner_page_5');
+    expect((mark(5), t.widget<Text>(k('scanner_label_5')).data), (0, 'كتاب 2 • الأصل'));
+    // التكبير لا يغيّر الاختيار
+    await tap('scanner_zoom_1');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(has(k('page_zoom')), isTrue);
+    await t.tap(find.descendant(of: k('page_zoom'), matching: find.byType(BackButton)));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(mark(1), isNull);
+    await tap('scanner_add_marked');
+    await until(t, () => s.docs.length == 2 && has(k('scanner_added')) && !has(find.byType(LinearProgressIndicator)), 'الإضافة');
+    final a = s.docs.firstWhere((d) => d.number == '861'), b = s.docs.firstWhere((d) => d.number == '862');
+    final got = (await t.runAsync(() async => [for (final p in [...a.pages, ...b.pages]) await s.pageBytes(p)]))!;
+    expect(got, [src[2].readAsBytesSync(), src[4].readAsBytesSync(), src[5].readAsBytesSync()], reason: 'الأصل أولاً ثم مرفقه، والكتاب الثاني وحده');
+    // الباقي ما زال معروضاً وغير مختار
+    expect((has(k('scanner_page_2')), has(k('scanner_page_3')), mark(0)), (true, false, null));
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 6));

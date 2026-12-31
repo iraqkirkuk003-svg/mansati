@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,7 +11,7 @@ import '../../core/errors.dart';
 import '../../core/file_kind.dart';
 import '../../core/long_dir.dart';
 import '../../core/temp_files.dart';
-import '../common/pick.dart' show pickedToFile;
+import '../common/pick.dart' show pickPackage;
 import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen, receiveFolder;
 import 'archive_auto_sync.dart';
@@ -48,12 +47,11 @@ Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
 }
 
 Future<String?> mergeArchiveFile(ArchiveCtx c) async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip'], dialogTitle: 'حزمة أرشيف من جهاز آخر (.zip)');
-  final p = picked.firstOrNull;
+  final p = await pickPackage('حزمة أرشيف من جهاز آخر (.zip)', ext: const ['zip']);
   if (p == null) return null;
   File? f;
   try {
-    f = await pickedToFile(p);
+    f = await p.file();
     return 'دمج «${p.name}»: ${await mergePackage(c, f)}';
   } catch (e) {
     return 'تعذّر الدمج: ${friendlyError(e)}';

@@ -479,7 +479,7 @@ Future<ReadResult> readDocument(ArchiveStore store, img.Image page, DocLayout la
   if (date != null) {
     final d = digits.read(_prep(date.crop(page)));
     r.date = normalizeDate(d.text);
-    if (r.date.isEmpty || d.unknown > 0 || d.confidence < digitConfidence) {
+    if (!isRealDate(r.date) || d.unknown > 0 || d.confidence < digitConfidence) {
       r.doubts.add('date');
       r.notes['date'] = r.date.isEmpty ? 'لم يُقرأ تاريخ كامل' : 'غير متأكد من كل الأرقام';
     }
@@ -714,7 +714,7 @@ ReadResult readFromText(ArchiveStore store, String text, double conf, {required 
       final m = RegExp(r'(\d{4})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?!\d)|(?<!\d)(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})')
           .firstMatch(westernDigits(after(dateLine)));
       final d = m == null ? '' : normalizeDate(m[0]!);
-      if (d.isNotEmpty) {
+      if (d.isNotEmpty && isRealDate(d)) {
         r.date = d;
       } else {
         r.doubts.add('date');

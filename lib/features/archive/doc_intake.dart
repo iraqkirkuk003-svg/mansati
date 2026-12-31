@@ -112,7 +112,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
             key: const Key('archive_src_with_att'),
             leading: const Icon(Icons.picture_as_pdf_rounded),
             title: const Text('كتاب من ملف PDF أو من الملفات'),
-            subtitle: const Text('الطريقة نفسها من مدير الملفات (PDF أو صور): أول ملف هو الأصل والباقي مرفقات'),
+            subtitle: Text('أول ملف هو الأصل والباقي مرفقات.${Platform.isAndroid ? ' لأكثر من ملف: اضغط مطولاً على الأول ثم اختر الباقي' : ''}'),
             onTap: () => Navigator.pop(ctx, 'withAtt'),
           ),
           ListTile(
@@ -129,6 +129,14 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
             subtitle: const Text('اختر مجموعة كتب دفعة واحدة (عشرة مثلاً): يُقرأ كل كتاب ويملأ النموذج، ويُرحَّل المكتمل تلقائياً'),
             onTap: () => Navigator.pop(ctx, 'files'),
           ),
+          if (Platform.isAndroid)
+            ListTile(
+              key: const Key('archive_src_pdfs'),
+              leading: const Icon(Icons.picture_as_pdf_rounded),
+              title: const Text('عدة ملفات PDF أو صور من الملفات'),
+              subtitle: const Text('اضغط مطولاً على أول ملف ثم اختر الباقي'),
+              onTap: () => Navigator.pop(ctx, 'pdfs'),
+            ),
           if (!batch) ListTile(
             key: const Key('archive_src_manual'),
             leading: const Icon(Icons.edit_note_rounded),
@@ -171,17 +179,15 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
       }
       groups.add(files);
     } else {
-      final picked = src == 'single'
-          ? await pickImagesOf(title: 'اختر الكتاب ومرفقاته')
-          : await pickFilesOf(
-        ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'],
-        title: switch (src) {
-          'single' => 'اختر الكتاب',
-          'withAtt' => 'اختر الكتاب ومرفقاته',
-          'manyAtt' => 'اختر الكتب ومرفقاتها',
-          _ => 'اختر الكتب',
-        },
-      );
+      final title = switch (src) {
+        'single' || 'withAtt' => 'اختر الكتاب ومرفقاته',
+        'manyAtt' || 'pdfs' => 'اختر الكتب ومرفقاتها',
+        _ => 'اختر الكتب',
+      };
+      // الصور من الاستوديو (ضغطة = اختيار). مدير ملفات الهاتف يرجع من أول ضغطة بملف واحد، فهو للـPDF فقط
+      final picked = const {'withAtt', 'pdfs'}.contains(src)
+          ? await pickFilesOf(ext: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'pdf'], title: title)
+          : await pickImagesOf(title: title);
       // نسخة مؤقتة من كل ملف (الأصل ما يتغير، وبعض الأجهزة ما تعطي مسار مباشر)
       final paths = <String>[];
       for (final pf in picked) {

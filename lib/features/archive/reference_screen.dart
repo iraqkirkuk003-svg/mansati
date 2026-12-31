@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../common/pick.dart' show messengerOf;
-import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
+import '../../core/archive/archive_index.dart' show formationOf;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
@@ -85,6 +85,8 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
       ),
     );
     if (ok != true) return;
+    // «حذف» خرج من المرجع؛ وغيره: الاسم لازم
+    if (name.text.trim().isEmpty && (u == null || s.units.contains(u))) return _snack('لم يُحفظ: اكتب اسم الوحدة');
     final list = codes.text.split(RegExp('[،,]')).map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
     if (u == null) {
       if (name.text.trim().isNotEmpty) s.addUnit(name.text, list);
@@ -99,7 +101,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   }
 
   void _snack(String m) {
-    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
+    // الرسالة الجديدة تبدّل ما قبلها فوراً (لا تنتظر دورها)
+    messengerOf(mounted ? context : null)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// اسم وحدتي والتشكيل وأشكال الكتابة: ينحفظ، والصادرة بالاسم القديم تتحدّث، وكل السجلات والفهارس تنكتب من جديد.
@@ -107,12 +112,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final n = s.changeOwnUnit(_own.text);
     s.extra['formation'] = _formation.text.replaceAll(RegExp(r'\s+'), ' ').trim();
     s.ownCodes = _codes;
-    await widget.ctx.commit(registers: s.folders);
     for (final y in s.years) {
-      try {
-        await writeIndex(s, y);
-      } catch (_) {}
+      widget.ctx.rewriteYear(y.id);
     }
+    await widget.ctx.commit(registers: s.folders);
     _snack(n > 0 ? 'حُفظ • حُدّثت ${counted(n, 'وثيقة', adj: 'صادر')} وكل السجلات والفهارس' : 'حُفظ • أُعيدت كتابة السجلات والفهارس');
   }
 
@@ -269,10 +272,13 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                     final v = await _ask('اسم الوحدة لسنة ${e.key}', 'الاسم', e.value);
                     if (v == null || v.isEmpty || !mounted) return;
                     final n = s.setYearUnit(int.parse(e.key), v);
-                    await s.save();
+                    final y = s.years.where((y) => '${y.year}' == e.key).firstOrNull;
+                    // الصادرة تغيّر اسم وحدتها: سجلاتها وفهرس سنتها تُكتب من جديد
+                    if (y != null) widget.ctx.rewriteYear(y.id);
+                    await widget.ctx.commit(registers: y == null ? const [] : s.foldersOfYear(y.id));
                     if (!mounted) return;
                     setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('سنة ${e.key}: $v${n > 0 ? ' (تحدّث $n صادر)' : ''}')));
+                    (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(content: Text('سنة ${e.key}: $v${n > 0 ? ' (تحدّث $n صادر)' : ''}')));
                   },
                 ),
             ],
@@ -396,7 +402,7 @@ class _TrashScreenState extends State<TrashScreen> {
     try {
       await f();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر: ${friendlyError(e)}')));
+      if (mounted) (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(content: Text('تعذّر: ${friendlyError(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

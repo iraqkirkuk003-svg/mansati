@@ -15,6 +15,7 @@ import '../../core/cancel.dart';
 import '../../core/errors.dart';
 import '../../core/temp_files.dart';
 import '../../core/work/background_work.dart';
+import 'pick_files.dart' show debugPickFiles;
 import 'search_box.dart';
 import 'task_hub.dart';
 
@@ -88,7 +89,8 @@ Future<List<StoredFile>> pickStoredFiles(
           ListTile(
             leading: const Icon(Icons.folder_open_rounded),
             title: Text((imagesOnly || videosOnly) && android ? 'من ملفات الجهاز' : 'من الجهاز'),
-            subtitle: const Text('أي مجلد، التنزيلات، واتساب...'),
+            // مدير ملفات الهاتف يرجع بملف واحد من أول ضغطة: الأكثر بضغطة مطولة
+            subtitle: Text('أي مجلد، التنزيلات، واتساب…${android && multiple ? '\nلأكثر من ملف: اضغط مطولاً على الأول ثم اختر الباقي' : ''}'),
             onTap: () => Navigator.pop(ctx, 'device'),
           ),
           ListTile(
@@ -480,6 +482,20 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
     return null;
   }
   // ملاحظة: ما نسوي dispose للـ ValueNotifier لأن النافذة ممكن بعدها تتسكر (أنيميشن) وتسمعهم.
+}
+
+/// حزمة يختارها المستخدم من نافذة الملفات: اسمها، وقراءتها إلى القرص. إلغاء = null.
+Future<({String name, Future<File> Function() file})?> pickPackage(String title, {List<String>? ext}) async {
+  final o = debugPickFiles;
+  if (o != null) {
+    final p = (await o(title))?.firstOrNull;
+    return p == null ? null : (name: p.split(RegExp(r'[\\/]')).last, file: () async => File(p));
+  }
+  final p = (ext == null
+          ? await FilePicker.pickFiles(dialogTitle: title)
+          : await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ext, dialogTitle: title))
+      .firstOrNull;
+  return p == null ? null : (name: p.name, file: () => pickedToFile(p));
 }
 
 /// ملف مختار على القرص: من مساره إذا كان متاحاً، وإلا نسخة مؤقتة ([dropSendFile] يحذف المؤقتة فقط).

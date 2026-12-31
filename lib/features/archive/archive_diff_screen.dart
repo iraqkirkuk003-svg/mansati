@@ -153,7 +153,7 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
               const SizedBox(height: 6),
               _countRow('السنوات', 'year', cs),
               _countRow('الأقسام', 'section', cs),
-              _countRow('الاضابير', 'folder', cs),
+              _countRow('الأضابير', 'folder', cs),
               _countRow('الوثائق', 'doc', cs),
             ]),
           ),

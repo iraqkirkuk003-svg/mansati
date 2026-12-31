@@ -326,7 +326,7 @@ class ArchiveCtx {
     if (s.extra['builtinCover'] != builtinCoverVersion) {
       try {
         await installBuiltinCover(s, (await rootBundle.load('assets/templates/cover.docx')).buffer.asUint8List());
-        for (final f in s.folders) {
+        for (final f in s.folders.toList()) {
           await writeCover(s, f);
         }
         await s.save();
@@ -353,7 +353,7 @@ class ArchiveCtx {
     if (s.extra['registersAll'] != 7) {
       try {
         await ctx.commit(registers: s.folders);
-        for (final y in s.years) {
+        for (final y in s.years.toList()) {
           await writeIndex(s, y);
         }
         s.extra['registersAll'] = 7; // 7 = إطار جدول الترحيل يكمل بعد الكتاب السادس، 6 = رقم الإضبارة بترتيب الورقة في العناوين والواجهة والفهرس، 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
