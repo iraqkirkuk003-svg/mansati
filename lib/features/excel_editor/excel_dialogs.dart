@@ -936,13 +936,20 @@ extension _Dialogs on ExcelEditorScreenState {
       'فرز مخصص',
       okText: 'فرز',
       body: (set) => [
-        for (var i = 0; i < keys.length; i++)
+        for (var i = 0; i < keys.length; i++) ...[
+          // الحذف فوق السطر لا بجانبه: القائمتان تبقيان بعرضهما على الهاتف
+          if (keys.length > 1)
+            Row(children: [
+              Text('المستوى ${i + 1}', style: Theme.of(context).textTheme.bodySmall),
+              const Spacer(),
+              IconButton(tooltip: 'حذف المستوى', visualDensity: VisualDensity.compact, icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: () => set(() => keys.removeAt(i))),
+            ]),
           Row(children: [
             Expanded(child: _pick(i == 0 ? 'فرز حسب' : 'ثم حسب', keys[i].$1, cols, (v) => set(() => keys[i] = (v, keys[i].$2)), key: 'xsort_c$i')),
             const SizedBox(width: 8),
             Expanded(child: _pick('الترتيب', keys[i].$2, const [(true, 'تصاعدي'), (false, 'تنازلي')], (v) => set(() => keys[i] = (keys[i].$1, v)), key: 'xsort_d$i')),
-            if (keys.length > 1) IconButton(tooltip: 'حذف المستوى', icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: () => set(() => keys.removeAt(i))),
           ]),
+        ],
         if (keys.length < 5) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(key: const Key('xsort_add'), icon: const Icon(Icons.add_rounded), label: const Text('مستوى آخر'), onPressed: () => set(() => keys.add((cols.firstWhere((c) => keys.every((k) => k.$1 != c.$1), orElse: () => cols.first).$1, true))))),
       ],
       ok: () => {for (final k in keys) k.$1}.length != keys.length ? 'العمود نفسه مكرر في مستويين' : null,
