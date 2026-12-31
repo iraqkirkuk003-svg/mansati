@@ -10,3 +10,4 @@ test/viewers_test.dart
 test/convert_matrix_test.dart
 test/sheet_pdf_test.dart
 test/excel_tools_test.dart
+test/ar_text_test.dart

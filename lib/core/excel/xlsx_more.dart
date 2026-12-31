@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:xml/xml.dart';
 
 import 'excel_ops.dart' show keepOnlySheets, normCell;

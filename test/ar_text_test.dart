@@ -22,5 +22,8 @@ void main() {
     expect(friendlyError(StateError('تعذّر تشغيل النموذج')), 'تعذّر تشغيل النموذج');
     expect(friendlyError(ArgumentError('قيمة غير صحيحة')), 'قيمة غير صحيحة');
     expect(friendlyError(Exception('ملف تالف')), 'ملف تالف');
+    for (final e in [const FormatException('bad zip'), StateError('No element'), RangeError.index(3, const [])]) {
+      expect(friendlyError(e), 'تعذّرت قراءة الملف: صيغته غير مدعومة أو الملف تالف.');
+    }
   });
 }

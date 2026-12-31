@@ -47,7 +47,7 @@ String friendlyError(Object e) {
     // رسالة عربية من الكود: نشيل بادئة اسم الاستثناء إن وجدت
     return text.replaceFirst(RegExp(r'^([A-Za-z]*(Exception|Error)|Bad state|Invalid argument(\(s\))?|Unsupported operation):\s*'), '');
   }
-  if (e is FormatException || text.contains('RangeError') || text.contains('Invalid')) {
+  if (e is FormatException || RegExp('RangeError|Invalid|^Archive|^Xml|No element').hasMatch(text)) {
     return 'تعذّرت قراءة الملف: صيغته غير مدعومة أو الملف تالف.';
   }
   final short = text.length > 120 ? '${text.substring(0, 120)}…' : text;
