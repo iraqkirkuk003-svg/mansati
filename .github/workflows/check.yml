@@ -125,6 +125,39 @@ jobs:
           # الهواتف: 64 و32 بت موجودة كاملة، وبلا مكتبات المحاكيات
           python3 ci/check_apk.py build/app/outputs/flutter-apk/app-release.apk
 
+  # زاحف يضغط كل زر وقائمة وخانة في كل شاشة، بملفات حقيقية (test_deep/)
+  sweep:
+    name: زاحف (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 'المستندات', files: 'sweep_docs_test.dart sweep_settings_test.dart' }
+          - { part: 'الملفات', files: 'sweep_files_test.dart' }
+          - { part: 'الوسائط والبقية', files: 'sweep_media_test.dart sweep_other_test.dart' }
+          - { part: 'الأرشفة', files: 'sweep_archive_test.dart' }
+          - { part: 'ما بعد العمل', files: 'sweep_rest_test.dart' }
+          - { part: 'اللابتوب والذاكرة', files: 'sweep_laptop_test.dart memory_test.dart' }
+          - { part: 'محرر وورد', files: 'word_0_test.dart word_1_test.dart' }
+          - { part: 'محررا إكسل وبوربوينت', files: 'excel_0_test.dart excel_1_test.dart pptx_test.dart' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: الزاحف
+        run: |
+          flutter test --reporter=github $(for f in ${{ matrix.files }}; do echo "test_deep/$f"; done)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweep-${{ strategy.job-index }}
+          path: build/test_out/responsive
+
   windows:
     name: Windows
     runs-on: windows-latest

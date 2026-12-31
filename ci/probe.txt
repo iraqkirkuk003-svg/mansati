@@ -1,5 +1,5 @@
-test/sweep_rest_test.dart
-test/sweep_archive_test.dart
-test/sweep_media_test.dart
-test/sweep_other_test.dart
-test/sweep_settings_test.dart
+test_deep/sweep_rest_test.dart
+test_deep/sweep_archive_test.dart
+test_deep/sweep_media_test.dart
+test_deep/sweep_other_test.dart
+test_deep/sweep_settings_test.dart

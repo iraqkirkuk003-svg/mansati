@@ -8,7 +8,7 @@ import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:nexa/features/archive/doc_screen.dart';
 import 'package:nexa/features/archive/folder_screen.dart';
 
-import 'helpers/crawl.dart';
+import '../test/helpers/crawl.dart';
 
 /// الأرشفة وفيها شغل حقيقي (سنتان، أقسام، أضابير، كتب معتمدة وغير معتمدة ومكررة، وحدات): كل زر وقائمة وشاشة فرعية.
 /// كل البيانات وهمية.

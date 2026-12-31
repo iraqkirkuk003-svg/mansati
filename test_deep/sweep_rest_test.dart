@@ -27,8 +27,8 @@ import 'package:nexa/features/pdf_tools/signature_pad.dart';
 import 'package:nexa/features/transfer/transfer_screen.dart';
 import 'package:nexa/screens/settings_screen.dart';
 
-import 'accounts_test.dart' show FakeAccounts;
-import 'helpers/crawl.dart';
+import '../test/accounts_test.dart' show FakeAccounts;
+import '../test/helpers/crawl.dart';
 
 /// شاشات لا تظهر إلا بعد عمل سابق (نتيجة تدقيق، سجل فيه عمليات، حساب مسجّل، ماسح ضوئي، سنوات قديمة…):
 /// كل زر فيها بنفس الزاحف. البيانات وهمية.

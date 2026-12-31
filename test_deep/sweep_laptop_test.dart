@@ -1,4 +1,4 @@
-import 'helpers/crawl.dart';
+import '../test/helpers/crawl.dart';
 
 /// الصفحات التي يختلف توزيعها على الشاشة العريضة.
 void main() => crawlPages(['القارئ', 'أدوات PDF', 'وورد', 'أدوات الصور', 'المستمسكات', 'الأرشفة والترحيل', 'الطباعة'], phone: false);

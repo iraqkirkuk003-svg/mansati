@@ -1144,11 +1144,17 @@ void main() {
     await tester.pump();
     c.selectRange(0, 4);
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('wed_bold')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('wed_bold')));
     await tester.pump();
     expect(p.segs.first.style.bold, isTrue);
+    await tester.ensureVisible(find.text('إدراج'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('إدراج'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('wed_ins_table')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('wed_ins_table')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('tbl_ok')));
