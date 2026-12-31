@@ -81,6 +81,23 @@ void main() {
     expect(xf(b).take(xf(a).length), xf(a));
   });
 
+  test('عنوان نموذج الترحيل: اسم قصير بخط المرجع، والطويل يصغر حتى تبقى السنة ظاهرة، والمربع بمكانه', () async {
+    final (s, f) = await filled();
+    Future<(String, String, String)> title(String name) async {
+      await s.renameFolder(f, name, f.number);
+      final d = OoxmlPackage((await writeRegisters(s, f)).single.readAsBytesSync()).xml('xl/drawings/drawing1.xml')!;
+      final p = descendantsNamed(d, 'p').firstWhere((p) => descendantsNamed(p, 't').any((t) => t.innerText.contains('لسنة')));
+      final a = d.rootElement.childElements.firstWhere((a) => descendantsNamed(a, 'p').contains(p));
+      return (attr(descendantsNamed(p, 'rPr').first, 'sz')!, descendantsNamed(p, 't').map((t) => t.innerText).join(), one(a, 'xfrm'));
+    }
+
+    final short = await title('عام'), long = await title('التقارير واللجان الطبية والمراجعات الخاصة بالمراتب');
+    expect(short.$1, '1400');
+    expect(int.parse(long.$1), inInclusiveRange(800, 1200));
+    expect(long.$2, endsWith('لسنة ٢٠٢٧'));
+    expect(long.$3, short.$3);
+  });
+
   test('الواجهة: القيم فقط تُكتب، والإطار والخطوط والفقرات والورقة مثل المرجع', () async {
     final (s, f) = await filled();
     final file = (await writeCover(s, f)) ?? File('${s.root.path}$sep${coverPath(s, f)}');
@@ -140,11 +157,11 @@ void main() {
     await installBuiltinCover(s, asset('cover.docx'));
     final y = s.addYear(2026);
     // رقم مكتوب بالإنكليزي وآخر بالعربي: نفس الشكل
-    for (final (name, number) in [('عام', '1/47'), ('نقل وتعيين المراتب', '١/٢/٢')]) {
+    for (final (name, number, n) in [('عام', '1/47', '5'), ('نقل وتعيين المراتب', '١/٢/٢', '6')]) {
       final f = ensureFolder(s, y.id, number, section: 'الإدارة', name: name);
       final page = File('${s.root.path}${sep}p.jpg')..writeAsBytesSync([1, 2, 3]);
       for (final kind in DocKind.values) {
-        final r = await addManualDoc(s, f, kind, number: '5', date: '2026/12/31', subject: 'م', unit: 'جهة', pages: [page]);
+        final r = await addManualDoc(s, f, kind, number: n, date: '2026/12/31', subject: 'م', unit: 'جهة', pages: [page]);
         expect(r.approved, isTrue);
       }
     }

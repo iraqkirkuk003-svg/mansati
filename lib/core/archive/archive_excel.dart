@@ -355,6 +355,7 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
           folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation) >
       0) {
     changed = true;
+    _fitTitle(doc);
   }
   if (!changed) return bytes;
   // منطقة الطباعة بالنموذج تطول بقدر ما نزلت التواقيع (حتى تنطبع وياها)
@@ -570,6 +571,33 @@ Uint8List finishXlsxRegister(Uint8List bytes, int sheet, int firstRow, int count
     }
   }
   return Uint8List.fromList(ZipEncoder().encodeBytes(out));
+}
+
+/// سطر «اسم ورقم الاضبارة … لسنة …» بمربع ارتفاعه سطر واحد ويقص الزايد: اسم طويل جان يخفي السنة.
+/// إذا ما يسعه المربع يصغر خطه بقدر الحاجة بس، والمربع ومكانه ما يتغيرون.
+void _fitTitle(XmlDocument drawing) {
+  final title = RegExp(r'اسم\s*ورقم\s*ال?[اأإ]ضبار');
+  for (final anchor in drawing.rootElement.childElements) {
+    final ps = [for (final p in descendantsNamed(anchor, 'p')) if (title.hasMatch(descendantsNamed(p, 't').map((t) => t.innerText).join())) p];
+    if (ps.isEmpty) continue;
+    final cx = descendantsNamed(anchor, 'ext').map((e) => int.tryParse(attr(e, 'cx') ?? '')).whereType<int>().firstOrNull;
+    if (cx == null) continue;
+    final width = cx / 12700 - 6;
+    for (final p in ps) {
+      var em = 0.0;
+      for (final r in descendantsNamed(p, 't').map((t) => t.innerText).join().runes) {
+        if (r >= 0x200B && r <= 0x200F || r >= 0x064B && r <= 0x0652) continue;
+        final c = String.fromCharCode(r);
+        em += c == ' ' || c == '/' || c == 'ـ' ? 0.28 : (c == '(' || c == ')' ? 0.33 : (RegExp('[0-9\u0660-\u0669]').hasMatch(c) ? 0.56 : 0.45));
+      }
+      for (final pr in descendantsNamed(p, 'rPr')) {
+        final size = int.tryParse(attr(pr, 'sz') ?? '');
+        if (size == null || em * size / 100 <= width) continue;
+        final fit = math.max(800, (width / em * 2).floor() * 50); // لأقرب نصف نقطة
+        if (fit < size) pr.setAttribute('sz', '$fit');
+      }
+    }
+  }
 }
 
 /// أرقام التنسيقات الي إلها حد مرسوم (ولو جهة وحدة).

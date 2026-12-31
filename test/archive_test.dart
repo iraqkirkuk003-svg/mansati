@@ -546,7 +546,7 @@ void main() {
     expect(li.year, 2019);
     expect(li.newFolders, 2);
     final y = s.years.firstWhere((y) => y.year == 2019);
-    expect(s.foldersOfYear(y.id).map((f) => f.number).toSet(), {'1/1', '1/2/1'});
+    expect(s.foldersOfYear(y.id).map((f) => f.number).toSet(), {'١/١', '١/٢/١'});
     expect(learnFromFilledIndex(s, idx).newFolders, 0, reason: 'ما يكرر');
   });
 
