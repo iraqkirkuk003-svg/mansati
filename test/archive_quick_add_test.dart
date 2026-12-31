@@ -15,7 +15,7 @@ import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
-import 'package:nexa/features/archive/doc_intake.dart' show targetByRef;
+import 'package:nexa/features/archive/doc_intake.dart' show debugPickFolder, targetByRef;
 import 'package:nexa/features/common/pick_files.dart';
 import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
@@ -301,6 +301,84 @@ void main() {
     await until(t, () => s.docs.length == 3 && !has(find.byType(LinearProgressIndicator)), 'الثالث');
     final d3 = s.docs.firstWhere((x) => x.number == '913');
     expect((s.folderOf(d3).number, d3.pages.isEmpty, d3.status), ('46/1', true, DocStatus.approved));
+    expect(c.unwritten, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('من مجلد أو قرص: كل مجلد كتاب مع مرفقاته، ملفات المستخدم تبقى، وما أُضيف لا يُعرض ثانية', (t) async {
+    final c = await open(t, const Size(412, 915)), s = c.store, year = '${DateTime.now().year}', sep = Platform.pathSeparator;
+    final disk = Directory('${docs.path}${sep}القرص')..createSync();
+    Directory('${disk.path}${sep}821').createSync();
+    final src = [
+      File(photo(31)).copySync('${disk.path}${sep}821${sep}1.jpg'),
+      File(photo(32)).copySync('${disk.path}${sep}821${sep}2.jpg'),
+      File(photo(33)).copySync('${disk.path}${sep}822.jpg'),
+    ];
+    File('${disk.path}${sep}قائمة.txt').writeAsStringSync('لا تُعرض');
+    debugPickFolder = () async => disk.path;
+    addTearDown(() => debugPickFolder = null);
+    String book(int n, String ref) => '{"file_ref":"$ref","number":"$n","date":"$year/02/03","subject":"من القرص $n","sender":"اللواء التجريبي الثاني","unclear":[]}';
+    answers.addAll([book(821, '47/1'), book(822, '45/2')]);
+    await t.ensureVisible(k('add_folder'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(k('add_folder'));
+    await until(t, () => has(k('scanner_by_folder')), 'صور القرص');
+    expect((has(k('scanner_page_2')), has(k('scanner_page_3'))), (true, false));
+    await shot(t, 'folder_1');
+    await t.tap(k('scanner_by_folder'));
+    await until(t, () => s.docs.length == 2 && has(k('scanner_added')) && !has(find.byType(LinearProgressIndicator)), 'الإضافة');
+    final a = s.docs.firstWhere((d) => d.number == '821'), b = s.docs.firstWhere((d) => d.number == '822');
+    expect((s.folderOf(a).number, a.pages.length, a.status), ('47/1', 2, DocStatus.approved));
+    expect((s.folderOf(b).number, b.pages.length, b.status), ('45/2', 1, DocStatus.approved));
+    expect(src.every((f) => f.existsSync()), isTrue, reason: 'الأصل في القرص لا يُنقل ولا يُحذف');
+    // مرة ثانية: لا يُعرض ما أُضيف
+    await t.tap(k('scanner_refresh'));
+    await until(t, () => has(k('scanner_take_old')), 'أُضيفت من قبل');
+    expect(has(k('scanner_page_0')), isFalse);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('جهاز جديد: الوحدة والسنة والأقسام ومفاتيحها بخطوة، ثم أول وثيقة تنشئ إضبارتها', (t) async {
+    t.view.physicalSize = const Size(412, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    late ArchiveCtx c;
+    await t.runAsync(() async => c = await ArchiveCtx.open('${docs.path}${Platform.pathSeparator}الأرشفة والترحيل'));
+    final s = c.store, sep = Platform.pathSeparator, year = DateTime.now().year;
+    await t.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: applyGlass(buildTheme(Brightness.light, gold: true), 0.55, glassColors(dark: false, gold: true)),
+        home: const Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen()),
+      ),
+    ));
+    await until(t, () => has(k('setup_go')), 'بداية العمل');
+    await t.tap(k('setup_go'));
+    await t.pump();
+    expect(has(k('setup_error')), isTrue, reason: 'اسم الوحدة مطلوب');
+    await t.enterText(k('setup_unit'), 'الفوج التجريبي الأول');
+    await t.enterText(k('setup_more'), 'الهندسة');
+    await t.enterText(k('setup_more_key'), '4');
+    await t.tap(k('setup_more_add'));
+    await t.pump();
+    expect(find.textContaining('لكل قسم مفتاح واحد'), findsOneWidget);
+    await t.enterText(k('setup_more_key'), '٩');
+    await t.tap(k('setup_more_add'));
+    await t.pump();
+    await t.tap(k('setup_sec_الإعلام'));
+    await t.pump();
+    await shot(t, 'setup');
+    await t.tap(k('setup_go'));
+    await until(t, () => has(k('archive_quick_add')) && s.sections.length == 9, 'الأقسام');
+    await shot(t, 'setup_done');
+    expect(s.sections.map((x) => x.name).toSet(), {'الإدارة', 'الاستخبارات', 'الحركات', 'الميرة', 'التدريب', 'الاتصالات', 'القانونية', 'المالية', 'الهندسة'});
+    expect((s.ownUnit, s.years.single.year), ('الفوج التجريبي الأول', year));
+    await until(t, () => s.sections.every((x) => Directory('${s.root.path}$sep$year$sep${x.name}').existsSync() && Directory('${s.root.path}$sep$year$sep${x.name}').listSync().whereType<File>().length == 3), 'سجلا الصادر والوارد والفهرس لكل قسم');
     expect(c.unwritten, isEmpty);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());

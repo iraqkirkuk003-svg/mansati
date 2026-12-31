@@ -426,9 +426,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         _ => showNumber(_fileRef),
       };
 
-  Future<void> _batch() async {
+  Future<void> _batch({bool folder = false}) async {
     if (s.foldersOfYear(_yearId).isEmpty) return _snack('لا توجد أضابير في هذه السنة بعد: أضف وثيقة واحدة أولاً فتُنشأ إضبارتها');
-    await addDocs(_kind, batch: true);
+    await (folder ? fromFolder(_kind) : addDocs(_kind, batch: true));
     if (mounted) setState(() {});
   }
 
@@ -615,15 +615,11 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             Text('الكتاب يذكر ${names.isEmpty ? 'أنه بلا مرفقات' : counted(names.length, 'مرفق')}، والمضاف ${have == 0 ? 'لا شيء' : counted(have, 'مرفق')}', key: const Key('attach_note'), style: TextStyle(color: cs.error, height: 1.6)),
         ],
         const Divider(height: 8),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            key: const Key('add_batch'),
-            icon: const Icon(Icons.library_add_rounded),
-            label: const Text('عدة كتب دفعة واحدة، أو من جهاز الماسح'),
-            onPressed: _batch,
-          ),
-        ),
+        Text('أو أضف كتباً كثيرة معاً: يُقرأ كل كتاب ويذهب إلى قسمه وإضبارته، وما لم يُقرأ رقمه بوضوح تُسأل عنه.', style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.6)),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(key: const Key('add_folder'), icon: const Icon(Icons.drive_folder_upload_rounded), label: const Text('من مجلد أو قرص'), onPressed: () => _batch(folder: true)),
+          OutlinedButton.icon(key: const Key('add_batch'), icon: const Icon(Icons.library_add_rounded), label: const Text('الماسح الضوئي أو عدة كتب'), onPressed: _batch),
+        ]),
       ],
     );
   }
@@ -718,8 +714,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final no = westernDigits(_folderNo.text.trim());
     final picks = sec == null || t.folder != null
         ? const <ArchiveFolder>[]
-        : [for (final f in s.foldersOf(sec.id)) if (no.isEmpty || (keys.read(f.number)?.folder ?? numberKey(f.number)).startsWith(no)) f]
-      ..sort((a, b) => compareFolderNumbers(a.number, b.number));
+        : ([for (final f in s.foldersOf(sec.id)) if (no.isEmpty || (keys.read(f.number)?.folder ?? numberKey(f.number)).startsWith(no)) f]..sort((a, b) => compareFolderNumbers(a.number, b.number)));
     return FormGroup(
       title: 'أين تُحفظ؟',
       icon: Icons.folder_copy_rounded,

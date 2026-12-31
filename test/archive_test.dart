@@ -297,7 +297,7 @@ void main() {
     final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
     String texts(String x) => RegExp(r'<a:t>([^<]*)</a:t>').allMatches(x).map((m) => m[1]).join('|');
     final t = texts(dr);
-    expect(t, contains('اسم ورقم الاضبارة الاجازات للاختبار (١/١٩/١) لسنة ٢٠٢٦'), reason: t);
+    expect(t, contains('اسم ورقم الاضبارة الاجازات للاختبار (${rtlNumber('١/١٩/١')}) لسنة ٢٠٢٦'), reason: t);
     expect(t, isNot(contains('اضبارة قديمة')));
     expect(t, contains('نموذج رقم (2)'), reason: 'رقم النموذج يبقى');
     expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'), reason: 'الوحدة مثل النموذج');
@@ -397,7 +397,7 @@ void main() {
     final z = ZipDecoder().decodeBytes(out.readAsBytesSync());
     final dr = utf8.decode(z.findFile('xl/drawings/drawing1.xml')!.content as List<int>);
     final t = RegExp(r'<a:t>([^<]*)</a:t>').allMatches(dr).map((m) => m[1]!.trim()).where((x) => x.isNotEmpty).toList();
-    expect(t, contains('اسم ورقم الاضبارة  اضبارة الاختبار (١/١٩/١) لسنة ٢٠٢٦'), reason: '$t');
+    expect(t, contains('اسم ورقم الاضبارة  اضبارة الاختبار (${rtlNumber('١/١٩/١')}) لسنة ٢٠٢٦'), reason: '$t');
     expect(t, contains('الوحـدة : وحدة الاختبار الأولى  (الادارة)'));
     expect(t, contains('التشكيل: تشكيل الاختبار'));
     expect(t, contains('نموذج رقم (2)'));

@@ -41,6 +41,7 @@ import '../../core/ar_text.dart';
 import '../../core/archive/section_keys.dart';
 import 'new_folder_fields.dart' show FolderNumberFormatter;
 import 'archive_edit_ui.dart';
+import 'archive_setup.dart';
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
 class ArchiveScreen extends StatefulWidget {
@@ -595,6 +596,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
   }
 
+  /// بداية العمل على جهاز جديد: الوحدة والسنة والأقسام دفعة واحدة، ثم سجلات كل قسم.
+  Future<void> _setup(ArchiveSetup v) async {
+    final c = _ctx!, s = c.store;
+    if (v.unit.isNotEmpty) s.changeOwnUnit(v.unit);
+    if (v.formation.isNotEmpty) s.extra['formation'] = v.formation;
+    await _createYear(v.year);
+    final y = s.years.where((x) => x.year == v.year).firstOrNull;
+    if (y == null || !mounted) return;
+    await _run((s) {
+      for (final n in v.sections) {
+        if (s.sectionsOf(y.id).any((x) => sectionNameKey(x.name) == sectionNameKey(n))) continue;
+        c.rewrite(s.addSection(y.id, n));
+      }
+      _yearId = y.id;
+    });
+    if (mounted) _snack('جاهز: سنة ${v.year} و${counted(s.sectionsOf(y.id).length, 'قسم')}. أضف وثيقة وستُنشأ إضبارتها وحدها، أو أضف أضابير كل قسم من مرجعه');
+  }
+
   Future<bool> _askCopyYear(int from, int to, int n) async =>
       await showDialog<bool>(
         context: context,
@@ -1064,7 +1083,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         _yearPicker(s, year),
         const SizedBox(height: 12),
         if (year == null)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('ابدأ بإضافة سنة الأرشفة، ثم الأقسام والأضابير.')))
+          ArchiveSetupCard(ctx: c, onCreate: _setup)
         else ...[
           // بلا فتح قسم أو إضبارة: كل كتاب إلى إضبارته حسب رقمها
           FilledButton.icon(
@@ -1158,7 +1177,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     ]);
     Widget main;
     if (year == null) {
-      main = const Center(child: Text('ابدأ بإضافة سنة الأرشفة، ثم الأقسام والأضابير.'));
+      main = SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ArchiveSetupCard(ctx: _ctx!, onCreate: _setup))),
+      );
     } else if (_query.isNotEmpty) {
       // البحث: الكتب بالرقم، والأضابير المطابقة من كل الأقسام
       main = ListView(padding: const EdgeInsets.all(16), children: [

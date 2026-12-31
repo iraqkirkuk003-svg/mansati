@@ -203,7 +203,7 @@ void main() {
   });
 
   testWidgets('المرجع بالكتابة: قسم جديد بمفتاحه وأضابيره يُحفظ ويُنشأ في السنة، ويُعدّل ويُحذف', (t) async {
-    t.view.physicalSize = const Size(412, 3600);
+    t.view.physicalSize = const Size(412, 7000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     c = (await t.runAsync(open))!;

@@ -19,6 +19,11 @@ import 'folder_screen.dart' show GroupPagesScreen, applyRead, routeAndApprove;
 import 'manual_doc_screen.dart';
 import 'place_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
+import '../../core/archive/scanner_inbox.dart' show ScannerWatch;
+
+/// للفحص: مجلد جاهز بدل نافذة الاختيار.
+@visibleForTesting
+Future<String?> Function()? debugPickFolder;
 
 /// كتاب قُرئ ولم تُعرف إضبارته بيقين: ينتظر جواب المستخدم.
 class _Waiting {
@@ -88,6 +93,13 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
             subtitle: const Text('يسحب الأوراق من مجلد الماسح الضوئي، ويضع كل كتاب في إضبارته، ويُرحَّل المكتمل إلى النموذج'),
             onTap: () => Navigator.pop(ctx, 'scanner'),
           ),
+          ListTile(
+            key: const Key('archive_src_folder'),
+            leading: const Icon(Icons.drive_folder_upload_rounded),
+            title: const Text('من مجلد أو قرص خارجي'),
+            subtitle: const Text('يعرض الصور وملفات PDF في المجلد ومجلداته الفرعية، وتختار الأصل ⭐ ومرفقاته. ملفاتك تبقى مكانها'),
+            onTap: () => Navigator.pop(ctx, 'folder'),
+          ),
           if (!batch) ListTile(
             key: const Key('archive_src_single'),
             leading: const Icon(Icons.description_rounded),
@@ -136,6 +148,10 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
         ),
       );
       if (mounted) setState(() {});
+      return;
+    }
+    if (src == 'folder') {
+      await fromFolder(kind);
       return;
     }
     if (src == 'scanner') {
@@ -243,6 +259,36 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
                   kind: kind,
                   folderName: intakeFolder?.name,
                   onChangeDir: _pickScannerDir,
+                  onAdd: (groups, keepOriginal) => _addScanned(kind, groups, keepOriginal),
+                )));
+    if (mounted) setState(() {});
+  }
+
+  /// وثائق من أي مجلد أو قرص: تُنسخ إلى الأرشيف، والملفات الأصلية لا تُنقل ولا تتغير، وما أُضيف لا يُعرض ثانية.
+  Future<void> fromFolder(DocKind kind) async {
+    final dir = await (debugPickFolder ?? () => FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد أو القرص الذي فيه الوثائق'))();
+    if (dir == null || !mounted) return;
+    final known = {for (final x in (_s.extra['importedFiles'] as List? ?? const [])) '$x'};
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ScannerInboxScreen(
+                  dir: dir,
+                  kind: kind,
+                  browse: true,
+                  interval: debugPickFolder == null ? const Duration(milliseconds: 700) : const Duration(milliseconds: 100),
+                  imported: known,
+                  skipDirs: {_s.root.path},
+                  folderName: intakeFolder?.name,
+                  onChangeDir: () => FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد أو القرص الذي فيه الوثائق'),
+                  onImported: (files) async {
+                    for (final f in files) {
+                      known.add(await ScannerWatch.stamp(f));
+                    }
+                    final all = known.toList();
+                    _s.extra['importedFiles'] = all.sublist(all.length > 5000 ? all.length - 5000 : 0);
+                    await _s.save();
+                  },
                   onAdd: (groups, keepOriginal) => _addScanned(kind, groups, keepOriginal),
                 )));
     if (mounted) setState(() {});

@@ -79,7 +79,7 @@ void main() {
     expect(t, contains('اســـم الـــدائرة : الفوج التجريبي'));
     expect(t, contains('القـســـم : الإدارة'));
     expect(t, contains('اســم الاضبــارة : التعاميم'));
-    expect(t, contains('رقــم الاضبــارة : 1/47'));
+    expect(t, contains('رقــم الاضبــارة : ${rtlNumber('1/47')}'));
     expect(t, contains('عـــدد الـوثــائــق : 4'));
     expect(t, contains('عدد الوثائق صنـف(أ) : ــــــــــــ'));
     expect(t, contains('عدد الوثائق صنف(ب): (1)'));
@@ -91,7 +91,7 @@ void main() {
     final f2 = File('${s.root.path}$sep${coverPath(s, f)}');
     final dir2 = Directory('${s.root.path}$sep${s.folderPath(f)}');
     expect([for (final e in dir2.listSync().whereType<File>()) e.uri.pathSegments.last].where((n) => n.startsWith(coverPrefix)).toList(), [coverName(f)], reason: 'القديمة انشالت');
-    expect(textOf(f2.readAsBytesSync()), contains('رقــم الاضبــارة : 1/48'));
+    expect(textOf(f2.readAsBytesSync()), contains('رقــم الاضبــارة : ${rtlNumber('1/48')}'));
     // نفس الأعداد: ما ينكتب من جديد
     final before = f2.lastModifiedSync();
     await Future<void>.delayed(const Duration(milliseconds: 1100));

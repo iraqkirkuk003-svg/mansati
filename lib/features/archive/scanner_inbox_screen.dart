@@ -20,7 +20,18 @@ class ScannerInboxScreen extends StatefulWidget {
     required this.onAdd,
     this.onChangeDir,
     this.interval = const Duration(seconds: 2),
+    this.browse = false,
+    this.imported = const {},
+    this.skipDirs = const {},
+    this.onImported,
   });
+
+  /// وثائق من مجلد أو قرص: تُقرأ مرة واحدة (مع المجلدات الفرعية) وملفاته لا تُنقل.
+  final bool browse;
+  final Set<String> imported, skipDirs;
+
+  /// ما أُضيف (لا يُعرض مرة ثانية).
+  final Future<void> Function(List<File> files)? onImported;
 
   final String dir;
   final DocKind kind;
@@ -45,7 +56,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   final _pages = <File>[];
   Timer? _timer;
   bool _busy = false, _polling = false, _missing = false;
-  int _added = 0;
+  int _added = 0, _polls = 0;
 
   /// كتاب واحد: المستخدم علّم الأصل بنفسه.
   bool _userOriginal = false;
@@ -65,7 +76,8 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     _timer?.cancel();
     _pages.clear();
     _groups.clear();
-    _w = ScannerWatch(Directory(_dir));
+    _polls = 0;
+    _w = ScannerWatch(Directory(_dir), browse: widget.browse, imported: widget.imported, skipDirs: widget.skipDirs);
     _missing = !await Directory(_dir).exists();
     await _w.start();
     if (!mounted) return;
@@ -86,6 +98,11 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
           _missing = missing;
         });
       }
+      // المجلد يُقرأ مرة واحدة (فحصان)، ثم بزر التحديث
+      if (widget.browse && ++_polls >= 2) {
+        _timer?.cancel();
+        if (mounted) setState(() {});
+      }
     } catch (_) {
       // المجلد انفصل (هارد/شبكة): يحاول بالدورة الجاية
     } finally {
@@ -101,6 +118,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
       if (n.isNotEmpty) {
         final done = [for (final (i, g) in groups.indexed) if (n.contains(i)) ...g];
         await _w.markDone(done);
+        await widget.onImported?.call(done);
         _added += n.length;
         _pages.removeWhere(done.contains);
         _groups.clear();
@@ -117,6 +135,22 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     if (d == null || !mounted) return;
     _dir = d;
     await _start();
+  }
+
+  /// كل مجلد فرعي كتاب ومرفقاته، والملفات خارج المجلدات الفرعية كل واحد كتاب.
+  List<List<File>> get _byFolder {
+    final out = <List<File>>[], at = <String, List<File>>{};
+    for (final f in _pages) {
+      final p = f.parent.path;
+      if (p == Directory(_dir).path) {
+        out.add([f]);
+      } else if (at.containsKey(p)) {
+        at[p]!.add(f);
+      } else {
+        out.add(at[p] = [f]);
+      }
+    }
+    return at.isEmpty ? const [] : out;
   }
 
   /// مكان الورقة بالتحديد: (رقم الكتاب، رقمها بالكتاب) أو null.
@@ -165,10 +199,11 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('الماسح الضوئي — ${widget.kind.label}'),
+        title: Text('${widget.browse ? 'من مجلد أو قرص' : 'الماسح الضوئي'} — ${widget.kind.label}'),
         actions: [
+          if (widget.browse) OnBar(child: IconButton(key: const Key('scanner_refresh'), tooltip: 'تحديث', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _start)),
           if (widget.onChangeDir != null)
-            OnBar(child: IconButton(key: const Key('scanner_change_dir'), tooltip: 'تغيير مجلد الماسح الضوئي', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir)),
+            OnBar(child: IconButton(key: const Key('scanner_change_dir'), tooltip: widget.browse ? 'اختيار مجلد آخر' : 'تغيير مجلد الماسح الضوئي', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir)),
         ],
       ),
       body: SafeArea(
@@ -184,17 +219,27 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                   Text(
                       _marking
                           ? 'حدّد أصل الكتاب الأول، ثم مرفقاته، ثم اضغط «أصل جديد» وحدّد الكتاب الثاني ومرفقاته… يُقرأ كل أصل ويملأ النموذج، وتُحفظ مرفقاته معه في مجلد باسم رقمه.'
-                          : 'تصل كل ورقة إلى هنا تلقائياً. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».',
+                          : widget.browse
+                              ? 'صور وملفات PDF من المجلد ومجلداته الفرعية. ملفاتك تبقى في مكانها. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».'
+                              : 'تصل كل ورقة إلى هنا تلقائياً. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».',
                       style: theme.textTheme.bodySmall),
-                  Text('مجلد الماسح الضوئي: ${ltr(_dir)}', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall),
-                  if (_missing) Text('المجلد غير موجود: تأكد من توصيل الماسح الضوئي واختر مجلده', style: TextStyle(color: theme.colorScheme.error)),
+                  Text('${widget.browse ? 'المجلد' : 'مجلد الماسح الضوئي'}: ${ltr(_dir)}', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall),
+                  if (_missing) Text(widget.browse ? 'المجلد غير موجود: تأكد من توصيل القرص' : 'المجلد غير موجود: تأكد من توصيل الماسح الضوئي واختر مجلده', style: TextStyle(color: theme.colorScheme.error)),
                   if (_w.oldCount > 0)
                     TextButton.icon(
                       key: const Key('scanner_take_old'),
                       icon: const Icon(Icons.history_rounded),
-                      label: Text('في المجلد ${counted(_w.oldCount, 'ورقة', adj: 'سابق')}: أضفها أيضاً'),
-                      onPressed: () => setState(_w.includeOld),
+                      label: Text(widget.browse ? '${counted(_w.oldCount, 'ملف')} أُضيفت من قبل: اعرضها' : 'في المجلد ${counted(_w.oldCount, 'ورقة', adj: 'سابق')}: أضفها أيضاً'),
+                      onPressed: () => setState(() {
+                        _w.includeOld();
+                        if (widget.browse) {
+                          _polls = 0;
+                          _timer?.cancel();
+                          _timer = Timer.periodic(widget.interval, (_) => _poll());
+                        }
+                      }),
                     ),
+                  if (_w.tooMany) Text('في المجلد أكثر من ${ScannerWatch.browseMax} ملف: تُعرض أول دفعة. الأفضل اختيار مجلد أصغر', style: TextStyle(color: theme.colorScheme.error)),
                   if (_added > 0) Text('أُضيفت ${counted(_added, 'وثيقة')}', key: const Key('scanner_added'), style: TextStyle(color: theme.colorScheme.primary)),
                 ]),
               ),
@@ -229,12 +274,12 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
             const SizedBox(height: 8),
             Expanded(
               child: n == 0
-                  ? const Center(
-                      key: Key('scanner_waiting'),
+                  ? Center(
+                      key: const Key('scanner_waiting'),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
-                        SizedBox(height: 12),
-                        Text('بانتظار الماسح الضوئي…'),
+                        if (!widget.browse || _polls < 2) const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                        const SizedBox(height: 12),
+                        Text(!widget.browse ? 'بانتظار الماسح الضوئي…' : (_polls < 2 ? 'يُقرأ المجلد…' : 'لا صور ولا ملفات PDF جديدة في هذا المجلد')),
                       ]),
                     )
                   : GridView.builder(
@@ -304,7 +349,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                               end: 0,
                               child: IconButton(
                                 key: Key('scanner_remove_$i'),
-                                tooltip: 'أزلها (تبقى في مجلد الماسح الضوئي)',
+                                tooltip: widget.browse ? 'أزلها من القائمة (الملف يبقى مكانه)' : 'أزلها (تبقى في مجلد الماسح الضوئي)',
                                 icon: const Icon(Icons.close_rounded),
                                 onPressed: _busy
                                     ? null
@@ -334,6 +379,15 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                 label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته (${counted(n, 'ورقة')})'),
                 onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
               ),
+              if (widget.browse && _byFolder.length > 1) ...[
+                const SizedBox(height: 6),
+                FilledButton.tonalIcon(
+                  key: const Key('scanner_by_folder'),
+                  icon: const Icon(Icons.folder_copy_rounded),
+                  label: Text('كل مجلد كتاب مع مرفقاته (${counted(_byFolder.length, 'كتاب')})'),
+                  onPressed: _busy ? null : () => _add(_byFolder, false),
+                ),
+              ],
               const SizedBox(height: 6),
               OutlinedButton(
                 key: const Key('scanner_each'),
