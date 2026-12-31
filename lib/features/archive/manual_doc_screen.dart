@@ -476,6 +476,25 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     });
   }
 
+  /// كتاب بدأته ولم يُحفظ: الرجوع بالخطأ لا يضيّعه.
+  bool get _unsaved => _pages.isNotEmpty || _number.text.trim().isNotEmpty || _subject.text.trim().isNotEmpty;
+
+  Future<void> _leave() async {
+    if (_busy) return _snack('الحفظ جارٍ: انتظر لحظة');
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('هذا الكتاب لم يُحفظ'),
+        content: const Text('إذا خرجت الآن يضيع ما كتبته والصورة المضافة هنا. ما حفظته قبله باقٍ.'),
+        actions: [
+          TextButton(key: const Key('leave_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('خروج بلا حفظ')),
+          FilledButton(key: const Key('leave_stay'), onPressed: () => Navigator.pop(ctx, false), child: const Text('أكمل الكتاب')),
+        ],
+      ),
+    );
+    if (go == true && mounted) Navigator.of(context).pop();
+  }
+
   // ───── العرض ─────
 
   static final _digitsOnly = FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669\u06F0-\u06F9/\u200F]'));
@@ -501,7 +520,12 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final wide = MediaQuery.sizeOf(context).width >= 1000;
     final list = [for (final d in _added) if (s.docs.contains(d) && !d.isDeleted) d];
     final photos = _photosCard(), fields = _fieldsCard();
-    return Scaffold(
+    return PopScope(
+      canPop: !_unsaved && !_busy,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) _leave();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(s.years.length > 1 ? 'إضافة وثيقة' : 'إضافة وثيقة ${screenDigits('${s.years.firstWhere((y) => y.id == _yearId).year}')}'),
         actions: [
@@ -556,7 +580,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           if (!wide) _suggestBar(),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _topRow() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -689,7 +713,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         focusNode: _numberFocus,
         keyboardType: TextInputType.number,
         inputFormatters: [NumeralsFormatter()],
-        onChanged: (_) => _touched('number'),
+        onChanged: (_) => setState(() => _doubt.remove('number')),
         decoration: _deco('number', 'رقم الوثيقة (العدد)', Icons.tag_rounded),
       ),
       date = TextField(
@@ -817,15 +841,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         textInputAction: TextInputAction.next,
         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         inputFormatters: [_digitsOnly, NumeralsFormatter()],
-        decoration: InputDecoration(
-          hintText: label,
-          hintStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Theme.of(context).colorScheme.onSurfaceVariant),
-          filled: false,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        ),
+        decoration: InputDecoration(labelText: label, contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14)),
         onChanged: (_) => _boxChanged(c),
       );
 
@@ -844,7 +860,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final cs = Theme.of(context).colorScheme, keys = SectionKeys.of(s), t = _target, ref = _fileRef;
     final typed = _new.section.text.trim(), section = typed.isEmpty ? null : keys.resolve(typed);
     final specs = specNames(s), specName = specs[westernDigits(_spec.text.trim())];
-    const slash = Text('/', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800));
+    const slash = Padding(padding: EdgeInsets.only(top: 14), child: Text(' / ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)));
     // أضابير القسم المختار، للاختيار بضغطة
     final sec = section == null ? null : s.sectionsOf(_yearId).where((x) => sectionNameKey(x.name) == sectionNameKey(section)).firstOrNull;
     final no = westernDigits(_folderNo.text.trim());
@@ -860,23 +876,18 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           onChanged: () => setState(() {}),
           onSection: _sectionChanged,
           numberRow: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // خانة واحدة مثل بقية الخانات، بداخلها الأجزاء الثلاثة من اليمين
-            InputDecorator(
-              key: const Key('manual_ref_field'),
-              decoration: const InputDecoration(
-                labelText: 'رقم الإضبارة',
-                floatingLabelBehavior: FloatingLabelBehavior.always,
-                prefixIcon: Icon(Icons.folder_rounded),
-                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              ),
-              child: Row(children: [
+            // ثلاث خانات من اليمين مثل الورقة: القسم / الإضبارة / التخصيص (الشكل الذي اختاره عباس)
+            Column(key: const Key('manual_ref_field'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('رقم الإضبارة', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: _box('manual_section_key', 'القسم', _key)),
                 slash,
                 Expanded(child: _box('manual_fileref', 'الإضبارة', _folderNo)),
                 slash,
                 Expanded(child: _box('manual_spec', 'التخصيص', _spec)),
               ]),
-            ),
+            ]),
             if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) const SizedBox(height: 8),
             if (_folderNo.text.trim().isNotEmpty || _spec.text.trim().isNotEmpty) Wrap(spacing: 8, runSpacing: 6, children: [
               for (final (v, label) in [('', 'عام'), for (final e in specs.entries) (e.key, '${e.value} (${screenDigits(e.key)})')])

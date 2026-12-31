@@ -266,6 +266,13 @@ void main() {
       await shot('2_subject');
       await choose('manual_subject', 'المنتسب');
       expect(box('manual_subject'), 'نقل المنتسب ');
+      // الرجوع قبل الحفظ لا يضيّع الكتاب
+      await t.binding.handlePopRoute();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(has(k('leave_go')), isTrue);
+      await t.tap(k('leave_stay'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect((has(k('leave_go')), box('manual_subject')), (false, 'نقل المنتسب '));
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
