@@ -1,308 +1,302 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa/core/archive/archive_cover.dart';
-import 'package:nexa/core/archive/archive_excel.dart';
-import 'package:nexa/core/archive/archive_index.dart';
+import 'package:nexa/core/archive/archive_diff.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
-import 'package:nexa/core/archive/template_transfer.dart';
-import 'package:nexa/core/tables/table_source.dart';
-import 'package:nexa/core/tables/xlsx_builder.dart';
-import 'package:nexa/features/archive/archive_ctx.dart';
-import 'package:nexa/features/archive/reference_screen.dart';
-import 'package:nexa/features/archive/template_specs.dart';
-import 'package:nexa/features/common/pick_files.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:nexa/core/archive/archive_transfer.dart';
+import 'package:nexa/core/archive/folder_refs.dart';
+import 'package:nexa/core/archive/manual_doc.dart';
 
-import 'helpers/archive_ui.dart';
-import 'helpers/crawl.dart' show NoPicker;
-import 'screens_test.dart' show loadFonts;
+/// نقل الأرشيف بين جهازين: المقارنة (شنو ينضاف/مطابق/يتحدّث/يبقى/هنا بس) تطابق الدمج بالضبط،
+/// نفس الكتاب المكتوب بالجهازين ما يتكرر، المرجع والنماذج والتعلم ينتقلون، الحزمة تتفحص،
+/// المسارات من نظام ثاني تتصلح، والنسخ/النسخة القديمة/المسح. كل البيانات وهمية.
+int _n = 0;
 
-/// نقل محتوى كل نموذج مرجعي إلى نموذج جديد (طلب عباس 1 يناير 2027): من الشاشة، ثم قراءة الملفات المكتوبة. بيانات وهمية.
-Uint8List docx(List<String> paras, [List<List<String>> table = const []]) {
-  String p(String t) => '<w:p><w:r><w:t xml:space="preserve">$t</w:t></w:r></w:p>';
-  final body = StringBuffer(paras.map(p).join());
-  if (table.isNotEmpty) {
-    body.write('<w:tbl><w:tblPr/><w:tblGrid>${table.first.map((_) => '<w:gridCol w:w="1200"/>').join()}</w:tblGrid>');
-    for (final r in table) {
-      body.write('<w:tr>${r.map((c) => '<w:tc><w:tcPr><w:tcW w:w="1200" w:type="dxa"/></w:tcPr>${p(c)}</w:tc>').join()}</w:tr>');
-    }
-    body.write('</w:tbl><w:p/>');
-  }
-  final a = Archive();
-  void add(String n, String c) => a.add(ArchiveFile.bytes(n, utf8.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>$c')));
-  add('[Content_Types].xml',
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  add('_rels/.rels',
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  add('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body<w:sectPr/></w:body></w:document>');
-  return Uint8List.fromList(ZipEncoder().encodeBytes(a));
-}
-
-String clean(String t) => westernDigits(t.replaceAll(RegExp('[\u200e\u200f\u202a-\u202e\u2066-\u2069]'), '')).replaceAll(RegExp(r'\s+'), ' ').trim();
-List<List<String>> table(File f) => [for (final r in loadTableFile(f.path.split(sep).last, f.readAsBytesSync()).sheets.first.rows) [for (final v in r) clean(v)]];
-List<String> texts(File f) => [for (final l in templateLines('x.docx', f.readAsBytesSync())) clean(l.text)];
+/// حزمة على القرص (البرنامج يقرأ الحزم من القرص دائماً).
+File pack(List<int> bytes) => File('${Directory.systemTemp.createTempSync('pack').path}/${_n++}.zip')..writeAsBytesSync(bytes);
 
 void main() {
-  late ArchiveCtx c;
-  ArchiveStore st() => c.store;
-  setUpAll(loadFonts);
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    NoPicker.pickDir = null;
-    FilePickerPlatform.instance = NoPicker();
-  });
-  tearDown(() {
-    debugPickFiles = null;
-    screenIndic = false;
-    ArchiveCtx.close();
-  });
+  late Directory tmp;
+  setUp(() => tmp = Directory.systemTemp.createTempSync('transfer'));
 
-  Future<void> start(WidgetTester t, [Size sz = const Size(412, 1500)]) async {
-    size(t, sz);
-    c = (await t.runAsync(openCorner))!;
-    await t.pumpWidget(app(ReferenceScreen(ctx: c)));
-    await t.pump(const Duration(milliseconds: 400));
-  }
+  Future<ArchiveStore> store(String name) async => ArchiveStore.open(Directory('${tmp.path}/$name'));
 
-  File give(String name, Uint8List b) {
-    final f = File('${docs.path}$sep$name')..writeAsBytesSync(b);
-    debugPickFiles = (_) async => [f.path];
-    return f;
-  }
+  Future<ArchiveDoc> add(ArchiveStore s, ArchiveFolder f, String n, String date, String subject, {DocKind kind = DocKind.incoming}) async =>
+      (await addManualDoc(s, f, kind, number: n, date: date, subject: subject, unit: 'اللواء التجريبي')).doc;
 
-  Future<void> choose(WidgetTester t, String field, String to) async {
-    await tap(t, 'archive_map_$field');
-    await tapF(t, find.text(to).hitTestable(), '$field ← $to');
-  }
-
-  List<File> filesIn(String dir) => Directory('${st().root.path}$sep$dir').listSync(recursive: true).whereType<File>().toList();
-  File registerOf(String n) => filesIn(st().folderPath(byNum(c, n))).firstWhere((f) => f.path.split(sep).last.startsWith('اضبارة '));
-  File inSection(String start) => Directory('${st().root.path}${sep}2027$sepالإدارة').listSync().whereType<File>().firstWhere((f) => f.path.split(sep).last.startsWith(start));
-
-  testWidgets('سجل الترحيل: نموذج بعناوين مختلفة، وكل حقل إلى عموده أو سطره، ومعلومتان في عمود، ثم تعديل النقل', (t) async {
-    await start(t);
-    final before = table(registerOf('1/2/1')), count = st().docs.length;
-    give('نموذج الدائرة الجديد.xlsx',
-        buildXlsx([
-          ('سجل', [
-            ['الوحدة : '],
-            ['سجل الوثائق لسنة 2020'],
-            ['الصنف: (  )'],
-            ['اسم الاضبارة: ........'],
-            ['م', 'جهة الإصدار', 'العدد والتاريخ', 'الخلاصة', 'درجة السرية', 'الملف', 'الرمز السنوي', 'الجهة المالكة', 'هامش'],
-          ])
-        ]));
-    await tap(t, 'tpl_reg_ج');
-    await until(t, () => has(k('archive_map_ok')), 'شاشة النقل');
-    await shot(t, 'transfer_register_start');
-    expect(has(k('archive_map_left')), isTrue, reason: 'حقول في الحالي لم يعرف البرنامج مكانها: يُخبر بها');
-    await choose(t, 'unit', 'عمود 2: جهة الإصدار');
-    await choose(t, 'number', 'عمود 3: العدد والتاريخ');
-    await choose(t, 'date', 'عمود 3: العدد والتاريخ');
-    await choose(t, 'subject', 'عمود 4: الخلاصة');
-    await choose(t, 'grade', 'عمود 5: درجة السرية');
-    await choose(t, 'folderName', 'عمود 6: الملف');
-    await choose(t, 'fileRef', 'عمود 6: الملف');
-    await choose(t, 'year', 'عمود 7: الرمز السنوي');
-    await choose(t, 'ownUnit', 'عمود 8: الجهة المالكة');
-    await shot(t, 'transfer_register_done');
-    await tap(t, 'archive_map_preview');
-    await until(t, () => has(k('archive_map_preview_table')), 'المعاينة');
-    await shot(t, 'transfer_register_preview');
-    expect(find.descendant(of: k('archive_map_preview_table'), matching: find.textContaining('كتاب مصور عشرة')), findsOneWidget);
-    await t.pump(const Duration(milliseconds: 600));
-    await t.pageBack();
-    await t.pump(const Duration(milliseconds: 500));
-    await tap(t, 'archive_map_ok');
-    await tap(t, 'tpl_scope_ج');
-    await tap(t, 'tpl_reach_all');
-    await until(t, () => '${gradeTemplates(st())['ج']?.file}'.contains('نموذج الدائرة الجديد'), 'النموذج');
-    await settle(t, c);
-    var rows = table(registerOf('1/2/1'));
-    expect(rows[0].first, 'الوحدة : الفوج التجريبي (الإدارة)');
-    expect(rows[1].first, 'سجل الوثائق لسنة 2027');
-    expect(rows[2].first, 'الصنف: (ج)');
-    expect(rows[3].first, 'اسم الاضبارة: نقل وتعيين الضباط');
-    expect(rows[5].take(8), ['1', 'الفوج التجريبي', '10 - 2027/01/02', 'كتاب مصور عشرة', 'ج', 'نقل وتعيين الضباط (1/2/1)', '2027', 'الفوج التجريبي']);
-    expect(rows[6].take(4), ['2', 'اللواء التجريبي', '11 - 2027/01/03', 'كتاب مكتوب']);
-    expect(rows.where((r) => r.length > 3 && r[3].startsWith('كتاب')).length, 3);
-    // لا وثيقة نقصت، والسجل القديم محفوظ كما كان
-    expect(st().docs.length, count);
-    final old = filesIn('نماذج${sep}قبل التغيير').where((f) => f.path.contains('1-2-1') || f.path.contains('١-٢-١')).toList();
-    expect(old.length, 1);
-    expect(table(old.single), before);
-    // وثيقة جديدة بعد التغيير تنزل بنفس الربط
-    await t.runAsync(() async {
-      final d = await st().addDoc(byNum(c, '1/2/1'), DocKind.incoming, [page(7)], number: '99', fileRef: '1/2/1', date: '2027/2/2', subject: 'بعد التغيير', unit: 'لواء آخر');
-      st().approve(d);
-      await c.commit(registers: [byNum(c, '1/2/1')]);
-    });
-    expect(table(registerOf('1/2/1')).any((r) => r.contains('99 - 2027/2/2') && r.contains('بعد التغيير')), isTrue);
-
-    // تعديل النقل: السنة لا تُنقل، ورقم الإضبارة إلى الهامش
-    await tap(t, 'tpl_reg_ج_map');
-    await until(t, () => has(k('archive_map_ok')), 'تعديل النقل');
-    await choose(t, 'year', 'لا يُنقل');
-    await choose(t, 'fileRef', 'عمود 9: هامش');
-    await tap(t, 'archive_map_keep');
-    await tap(t, 'archive_map_ok');
-    await until(t, () => !gradeTemplates(st())['ج']!.cols.containsKey('year'), 'الربط الجديد');
-    await settle(t, c);
-    rows = table(registerOf('1/2/1'));
-    expect(rows[5], ['1', 'الفوج التجريبي', '10 - 2027/01/02', 'كتاب مصور عشرة', 'ج', 'نقل وتعيين الضباط', '', 'الفوج التجريبي', '1/2/1']);
-    expect(rows[1].first, 'سجل الوثائق لسنة 2027', reason: 'أعلى الورقة بقي على اختياره');
-    // يبقى بعد إعادة فتح الأرشيف
-    final again = (await t.runAsync(() => ArchiveStore.open(st().root)))!;
-    expect(gradeTemplates(again)['ج']!.cols, gradeTemplates(st())['ج']!.cols);
-    expect(gradeTemplates(again)['ج']!.lines, isNotNull);
-    await close(t);
-  });
-
-  testWidgets('سجل الترحيل وورد، وسجل أرقام الكتب، والفهرس، والواجهة: نماذج بعناوين لا يعرفها البرنامج', (t) async {
-    await start(t);
-    give('سجل وورد.docx', docx(['الجهة: ', 'الملف رقم (    )', 'للعام 2021'], [
-      ['حقل أول', 'حقل ثان', 'حقل ثالث'],
-      ['', '', ''],
-    ]));
-    await tap(t, 'tpl_reg_ج');
-    await until(t, () => has(k('archive_map_ok')), 'وورد');
-    await choose(t, 'subject', 'عمود 1: حقل أول');
-    await choose(t, 'number', 'عمود 3: حقل ثالث');
-    await choose(t, 'h.ownUnit', 'الجهة:');
-    await choose(t, 'h.folderNumber', 'الملف رقم ( )');
-    await choose(t, 'h.year', 'للعام 2021');
-    await tap(t, 'archive_map_ok');
-    await tap(t, 'tpl_scope_ج');
-    await tap(t, 'tpl_reach_all');
-    await until(t, () => '${gradeTemplates(st())['ج']?.file}'.contains('سجل وورد'), 'وورد');
-    await settle(t, c);
-    final w = registerOf('1/2/1');
-    expect(w.path, endsWith('.docx'));
-    expect(texts(w).take(3), ['الجهة: الفوج التجريبي', 'الملف رقم (1/2/1)', 'للعام 2027']);
-    expect(table(w).skip(1), [
-      ['كتاب مصور عشرة', '', '10'],
-      ['كتاب مكتوب', '', '11'],
-      ['كتاب ثالث', '', '13'],
-    ]);
-
-    give('سجل الصادر الجديد.xlsx',
-        buildXlsx([
-          ('س', [
-            ['سجل القسم: '],
-            ['رمز أ', 'رمز ب', 'رمز ج', 'رمز د'],
-          ])
-        ]));
-    await tap(t, 'tpl_book_outgoing');
-    await until(t, () => has(k('archive_map_ok')), 'سجل الكتب');
-    await choose(t, 'number', 'عمود 4: رمز د');
-    await choose(t, 'subject', 'عمود 2: رمز ب');
-    await choose(t, 'folderName', 'عمود 1: رمز أ');
-    await choose(t, 'h.section', 'سجل القسم:');
-    await tap(t, 'archive_map_ok');
-    await until(t, () => bookTemplate(st(), DocKind.outgoing) != null, 'سجل الكتب');
-    await settle(t, c);
-    final b = table(inSection('سجل أرقام الكتب الصادرة'));
-    expect(b[0].first, 'سجل القسم: الإدارة');
-    expect(b[2], ['نقل وتعيين الضباط', 'كتاب مصور عشرة', '', '10']);
-    expect(b[3], ['نقل وتعيين الضباط', 'كتاب ثالث', '', '13']);
-    expect(table(inSection('سجل أرقام الكتب الواردة')).any((r) => r.contains('كتاب مكتوب')), isTrue, reason: 'الواردة على نموذجها');
-
-    give('فهرس جديد.docx', docx(['جدول الملفات للعام 2019', 'الشعبة : '], [
-      ['خانة ١', 'خانة ٢', 'خانة ٣', 'خانة ٤'],
-      ['', '', '', ''],
-    ]));
-    await tap(t, 'tpl_idx_all');
-    await until(t, () => has(k('archive_map_ok')), 'الفهرس');
-    expect(t.widget<FilledButton>(k('archive_map_ok')).onPressed, isNull, reason: 'لا شيء مختار بعد');
-    await choose(t, 'name', 'عمود 1: خانة ١');
-    await choose(t, 'number', 'عمود 1: خانة ١');
-    await choose(t, 'count', 'عمود 2: خانة ٢');
-    await choose(t, 'out', 'عمود 3: خانة ٣');
-    await choose(t, 'in', 'عمود 4: خانة ٤');
-    await choose(t, 'h.section', 'الشعبة :');
-    await tap(t, 'archive_map_preview');
-    await until(t, () => has(k('archive_map_preview_table')), 'معاينة الفهرس');
-    await shot(t, 'transfer_index_preview');
-    await t.pump(const Duration(milliseconds: 600));
-    await t.pageBack();
-    await t.pump(const Duration(milliseconds: 500));
-    await tap(t, 'archive_map_ok');
-    await until(t, () => '${indexTemplates(st())['all']}'.contains('فهرس جديد'), 'الفهرس');
-    await settle(t, c);
-    final idx = inSection('فهرس أضابير');
-    expect(texts(idx).take(2), ['جدول الملفات للعام 2027', 'الشعبة : الإدارة']);
-    expect(table(idx).skip(1), [
-      ['نقل وتعيين الضباط (1/2/1)', '3', '2', '1'],
-      ['عام (1/47)', '0', '0', '0'],
-    ]);
-
-    give('واجهة جديدة.docx', docx(['الجهة : ', 'الملف (    ) لسنة 2020', 'العدد الكلي ........', 'عنوانه: قديم']));
-    await tap(t, 'tpl_cover');
-    await until(t, () => has(k('archive_map_ok')), 'الواجهة');
-    await choose(t, 'unit', 'الجهة :');
-    await choose(t, 'number', 'الملف ( ) لسنة 2020');
-    await choose(t, 'year', 'الملف ( ) لسنة 2020');
-    await choose(t, 'total', 'العدد الكلي ........');
-    await choose(t, 'name', 'عنوانه: قديم');
-    await shot(t, 'transfer_cover');
-    await tap(t, 'archive_map_ok');
-    await until(t, () => '${coverTemplate(st())}'.contains('واجهة جديدة'), 'الواجهة');
-    await settle(t, c);
-    final cover = filesIn(st().folderPath(byNum(c, '1/2/1'))).firstWhere((f) => f.path.split(sep).last.startsWith(coverPrefix));
-    expect(texts(cover), ['الجهة : الفوج التجريبي', 'الملف (1/2/1) لسنة 2027', 'العدد الكلي 3', 'عنوانه: نقل وتعيين الضباط']);
-
-    // نسخ الأربعة محفوظة، والرجوع إلى الافتراضي يعيد النماذج الأصلية
-    final kept = [for (final f in filesIn('نماذج${sep}قبل التغيير')) f.path.split(sep).last];
-    for (final x in ['اضبارة ', 'سجل أرقام الكتب الصادرة', 'فهرس أضابير', coverPrefix]) {
-      expect(kept.any((n) => n.startsWith(x)), isTrue, reason: x);
+  DiffNode? find(ArchiveDiff d, String title) {
+    DiffNode? walk(DiffNode n) {
+      if (n.title.contains(title)) return n;
+      for (final c in n.children) {
+        final r = walk(c);
+        if (r != null) return r;
+      }
+      return null;
     }
-    for (final x in ['tpl_reg_ج_reset', 'tpl_book_outgoing_reset', 'tpl_idx_all_reset']) {
-      await tap(t, x);
-      await until(t, () => !has(k(x)), x);
-      await settle(t, c);
+
+    for (final y in d.years) {
+      final r = walk(y);
+      if (r != null) return r;
     }
-    expect(inRegister(c, byNum(c, '1/2/1'), 'كتاب مصور عشرة'), isTrue);
-    expect(table(inSection('فهرس أضابير')).any((r) => r.contains('نقل وتعيين الضباط') && r.contains('1/2/1')), isTrue);
-    await shot(t, 'transfer_templates_panel');
-    await close(t);
+    return null;
+  }
+
+  test('المقارنة: كل حالة بمكانها، والدمج يسوي نفس الي بالمقارنة بالضبط', () async {
+    // الجهاز القديم A
+    final a = await store('A');
+    final y26 = a.addYear(2026);
+    final adm = a.addSection(y26.id, 'الإدارة');
+    final f45 = a.addFolder(adm.id, 'التعاميم', '45/2');
+    final f46 = a.addFolder(adm.id, 'الإجازات', '46/1');
+    final trn = a.addSection(y26.id, 'التدريب');
+    final f47 = a.addFolder(trn.id, 'الدورات', '47/1');
+    final same = await add(a, f45, '100', '2026/12/01', 'كتاب مطابق');
+    final willUpdate = await add(a, f45, '101', '2026/12/02', 'موضوع قديم');
+    final willKeep = await add(a, f46, '102', '2026/12/03', 'موضوع هنا أحدث');
+    final willDelete = await add(a, f46, '103', '2026/12/04', 'ينحذف بالجهاز الثاني');
+    await a.save();
+
+    // الجهاز الجديد B = نسخة من A (نفس المعرّفات)، وبعدين كل جهاز يشتغل لحاله
+    final b = await store('B');
+    await mergeArchiveZip(b, await exportArchiveZip(a));
+    await b.save();
+    expect(b.docs.length, 4);
+    // الاشتغال على B (الجاي)
+    final by26 = b.years.firstWhere((y) => y.year == 2026);
+    final bf45 = b.folders.firstWhere((f) => f.number == '45/2');
+    final bf46 = b.folders.firstWhere((f) => f.number == '46/1');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    await b.updateDoc(b.docs.firstWhere((d) => d.id == willUpdate.id), subject: 'موضوع جديد من الجهاز الثاني');
+    b.docs.firstWhere((d) => d.id == willUpdate.id).approvedAt = DateTime.now().add(const Duration(minutes: 1));
+    b.trash(b.docs.firstWhere((d) => d.id == willDelete.id));
+    b.docs.firstWhere((d) => d.id == willDelete.id).deletedAt = DateTime.now().add(const Duration(minutes: 2));
+    await b.renameFolder(bf46, 'الاجازات الرسمية', '46/1'); // نفس الرقم، اسم ثاني
+    final newSec = b.addSection(by26.id, 'التجهيز');
+    final bf50 = b.addFolder(newSec.id, 'المخازن', '50/1');
+    final added = await add(b, bf50, '200', '2026/12/10', 'كتاب جديد بالجهاز الثاني');
+    final y25 = b.addYear(2025);
+    b.addFolder(b.addSection(y25.id, 'الإدارة').id, 'التعاميم', '45/2');
+    // الدورات 47/1 بالجاي بقسم ثاني (الإدارة)
+    final moved47 = b.folders.firstWhere((f) => f.number == '47/1');
+    final bAdm = b.sections.firstWhere((x) => x.name == 'الإدارة' && x.yearId == by26.id);
+    final idx = b.folders.indexOf(moved47);
+    b.folders[idx] = ArchiveFolder(id: moved47.id, sectionId: bAdm.id, name: moved47.name, number: moved47.number, template: moved47.template);
+    // نفس الكتاب انكتب بالجهازين (معرّفات مختلفة)
+    final twinB = await add(b, bf45, '300', '2026/12/15', 'نفس الكتاب بالجهازين');
+    await b.save();
+
+    // الاشتغال على A بنفس الوقت (أحدث من الجاي)
+    a.addYear(2024); // سنة هنا بس (بعد ما انسخ)
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    final keepLocal = a.docs.firstWhere((d) => d.id == willKeep.id);
+    await a.updateDoc(keepLocal, subject: 'تعديل هنا أحدث');
+    keepLocal.approvedAt = DateTime.now().add(const Duration(hours: 1));
+    final twinA = await add(a, f45, '300', '2026/12/15', 'نفس الكتاب بالجهازين');
+    final onlyHere = await add(a, f47, '400', '2026/12/20', 'كتاب هنا بس');
+    expect(twinA.id, isNot(twinB.id));
+
+    final zip = await exportArchiveZip(b);
+    final inc = IncomingArchive.fromZipFile(pack(zip));
+    final diff = planMerge(a, inc.db);
+
+    // السنوات
+    expect(find(diff, 'سنة 2026')!.status, DiffStatus.same);
+    expect(find(diff, 'سنة 2025')!.status, DiffStatus.add);
+    expect(find(diff, 'سنة 2024')!.status, DiffStatus.localOnly);
+    // الأقسام
+    expect(find(diff, 'قسم «التجهيز»')!.status, DiffStatus.add);
+    // الاضابير
+    expect(find(diff, 'المخازن')!.status, DiffStatus.add);
+    final n46 = find(diff, 'الاجازات الرسمية')!;
+    expect(n46.status, DiffStatus.keep);
+    expect(n46.notes.join(), contains('اسمها هنا «الإجازات»'));
+    final n47 = find(diff, 'الدورات')!;
+    expect(n47.status, DiffStatus.keep);
+    expect(n47.notes.join(), contains('هنا في قسم «التدريب»'));
+    // الوثائق
+    expect(find(diff, '${DocKind.incoming.label} ${rtlNumber('100')}')!.status, DiffStatus.same);
+    final up = find(diff, rtlNumber('101'))!;
+    expect(up.status, DiffStatus.update);
+    expect(up.notes.join('\n'), contains('الموضوع: «موضوع قديم» ← «موضوع جديد من الجهاز الثاني»'));
+    final kp = find(diff, rtlNumber('102'))!;
+    expect(kp.status, DiffStatus.keep);
+    expect(kp.notes.first, contains('الموجودة هنا أحدث'));
+    final del = find(diff, rtlNumber('103'))!;
+    expect(del.status, DiffStatus.update);
+    expect(del.notes.join(), contains('محذوفة'));
+    expect(find(diff, rtlNumber('200'))!.status, DiffStatus.add);
+    final twin = find(diff, rtlNumber('300'))!;
+    expect(twin.status, isNot(DiffStatus.add), reason: 'نفس الكتاب ما ينحسب جديد');
+    expect(twin.notes.join(), contains('الكتاب نفسه كُتب في الجهازين'));
+    expect(find(diff, rtlNumber('400'))!.status, DiffStatus.localOnly);
+    expect(diff.count('doc', DiffStatus.add), 1);
+    expect(diff.count('doc', DiffStatus.localOnly), 1);
+    expect(diff.identical, isFalse);
+
+    // الدمج: نفس الي بالمقارنة
+    final before = {for (final d in a.docs) d.id: (d.subject, d.isDeleted, d.folderId)};
+    final rep = await mergeArchiveZip(a, zip);
+    expect(rep.docs, diff.count('doc', DiffStatus.add));
+    expect(rep.updated, diff.count('doc', DiffStatus.update));
+    expect(a.docs.firstWhere((d) => d.id == same.id).subject, 'كتاب مطابق');
+    expect(a.docs.firstWhere((d) => d.id == willUpdate.id).subject, 'موضوع جديد من الجهاز الثاني');
+    expect(a.docs.firstWhere((d) => d.id == willKeep.id).subject, 'تعديل هنا أحدث', reason: 'الموجود الأحدث يبقى');
+    expect(a.docs.firstWhere((d) => d.id == willDelete.id).isDeleted, isTrue);
+    expect(a.docs.where((d) => d.id == added.id), hasLength(1));
+    expect(a.docs.where((d) => numberKey(d.number) == '300' && !d.isDeleted), hasLength(1), reason: 'ما تكرر');
+    expect(a.docs.firstWhere((d) => d.id == onlyHere.id).isDeleted, isFalse, reason: 'الي هنا بس يبقى');
+    expect(f46.name, 'الإجازات', reason: 'اسم الاضبارة هنا يبقى');
+    expect(a.sectionOf(f47).name, 'التدريب', reason: 'الاضبارة تبقى بقسمها');
+    expect(a.years.map((y) => y.year).toSet(), {2024, 2025, 2026});
+    expect(before.length, 6);
+
+    // دمج ثاني بنفس الحزمة: المقارنة تقول ماكو جديد، والدمج ما يغيّر
+    final again = planMerge(a, inc.db);
+    expect(again.count('doc', DiffStatus.add), 0);
+    expect(again.count('doc', DiffStatus.update), 0);
+    final rep2 = await mergeArchiveZip(a, zip);
+    expect((rep2.docs, rep2.updated, rep2.folders, rep2.sections, rep2.years), (0, 0, 0, 0, 0));
   });
 
-  testWidgets('الكمبيوتر: شاشة النقل بعرض كامل، و«إعادة الاقتراح»', (t) async {
-    await start(t, const Size(1366, 768));
-    give('نموذج.xlsx', File('assets/templates/register_c.xlsx').readAsBytesSync());
-    await tap(t, 'tpl_reg_ب');
-    await until(t, () => has(k('archive_map_ok')), 'النقل');
-    await shot(t, 'transfer_wide');
-    await choose(t, 'subject', 'لا يُنقل');
-    expect(t.widget<DropdownButton<int>>(k('archive_map_subject')).value, -1);
-    await tap(t, 'archive_map_suggest');
-    expect(t.widget<DropdownButton<int>>(k('archive_map_subject')).value, greaterThan(0));
-    await close(t);
+  test('الأرشيفين نفس الشي: «مطابقين» وماكو شي يتغير', () async {
+    final a = await store('A');
+    final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    await add(a, f, '1', '2026/12/01', 'س');
+    await a.save();
+    final b = await store('B');
+    await mergeArchiveZip(b, await exportArchiveZip(a));
+    final d = planMerge(a, IncomingArchive.fromZipFile(pack(await exportArchiveZip(b))).db);
+    expect(d.identical, isTrue);
   });
 
-  testWidgets('النماذج الرسمية: القبول بلا تغيير لا يحفظ أي ربط خاص، فتبقى الملفات كما هي حرفياً', (t) async {
-    await start(t);
-    await t.runAsync(() async {
-      final s = st();
-      final reg = File('assets/templates/register_c.xlsx').readAsBytesSync(), m = detectTemplate('r.xlsx', reg)!;
-      final a = await registerSpec(s, 'r.xlsx', reg, m, grade: 'ج');
-      expect(registerChoice('r.xlsx', reg, m, (cols: a.cols, lines: a.lineMap, keepOld: false)).lines, isNull, reason: '${a.lineMap}');
-      final idx = File('assets/templates/index.docx').readAsBytesSync(), i = (await indexSpec(s, 'all', 'i.docx', idx))!;
-      expect(indexChoice(idx, (cols: i.cols, lines: i.lineMap, keepOld: false)), isNull, reason: '${i.cols} ${i.lineMap}');
-      final cov = File('assets/templates/cover.docx').readAsBytesSync(), v = await coverSpec(s, 'c.docx', cov);
-      expect(coverChoice('c.docx', cov, (cols: const {}, lines: v.lineMap, keepOld: false)), isNull, reason: '${v.lineMap}');
-      // المعاينة هي الملف المكتوب نفسه
-      final p = a.preview(a.cols, a.lineMap);
-      expect(p.rows.skip(1).first.join('|'), contains('كتاب مصور عشرة'));
-      expect(p.lines.map(clean), contains(contains('نقل وتعيين الضباط')));
-    });
-    await close(t);
+  test('جهاز جديد فارغ: كل شي ينتقل — الوثائق والصور والمرجع ونماذج سجل الكتب ورموز الوحدة والتعلم', () async {
+    final a = await store('A');
+    final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    final page = File('${tmp.path}/p.jpg')..writeAsBytesSync([1, 2, 3, 4, 5]);
+    final img = await a.addDoc(f, DocKind.incoming, [page], number: '9', date: '2026/12/01', subject: 'بصورة', unit: 'و');
+    a.approve(img);
+    await add(a, f, '10', '2026/12/02', 'بالكتابة');
+    setFolderRefs(a, 'الإدارة', [FolderRef('التعاميم', '45/2'), FolderRef('الإجازات', '45/3')]);
+    a.ownCodes = ['ف ت١', 'الفوج'];
+    a.extra['bookTemplates'] = {
+      'incoming': {'file': 'نماذج/سجل أرقام الكتب/وارد.xlsx', 'cols': {}, 'headerRow': 0, 'firstRow': 1},
+    };
+    File('${a.root.path}/نماذج/سجل أرقام الكتب/وارد.xlsx')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([9, 9, 9]);
+    a.extra['aiFixes'] = [
+      {'k': 'incoming', 'f': 'unit', 'r': 'غلط', 'v': 'صح'},
+    ];
+    a.extra['vocab'] = ['التعاميم', 'الإجازات'];
+    a.extra['wordFix'] = {'الاجازه': 'الإجازة'};
+    await a.save();
+
+    final zip = await exportArchiveZip(a);
+    expect(await verifyPackage(pack(zip), a), isNull, reason: 'الحزمة كاملة');
+    final inc = IncomingArchive.fromZipFile(pack(zip));
+    expect((inc.years, inc.sections, inc.folders, inc.docs), (1, 1, 1, 2));
+
+    final b = await store('new_device');
+    await mergeArchiveZip(b, zip);
+    await b.save();
+    final again = await ArchiveStore.open(b.root);
+    expect(again.docs.where((d) => !d.isDeleted).length, 2);
+    final bImg = again.docs.firstWhere((d) => d.number == '9');
+    expect(await again.pageBytes(bImg.pages.single), [1, 2, 3, 4, 5], reason: 'الصورة انتقلت');
+    expect(bImg.pages.single, contains('كتب مصورة'), reason: 'داخل zip الكتب المصورة بالجهاز الجديد');
+    expect(bImg.status, DocStatus.approved);
+    expect(folderRefsFor(again, 'الإدارة').length, 2, reason: 'مرجع الأضابير انتقل');
+    expect(again.ownCodes.toSet(), {'ف ت١', 'الفوج'});
+    final bt = (again.extra['bookTemplates'] as Map)['incoming'] as Map;
+    expect(File('${again.root.path}${Platform.pathSeparator}${bt['file']}').readAsBytesSync(), [9, 9, 9], reason: 'نموذج سجل الكتب وملفه انتقلوا');
+    expect((again.extra['aiFixes'] as List).length, 1);
+    expect((again.extra['vocab'] as List).toSet(), {'التعاميم', 'الإجازات'});
+    expect((again.extra['wordFix'] as Map)['الاجازه'], 'الإجازة');
+  });
+
+  test('دمج المرجع: الناقص (برقمه) ينضاف للقسم، والموجود يبقى باسمه هنا', () async {
+    final a = await store('A');
+    setFolderRefs(a, 'الإدارة', [FolderRef('التعاميم هنا', '45/2')]);
+    await a.save();
+    final b = await store('B');
+    setFolderRefs(b, 'الادارة', [FolderRef('التعاميم هناك', '45/2'), FolderRef('الإجازات', '45/3')]);
+    await b.save();
+    await mergeArchiveZip(a, await exportArchiveZip(b));
+    expect([for (final r in folderRefsFor(a, 'الإدارة')) (r.name, r.number)], [('التعاميم هنا', '45/2'), ('الإجازات', '45/3')]);
+  });
+
+  test('فحص الحزمة: الناقصة أو التالفة أو مو حزمة نيكسا ترفض بسبب واضح', () async {
+    final a = await store('A');
+    final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    await add(a, f, '1', '2026/12/01', 'س');
+    await a.save();
+    final zip = await exportArchiveZip(a);
+    expect(await verifyPackage(pack(zip), a), isNull);
+    // ناقصة ملف
+    final z = ZipDecoder().decodeBytes(zip);
+    final cut = Archive();
+    for (final e in z.files.skip(1)) {
+      if (e.isFile) cut.add(ArchiveFile.bytes(e.name, e.readBytes()!));
+    }
+    final hasDb = cut.files.any((e) => e.name == '.nexa_archive/archive.json');
+    final r = await verifyPackage(pack(ZipEncoder().encodeBytes(cut)), a);
+    expect(r, isNotNull);
+    expect(r, hasDb ? contains('غير مكتملة') : contains('ليس حزمة'));
+    expect(() => IncomingArchive.fromZipFile(pack(utf8.encode('مو zip'))), throwsA(isA<FormatException>()));
+    final other = Archive()..add(ArchiveFile.string('a.txt', 'x'));
+    expect(() => IncomingArchive.fromZipFile(pack(ZipEncoder().encodeBytes(other))), throwsA(isA<FormatException>().having((e) => e.message, 'm', contains('ليس حزمة'))));
+  });
+
+  test('مجلد منسوخ من نظام ثاني (الفواصل مختلفة): الصور والنماذج تنفتح بمسارات هذا الجهاز', () async {
+    final a = await store('A');
+    final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    final page = File('${tmp.path}/p.jpg')..writeAsBytesSync([7, 7, 7]);
+    final d = await a.addDoc(f, DocKind.incoming, [page, page], number: '5', date: '2026/12/01', subject: 'س', unit: 'و');
+    a.approve(d);
+    await a.save();
+    final rel = d.pages.first;
+    expect(rel, endsWith('صنف ج${Platform.pathSeparator}٥${Platform.pathSeparator}٥.jpg'));
+    expect(rel.contains(Platform.pathSeparator), isTrue);
+    // كأنه انسخ من نظام ثاني: الفواصل الثانية («\\» بدل «/» أو العكس)
+    final foreign = rel.replaceAll(Platform.pathSeparator, Platform.pathSeparator == '/' ? '\\' : '/');
+    final db = File('${a.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
+    final text = db.readAsStringSync();
+    expect(text.contains(jsonEncode(rel)), isTrue);
+    // (البصمة تنشال: هنا نعدّل الملف بإيدنا كأنه انكتب بجهاز ثاني)
+    final j = jsonDecode(text.replaceAll(jsonEncode(rel), jsonEncode(foreign))) as Map<String, dynamic>..remove('check');
+    db.writeAsStringSync(jsonEncode(j));
+    final back = await ArchiveStore.open(a.root);
+    final p = back.docs.single.pages.first;
+    expect(p, rel, reason: 'المسار رجع بفاصل هذا الجهاز');
+    expect(await back.pageBytes(p), [7, 7, 7]);
+  });
+
+  test('نسخ مجلد الأرشيف (كيبل/هارد) + النسخة القديمة + المسح', () async {
+    final a = await store('A');
+    final f = a.addFolder(a.addSection(a.addYear(2026).id, 'الإدارة').id, 'التعاميم', '45/2');
+    await add(a, f, '1', '2026/12/01', 'س');
+    await a.save();
+    final to = Directory('${tmp.path}/dest/$archiveFolderName');
+    final n = await copyArchiveTree(a.root, to);
+    expect(n, greaterThan(0));
+    expect(await archiveFileCount(to), await archiveFileCount(a.root));
+    final opened = await ArchiveStore.open(to);
+    expect(opened.docs.single.number, '1');
+    expect(File('${a.root.path}/.nexa_archive/archive.json').existsSync(), isTrue, reason: 'الأصل ما يتغير');
+    // المكان بيه ملفات: ما ينسخ فوكها
+    await expectLater(copyArchiveTree(a.root, to), throwsStateError);
+    // التبديل: الموجود ينحفظ نسخة جنبه
+    final bak = await backupExisting(to);
+    expect(bak, contains('(قديم '));
+    expect(Directory(bak).existsSync(), isTrue);
+    expect(to.existsSync(), isFalse);
+    expect(File('$bak/.nexa_archive/archive.json').existsSync(), isTrue);
+    // المسح من الجهاز القديم
+    await deleteArchiveTree(a.root);
+    expect(a.root.existsSync(), isFalse);
   });
 }

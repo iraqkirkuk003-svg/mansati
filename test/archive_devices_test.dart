@@ -22,7 +22,7 @@ import 'package:nexa/features/archive/project_copies_screen.dart';
 import 'package:nexa/features/common/pick_files.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'archive_transfer_test.dart' show docx;
+import 'archive_form_transfer_test.dart' show docx;
 import 'helpers/archive_ui.dart';
 import 'helpers/crawl.dart' show NoPicker;
 import 'helpers/fake_drive.dart';
@@ -306,16 +306,14 @@ void main() {
     await tap(t, 'copies_link_devz');
     await tap(t, 'copies_link_go');
     await until(t, () => c.store.docs.any((d) => d.number == '50') && !has(k('todo_link')), 'الربط');
-    bool on(String key, bool v) => t.widget<SwitchListTile>(k(key)).value == v;
+    bool isOn(String key, bool v) => t.widget<SwitchListTile>(k(key)).value == v;
     await until(t, () => t.widget<SwitchListTile>(k('sync_auto')).onChanged != null, 'الربط اكتمل');
     await tap(t, 'sync_auto');
-    await until(t, () => on('sync_auto', true), 'تشغيل التلقائي');
+    await until(t, () => isOn('sync_auto', true), 'تشغيل التلقائي');
     expect(await t.runAsync(ArchiveAutoSync.enabled), isTrue);
     await tap(t, 'sync_auto');
-    await until(t, () => on('sync_auto', false), 'إيقافه');
+    await until(t, () => isOn('sync_auto', false), 'إيقافه');
     expect(await t.runAsync(ArchiveAutoSync.enabled), isFalse);
-    // لا مزامنة تلقائية باقية تعمل
-    await t.runAsync(() => ArchiveAutoSync.instance.syncNow(quiet: true));
     await until(t, () => t.widget<OutlinedButton>(k('sync_now')).onPressed != null, 'جاهز');
     await tap(t, 'sync_now');
     await until(t, () => find.textContaining('وفيه آخر عملك').evaluate().isNotEmpty, 'المزامنة');
@@ -326,9 +324,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
     await reach(t, k('copies_table'), 'الجدول');
     await shot(t, 'copies_table');
-    t.state<ScrollableState>(find.byType(Scrollable).last).position.jumpTo(0);
-    await t.pump(const Duration(milliseconds: 300));
-    await until(t, () => find.textContaining('لا شيء. مشروعك محفوظ').evaluate().isNotEmpty, 'لا شيء ناقص');
+    await reach(t, find.textContaining('لا شيء. مشروعك محفوظ'), 'لا شيء ناقص');
     await shot(t, 'copies_ok');
     // النقل يفتح من هنا
     await tap(t, 'copies_move_out');

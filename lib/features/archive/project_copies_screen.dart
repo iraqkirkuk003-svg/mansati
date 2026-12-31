@@ -67,7 +67,12 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
 
   Future<void> _loadMirror({bool deep = false}) async {
     try {
-      final m = await c.mirror.status(deep: deep);
+      var m = await c.mirror.status(deep: deep);
+      // حُفظ شيء قبل ثوانٍ ولم يُنسخ بعد: يُنسخ الآن، فلا يظهر تنبيه إلا لما تعذّر نسخه فعلاً
+      if (m.onlyCopy.isEmpty && !m.same) {
+        await c.mirror.now();
+        m = await c.mirror.status(deep: deep);
+      }
       if (mounted) {
         setState(() {
           _m = m;
@@ -365,7 +370,7 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
             FormGroup(
               title: 'النقل المباشر بين جهازين',
               icon: Icons.wifi_rounded,
-              subtitle: 'بلا إنترنت: واي فاي، أو ملف على فلاش أو قرص. «الدمج» يضيف الناقص ويأخذ الأحدث ولا يحذف. «النقل» يأخذ المشروع كاملاً.',
+              subtitle: 'بلا إنترنت: واي فاي، أو ملف على فلاش أو قرص. «الدمج» يضيف الناقص ويأخذ أحدث نسخة من كل وثيقة، وتبقى الأسماء والنماذج هنا كما هي، ولا يحذف شيئاً. «النقل» يأخذ المشروع كاملاً كما هو.',
               children: [
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   _btn('sync_lan_send', Icons.wifi_rounded, 'إرسال بالواي فاي', () => _do('الإرسال', () async {

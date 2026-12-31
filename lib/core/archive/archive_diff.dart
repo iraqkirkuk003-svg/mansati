@@ -139,8 +139,9 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
   final yearNode = <String, DiffNode>{}; // id الجاي ← عقدة
   final yearLocal = <String, String?>{}; // id الجاي ← id المحلي (null = جديدة)
   for (final y in inYears) {
-    final local = s.years.where((l) => l.year == y.year).firstOrNull;
-    final n = DiffNode('year', 'سنة ${y.year}', local == null ? DiffStatus.add : DiffStatus.same);
+    final local = s.years.where((l) => l.year == y.year).firstOrNull ?? s.years.where((l) => l.id == y.id).firstOrNull;
+    final n = DiffNode('year', 'سنة ${y.year}', local == null ? DiffStatus.add : (local.year == y.year ? DiffStatus.same : DiffStatus.keep));
+    if (n.status == DiffStatus.keep) n.notes.add('هنا سنة ${local!.year}: تبقى ${local.year}');
     inc('year', n.status);
     yearNode[y.id] = n;
     yearLocal[y.id] = local?.id;

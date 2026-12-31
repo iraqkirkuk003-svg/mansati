@@ -445,7 +445,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   if (s.ownUnit.isEmpty) s.ownUnit = j['ownUnit'] ?? '';
   await _mergeExtra(s, Map<String, dynamic>.from(j['extra'] as Map? ?? {}), writeIfMissing, entry);
   if (whole) {
-    await _takeNewer(s, j, theirStamps, entry, rep);
+    await _takeNewer(s, j, theirStamps, entry, rep, missingOnly: !sync);
     if (sync) await _applyGone(s, j, theirStamps, rep);
     alignStamps(s, theirStamps, had);
     // مشروعان بدآ منفصلين ودُمجا: هوية واحدة للمزامنة (الأصغر، فيتفق الجهازان مهما كان ترتيب الدمج)
@@ -477,8 +477,9 @@ class _Gone {
   bool year(String id) => _is('year:$id') && _in('sections', 'yearId', id).every((x) => section('${x['id']}'));
 }
 
+/// [missingOnly]: دمج حزمة يدوي: ما لا وجود له هنا فقط، والموجود يبقى كما تعرضه المقارنة.
 /// الأسماء والنماذج والإعدادات التي تغيّرت في الجهاز الآخر بعد آخر تغيير لها هنا: تؤخذ. ما لا يمكن (رقم مستعمل مثلاً) يبقى.
-Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stamp> theirs, Uint8List? Function(String) entry, MergeReport rep) async {
+Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stamp> theirs, Uint8List? Function(String) entry, MergeReport rep, {required bool missingOnly}) async {
   final inc = trackedOf(j), mine = tracked(s), e = s.extra, ie = Map<String, dynamic>.from(j['extra'] as Map? ?? {});
   Map m(Object? x) => x is Map ? x : const {};
   Map? byId(String list, String id) => [for (final x in j[list] as List? ?? const []) if ((x as Map)['id'] == id) x].firstOrNull;
@@ -487,6 +488,7 @@ Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stam
     final t = theirs[key], l = stampOf(e, key);
     if (t == null || t.hash == (l?.hash ?? '')) return false;
     // غير موجود هنا أصلاً، أو هنا النموذج الجاهز الذي لم يغيّره أحد وهناك نموذج اختاره المستخدم
+    if (missingOnly) return l == null;
     if (l == null || (l.at.isEmpty && isBuiltinForm(mine[key] ?? '') && !isBuiltinForm(inc[key] ?? '') && inc.containsKey(key))) return true;
     return t.at.isNotEmpty && t.at.compareTo(l.at) > 0;
   }
@@ -578,6 +580,8 @@ Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stam
     for (final k in {...m(e[name]).keys, ...m(ie[name]).keys}) {
       await take('$pre:$k', label, () async {
         final now = {...m(e[name])};
+        // القسم نفسه مكتوب هنا بشكل آخر («الادارة/الإدارة»): دُمج معه
+        if (!now.containsKey(k) && now.keys.any((x) => arabicKey('$x') == arabicKey('$k'))) return false;
         if (!inc.containsKey('$pre:$k')) {
           now.remove(k);
         } else if (pre == 'ref') {

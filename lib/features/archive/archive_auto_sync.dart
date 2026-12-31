@@ -131,7 +131,7 @@ class ArchiveAutoSync {
     try {
       await drive.downloadTo(x.file.id, zip);
       final r = await c.store.exclusive(() async {
-        final r = await mergeArchivePackage(c.store, zip);
+        final r = await mergeArchivePackage(c.store, zip, sync: true);
         // الهوية هوية المشروع المرفوع: الجهاز الآخر يراه مباشرة بلا أي خطوة فيه
         c.store.extra['syncId'] = x.project;
         await c.commit(registers: r.changedFolders);
