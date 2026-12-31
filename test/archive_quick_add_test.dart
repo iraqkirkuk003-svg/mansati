@@ -310,7 +310,7 @@ void main() {
     // ٣) مكتوبة بلا صورة، إضبارتها من قائمة القسم
     await t.enterText(k('manual_number'), '913');
     await t.enterText(k('manual_subject'), 'مكتوبة بلا صورة');
-    await tapOn('manual_section_clear');
+    await tapOn('manual_section_open');
     await tapOn('manual_sec_الإدارة');
     await tapOn('manual_pick_46/1');
     await tapOn('manual_save');

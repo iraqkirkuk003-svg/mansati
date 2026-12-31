@@ -202,6 +202,30 @@ void main() {
       expect(find.descendant(of: k('manual_ref_field'), matching: find.text('رقم الإضبارة')), findsOneWidget);
       expect(find.text('الوحدة أو الجهة أو الدائرة الوارد منها'), findsOneWidget);
 
+      // القسم قائمة منسدلة بكل الأقسام ومفاتيحها، بلا لوحة مفاتيح
+      await t.tap(k('manual_section'));
+      await t.pump(const Duration(milliseconds: 400));
+      for (final x in knownSectionKeys.keys) {
+        expect(has(k('manual_sec_$x')), isTrue, reason: 'القسم $x في القائمة');
+      }
+      expect(t.testTextInput.setClientArgs!['inputType']['name'], 'TextInputType.none');
+      await shot('0_menu');
+      await t.ensureVisible(k('manual_sec_الميرة'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(k('manual_sec_الميرة'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect((box('manual_section'), box('manual_section_key'), has(k('manual_sec_الإدارة'))), ('الميرة', '4', false));
+      // قسم غير موجود: يُكتب
+      await t.tap(k('manual_section_open'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.ensureVisible(k('manual_sec_other'));
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(k('manual_sec_other'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect((box('manual_section'), t.testTextInput.setClientArgs!['inputType']['name']), ('', 'TextInputType.text'));
+      await t.enterText(k('manual_section_key'), '');
+      await t.pump(const Duration(milliseconds: 200));
+
       // أول رقم = القسم، ثاني رقم = الإضبارة، ثالث رقم = التخصيص
       await t.enterText(k('manual_section_key'), '1');
       await t.pump(const Duration(milliseconds: 200));

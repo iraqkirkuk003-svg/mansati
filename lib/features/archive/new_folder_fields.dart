@@ -7,6 +7,7 @@ import '../../core/archive/folder_refs.dart' show folderRefsOf;
 import '../../core/archive/manual_doc.dart';
 import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart' show keyOwner;
+import 'section_menu.dart';
 
 /// رقم الإضبارة يظهر أثناء الكتابة كما سيُحفظ ويُطبع: أول رقم تكتبه هو الأيمن (مثل الورقة).
 /// بلا هذا يقلبه حقل الكتابة فتُحفظ إضبارة بالعكس.
@@ -106,10 +107,8 @@ class NewFolderFields extends StatelessWidget {
     for (final n in [...here, ...folderRefsOf(store).keys, for (final (n, _) in keys.all) n]) {
       if (!names.any((x) => sectionNameKey(x) == sectionNameKey(n))) names.add(n);
     }
-    // بعد اختيار قسم معروف تختفي القائمة (تعود بمسح الخانة)
-    final known = names.any((n) => sectionNameKey(n) == k);
-    final match = [for (final n in names) if (k.isEmpty || sectionNameKey(n).contains(k)) n];
-    final chips = known && raw.isNotEmpty ? const <String>[] : (match.isEmpty ? const <String>[] : match);
+    int order(String n) => int.tryParse(keys.keyOf(n) ?? '') ?? 1 << 20;
+    names.sort((a, b) => order(a) != order(b) ? order(a) - order(b) : a.compareTo(b));
     final isNew = target.folder == null && numberKey(number).isNotEmpty;
     final exists = here.any((x) => sectionNameKey(x) == k);
     final want = keys.sectionFor(number), specs = specNames(store);
@@ -128,37 +127,7 @@ class NewFolderFields extends StatelessWidget {
           child: Text(text, key: Key(key), style: TextStyle(color: bad ? cs.error : cs.primary, fontWeight: bold ? FontWeight.w600 : null, height: 1.6)),
         );
 
-    Widget chip(String n) => ActionChip(
-          key: Key('manual_sec_$n'),
-          label: Text(keys.keyOf(n) == null ? n : '$n ${screenDigits(keys.keyOf(n)!)}'),
-          onPressed: () {
-            input.section.text = n;
-            sectionChanged();
-          },
-        );
-
-    final sectionField = TextField(
-      key: const Key('manual_section'),
-      controller: input.section,
-      decoration: InputDecoration(
-        labelText: 'اسم القسم',
-        hintText: numberRow == null ? 'مثل: الإدارة، أو مفتاحها ${screenDigits('1')}' : 'اكتبه، أو يُعرف من أول رقم',
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        prefixIcon: const Icon(Icons.apartment_rounded),
-        suffixIcon: raw.isEmpty
-            ? null
-            : IconButton(
-                key: const Key('manual_section_clear'),
-                tooltip: 'اختيار قسم آخر',
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () {
-                  input.section.clear();
-                  sectionChanged();
-                },
-              ),
-      ),
-      onChanged: (_) => sectionChanged(),
-    );
+    final sectionField = SectionMenu(controller: input.section, sections: [for (final n in names) (n, keys.keyOf(n))], onChanged: sectionChanged);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // القسم ثم رقم الإضبارة، وأول رقم فيه يكتب القسم وحده
       if (numberRow != null)
@@ -180,20 +149,6 @@ class NewFolderFields extends StatelessWidget {
             ),
           ),
         ]),
-      if (chips.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        // مع خانات الرقم على الهاتف: سطر واحد يُسحب، فتبقى بقية الخانات أمامك
-        if (numberRow != null && MediaQuery.sizeOf(context).width < 1000)
-          SingleChildScrollView(
-            key: const Key('manual_sections_row'),
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final c in chips.take(20)) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: chip(c)),
-            ]),
-          )
-        else
-          Wrap(spacing: 6, runSpacing: 6, children: [for (final c in chips.take(20)) chip(c)]),
-      ],
       if (byKey) note('manual_section_bykey', resolved == null ? 'لا يوجد قسم مفتاحه $raw: اكتب اسم القسم' : 'المفتاح $raw: قسم «$typed»', bad: resolved == null, bold: true),
       if (numberRow != null) ...[const SizedBox(height: 14), numberRow!],
       if (isNew) ...[
