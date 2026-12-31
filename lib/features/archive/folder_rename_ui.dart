@@ -7,6 +7,7 @@ import '../common/pick.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
 import 'new_folder_fields.dart' show FolderNumberFormatter;
+import 'archive_edit_ui.dart' show deleteFromArchive;
 
 /// تعديل اسم الإضبارة ورقمها بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
 /// فهرس الأضابير، ومرجع الأضابير. يرجع true إذا تعدّلت.
@@ -15,19 +16,24 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   final sec = s.sectionOf(f);
   final docs = s.docs.where((d) => d.folderId == f.id && !d.isDeleted).length;
   final inRef = folderRefsFor(s, sec.name).any((r) => numberKey(r.number) == numberKey(f.number));
-  final res = await showDialog<(String, String)>(
+  final secs = s.sectionsOf(sec.yearId).toList();
+  final res = await showDialog<(String, String, String)>(
     context: context,
     builder: (_) => _RenameDialog(
       name: f.name,
       number: showNumber(f.number),
+      sectionId: sec.id,
+      sections: [for (final x in secs) (x.id, x.name)],
       what: 'يُعدَّل في كل مكان: سجل الترحيل، سجل أرقام الكتب، فهرس الأضابير'
           '${docs > 0 ? '، ورقم الإضبارة في ${counted(docs, 'وثيقة', gen: true)}' : ''}'
           '${inRef ? '، ومرجع أضابير قسم «${sec.name}»' : ''}.',
     ),
   );
   if (res == null || !context.mounted) return false;
+  if (res.$3 == '') return deleteFromArchive(context, c, folder: f);
+  final to = secs.firstWhere((x) => x.id == res.$3);
   final (newName, newNumber) = (res.$1.trim(), westernDigits(res.$2.trim()));
-  if (newName == f.name && numberKey(newNumber) == numberKey(f.number)) return false;
+  if (newName == f.name && numberKey(newNumber) == numberKey(f.number) && to.id == sec.id) return false;
   final oldNumber = f.number;
   // تدقيق قبل أي تغيير: الاسم والرقم موجودين، والرقم مو مستخدم لاضبارة ثانية بنفس السنة
   final n = folderNumberOnly(plainNumber(newNumber));
@@ -44,8 +50,17 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
     return false;
   }
   final done = await runWithProgress(context, 'جارٍ تعديل الإضبارة في كل النماذج…', () async {
-    await s.renameFolder(f, newName, newNumber);
+    await s.renameFolder(f, newName, newNumber, section: to);
     renameFolderRef(s, sec.name, oldNumber, f.name, f.number);
+    if (to.id != sec.id) {
+      // انتقلت إلى قسم آخر: مرجعها معها، وسجلات القسم القديم تُكتب بدونها
+      final old = folderRefsFor(s, sec.name), k = numberKey(f.number);
+      if (old.any((r) => numberKey(r.number) == k)) {
+        setFolderRefs(s, sec.name, [for (final r in old) if (numberKey(r.number) != k) r]);
+        setFolderRefs(s, to.name, [for (final r in folderRefsFor(s, to.name)) if (numberKey(r.number) != k) r, FolderRef(f.name, f.number)]);
+      }
+      c.rewrite(sec);
+    }
     await c.commit(registers: [f]);
     return true;
   });
@@ -60,8 +75,9 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
 
 /// النافذة تملك حقولها (تنشال بعد ما تختفي النافذة كلياً، مو بنص أنيميشن السكر).
 class _RenameDialog extends StatefulWidget {
-  const _RenameDialog({required this.name, required this.number, required this.what});
-  final String name, number, what;
+  const _RenameDialog({required this.name, required this.number, required this.what, required this.sectionId, required this.sections});
+  final String name, number, what, sectionId;
+  final List<(String, String)> sections;
   @override
   State<_RenameDialog> createState() => _RenameDialogState();
 }
@@ -69,6 +85,7 @@ class _RenameDialog extends StatefulWidget {
 class _RenameDialogState extends State<_RenameDialog> {
   late final _name = TextEditingController(text: widget.name);
   late final _number = TextEditingController(text: widget.number);
+  late String _sec = widget.sectionId;
 
   @override
   void dispose() {
@@ -80,7 +97,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         icon: const Icon(Icons.drive_file_rename_outline_rounded),
-        title: const Text('تعديل اسم الإضبارة ورقمها'),
+        title: const Text('تعديل الإضبارة'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             TextField(key: const Key('rename_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الإضبارة')),
@@ -92,13 +109,33 @@ class _RenameDialogState extends State<_RenameDialog> {
               inputFormatters: [FolderNumberFormatter()],
               decoration: const InputDecoration(labelText: 'رقم الإضبارة', helperText: 'كما هو مكتوب في العدد'),
             ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: const Key('rename_section'),
+              initialValue: _sec,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'القسم'),
+              items: [for (final (id, n) in widget.sections) DropdownMenuItem(value: id, child: Text(n))],
+              onChanged: (v) => setState(() => _sec = v ?? _sec),
+            ),
             const SizedBox(height: 12),
             Text(widget.what, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('rename_delete'),
+                style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('حذف الإضبارة'),
+                onPressed: () => Navigator.pop(context, ('', '', '')),
+              ),
+            ),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-          FilledButton(key: const Key('rename_ok'), onPressed: () => Navigator.pop(context, (_name.text, _number.text)), child: const Text('تعديل')),
+          FilledButton(key: const Key('rename_ok'), onPressed: () => Navigator.pop(context, (_name.text, _number.text, _sec)), child: const Text('تعديل')),
         ],
       );
 }

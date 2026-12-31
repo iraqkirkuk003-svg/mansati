@@ -99,7 +99,7 @@ class ArchiveFolder {
   ArchiveFolder({required this.id, required this.sectionId, required this.name, required this.number, TemplateMap? template})
       : template = template ?? TemplateMap();
   final String id;
-  final String sectionId;
+  String sectionId; // يتغير فقط من renameFolder (مجلدها ينتقل معها)
   String name;
   String number; // مثل «٤٥/٢» بترتيب الورقة
   TemplateMap template;
@@ -1295,21 +1295,47 @@ class ArchiveStore {
 
   /// تعديل اسم الاضبارة ورقمها: مجلدها ينتقل ويا الوثائق والنموذج الخاص بيها.
   /// الرقم ينكتب أرقام بس (إذا انكتب ويا الاسم)، والاسم بدون الرقم.
-  Future<void> renameFolder(ArchiveFolder f, String name, String number) => exclusive(() => _renameFolder(f, name, number));
+  /// [section]: تنتقل الإضبارة بمجلدها ووثائقها إلى قسم آخر في السنة نفسها.
+  Future<void> renameFolder(ArchiveFolder f, String name, String number, {ArchiveSection? section}) => exclusive(() => _renameFolder(f, name, number, section ?? sectionOf(f)));
 
-  Future<void> _renameFolder(ArchiveFolder f, String name, String number) async {
+  /// يُخرج أضابير وأقساماً وسنة من البيانات مع وثائقها (صورها تُمسح بعد [save]). يرجع عدد الوثائق.
+  int dropFolders(Set<ArchiveFolder> gone, Set<ArchiveSection> secs, ArchiveYear? year) {
+    final ids = {for (final f in gone) f.id}, mine = docs.where((d) => ids.contains(d.folderId)).toList();
+    for (final f in gone) {
+      _log('حذف إضبارة', describe(f));
+    }
+    for (final x in secs) {
+      _log('حذف قسم', '${x.name} (${yearOf(x).year})');
+    }
+    for (final d in mine) {
+      _drops.addAll(d.pages);
+      _log('حذف نهائي', d.number.isEmpty ? d.id : showNumber(d.number));
+    }
+    docs.removeWhere((d) => ids.contains(d.folderId));
+    folders.removeWhere((f) => ids.contains(f.id));
+    sections.removeWhere(secs.contains);
+    if (year != null) {
+      years.removeWhere((y) => y.id == year.id);
+      _log('حذف سنة', '${year.year}');
+    }
+    return mine.length;
+  }
+
+  Future<void> _renameFolder(ArchiveFolder f, String name, String number, ArchiveSection sec) async {
     number = folderNumberOnly(plainNumber(number));
     name = stripNumberFromName(name.trim(), number);
     if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الإضبارة ورقمها');
     final clash = foldersOfYear(sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(number));
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
     final dirName = safeName('$name - $number').toLowerCase();
-    final twin = foldersOf(f.sectionId).where((o) => o.id != f.id && safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
+    if (sec.yearId != sectionOf(f).yearId) throw StateError('القسم في سنة أخرى');
+    final twin = foldersOf(sec.id).where((o) => o.id != f.id && safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
     if (twin != null) throw StateError('يتطابق مجلدها مع «${twin.name}» ${showNumber(twin.number)}: غيّر الاسم أو الرقم');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
     final oldNumber = f.number;
     f
+      ..sectionId = sec.id
       ..name = name
       ..number = number;
     // رقم الاضبارة المحفوظ بكل وثيقة (ينطبع بعمود «رقم الاضبارة» بالنماذج) يتبدّل ويا الرقم الجديد

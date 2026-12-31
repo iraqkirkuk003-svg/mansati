@@ -89,12 +89,16 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
     }
     final t = _target;
     if (t.folder == null) {
-      _new.suggest(s, t, fileRef);
+      _new.suggest(s, _yearId, t, fileRef);
       if (_new.section.text.trim().isEmpty) {
         setState(() {});
         _snack('الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسم القسم لتُنشأ فيه');
         return;
       }
+    }
+    if (t.folder == null) {
+      final bad = _new.keepKey(s);
+      if (bad != null) return _snack(bad);
     }
     final year = s.years.firstWhere((y) => y.id == _yearId).year, docYear = int.parse(normalizeDate(_date.text).split('/').first);
     if (docYear > year) {
@@ -204,7 +208,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           for (final y in s.years)
             ChoiceChip(label: Text('${y.year}'), selected: y.id == _yearId, onSelected: (_) => setState(() {
               _yearId = y.id;
-              _new.suggest(s, _target, westernDigits(_fileRef.text));
+              _new.suggest(s, _yearId, _target, westernDigits(_fileRef.text));
             })),
         ]),
         const SizedBox(height: 8),
@@ -281,7 +285,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           textAlign: TextAlign.center,
           inputFormatters: [FolderNumberFormatter()],
           decoration: const InputDecoration(labelText: 'رقم الإضبارة', helperText: 'ابدأ بالرقم الأيمن كما في الورقة: منه يُعرف القسم', prefixIcon: Icon(Icons.folder_copy_rounded)),
-          onChanged: (_) => setState(() => _new.suggest(s, _target, westernDigits(_fileRef.text))),
+          onChanged: (_) => setState(() => _new.suggest(s, _yearId, _target, westernDigits(_fileRef.text))),
         ),
         const SizedBox(height: 6),
         if (fk.isNotEmpty) _targetInfo(t, cs),
@@ -294,7 +298,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       return Text('✓ إضبارة «${t.folder!.name}» في قسم «${s.sectionOf(t.folder!).name}»',
           key: const Key('manual_target_found'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600));
     }
-    return NewFolderFields(store: s, yearId: _yearId, input: _new, target: t, number: westernDigits(_fileRef.text), onChanged: () => setState(() {}));
+    return NewFolderFields(store: s, yearId: _yearId, input: _new, target: t, number: westernDigits(_fileRef.text), onChanged: () => setState(() {}), onNumber: (n) => setState(() {
+      _fileRef.text = showNumber(n);
+      _new.suggest(s, _yearId, _target, n);
+    }));
   }
 }
 

@@ -1,6 +1,7 @@
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
+import 'section_keys.dart';
 
 /// وين تروح وثيقة حسب رقم اضبارتها بسنة:
 /// - [folder]: الاضبارة موجودة.
@@ -29,6 +30,19 @@ FolderTarget folderTargetFor(ArchiveStore s, String yearId, String number) {
   return (folder: null, refSection: null, refName: null, refNumber: null);
 }
 
+/// اسم مقترح لإضبارة غير معروفة من أختها بالتخصيص الآخر: «٢/١٩/١ الاجازات للمراتب» ← «١/١٩/١ الاجازات للضباط».
+String? siblingName(ArchiveStore s, String yearId, String number) {
+  final keys = SectionKeys.of(s), p = keys.read(folderNumberOnly(plainNumber(number)));
+  if (p == null || !folderSpecs.containsKey(p.spec)) return null;
+  for (final other in folderSpecs.keys) {
+    if (other == p.spec) continue;
+    final t = folderTargetFor(s, yearId, keys.write(p.key, p.folder, other)), name = t.folder?.name ?? t.refName;
+    final out = name == null ? null : nameForSpec(name, p.spec);
+    if (out != null) return out;
+  }
+  return null;
+}
+
 /// اسم إضبارة أُنشئت برقمها فقط؛ يسمّيها المستخدم متى شاء فتتغير في كل النماذج.
 const unnamedFolder = 'غير مسماة';
 
@@ -37,7 +51,12 @@ ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {requir
   final have = s.folderByNumber(yearId, number);
   if (have != null) return have;
   if (section.trim().isEmpty) throw StateError('اختر قسم الإضبارة');
-  final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(yearId, section.trim());
+  // «الميرة» و«ميرة» و«٤» قسم واحد
+  final want = SectionKeys.of(s).resolve(section);
+  if (want == null) throw StateError('لا يوجد قسم مفتاحه «${section.trim()}»: اكتب اسم القسم');
+  final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(want)).firstOrNull ??
+      s.sectionsOf(yearId).where((x) => sectionNameKey(x.name) == sectionNameKey(want)).firstOrNull ??
+      s.addSection(yearId, want);
   return s.addFolder(sec.id, name.trim().isEmpty ? unnamedFolder : name.trim(), number);
 }
 

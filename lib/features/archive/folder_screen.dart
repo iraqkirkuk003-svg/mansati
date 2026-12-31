@@ -132,11 +132,14 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
           IconButton(key: const Key('archive_export'), tooltip: 'سجل الترحيل', icon: const Icon(Icons.ios_share_rounded), onPressed: _exportRegister),
           IconButton(
             key: const Key('archive_folder_rename'),
-            tooltip: 'تعديل الاسم والرقم',
+            tooltip: 'تعديل الإضبارة أو حذفها',
             icon: const Icon(Icons.drive_file_rename_outline_rounded),
             onPressed: () async {
               await renameFolderEverywhere(context, widget.ctx, widget.folder);
-              if (mounted) setState(() {});
+              if (!context.mounted) return;
+              // حُذفت الإضبارة: لا شاشة لها
+              if (!widget.ctx.store.folders.contains(widget.folder)) return Navigator.pop(context);
+              setState(() {});
             },
           ),
           IconButton(

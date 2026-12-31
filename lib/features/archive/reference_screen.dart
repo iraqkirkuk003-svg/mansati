@@ -16,6 +16,7 @@ import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../common/hint.dart';
 import '../../core/archive/section_keys.dart';
+import 'archive_edit_ui.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -146,17 +147,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   }
 
   Future<void> _editSection(ArchiveSection sec) async {
-    final name = await _ask('اسم القسم', 'الاسم', sec.name);
-    if (name == null || name.isEmpty) return;
-    try {
-      final old = sec.name;
-      final fs = await s.renameSection(sec, name);
-      renameSectionRefs(s, old, sec.name);
-      await widget.ctx.commit(registers: fs);
-      _snack('عُدّل القسم ومجلده');
-    } on StateError catch (e) {
-      _snack(e.message);
-    }
+    await editSectionEverywhere(context, widget.ctx, sec);
     if (mounted) setState(() {});
   }
 
@@ -166,7 +157,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     Future<void> edit(String name) async {
       final v = await _ask('مفتاح قسم «$name»', 'أول رقم من يمين رقم الإضبارة (فارغ = يتعلمه البرنامج)', keys.keyOf(name) ?? '');
       if (v == null || !mounted) return;
-      setSectionKey(s, name, v);
+      final k = westernDigits(v), owner = keyOwner(s, k, name);
+      if (owner != null) return _snack('المفتاح $k لقسم «$owner»: لكل قسم مفتاح واحد');
+      setSectionKey(s, name, k);
       await s.save();
       if (mounted) setState(() {});
     }
@@ -348,7 +341,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800))),
-                    IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل اسم القسم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editSection(sec)),
+                    IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل القسم أو حذفه', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editSection(sec)),
                   ]),
                   for (final f in s.foldersOf(sec.id))
                     ListTile(

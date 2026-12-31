@@ -83,6 +83,32 @@ void main() {
     expect((b.folder, b.refSection, b.refName), (null, 'المالية', 'الرواتب'));
   });
 
+  test('خانة القسم: الاسم أو المفتاح وحده يفهمان القسم نفسه، وقسم موجود لا يتكرر', () {
+    final y = s.addYear(2027), k = SectionKeys.of(s);
+    expect((k.resolve('٤'), k.resolve('12'), k.resolve('ميرة'), k.resolve('قسم الادارة')), ('الميرة', 'الإعلام', 'الميرة', 'الإدارة'));
+    expect((k.resolve('30'), k.resolve('الهندسة')), (null, 'الهندسة'));
+    final a = ensureFolder(s, y.id, '4/1', section: '٤', name: 'الأرزاق'), b = ensureFolder(s, y.id, '4/2', section: 'ميرة', name: 'الوقود');
+    expect(s.sectionOf(a).name, 'الميرة');
+    expect(b.sectionId, a.sectionId);
+    expect(() => ensureFolder(s, y.id, '30/1', section: '30', name: ''), throwsStateError);
+    expect(s.sectionsOf(y.id).length, 1);
+  });
+
+  test('الرقم الثالث تخصيص: ١ ضباط و٢ مراتب، والاسم يُقترح من الأخت', () {
+    final y = s.addYear(2027), a = s.addSection(y.id, 'الإدارة');
+    s.addFolder(a.id, 'نقل وتعيين الضباط', '1/2/1');
+    s.addFolder(a.id, 'الاجازات للمراتب', '1/19/2');
+    s.addFolder(a.id, 'عام', '1/47');
+    final k = SectionKeys.of(s);
+    expect(k.read('١/٢/٢'), (key: '1', folder: '2', spec: '2'));
+    expect(k.read('1/47'), (key: '1', folder: '47', spec: ''));
+    expect(siblingName(s, y.id, '1/2/2'), 'نقل وتعيين المراتب');
+    expect(siblingName(s, y.id, '1/19/1'), 'الاجازات للضباط');
+    expect(siblingName(s, y.id, '1/21/1'), isNull);
+    expect(siblingName(s, y.id, '1/47'), isNull);
+    expect(nameForSpec('الضباط والمراتب', '1'), isNull);
+  });
+
   test('رقم الإضبارة أثناء الكتابة يظهر كما سيُحفظ: أول رقم تكتبه هو الأيمن', () {
     final f = FolderNumberFormatter();
     var v = TextEditingValue.empty;
@@ -132,11 +158,20 @@ void main() {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
         await t.pump(const Duration(milliseconds: 60));
       }
-      expect(st.docs.length, n + 1);
+      expect(st.docs.length, n + 1, reason: [for (final e in find.byType(Text).evaluate()) (e.widget as Text).data].whereType<String>().join(' ‖ '));
     }
 
-    await save('10', '٤/١'); // الميرة من المفتاح، بلا اسم
+    await save('10', '٤/١', section: '٤'); // الميرة من المفتاح، بلا اسم
     await save('11', '٩/١', section: 'الهندسة', name: 'الأبنية'); // قسم جديد يكتبه
+    expect(SectionKeys.of(st).isOwn('الهندسة'), isTrue, reason: 'مفتاح القسم الجديد حُفظ (9)');
+    // كتب رقم الإضبارة وحده وقسمها: يُعرض الرقم الكامل بضغطة، ولا يُغيَّر وحده
+    await t.enterText(k('manual_fileref'), '٢');
+    await t.pump();
+    await t.enterText(k('manual_section'), 'هندسة');
+    await t.pump();
+    await t.tap(k('manual_full_number'));
+    await t.pump();
+    expect(plainNumber(t.widget<TextField>(k('manual_fileref')).controller!.text), '9/2');
     await save('12', '٩/٢', name: 'الطرق'); // تعلّم مفتاح الهندسة
     final where = {for (final d in st.docs) d.number: (st.sectionOf(st.folderOf(d)).name, st.folderOf(d).name, numberKey(st.folderOf(d).number))};
     expect(where, {'10': ('الميرة', unnamedFolder, '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});

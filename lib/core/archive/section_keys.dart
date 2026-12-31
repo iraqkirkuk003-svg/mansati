@@ -14,6 +14,23 @@ String sectionNameKey(String name) => arabicKey(name).replaceFirst(RegExp(r'^(ق
 
 List<String> _parts(String number) => [for (final p in numberKey(folderNumberOnly(number)).split('/')) if (p.isNotEmpty) p];
 
+/// الجزء الثالث من رقم الإضبارة: ١/٢/١ نقل وتعيين الضباط، ٢/٢/١ نقل وتعيين المراتب.
+const folderSpecs = {'1': 'الضباط', '2': 'المراتب'};
+
+/// اسم الإضبارة نفسها بتخصيص آخر: «الاجازات للمراتب» ← «الاجازات للضباط». null إذا لم يُذكر التخصيص في الاسم.
+String? nameForSpec(String name, String spec) {
+  final to = folderSpecs[spec];
+  if (to == null) return null;
+  // الاسم للاثنين («الضباط والمراتب»)، أو هو أصلاً بهذا التخصيص: لا اقتراح
+  if (RegExp('(?<![\\u0621-\\u064A])و?(لل|ال)?${to.substring(2)}(?![\\u0621-\\u064A])').hasMatch(name)) return null;
+  var hit = false;
+  final out = name.replaceAllMapped(RegExp(r'(?<![\u0621-\u064A])(و?)(لل|ال)?(ضباط|مراتب)(?![\u0621-\u064A])'), (m) {
+    hit = true;
+    return '${m[1]}${m[2] ?? ''}${to.substring(2)}';
+  });
+  return hit ? out : null;
+}
+
 /// من أين يُؤخذ المفتاح في هذا الأرشيف، ومفتاح كل قسم.
 class SectionKeys {
   SectionKeys._(this.fromRight, this._keys, this._names, this._own);
@@ -95,16 +112,37 @@ class SectionKeys {
   /// كل قسم معروف ومفتاحه، بترتيب المفاتيح.
   List<(String name, String key)> get all => [for (final e in _keys.entries) (_names[e.key] ?? e.key, e.value)]..sort((a, b) => (int.tryParse(a.$2) ?? 999).compareTo(int.tryParse(b.$2) ?? 999));
 
+  String? _by(String key) {
+    final l = [for (final e in _keys.entries) if (e.value == key) e.key];
+    return l.length == 1 ? _names[l.single] : null;
+  }
+
   /// قسم الإضبارة من رقمها، أو null إذا لم يكن مفتاحه معروفاً أو كان لأكثر من قسم.
   String? sectionFor(String number) {
     final p = _parts(number);
-    if (p.length < 2) return null;
-    String? by(String key) {
-      final l = [for (final e in _keys.entries) if (e.value == key) e.key];
-      return l.length == 1 ? _names[l.single] : null;
-    }
+    return p.length < 2 ? null : _by(fromRight ? p.first : p.last);
+  }
 
-    return by(fromRight ? p.first : p.last);
+  /// ما كتبه المستخدم في خانة القسم: اسم («الميرة»، «ميرة») أو مفتاح وحده («٤»). الاسم الناتج، أو null لمفتاح غير معروف.
+  /// قسم غير معروف يبقى كما كُتب (يُنشأ).
+  String? resolve(String typed) {
+    final t = typed.trim(), d = westernDigits(t);
+    if (RegExp(r'^\d+$').hasMatch(d)) return _by('${int.parse(d.length > 6 ? '0' : d)}');
+    return _names[sectionNameKey(t)] ?? t;
+  }
+
+  /// أجزاء الرقم: المفتاح، ثم الإضبارة، ثم التخصيص (١ ضباط، ٢ مراتب).
+  ({String key, String folder, String spec})? read(String number) {
+    var p = _parts(number);
+    if (p.length < 2 || p.length > 3) return null;
+    if (!fromRight) p = p.reversed.toList();
+    return (key: p[0], folder: p[1], spec: p.length == 3 ? p[2] : '');
+  }
+
+  /// عكس [read]: الرقم بترتيب هذا الأرشيف.
+  String write(String key, String folder, [String spec = '']) {
+    final p = [key, folder, if (spec.isNotEmpty) spec];
+    return (fromRight ? p : p.reversed).join('/');
   }
 }
 

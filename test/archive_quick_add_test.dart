@@ -142,6 +142,7 @@ void main() {
       await t.tap(k('place_ok'));
       await until(t, () => find.textContaining('(2 من 2)').evaluate().isNotEmpty, 'السؤال عن الثالث');
       expect(has(k('place_create')), isTrue, reason: 'رقم 99/9 غير موجود: يُعرض إنشاؤها');
+      await shot(t, '${size.width.round()}_2_create');
       await t.tap(k('place_skip'));
       await until(t, () => has(k('quick_doc_${first.id}')) && !has(find.byType(LinearProgressIndicator)), 'القائمة');
       await shot(t, '${size.width.round()}_3_done');

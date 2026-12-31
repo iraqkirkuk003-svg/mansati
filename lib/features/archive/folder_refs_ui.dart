@@ -13,6 +13,9 @@ import '../common/ui.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
 import 'new_folder_fields.dart' show FolderNumberFormatter;
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
+import '../../core/archive/section_keys.dart';
+import 'archive_edit_ui.dart' show keyOwner;
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -42,8 +45,20 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
         },
       ),
       children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.tonalIcon(
+            key: const Key('refs_by_hand'),
+            icon: const Icon(Icons.edit_note_rounded),
+            label: const Text('إضافة قسم وأضابيره بالكتابة'),
+            onPressed: () async {
+              await writeFolderRefs(context, widget.ctx, yearId: widget.yearId);
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
         if (refs.isEmpty)
-          Text('لا يوجد مرجع بعد. اختر ملفاً (وورد، إكسل، صورة أو PDF) فيه جدول الأضابير: اسمها ورقمها.',
+          Text('لا يوجد مرجع بعد. اكتبه، أو اختر ملفاً (وورد، إكسل، صورة أو PDF) فيه جدول الأضابير: اسمها ورقمها.',
               style: Theme.of(context).textTheme.bodySmall),
         for (final e in refs.entries)
           ListTile(
@@ -52,7 +67,31 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
             leading: const Icon(Icons.apartment_rounded),
             title: Text(e.key),
             subtitle: Text('${counted(e.value.length, 'إضبارة')} في المرجع'),
-            trailing: const Icon(Icons.edit_rounded),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.edit_rounded),
+              IconButton(
+                key: Key('refs_delete_${e.key}'),
+                tooltip: 'حذف مرجع القسم',
+                icon: const Icon(Icons.delete_outline_rounded),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: Text('حذف مرجع قسم «${e.key}»؟'),
+                      content: const Text('تُحذف قائمة المرجع فقط: الأضابير والوثائق الموجودة لا تتغير.'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                        FilledButton(key: const Key('refs_delete_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+                      ],
+                    ),
+                  );
+                  if (ok != true) return;
+                  setFolderRefs(widget.ctx.store, e.key, const []);
+                  await widget.ctx.store.save();
+                  if (mounted) setState(() {});
+                },
+              ),
+            ]),
             onTap: () async {
               await Navigator.push(
                 context,
@@ -72,6 +111,14 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
     );
   }
 }
+
+/// مرجع قسم بالكتابة: اسم القسم ومفتاحه، وأضابيره (اسم ورقم). [section] = القسم إذا فُتحت منه.
+Future<void> writeFolderRefs(BuildContext context, ArchiveCtx c, {String? section, String? yearId}) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => FolderRefsEditScreen(ctx: c, yearId: yearId, byHand: true, groups: [(section ?? '', [for (var i = 0; i < 3; i++) ParsedFolderRef(section ?? '', FolderRef('', ''))])]),
+      ),
+    );
 
 /// يختار ملف ويقراه، ويفتح شاشة المراجعة. [section] = القسم إذا فتحتها من القسم نفسه.
 Future<void> importFolderRefs(BuildContext context, ArchiveCtx c, {String? section, String? yearId}) async {
@@ -131,19 +178,22 @@ class _Row {
 }
 
 class _Group {
-  _Group(String section, this.rows) : section = TextEditingController(text: section);
-  final TextEditingController section;
+  _Group(String section, this.rows, String key) : section = TextEditingController(text: section), sectionKey = TextEditingController(text: key);
+  final TextEditingController section, sectionKey;
   final List<_Row> rows;
 }
 
 /// مراجعة قبل الحفظ: كل اضبارة باسمها ورقمها (تنعدل أو تنشال)، واسم قسمها.
 /// [replace]: تعديل مرجع موجود (القائمة تبدّله)؛ وإلا استيراد (يندمج: الجديد ينضاف، ونفس الرقم ياخذ الاسم الجديد).
 class FolderRefsEditScreen extends StatefulWidget {
-  const FolderRefsEditScreen({super.key, required this.ctx, required this.groups, this.yearId, this.replace = false, this.source});
+  const FolderRefsEditScreen({super.key, required this.ctx, required this.groups, this.yearId, this.replace = false, this.byHand = false, this.source});
   final ArchiveCtx ctx;
   final List<(String, List<ParsedFolderRef>)> groups;
   final String? yearId;
   final bool replace;
+
+  /// كتابة جديدة: السطور الفارغة تُتجاهل.
+  final bool byHand;
   final String? source;
   @override
   State<FolderRefsEditScreen> createState() => _FolderRefsEditScreenState();
@@ -152,7 +202,7 @@ class FolderRefsEditScreen extends StatefulWidget {
 class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
   ArchiveStore get s => widget.ctx.store;
   late final List<_Group> _groups = [
-    for (final (sec, rows) in widget.groups) _Group(sec, [for (final r in rows) _Row(r.ref.name, r.ref.number, r.note)]),
+    for (final (sec, rows) in widget.groups) _Group(sec, [for (final r in rows) _Row(r.ref.name, r.ref.number, r.note)], SectionKeys.of(s).keyOf(sec) ?? ''),
   ];
   late final _oldNames = [for (final g in widget.groups) g.$1];
   bool _saving = false;
@@ -161,6 +211,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
   void dispose() {
     for (final g in _groups) {
       g.section.dispose();
+      g.sectionKey.dispose();
       for (final r in g.rows) {
         r.name.dispose();
         r.number.dispose();
@@ -186,11 +237,32 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
   Future<void> _save() async {
     // تدقيق: كل اضبارة مأشرة إلها اسم ورقم، وكل مجموعة إلها قسم، وماكو رقم مكرر
     final seen = <String, String>{};
+    if (widget.byHand) {
+      for (final g in _groups) {
+        for (final r in g.rows) {
+          if (r.name.text.trim().isEmpty && numberKey(r.number.text).isEmpty) r.on = false;
+        }
+      }
+      if (_groups.every((g) => g.rows.every((r) => !r.on))) {
+        for (final g in _groups) {
+          for (final r in g.rows) {
+            r.on = true;
+          }
+        }
+        setState(() {});
+        return _snack('اكتب إضبارة واحدة على الأقل: اسمها ورقمها');
+      }
+    }
     for (final g in _groups) {
       final on = g.rows.where((r) => r.on).toList();
       if (on.isEmpty) continue;
       if (g.section.text.trim().isEmpty) {
         _snack('اكتب اسم القسم');
+        return;
+      }
+      final key = westernDigits(g.sectionKey.text.trim()), owner = keyOwner(s, key, g.section.text.trim());
+      if (owner != null) {
+        _snack('المفتاح $key لقسم «$owner»: لكل قسم مفتاح واحد');
         return;
       }
       for (final r in on) {
@@ -231,6 +303,9 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
           }
           setFolderRefs(s, name, merged);
         }
+        // المفتاح يُحفظ إذا كتبه المستخدم مختلفاً عمّا يعرفه البرنامج
+        final key = westernDigits(g.sectionKey.text.trim());
+        if (key != (SectionKeys.of(s).keyOf(name) ?? '')) setSectionKey(s, name, key);
         if (list.isNotEmpty) saved.add(name);
       }
       await s.save();
@@ -289,7 +364,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
     final total = _groups.fold<int>(0, (n, g) => n + g.rows.where((r) => r.on).length);
     final known = _knownSections;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.replace ? 'مرجع الأضابير' : 'مراجعة الأضابير المقروءة')),
+      appBar: AppBar(title: Text(widget.replace || widget.byHand ? 'مرجع الأضابير' : 'مراجعة الأضابير المقروءة')),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
@@ -317,7 +392,15 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
                   key: Key('refs_group_section_$gi'),
                   controller: _groups[gi].section,
                   decoration: const InputDecoration(labelText: 'القسم', prefixIcon: Icon(Icons.apartment_rounded)),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (v) => setState(() => _groups[gi].sectionKey.text = SectionKeys.of(s).keyOf(v) ?? ''),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: Key('refs_group_key_$gi'),
+                  controller: _groups[gi].sectionKey,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669\u06F0-\u06F9]'))],
+                  decoration: const InputDecoration(labelText: 'مفتاح القسم (أول رقم من يمين رقم الإضبارة)', prefixIcon: Icon(Icons.vpn_key_rounded)),
                 ),
                 if (known.isNotEmpty)
                   Padding(
@@ -326,7 +409,10 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
                       for (final k in known)
                         ActionChip(
                           label: Text(k),
-                          onPressed: () => setState(() => _groups[gi].section.text = k),
+                          onPressed: () => setState(() {
+                            _groups[gi].section.text = k;
+                            _groups[gi].sectionKey.text = SectionKeys.of(s).keyOf(k) ?? '';
+                          }),
                         ),
                     ]),
                   ),

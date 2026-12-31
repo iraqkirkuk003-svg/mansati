@@ -535,8 +535,8 @@ void main() {
     await tapKey(t, 'archive_reference');
     final sec = st().sections.firstWhere((x) => x.name == 'الإدارة');
     await tapKey(t, 'ref_section_${sec.id}');
-    await type(t, 'ref_ask_field', 'الشؤون الإدارية');
-    await tapKey(t, 'ref_ask_ok');
+    await type(t, 'section_edit_name', 'الشؤون الإدارية');
+    await tapKey(t, 'section_edit_ok');
     await until(t, () => has(find.textContaining('عُدّل القسم')) && idle(), 'تغيير اسم القسم');
     await back(t);
     expect(sec.name, 'الشؤون الإدارية');

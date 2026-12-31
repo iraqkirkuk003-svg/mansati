@@ -36,7 +36,7 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
   @override
   void initState() {
     super.initState();
-    _new.suggest(s, _target, _number);
+    _new.suggest(s, widget.yearId, _target, _number);
   }
 
   @override
@@ -52,6 +52,8 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
   void _create(FolderTarget t) {
     try {
       if (_new.section.text.trim().isEmpty) throw StateError('اكتب اسم القسم');
+      final bad = _new.keepKey(s);
+      if (bad != null) throw StateError(bad);
       final f = ensureFolder(s, widget.yearId, t.refNumber ?? _number, section: _new.section.text, name: _new.name.text);
       _done(f);
     } catch (e) {
@@ -73,24 +75,25 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       if (r != null && r.date.isNotEmpty) 'بتاريخ ${showNumber(r.date)}',
       if (r != null && r.subject.isNotEmpty) r.subject,
     ];
+    final create = t.folder == null && RegExp(r'^\d+(/\d+)+$').hasMatch(numberKey(_number));
+    // الزر الرئيسي ثابت أسفل الشاشة: لا يختفي تحت الخانات في الهاتف
+    final main = typed && t.folder != null
+        ? FilledButton.icon(
+            key: const Key('place_ok'),
+            icon: const Icon(Icons.check_rounded),
+            label: Text('حفظ في «${t.folder!.name}» ${showNumber(t.folder!.number)} — ${s.sectionOf(t.folder!).name}'),
+            onPressed: () => _done(t.folder!),
+          )
+        : create
+            ? FilledButton.icon(key: const Key('place_create'), icon: const Icon(Icons.create_new_folder_rounded), label: Text('إنشاء الإضبارة ${showNumber(_number)} والحفظ فيها'), onPressed: () => _create(t))
+            : null;
     final form = ListView(padding: const EdgeInsets.all(14), children: [
       Text(widget.kind == DocKind.incoming ? 'كتاب وارد' : 'كتاب صادر', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
       if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(facts.join(' • '), style: const TextStyle(height: 1.6))),
       const SizedBox(height: 10),
-      SearchBox(fieldKey: const Key('place_ref'), controller: _ref, hint: 'اكتب رقم الإضبارة أو اسمها', onChanged: (_) => setState(() => _new.suggest(s, _target, _number)), formatters: [FolderNumberFormatter()]),
+      SearchBox(fieldKey: const Key('place_ref'), controller: _ref, hint: 'اكتب رقم الإضبارة أو اسمها', onChanged: (_) => setState(() => _new.suggest(s, widget.yearId, _target, _number)), formatters: [FolderNumberFormatter()]),
       const SizedBox(height: 10),
-      if (typed && t.folder != null)
-        FilledButton.icon(
-          key: const Key('place_ok'),
-          icon: const Icon(Icons.check_rounded),
-          label: Text('حفظ في «${t.folder!.name}» ${showNumber(t.folder!.number)} — ${s.sectionOf(t.folder!).name}'),
-          onPressed: () => _done(t.folder!),
-        )
-      else if (RegExp(r'^\d+(/\d+)+$').hasMatch(numberKey(_number))) ...[
-        NewFolderFields(store: s, yearId: widget.yearId, input: _new, target: t, number: _number, onChanged: () => setState(() {})),
-        const SizedBox(height: 10),
-        FilledButton.icon(key: const Key('place_create'), icon: const Icon(Icons.create_new_folder_rounded), label: Text('إنشاء الإضبارة ${showNumber(_number)} والحفظ فيها'), onPressed: () => _create(t)),
-      ],
+      if (create) NewFolderFields(store: s, yearId: widget.yearId, input: _new, target: t, number: _number, onChanged: () => setState(() {})),
       const SizedBox(height: 8),
       for (final f in list)
         if (f != t.folder)
@@ -118,13 +121,16 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-          child: TextButton(key: const Key('place_skip'), onPressed: () => Navigator.pop(context), child: const Text('تخطَّ هذا الكتاب (لا يُضاف)')),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (main != null) main,
+            TextButton(key: const Key('place_skip'), onPressed: () => Navigator.pop(context), child: const Text('تخطَّ هذا الكتاب (لا يُضاف)')),
+          ]),
         ),
       ),
       body: LayoutBuilder(
         builder: (context, box) => box.maxWidth >= 800
             ? Row(children: [SizedBox(width: 420, child: form), Expanded(child: image)])
-            : Column(children: [Expanded(flex: 2, child: image), Expanded(flex: 3, child: form)]),
+            : Column(children: [Expanded(flex: create ? 1 : 2, child: image), Expanded(flex: 3, child: form)]),
       ),
     );
   }

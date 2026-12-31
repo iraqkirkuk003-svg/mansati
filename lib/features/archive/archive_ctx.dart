@@ -427,6 +427,14 @@ class ArchiveCtx {
   final formsIssue = ValueNotifier<int>(0);
   final _badSecs = <String>{}, _badYears = <String>{};
 
+  /// سجلات هذا القسم وفهرس السنة تُكتب من جديد مع الحفظ القادم (حتى لو لم تتغير إضبارة فيه).
+  void rewrite(ArchiveSection sec) {
+    _badSecs.add(sec.id);
+    _badYears.add(sec.yearId);
+  }
+
+  void rewriteYear(String yearId) => _badYears.add(yearId);
+
   String _why(Object e) => e is FileSystemException ? 'الملف مفتوح في برنامج آخر (مثل إكسل) أو المكان لا يسمح بالكتابة: أغلقه واضغط «إعادة»' : friendlyError(e);
 
   Future<void> _commit(Iterable<ArchiveFolder> registers) async {

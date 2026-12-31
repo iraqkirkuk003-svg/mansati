@@ -39,7 +39,9 @@ import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import '../../core/archive/section_keys.dart';
 import 'new_folder_fields.dart' show FolderNumberFormatter;
+import 'archive_edit_ui.dart';
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
 class ArchiveScreen extends StatefulWidget {
@@ -615,6 +617,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final c = _ctx!;
     final s = c.store;
     final ctl = TextEditingController(text: '${y.year}');
+    var gone = false;
     final count = s.docs.where((d) => !d.isDeleted && s.yearOf(s.sectionOf(s.folderOf(d))).id == y.id).length;
     final ok = await showDialog<bool>(
       context: context,
@@ -643,11 +646,25 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+            TextButton(
+              key: const Key('archive_year_delete'),
+              style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
+              onPressed: () {
+                gone = true;
+                Navigator.pop(ctx, false);
+              },
+              child: const Text('حذف السنة'),
+            ),
             FilledButton(key: const Key('archive_year_edit_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('تعديل')),
           ],
         ),
       ),
     );
+    if (gone && mounted) {
+      final done = await deleteFromArchive(context, c, year: y);
+      if (done && mounted) setState(() => _yearId = _latestYear(s));
+      return;
+    }
     final nv = int.tryParse(westernDigits(ctl.text.trim()));
     if (ok != true || nv == null || nv == y.year || !mounted) return;
     final sep = Platform.pathSeparator;
@@ -816,9 +833,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _addSection() async {
-    final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم');
+    final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم أو مفتاحه (مثل 4 للميرة)');
     if (v == null || v.isEmpty) return;
-    await _run((s) => s.addSection(_yearId!, v));
+    await _run((s) {
+      final name = SectionKeys.of(s).resolve(v);
+      if (name == null) throw StateError('لا يوجد قسم مفتاحه «$v»: اكتب اسم القسم');
+      s.addSection(_yearId!, RegExp(r'^\d+$').hasMatch(westernDigits(v)) ? name : v);
+    });
   }
 
   Future<void> _addFolder(ArchiveSection sec) async {
@@ -834,6 +855,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         await _ctx!.commit(registers: [made!]);
       } catch (_) {}
     }
+  }
+
+  Future<void> _editSection(ArchiveSection sec) async {
+    await editSectionEverywhere(context, _ctx!, sec);
+    if (mounted) setState(() {});
+  }
+
+  /// مرجع القسم فارغ: من ملف أو بالكتابة.
+  Future<void> _fillRefs(ArchiveSection sec) async {
+    final hand = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(title: Text('أضابير قسم «${sec.name}»'), children: [
+        ListTile(key: const Key('refs_pick_file'), leading: const Icon(Icons.upload_file_rounded), title: const Text('من ملف'), subtitle: const Text('وورد أو إكسل أو صورة أو PDF'), onTap: () => Navigator.pop(ctx, false)),
+        ListTile(key: const Key('refs_pick_hand'), leading: const Icon(Icons.edit_note_rounded), title: const Text('بالكتابة'), subtitle: const Text('اسم كل إضبارة ورقمها'), onTap: () => Navigator.pop(ctx, true)),
+      ]),
+    );
+    if (hand == null || !mounted) return;
+    await (hand ? writeFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId) : importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId));
   }
 
   Future<void> _rename(ArchiveFolder f) async {
@@ -1249,16 +1288,22 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               onPressed: () => _addFolder(sec),
             ),
             FilledButton.tonalIcon(
+              key: Key('archive_edit_section_${sec.name}'),
+              icon: const Icon(Icons.edit_rounded),
+              label: const Text('تعديل القسم أو حذفه'),
+              onPressed: () => _editSection(sec),
+            ),
+            FilledButton.tonalIcon(
               key: Key('archive_refs_${sec.name}'),
               icon: const Icon(Icons.playlist_add_check_rounded),
               label: Text(refs.isEmpty
-                  ? 'أضابير القسم من ملف (مرجع)'
+                  ? 'أضابير القسم (مرجع)'
                   : missing == 0
                       ? 'كل أضابير المرجع موجودة (${refs.length})'
                       : 'إضافة $missing ناقصة من المرجع'),
               onPressed: () async {
                 if (refs.isEmpty) {
-                  await importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId);
+                  await _fillRefs(sec);
                 } else {
                   final res = applyFolderRefs(s, sec);
                   await commitRefResult(context, _ctx!, res);
@@ -1318,7 +1363,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             Text('${counted(done, 'كتاب', adj: 'مرحّل')}${wait > 0 ? ' • $wait جديدة تنتظر' : ''}', style: TextStyle(fontSize: 12.5, color: sf.onRowSoft)),
           ]),
         ),
-        SurfaceCircleButton(tooltip: 'تعديل الاسم والرقم', icon: Icons.edit_rounded, onPressed: () => _rename(f)),
+        SurfaceCircleButton(key: Key('archive_folder_edit_${f.number}'), tooltip: 'تعديل الإضبارة أو حذفها', icon: Icons.edit_rounded, onPressed: () => _rename(f)),
       ]),
     );
   }
@@ -1552,6 +1597,17 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   ),
                   const SizedBox(height: 6),
                   _refsTile(s, sec),
+                  const SizedBox(height: 6),
+                  SurfaceRow(
+                    key: Key('archive_edit_section_${sec.name}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    onTap: () => _editSection(sec),
+                    child: const Row(children: [
+                      Icon(Icons.edit_rounded),
+                      SizedBox(width: 12),
+                      Expanded(child: Text('تعديل القسم أو حذفه', style: TextStyle(fontWeight: FontWeight.w700))),
+                    ]),
+                  ),
                 ]),
         ),
       ]),
@@ -1569,7 +1625,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       key: Key('archive_refs_${sec.name}'),
       onTap: () async {
         if (refs.isEmpty) {
-          await importFolderRefs(context, _ctx!, section: sec.name, yearId: sec.yearId);
+          await _fillRefs(sec);
         } else {
           final res = applyFolderRefs(s, sec);
           await commitRefResult(context, _ctx!, res);
@@ -1578,9 +1634,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       },
       child: _titleRow(
         icon: Icons.playlist_add_check_rounded,
-        title: refs.isEmpty ? 'أضابير القسم من ملف (مرجع)' : 'إضافة الأضابير من المرجع',
+        title: refs.isEmpty ? 'أضابير القسم (مرجع)' : 'إضافة الأضابير من المرجع',
         sub: refs.isEmpty
-            ? 'ملف وورد أو إكسل أو صورة أو PDF فيه أسماء الأضابير وأرقامها'
+            ? 'أسماء الأضابير وأرقامها: بالكتابة أو من ملف'
             : missing == 0
                 ? 'كل أضابير المرجع (${refs.length}) موجودة'
                 : '$missing ناقصة من ${refs.length} في المرجع',
