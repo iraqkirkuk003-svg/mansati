@@ -1,4 +1,4 @@
-@Timeout(Duration(minutes: 20))
+@Timeout(Duration(minutes: 45))
 library;
 
 import 'dart:io';

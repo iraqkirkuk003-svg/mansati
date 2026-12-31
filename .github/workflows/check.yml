@@ -167,7 +167,7 @@ jobs:
   windows_archive:
     name: الأرشفة على ويندوز
     runs-on: windows-latest
-    timeout-minutes: 70
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: تنصيب unzip

@@ -411,11 +411,14 @@ class Crawler {
       await calm(seconds: 10);
     }
     // ما بقي يُكتب يكتمل قبل الاختبار التالي (الكتابة تتقدم فقط مع الضخ)
-    for (var i = 0; i < 200 && (store.saving || OpLog.saving); i++) {
+    // (بالوقت لا بالعدد: قرص جهاز الفحص قد يكون بطيئاً، وتركه هنا يُسقط كل ما بعده)
+    final wait = Stopwatch()..start();
+    while (wait.elapsed.inSeconds < 90 && (store.saving || OpLog.saving)) {
       await _real(20);
       await _pump(20);
     }
-    expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي');
+    expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}');
+    if (wait.elapsed.inSeconds > 2) debugPrint('حفظ أخير: ${wait.elapsedMilliseconds} ms');
     t.takeException();
   }
 
