@@ -57,3 +57,18 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
+
+/// بريد إلكتروني في سطر واحد دائماً: الطويل يصغر حتى يسع، ولا ينكسر حرف منه إلى سطر ثانٍ.
+class EmailText extends StatelessWidget {
+  const EmailText(this.email, {super.key, this.style, this.center = false});
+  final String email;
+  final TextStyle? style;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: center ? Alignment.center : AlignmentDirectional.centerStart,
+        child: Text(email, textDirection: TextDirection.ltr, maxLines: 1, softWrap: false, style: style),
+      );
+}

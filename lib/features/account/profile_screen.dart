@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../common/hint.dart';
 import '../../app_state.dart';
 import '../../core/account/accounts.dart';
 import '../../core/account/avatar.dart';
@@ -268,7 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 14),
           Text(a.label, key: const Key('profile_name'), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.titleLarge?.copyWith(fontSize: 22)),
           const SizedBox(height: 2),
-          Text(a.email, textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+          EmailText(a.email, center: true, style: TextStyle(color: cs.onSurfaceVariant)),
           const SizedBox(height: 10),
           Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(google ? Icons.g_mobiledata_rounded : Icons.verified_user_rounded, size: google ? 24 : 18, color: cs.primary),

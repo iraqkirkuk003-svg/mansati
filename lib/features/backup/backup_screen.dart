@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../common/hint.dart';
 import '../common/ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -212,12 +213,16 @@ class _BackupScreenState extends State<BackupScreen> {
               margin: EdgeInsets.zero,
               child: ListTile(
                 leading: CircleAvatar(child: Icon(signed ? Icons.verified_user_rounded : Icons.account_circle_rounded)),
-                title: Text(signed ? _email! : 'تسجيل الدخول بحساب Google'),
+                title: signed ? Align(alignment: AlignmentDirectional.centerStart, child: EmailText(_email!)) : const Text('تسجيل الدخول بحساب Google'),
                 subtitle: Text(signed
                     ? 'لا يرى نيكسا إلا ملفاته في Google Drive (مجلد "${GoogleConfig.backupFolderName}")'
                     : 'لرفع النسخ مباشرة إلى Google Drive واستعادتها من أي جهاز'),
                 trailing: signed
-                    ? TextButton(onPressed: _busy ? null : _signOut, child: const Text('خروج'))
+                    ? TextButton(
+                        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(48, 44)),
+                        onPressed: _busy ? null : _signOut,
+                        child: const Text('خروج'),
+                      )
                     : FilledButton(onPressed: _busy ? null : _signIn, child: const Text('دخول')),
               ),
             ),
