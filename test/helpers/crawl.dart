@@ -26,6 +26,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ooxml_check.dart';
 import '../screens_test.dart' show loadFonts;
+import 'contrast.dart';
 import 'fake_paths.dart';
 
 /// زاحف يضغط كل زر وخيار وقائمة في صفحة وكل ما يُفتح منها، بملفات حقيقية، كما يفعل مستخدم لا يترك شيئاً:
@@ -47,6 +48,8 @@ class Crawler {
   List<String>? pickOrder;
   var _picks = 0;
   final _clock = Stopwatch()..start(), _slow = Stopwatch()..start();
+  /// ما قيس وضوحه: كل شكل للشاشة مرة (العنوان وكتاباتها).
+  final _measured = <String>{};
   var presses = 0, _last = '', _page = '';
 
   static const _names = {
@@ -263,7 +266,7 @@ class Crawler {
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true, ...prefs});
+    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': (const bool.fromEnvironment('dark') ? ThemeMode.dark : ThemeMode.light).index, 'theme_gold': true, ...prefs});
     OpLog.resetForTest();
     if (before != null) await t.runAsync(before);
     final p = await SharedPreferences.getInstance();
@@ -316,6 +319,11 @@ class Crawler {
     for (var i = 0; i < limit; i++) {
       await calm();
       _look();
+      if (_measured.length < 400 && _measured.add('${_where()}|${[for (final e in find.byType(Text).hitTestable().evaluate()) (e.widget as Text).data ?? ''].join('|').hashCode}')) {
+        for (final x in await contrastProblems(t, _shotKey)) {
+          bad.add('$_page › ${_where()}: لا يُقرأ: $x');
+        }
+      }
       await _checkFiles();
       final now = _overlay;
       if (now && !was) opener = _last;
