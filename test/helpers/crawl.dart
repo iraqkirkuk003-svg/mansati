@@ -45,6 +45,7 @@ class Crawler {
   /// أسماء الملفات المطلوبة في كل نافذة اختيار بالترتيب (الأخير يتكرر)، أو أول ملفين.
   List<String>? pickOrder;
   var _picks = 0;
+  final _clock = Stopwatch()..start();
   var presses = 0, _last = '', _page = '';
 
   static const _names = {
@@ -343,6 +344,7 @@ class Crawler {
         _done.add(next.$1);
         _last = next.$1;
         presses++;
+        if (presses % 60 == 0) debugPrint('… $_page: $presses ضغطة، ${_clock.elapsed.inSeconds} ثانية: $_last');
         if (next.$2.widget.key case ValueKey(:final value)) _keys.add('$value');
         final box = next.$2.renderObject! as RenderBox;
         await t.tapAt(box.localToGlobal(box.size.center(Offset.zero)));
@@ -379,7 +381,7 @@ class Crawler {
   }
 
   void report() {
-    debugPrint('【$_page $tag】 $presses ضغطة، ${_routes.length} نافذة وصفحة، ${made.length} ملف ناتج، ${bad.length} مشكلة');
+    debugPrint('【$_page $tag】 $presses ضغطة في ${_clock.elapsed.inSeconds} ثانية، ${_routes.length} نافذة وصفحة، ${made.length} ملف ناتج، ${bad.length} مشكلة');
     // ما ضُغط فعلاً: يقارنه ci/tools/coverage_keys.py بكل مفاتيح الواجهة
     File('${_shots.path}/keys_${_page}_$tag.txt').writeAsStringSync(_keys.join('\n'));
     for (final x in made) {

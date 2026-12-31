@@ -43,7 +43,7 @@ void main() {
   });
 
   void sweep(String name, Widget Function() build, {Future<void> Function()? before, bool account = false, List<String>? pick, int limit = 900, bool laptop = false}) {
-    testWidgets(name, timeout: const Timeout(Duration(minutes: 30)), (t) async {
+    testWidgets(name, timeout: const Timeout(Duration(minutes: 10)), (t) async {
       final c = Crawler(t, laptop ? 'لابتوب' : 'هاتف')..pickOrder = pick;
       await c.start(laptop ? const Size(1366, 768) : const Size(412, 915),
           before: before,
