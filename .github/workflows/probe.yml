@@ -25,7 +25,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: flutter test --reporter=github $(grep -v '^#' ci/probe.txt | tr '\n' ' ')
+        run: timeout -s KILL 700 flutter test --reporter=expanded $(grep -v '^#' ci/probe.txt | tr '\n' ' ')
       - name: نشر الصور
         if: always()
         env:
