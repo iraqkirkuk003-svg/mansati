@@ -1,1 +1,4 @@
-test/viewer_deleted_test.dart
+test/convert_matrix_test.dart
+test/office_convert_test.dart
+test/convert_test.dart
+test/pptx_tools_test.dart

@@ -44,7 +44,7 @@ String _slot(int id, String name, String ph, List<String> lines, {double scale =
   final sb = StringBuffer();
   for (final l in lines) {
     final t = outDigits(l), rtl = _rtl(t);
-    sb.write('<a:p>${rtl ? '' : '<a:pPr${ph.contains('ctrTitle') ? '' : ' algn="l"'} rtl="0"/>'}${t.isEmpty ? '' : '<a:r><a:rPr lang="${rtl ? 'ar-IQ' : 'en-US'}" dirty="0"/><a:t>${_e(t)}</a:t></a:r>'}<a:endParaRPr lang="ar-IQ" dirty="0"/></a:p>');
+    sb.write('<a:p>${rtl ? '<a:pPr rtl="1"/>' : '<a:pPr${ph.contains('ctrTitle') ? '' : ' algn="l"'} rtl="0"/>'}${t.isEmpty ? '' : '<a:r><a:rPr lang="${rtl ? 'ar-IQ' : 'en-US'}" dirty="0"/><a:t>${_e(t)}</a:t></a:r>'}<a:endParaRPr lang="ar-IQ" dirty="0"/></a:p>');
   }
   final fit = scale >= 0.99 ? '<a:normAutofit/>' : '<a:normAutofit fontScale="${(scale * 100000).round()}" lnSpcReduction="10000"/>';
   return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph $ph/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr>$fit</a:bodyPr><a:lstStyle/>$sb</p:txBody></p:sp>';
