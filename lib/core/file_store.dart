@@ -244,15 +244,15 @@ class FileStore {
   /// استرجاع: يضيف الملفات الناقصة فقط (لا يمسح الموجود). الملف التالف داخل النسخة يُتجاوز ويُعدّ، والباقي يُسترجع.
   Future<RestoreResult> importFrom(File zip) async {
     final path = zip.path, base = _base, have = {for (final f in _files) f.id};
-    final (list, settings, damaged) = await Isolate.run(() => _readBackup(path, base, have));
+    final (list, settings, damaged, kept) = await Isolate.run(() => _readBackup(path, base, have));
     for (final m in list) {
       _files.add(StoredFile.fromJson(m, _base));
     }
     if (list.isNotEmpty) await _save();
-    return RestoreResult(list.length, damaged, settings);
+    return RestoreResult(list.length, damaged, settings, kept: kept);
   }
 
-  static (List<Map<String, dynamic>>, Map<String, dynamic>, int) _readBackup(String path, String base, Set<String> have) {
+  static (List<Map<String, dynamic>>, Map<String, dynamic>, int, int) _readBackup(String path, String base, Set<String> have) {
     const notOurs = FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
     final z = ZipFileReader.open(File(path));
     try {
@@ -265,12 +265,16 @@ class FileStore {
       // النسخ القديمة (قبل تغيير الاسم) مقبولة هم
       if (m is! Map || (m['app'] != 'nexa' && m['app'] != 'mansati')) throw notOurs;
       final done = <Map<String, dynamic>>[];
-      var damaged = 0;
+      var damaged = 0, kept = 0;
       for (final x in (json('files/index.json') as List? ?? const [])) {
         if (x is! Map) continue;
         final map = Map<String, dynamic>.from(x);
         final id = map['id'];
-        if (id is! String || !have.add(id)) continue;
+        if (id is! String) continue;
+        if (!have.add(id)) {
+          kept++;
+          continue;
+        }
         // اسم الملف بالنسخة لازم يكون اسم بس (بدون مجلدات أو ..)، حتى نسخة مخربطة ما تكتب برة مجلد نيكسا
         final rel = '${map['file'] ?? ''}';
         if (rel.isEmpty || rel.startsWith('index.json') || RegExp(r'[/\\:]').hasMatch(rel) || rel.contains('..')) continue;
@@ -289,7 +293,7 @@ class FileStore {
         }
       }
       final s = json('settings.json');
-      return (done, s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{}, damaged);
+      return (done, s is Map ? Map<String, dynamic>.from(s) : <String, dynamic>{}, damaged, kept);
     } finally {
       z.close();
     }
@@ -316,9 +320,9 @@ class FileStore {
   }
 }
 
-/// نتيجة الاسترجاع: كم ملفاً أُضيف، وكم تالفاً داخل النسخة، والإعدادات.
+/// نتيجة الاسترجاع: كم ملفاً أُضيف، وكم تالفاً داخل النسخة، وكم كان موجوداً هنا أصلاً ([kept])، والإعدادات.
 class RestoreResult {
-  const RestoreResult(this.added, this.damaged, this.settings);
-  final int added, damaged;
+  const RestoreResult(this.added, this.damaged, this.settings, {this.kept = 0});
+  final int added, damaged, kept;
   final Map<String, dynamic> settings;
 }

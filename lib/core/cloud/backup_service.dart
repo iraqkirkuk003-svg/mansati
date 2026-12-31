@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ar_text.dart';
 import '../file_store.dart';
 import 'drive_client.dart';
 import 'google_account.dart';
@@ -44,6 +45,22 @@ String backupName({bool auto = false, DateTime? at}) {
   final p = auto ? autoPrefix : 'نيكسا - نسخة احتياطية';
   final who = backupOwnerLabel.replaceAll(RegExp(r'[\\/:*?"<>|@]+'), ' ').trim();
   return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}${who.isEmpty ? '' : ' - $who'}.zip';
+}
+
+/// ما يُعرض للمستخدم من اسم النسخة: وقتها، ونوعها، وصاحبها (الاسم نفسه أرقامه تتداخل مع العربي).
+({String? when, String kind, String who}) backupLabel(String name) {
+  final m = RegExp(r'^(.*?)\s*(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(?: - (.*))?$').firstMatch(name.replaceFirst(RegExp(r'\.zip$'), ''));
+  final auto = name.startsWith(autoPrefix) || name.contains('تلقائية');
+  if (m == null) return (when: null, kind: auto ? 'تلقائية' : 'يدوية', who: '');
+  return (when: '${m[2]}/${m[3]}/${m[4]} - ${m[5]}:${m[6]}', kind: auto ? 'تلقائية' : 'يدوية', who: m[7]?.trim() ?? '');
+}
+
+/// رسالة ما بعد الاستعادة: ماذا أُضيف، وماذا كان موجوداً.
+String restoredText(RestoreResult r) {
+  final bad = r.damaged > 0 ? '، و${counted(r.damaged, 'ملف', adj: 'تالف')} داخل النسخة لم يُضف' : '';
+  if (r.added > 0) return 'تمت الاستعادة ✅ أُضيف ${counted(r.added, 'ملف')}${r.kept > 0 ? '، والباقي (${r.kept}) موجود من قبل' : ''}$bad';
+  if (r.kept > 0) return 'ملفات هذه النسخة (${r.kept}) موجودة كلها في نيكسا، فلم يُضف شيء$bad';
+  return bad.isEmpty ? 'لا توجد ملفات في هذه النسخة' : 'لم يُضف شيء$bad';
 }
 
 /// يكتب نسخة احتياطية كاملة إلى ملف مؤقت باسمها ([dropSendFile] يحذفه بعد الانتهاء).

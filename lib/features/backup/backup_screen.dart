@@ -94,8 +94,7 @@ class _BackupScreenState extends State<BackupScreen> {
         }
       });
 
-  void _restored(RestoreResult r) => _msg('تمت الاستعادة ✅ أُضيف ${counted(r.added, 'ملف')}'
-      '${r.damaged > 0 ? '، و${counted(r.damaged, 'ملف', adj: 'تالف')} داخل النسخة لم يُضف' : ''}');
+  void _restored(RestoreResult r) => _msg(restoredText(r));
 
   Future<void> _signIn() => _run(() async {
         final mail = await GoogleAccount.instance.signIn();
@@ -149,8 +148,15 @@ class _BackupScreenState extends State<BackupScreen> {
           for (final f in files!)
             ListTile(
               leading: const Icon(Icons.cloud_done_rounded),
-              title: Text(f.name.replaceAll('.zip', '')),
-              subtitle: Text([if (f.size != null) formatSize(f.size!), if (f.modified != null) _fmt(f.modified!)].join(' • ')),
+              title: Text(switch (backupLabel(f.name).when) {
+                final w? => ltr(w),
+                _ => f.name.replaceAll('.zip', ''),
+              }),
+              subtitle: Text([
+                'نسخة ${backupLabel(f.name).kind}',
+                if (f.size != null) formatSize(f.size!),
+                if (backupLabel(f.name).who.isNotEmpty) backupLabel(f.name).who,
+              ].join(' • ')),
               onTap: () => Navigator.pop(c, f),
             ),
         ]),

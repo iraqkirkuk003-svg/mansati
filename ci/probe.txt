@@ -1,4 +1,4 @@
-test/email_text_test.dart
+test/backup_restore_test.dart
+test/cloud_test.dart
+test/file_store_stress_test.dart
 test/responsive_test.dart
-test/settings_profile_test.dart
-test/screens_test.dart

@@ -81,6 +81,15 @@ void main() {
     expect((await restoreBackup(zipA)).damaged, 0);
   });
 
+  test('عرض النسخ: وقت واضح ونوع وصاحب، والأسماء القديمة وغير المعروفة', () {
+    expect(backupLabel('نيكسا - نسخة احتياطية 2026-12-31 1152 - Abo Ali.zip'), (when: '2026/12/31 - 11:52', kind: 'يدوية', who: 'Abo Ali'));
+    expect(backupLabel('$autoPrefix 2026-12-31 0805.zip'), (when: '2026/12/31 - 08:05', kind: 'تلقائية', who: ''));
+    expect(backupLabel('منصتي - نسخة احتياطية 2026-12-10 1740.zip').when, '2026/12/10 - 17:40');
+    expect(backupLabel('ملف آخر.zip').when, isNull);
+    expect(restoredText(const RestoreResult(0, 0, {})), 'لا توجد ملفات في هذه النسخة');
+    expect(restoredText(const RestoreResult(0, 1, {}, kept: 3)), contains('تالف'));
+  });
+
   test('نسخة ثم حذف ثم استرجاع: كل ملف يرجع بنفس محتواه، والتالف داخل النسخة يُتجاوز ويُعدّ', () async {
     SharedPreferences.setMockInitialValues({'persons_v1': jsonEncode([{'id': 'p1', 'name': 'هنا'}])});
     final store = await FileStore.instance();
@@ -93,6 +102,12 @@ void main() {
     await store.remove(text);
     final r = await restoreBackup(zip);
     expect((r.added, r.damaged), (2, 0));
+    // استعادة ثانية: كلها موجودة، والرسالة تقول ذلك لا «أُضيف 0 ملف»
+    final twice = await restoreBackup(zip);
+    expect((twice.added, twice.damaged), (0, 0));
+    expect(twice.kept, greaterThanOrEqualTo(2));
+    expect(restoredText(twice), allOf(contains('موجودة كلها'), isNot(contains('0 ملف'))));
+    expect(restoredText(r), contains('أُضيف ملفان'));
     final back = store.files.firstWhere((f) => f.id == video.id);
     expect(await File(back.path).readAsBytes(), big);
     expect(await File(store.files.firstWhere((f) => f.id == text.id).path).readAsString(), 'سطر متكرر\n' * 5000);
