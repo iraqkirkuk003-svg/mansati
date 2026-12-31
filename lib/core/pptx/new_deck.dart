@@ -87,12 +87,12 @@ Uint8List buildDeck(List<(String, int)> slides) {
   const ct = 'application/vnd.openxmlformats-officedocument.presentationml';
   add('[Content_Types].xml', '$_xml<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
       '<Override PartName="/ppt/presentation.xml" ContentType="$ct.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="$ct.slideMaster+xml"/>'
-      '${[for (var i = 1; i <= layouts.length; i++) '<Override PartName="/ppt/slideLayouts/slideLayout$i.xml" ContentType="$ct.slideLayout+xml"/>'].join()}<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+      '${[for (var i = 1; i <= layouts.length; i++) '<Override PartName="/ppt/slideLayouts/slideLayout$i.xml" ContentType="$ct.slideLayout+xml"/>'].join()}<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/ppt/tableStyles.xml" ContentType="$ct.tableStyles+xml"/>'
       '${[for (var i = 1; i <= slides.length; i++) '<Override PartName="/ppt/slides/slide$i.xml" ContentType="$ct.slide+xml"/>'].join()}</Types>');
   add('_rels/.rels', rels([('officeDocument', 'ppt/presentation.xml')]));
   add('ppt/presentation.xml', '$_xml<p:presentation $_ns saveSubsetFonts="1" rtl="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
       '<p:sldIdLst>${[for (var i = 0; i < slides.length; i++) '<p:sldId id="${256 + i}" r:id="rId${i + 3}"/>'].join()}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>');
-  add('ppt/_rels/presentation.xml.rels', rels([('slideMaster', 'slideMasters/slideMaster1.xml'), ('theme', 'theme/theme1.xml'), for (var i = 1; i <= slides.length; i++) ('slide', 'slides/slide$i.xml')]));
+  add('ppt/_rels/presentation.xml.rels', rels([('slideMaster', 'slideMasters/slideMaster1.xml'), ('theme', 'theme/theme1.xml'), for (var i = 1; i <= slides.length; i++) ('slide', 'slides/slide$i.xml'), ('tableStyles', 'tableStyles.xml')]));
   add('ppt/slideMasters/slideMaster1.xml', _masterXml(layouts.length));
   add('ppt/slideMasters/_rels/slideMaster1.xml.rels', rels([for (var i = 1; i <= layouts.length; i++) ('slideLayout', '../slideLayouts/slideLayout$i.xml'), ('theme', '../theme/theme1.xml')]));
   for (final (i, (type, name, body)) in layouts.indexed) {
@@ -100,6 +100,7 @@ Uint8List buildDeck(List<(String, int)> slides) {
     add('ppt/slideLayouts/_rels/slideLayout${i + 1}.xml.rels', rels([('slideMaster', '../slideMasters/slideMaster1.xml')]));
   }
   add('ppt/theme/theme1.xml', _theme);
+  add('ppt/tableStyles.xml', '$_xml<a:tblStyleLst xmlns:a="$nsA" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>');
   for (final (i, (body, layout)) in slides.indexed) {
     add('ppt/slides/slide${i + 1}.xml', '$_xml<p:sld $_ns><p:cSld><p:spTree>$_tree$body</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');
     add('ppt/slides/_rels/slide${i + 1}.xml.rels', rels([('slideLayout', '../slideLayouts/slideLayout$layout.xml')]));

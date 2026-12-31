@@ -663,7 +663,7 @@ class SlideStageState extends State<SlideStage> {
                   _pan += ev.localPanDelta;
                   setState(() {});
                 },
-                child: ColoredBox(color: cs.surfaceContainerLowest),
+                child: ColoredBox(color: cs.brightness == Brightness.dark ? cs.surfaceContainerLowest : const Color(0xFFDFE2E8)),
               ),
             ),
             if (slide != null)
@@ -784,7 +784,7 @@ class _StagePainter extends CustomPainter {
             ..color = const Color(0xFF9AA3AF));
       if (e.editShape == x.el || x.text == null) continue;
       final p = x.text!.paras.firstOrNull;
-      final f = textFrame(x), hint = PText([PPara([PRun(e.hintOf(x), size: math.min(p?.endSize ?? 18, 32), color: const PColor('9AA3AF'), font: null)], align: p?.align ?? 'r', rtl: p?.rtl ?? true, marL: p?.bullet == null ? 0 : p!.marL)], anchor: x.text!.anchor, left: x.text!.left, right: x.text!.right, top: x.text!.top, bottom: x.text!.bottom);
+      final f = textFrame(x), hint = PText([PPara([PRun(e.hintOf(x), size: math.min(p?.endSize ?? 18, 32), color: const PColor('9AA3AF'), font: 'IBMPlexArabic')], align: p?.align ?? 'r', rtl: p?.rtl ?? true, marL: p?.bullet == null ? 0 : p!.marL)], anchor: x.text!.anchor, left: x.text!.left, right: x.text!.right, top: x.text!.top, bottom: x.text!.bottom);
       c.save();
       c.translate(b.cx, b.cy);
       c.rotate(f.angle * math.pi / 180);

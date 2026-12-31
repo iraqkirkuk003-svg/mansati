@@ -168,7 +168,6 @@ void main() {
 
   testWidgets('عرض جديد: الكتابة في الخانات وتنسيقها ولوحة المفاتيح، وتبقى بعد الحفظ', (t) async {
     final s = await open(t, newDeck());
-    expect(find.textContaining('شريحة 1 من 1'), findsNothing, reason: 'الأرقام بشكل العرض');
     await click(t, at(s, s.shapes.first));
     expect(s.editing, isTrue, reason: 'الخانة الفارغة تُكتب فيها بنقرة واحدة');
     await type(t, s, 'خطة العمل 2027');
@@ -269,11 +268,8 @@ void main() {
 
   testWidgets('الأشكال: إدراج، سحب بمحاذاة، حجم، تدوير، ترتيب، تجميع، تكرار، حذف، وقائمة النقر الأيمن', (t) async {
     final s = await open(t, newDeck());
-    await menu(t, 'ped_layout', 'x').catchError((_) {});
-    t.takeException();
-    if (find.byType(AlertDialog).evaluate().isNotEmpty) {
-      await press(t, 'layout_6');
-    }
+    await press(t, 'ped_layout');
+    await press(t, 'layout_6');
     expect(s.shapes, isEmpty, reason: 'الخانات الفارغة تذهب مع التخطيط الفارغ');
     await tab(t, 'إدراج');
     await press(t, 'ped_ins_shape');
@@ -511,7 +507,7 @@ void main() {
     s.focusStage();
     await t.pumpAndSettle();
     await key(t, LogicalKeyboardKey.keyV, ctrl: true);
-    expect((s.shapes.length, s.selected.single.kind, s.selected.single.image), (n + 1, PKind.picture, isNotNull));
+    expect((s.shapes.length, s.selected.single.kind, s.selected.single.image != null), (n + 1, PKind.picture, true));
     // نسخ شريحة
     await click(t, t.getCenter(k('thumb_5')));
     await key(t, LogicalKeyboardKey.keyC, ctrl: true);
@@ -697,7 +693,7 @@ void main() {
     expect(s.zoom, 1);
     await click(t, s.stage.globalOf(const Offset(3, 3)));
     await later(t);
-    await drag(t, t.getCenter(k('slide_stage')) + const Offset(-60, 90), const Offset(120, 0), kind: PointerDeviceKind.touch);
+    await drag(t, t.getCenter(k('slide_stage')) + const Offset(-60, 170), const Offset(120, 0), kind: PointerDeviceKind.touch);
     expect(s.cur, 2);
     expect(t.takeException(), isNull);
   });

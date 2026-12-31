@@ -512,14 +512,40 @@ XmlElement addTable(XmlElement slide, List<List<String>> rows, PBox b, {bool rtl
 XmlElement addChartShape(PptxPkg pkg, String slidePath, ChartKind kind, List<List<String>> rows, String title, PBox b) {
   final slide = pkg.xml(slidePath)!.rootElement, id = _nextId(slide);
   final path = chartXml(pkg, 'ppt', kind, rows, title), rid = pkg.addRel(slidePath, '$_rel/chart', '../charts/${path.split('/').last}');
-  final e = pEl('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="$id" name="رسم بياني $id"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>${_xfrm(b, 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="$rid"/></a:graphicData></a:graphic></p:graphicFrame>');
+  final e = pEl('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="$id" name="رسم بياني $id"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>${_xfrm(b, 'p:xfrm')}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="$rid"/></a:graphicData></a:graphic></p:graphicFrame>');
   treeOf(slide).children.add(e);
+  return e;
+}
+
+/// نسخة تحمل معها تعريف كل بادئة تستعملها ومعرّفة في أصل ملفها (a14، p14…): بدونه يصير الملف تالفاً في الشريحة الأخرى.
+XmlElement _detach(XmlElement el) {
+  final e = el.copy(), need = <String>{}, have = <String>{};
+  for (final x in [e, ...e.descendants.whereType<XmlElement>()]) {
+    for (final n in [x.name, for (final a in x.attributes) a.name]) {
+      final p = n.prefix;
+      if (p != null && p != 'xmlns' && p != 'xml') need.add(p);
+    }
+    for (final a in x.attributes) {
+      if (a.name.prefix == 'xmlns') have.add(a.name.local);
+    }
+    // بادئات مذكورة كنص (mc:Choice Requires="p14")
+    need.addAll((x.getAttribute('Requires') ?? '').split(' ').where((s) => s.isNotEmpty));
+  }
+  for (final p in need.difference(have)) {
+    for (XmlElement? up = el; up != null; up = up.parentElement) {
+      final a = up.attributes.where((a) => a.name.prefix == 'xmlns' && a.name.local == p).firstOrNull;
+      if (a != null) {
+        e.attributes.add(a.copy());
+        break;
+      }
+    }
+  }
   return e;
 }
 
 /// نسخة من شكل في الشريحة نفسها أو غيرها (الصور تتبعه)، مزاحة قليلاً.
 XmlElement copyShape(PptxPkg pkg, String from, XmlElement el, String to, {double shift = 14}) {
-  final slide = pkg.xml(to)!.rootElement, e = el.copy();
+  final slide = pkg.xml(to)!.rootElement, e = _detach(el);
   var id = _nextId(slide);
   for (final c in elems(e, 'cNvPr')) {
     c.setAttribute('id', '${id++}');
@@ -894,13 +920,15 @@ void setAnims(XmlElement slide, List<SlideAnim> l) {
       groups.last.add(a);
     }
   }
-  for (final g in groups) {
-    sb.write('<p:par><p:cTn id="${id++}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${id++}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>');
+  for (final (gi, g) in groups.indexed) {
+    // أول حركة بلا نقر: تبدأ وحدها مع ظهور الشريحة
+    final auto = gi == 0 && !g.first.click;
+    sb.write('<p:par><p:cTn id="${id++}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/>${auto ? '<p:cond evt="onBegin" delay="0"><p:tn val="2"/></p:cond>' : ''}</p:stCondLst><p:childTnLst><p:par><p:cTn id="${id++}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>');
     for (final (i, a) in g.indexed) {
       final (preset, sub) = _presets[a.effect] ?? const (10, 0);
       final dur = (a.seconds * 1000).round(), tgt = '<p:tgtEl><p:spTgt spid="${a.shape}"/></p:tgtEl>';
       String anim(String attr, String from, String to) => '<p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="${id++}" dur="$dur" fill="hold"/>$tgt<p:attrNameLst><p:attrName>$attr</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="$from"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="$to"/></p:val></p:tav></p:tavLst></p:anim>';
-      sb.write('<p:par><p:cTn id="${id++}" presetID="$preset" presetClass="entr" presetSubtype="$sub" fill="hold" ${a.effect == 'fly' || a.effect == 'wipe' ? 'grpId="0" ' : ''}nodeType="${i == 0 ? 'clickEffect' : 'withEffect'}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+      sb.write('<p:par><p:cTn id="${id++}" presetID="$preset" presetClass="entr" presetSubtype="$sub" fill="hold" ${a.effect == 'fly' || a.effect == 'wipe' ? 'grpId="0" ' : ''}nodeType="${i == 0 && !auto ? 'clickEffect' : 'withEffect'}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
           '<p:set><p:cBhvr><p:cTn id="${id++}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>$tgt<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>');
       switch (a.effect) {
         case 'fade':
@@ -1194,7 +1222,7 @@ void importSlide(PptxPkg to, PptxPkg src, int i, int at, {required bool keepLook
 
 /// ينسخ أشكالاً من ملف آخر (الصور والرسوم معها).
 XmlElement importShape(PptxPkg to, String toSlide, PptxPkg src, String srcSlide, XmlElement el) {
-  final e = el.copy(), slide = to.xml(toSlide)!.rootElement, seen = <String, String>{};
+  final e = _detach(el), slide = to.xml(toSlide)!.rootElement, seen = <String, String>{};
   var id = _nextId(slide);
   for (final c in elems(e, 'cNvPr')) {
     c.setAttribute('id', '${id++}');

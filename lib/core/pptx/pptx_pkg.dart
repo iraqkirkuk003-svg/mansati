@@ -239,6 +239,14 @@ class PptxPkg extends OpcPkg {
         ext
           ..setAttribute('cx', '${(v(ext, 'cx') * k).round()}')
           ..setAttribute('cy', '${(v(ext, 'cy') * k).round()}');
+        // أعمدة الجدول وصفوفه بنفس النسبة: وإلا يخرج من إطاره
+        for (final t in e.localName == 'graphicFrame' ? elems(e, 'tbl') : const <XmlElement>[]) {
+          for (final (n, a) in const [('gridCol', 'w'), ('tr', 'h')]) {
+            for (final c in elems(t, n)) {
+              c.setAttribute(a, '${(v(c, a) * k).round()}');
+            }
+          }
+        }
       }
     }
   }

@@ -20,6 +20,24 @@ void main() {
   final png = img.encodePng(img.fill(img.Image(width: 80, height: 40), color: img.ColorRgb8(200, 60, 60)));
 
   XmlElement body(String paras) => pEl('<p:txBody><a:bodyPr/><a:lstStyle/>$paras</p:txBody>');
+  /// كل بادئة مستعملة معرّفة: قارئ XML الصارم في بوربوينت يرفض غير ذلك.
+  void wellFormed(Uint8List b) {
+    final p = PptxPkg(b);
+    for (final k in p.parts.keys.where((k) => k.endsWith('.xml') || k.endsWith('.rels'))) {
+      void walk(XmlElement e, Set<String> known) {
+        final now = {...known, for (final a in e.attributes) if (a.name.prefix == 'xmlns') a.name.local};
+        for (final n in [e.name.prefix, for (final a in e.attributes) a.name.prefix]) {
+          expect(n == null || n == 'xmlns' || n == 'xml' || now.contains(n), isTrue, reason: '$k: البادئة $n في ${e.name.qualified}');
+        }
+        for (final c in e.childElements) {
+          walk(c, now);
+        }
+      }
+
+      walk(p.xml(k)!.rootElement, const {});
+    }
+  }
+
   String runs(XmlElement b) => [for (final p in b.childElements.where((e) => e.localName == 'p')) [for (final r in p.childElements.where((e) => const {'r', 'br', 'fld'}.contains(e.localName))) '${child(r, 'rPr')?.getAttribute('b') == '1' ? '*' : ''}${child(r, 't')?.innerText ?? '↵'}'].join('|')].join('¶');
   XmlElement two() => body('<a:p><a:pPr algn="r" rtl="1"/><a:r><a:rPr b="1"/><a:t>عنوان</a:t></a:r><a:r><a:rPr/><a:t> عادي</a:t></a:r></a:p><a:p><a:r><a:rPr/><a:t>الثانية</a:t></a:r></a:p>');
 
@@ -155,8 +173,9 @@ void main() {
     expect(pkg.slides.length, 2);
     pkg.thaw(before);
     expect((pkg.slides.length, bodyText(elems(pkg.xml(pkg.slides[1].path)!, 'txBody').last)), (3, 'فقرة أولى\nفقرة ثانية'));
-    expect(slidesOutline(pkg), allOf(contains('عرض تجريبي'), contains('• فقرة أولى'), contains('القسم\tالعدد')));
+    expect(slidesOutline(pkg), allOf(contains('عرض تجريبي'), contains('• فقرة أولى'), contains('الإدارة\t12')));
     final b = pkg.save();
+    wellFormed(b);
     File('${out.path}/ps_edit.pptx').writeAsBytesSync(b);
     pkg = PptxPkg(b);
     expect(utf8.decode(pkg.parts[pkg.slides[2].path]!).indexOf('<p:transition'), lessThan(utf8.decode(pkg.parts[pkg.slides[2].path]!).indexOf('<p:timing')));
@@ -168,6 +187,7 @@ void main() {
     for (final keep in [true, false]) {
       final b = mergeDecks([mine, look, look], keepLook: keep), pkg = PptxPkg(b), rd = SlideReader(pkg), src = SlideReader(PptxPkg(look));
       File('${out.path}/ps_merge_$keep.pptx').writeAsBytesSync(b);
+      wellFormed(b);
       expect(pkg.slides.length, 13);
       expect(elems(pkg.pres, 'sldMasterId').length, keep ? 3 : 1);
       for (var i = 0; i < 6; i++) {
