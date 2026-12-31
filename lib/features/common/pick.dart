@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/ar_text.dart';
+import '../../core/archive/archive_text.dart' show arabicKey;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
 import '../../core/errors.dart';
 import '../../core/temp_files.dart';
 import '../../core/work/background_work.dart';
+import 'search_box.dart';
 import 'task_hub.dart';
 
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
@@ -57,7 +61,7 @@ Future<List<StoredFile>> pickStoredFiles(
           ListTile(
             leading: const Icon(Icons.inventory_2_rounded),
             title: const Text('من ملفاتي في نيكسا'),
-            subtitle: Text(inStore == 0 ? 'لا توجد ملفات مناسبة محفوظة بعد' : '$inStore ملف مناسب'),
+            subtitle: Text(inStore == 0 ? 'لا توجد ملفات مناسبة محفوظة بعد' : countAr(inStore, one: 'ملف واحد مناسب', two: 'ملفان مناسبان', few: 'ملفات مناسبة', many: 'ملفاً مناسباً')),
             key: const Key('pick_store'),
             enabled: inStore > 0,
             onTap: () => Navigator.pop(ctx, 'store'),
@@ -112,44 +116,69 @@ Future<List<StoredFile>> pickStoredFiles(
     return [];
   }
   final selected = <StoredFile>{};
+  final find = TextEditingController();
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setD) => AlertDialog(
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+      final q = arabicKey(find.text), shown = q.isEmpty ? files : [for (final f in files) if (arabicKey(f.name).contains(q)) f];
+      final all = shown.isNotEmpty && shown.every(selected.contains);
+      return AlertDialog(
         title: Text(title),
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         content: SizedBox(
-          width: 420,
-          height: 420,
-          child: ListView(
-            children: [
-              for (final f in files)
-                CheckboxListTile(
-                  value: selected.contains(f),
-                  key: Key('pick_${f.id}'),
-                  secondary: multiple && selected.contains(f)
-                      ? CircleAvatar(radius: 14, child: Text('${selected.toList().indexOf(f) + 1}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)))
-                      : Icon(f.kind.icon, color: f.kind.color),
-                  title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(f.kind.label),
-                  onChanged: (v) => setD(() {
-                    if (!multiple) selected.clear();
-                    v == true ? selected.add(f) : selected.remove(f);
-                  }),
-                ),
-            ],
-          ),
+          width: 460,
+          height: math.min(560, MediaQuery.sizeOf(ctx).height * 0.62),
+          child: Column(children: [
+            if (files.length > 6)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: SearchBox(compact: true, fieldKey: const Key('pick_search'), controller: find, hint: 'ابحث باسم الملف', count: q.isEmpty ? null : '${shown.length}', onChanged: (_) => setD(() {})),
+              ),
+            if (multiple && shown.length > 1)
+              CheckboxListTile(
+                key: const Key('pick_all'),
+                dense: true,
+                value: all,
+                title: Text(q.isEmpty ? 'تحديد الكل' : 'تحديد نتائج البحث', style: const TextStyle(fontWeight: FontWeight.w700)),
+                onChanged: (_) => setD(() => all ? selected.removeAll(shown) : selected.addAll(shown)),
+              ),
+            Expanded(
+              child: shown.isEmpty
+                  ? const Center(child: Text('لا يوجد ملف بهذا الاسم'))
+                  : ListView.builder(
+                      itemCount: shown.length,
+                      itemBuilder: (_, i) {
+                        final f = shown[i];
+                        return CheckboxListTile(
+                          value: selected.contains(f),
+                          key: Key('pick_${f.id}'),
+                          secondary: multiple && selected.contains(f)
+                              ? CircleAvatar(radius: 14, child: Text('${selected.toList().indexOf(f) + 1}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)))
+                              : Icon(f.kind.icon, color: f.kind.color),
+                          title: Text(prettyName(f.name), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${f.kind.label} · ${formatSize(f.size)}'),
+                          onChanged: (v) => setD(() {
+                            if (!multiple) selected.clear();
+                            v == true ? selected.add(f) : selected.remove(f);
+                          }),
+                        );
+                      },
+                    ),
+            ),
+          ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(
             key: const Key('pick_ok'),
             onPressed: selected.isEmpty ? null : () => Navigator.pop(ctx, true),
-            child: Text('اختيار (${selected.length})'),
+            child: Text(selected.length < 2 ? 'اختيار' : 'اختيار (${selected.length})'),
           ),
         ],
-      ),
-    ),
+      );
+    }),
   );
+  disposeSoon(find);
   // بترتيب الاختيار (الدمج يعتمد عليه)، مو بترتيب القائمة
   return ok == true ? selected.toList() : [];
 }

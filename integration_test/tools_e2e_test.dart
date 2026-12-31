@@ -118,7 +118,7 @@ Future<void> pick(List<StoredFile> files) async {
   for (final f in files) {
     final row = k('pick_${f.id}');
     if (row.evaluate().isEmpty) {
-      final list = find.descendant(of: find.byType(AlertDialog), matching: find.byType(Scrollable)).first;
+      final list = find.descendant(of: find.descendant(of: find.byType(AlertDialog), matching: find.byType(ListView)), matching: find.byType(Scrollable)).first;
       await t.scrollUntilVisible(row, 150, scrollable: list, maxScrolls: 60);
     }
     await tap(row);

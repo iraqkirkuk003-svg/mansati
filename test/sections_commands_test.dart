@@ -119,7 +119,7 @@ void main() {
     await t.tap(k('pick_store'));
     await until(t, () => k('pick_ok').evaluate().isNotEmpty, 'قائمة ملفاتي');
     for (final f in files) {
-      await t.scrollUntilVisible(k('pick_${f.id}'), 200, scrollable: find.descendant(of: find.byType(AlertDialog), matching: find.byType(Scrollable)).first);
+      await t.scrollUntilVisible(k('pick_${f.id}'), 200, scrollable: find.descendant(of: find.descendant(of: find.byType(AlertDialog), matching: find.byType(ListView)), matching: find.byType(Scrollable)).first);
       await t.tap(k('pick_${f.id}'));
       await t.pump();
     }
