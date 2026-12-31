@@ -10,6 +10,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/long_dir.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/zip_box.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
@@ -140,7 +141,7 @@ void main() {
     final rnd = Random(99);
     for (var round = 0; round < 25; round++) {
       final files = [
-        for (final e in Directory(root).listSync(recursive: true).whereType<File>())
+        for (final e in Directory(root).entriesSync(recursive: true).whereType<File>())
           if (!e.path.contains('${sep}orphans$sep') && !e.path.contains('${sep}damaged$sep') && !e.path.endsWith('.bak')) e,
       ];
       final victim = files[rnd.nextInt(files.length)];

@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../long_dir.dart';
+
 /// نقل الملفات بين الهاتف واللابتوب على نفس الواي فاي أو نقطة اتصال الهاتف (بدون نت خارجي).
 /// المستقبل يشغل خادم صغير برمز سري، والمرسل يلگاه بالبحث أو يكتب رقمه القصير، ويكتب الرمز.
 class LanReceiver {
@@ -277,7 +279,7 @@ Future<List<(String relPath, File file)>> listFolder(String dir) async {
   final base = root.path.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
   final top = base.split('/').last;
   final out = <(String, File)>[];
-  await for (final e in root.list(recursive: true, followLinks: false)) {
+  await for (final e in root.entries(recursive: true)) {
     if (e is! File) continue;
     final rel = e.path.replaceAll('\\', '/').substring(base.length).replaceAll(RegExp(r'^/+'), '');
     out.add(('$top/$rel', e));

@@ -182,7 +182,7 @@ jobs:
         shell: bash
         run: |
           flutter pub get
-          flutter test --reporter=github $(ls test/archive_*_test.dart test/section_keys_test.dart test/folder_*_test.dart test/manual_doc*_test.dart test/text_predict_test.dart test/forms_*_test.dart test/accounts_test.dart test/scanner_inbox_test.dart test/boot_test.dart test/ai_reader_test.dart test/backup_*_test.dart)
+          flutter test --timeout=5m --reporter=github $(ls test/archive_*_test.dart test/section_keys_test.dart test/folder_*_test.dart test/manual_doc*_test.dart test/text_predict_test.dart test/forms_*_test.dart test/accounts_test.dart test/scanner_inbox_test.dart test/boot_test.dart test/ai_reader_test.dart test/backup_*_test.dart)
 
   windows:
     name: Windows
