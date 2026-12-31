@@ -162,6 +162,12 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   }
   if (inc == null || !context.mounted) return null;
   final incoming = inc;
+  // مشروع حساب آخر لا يُفتح هنا: يُقال قبل أي تغيير
+  final owner = '${(incoming.db['extra'] as Map?)?['ownerUid'] ?? ''}', email = '${(incoming.db['extra'] as Map?)?['ownerEmail'] ?? ''}';
+  if (owner.isNotEmpty && (ArchiveCtx.accountUid != null || ArchiveCtx.accountsOn) && owner != ArchiveCtx.accountUid) {
+    await _info(context, 'مشروع حساب آخر', 'هذا المشروع مربوط بحساب${email.isEmpty ? '' : ' ($email)'}: سجّل الدخول به في نيكسا ثم أعد النقل. لم يتغير شيء هنا.');
+    return null;
+  }
 
   // ٢) وين ينحط: الأرشيف المفتوح، أو المكان الثابت بهذا الجهاز
   final target = Directory(current?.store.root.path ?? fixedRoot);
@@ -215,12 +221,20 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       // التزامن للأرشيف الحالي يوقف قبل ما ينحفظ جانباً (ما ينسخ ملف بنص الحركة)
       await current?.mirror.stop();
       if (await target.exists() && !(await target.entries(followLinks: true).isEmpty)) backup = await backupExisting(target);
-      if (incoming.folder != null) {
-        await copyArchiveTree(incoming.folder!, target);
-      } else {
-        final s = await ArchiveStore.open(target);
-        await mergeArchivePackage(s, incoming.file!);
-        await s.save();
+      try {
+        if (incoming.folder != null) {
+          await copyArchiveTree(incoming.folder!, target);
+        } else {
+          await unpackArchive(incoming.file!, target);
+        }
+      } catch (_) {
+        // انقطع النقل (قرص ممتلئ، قُطع القرص الخارجي): يعود الموجود إلى مكانه ويكمل عمله
+        if (backup != null) {
+          if (await target.exists()) await target.delete(recursive: true);
+          await Directory(backup!).rename(target.path);
+          current?.mirror.resume();
+        }
+        rethrow;
       }
     }
     // يفتح بهذا الجهاز (المكان ينحفظ)، والنماذج والفهارس تنكتب من جديد بمسارات هذا الجهاز

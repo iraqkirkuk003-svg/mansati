@@ -25,6 +25,7 @@ import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 import 'doc_screen.dart';
 import 'archive_sync_ui.dart';
+import 'project_copies_screen.dart';
 import 'archive_transfer_ui.dart';
 import 'archive_versions_screen.dart';
 import 'device_folder.dart';
@@ -146,6 +147,23 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         ),
       );
     }
+    if (c.store.strays.isNotEmpty && mounted) {
+      final l = [...c.store.strays];
+      c.store.strays.clear();
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('archive_strays'),
+          title: const Text('صور ليست لأي وثيقة'),
+          content: SingleChildScrollView(
+            child: Text('وُجدت ${counted(l.length, 'صورة')} في مجلدات الكتب المصورة ولم تُضف من نيكسا، فلا سجل لها. نُقلت إلى مجلد «${ArchiveStore.strayDir}» داخل الأرشيف ولم يُحذف منها شيء.\n'
+                'لإضافتها: «إضافة وثيقة» ← «من مجلد أو قرص» واختر ذلك المجلد.\n\n'
+                '${[for (final x in l.take(12)) '• ${x.replaceAll(RegExp(r'[\\/]+'), ' / ')}'].join('\n')}${l.length > 12 ? '\n… و${l.length - 12} غيرها' : ''}', style: const TextStyle(height: 1.6)),
+          ),
+          actions: [FilledButton(key: const Key('archive_strays_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+        ),
+      );
+    }
     if (c.restored.isEmpty && c.restoredAll == 0) return;
     final names = [for (final r in c.restored.take(12)) '• ${r.replaceAll(RegExp(r'[\\/]+'), ' / ')}'];
     final more = c.restored.length - names.length;
@@ -240,10 +258,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _sync() async {
     final c = _ctx;
     if (c == null) return;
-    final msg = await archiveSyncSheet(context, c);
+    final go = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ProjectCopiesScreen(ctx: c)));
     if (!mounted) return;
     setState(() {});
-    if (msg != null) _snack(msg);
+    if (go == 'move_out') return _moveOut();
+    if (go == 'move_in') return _moveIn();
     _checkReceived();
   }
 
@@ -610,6 +629,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           if (mounted) Navigator.of(context).pop();
           _snack('نُقل عملك (${counted(n, 'ملف')}) إلى: $target');
         } catch (e) {
+          if (cur.store.root.existsSync()) cur.mirror.resume();
           if (mounted) Navigator.of(context).pop();
           _snack('لم يُنقل شيء، وعملك باقٍ في مكانه: ${friendlyError(e)}');
           return;
@@ -796,9 +816,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
     final nv = int.tryParse(westernDigits(ctl.text.trim()));
     if (ok != true || nv == null || nv == y.year || !mounted) return;
-    final sep = Platform.pathSeparator;
-    // أسماء ملفات الفهرس القديمة (بالرقم القديم): تنمسح بعد النقل وينكتب الجديد
-    final oldIdx = [for (final g in [null, ...ArchiveStore.grades]) indexPath(y, grade: g).split(sep).last];
     final old = y.year;
     if (s.years.any((o) => o.id != y.id && o.year == nv)) {
       _snack('سنة $nv موجودة');
@@ -807,10 +824,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     // runWithProgress يبين الخطأ إذا صار (والبيانات ما تنحفظ نص)
     final n = await runWithProgress(context, 'جارٍ تعديل السنة ونقل مجلدها…', () async {
       await s.renameYear(y, nv);
-      for (final name in oldIdx) {
-        final f = File('${s.root.path}$sep${y.year}$sep$name');
-        if (await f.exists()) await f.delete();
-      }
       // السجلات وسجل أرقام الكتب والفهرس بالرقم الجديد
       await c.commit(registers: s.foldersOfYear(y.id));
       await writeIndex(s, y);
@@ -1127,7 +1140,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             },
           ),
           const _BarLine(),
-          IconButton(key: const Key('archive_sync'), tooltip: 'المزامنة والنسخ', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
+          IconButton(key: const Key('archive_sync'), tooltip: 'النسخ والمزامنة', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
           const _BarLine(),
           PopupMenuButton<String>(tooltip: 'المزيد: الفهرس، الحذف، السلة، السجل، النقل والنسخ', 
             key: const Key('archive_menu'),
@@ -1139,6 +1152,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'unify') await _unifyName();
               if (v == 'import_years') await _importOldYears();
               if (v == 'versions') await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ArchiveVersionsScreen(ctx: c)));
+              if (v == 'copies') await _sync();
               if (v == 'move_out') await _moveOut();
               if (v == 'move_in') await _moveIn();
               if (v == 'forms_delete' && year != null) {
@@ -1171,6 +1185,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   value: 'import_years',
                   child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('إضافة سنوات قديمة (نماذج ترحيل وفهرس)'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_copies'),
+                  value: 'copies',
+                  child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('النسخ والمزامنة'), subtitle: Text('أين مشروعي، وما الناقص، وماذا أفعل'))),
               const PopupMenuItem(
                   key: Key('archive_menu_move_out'),
                   value: 'move_out',

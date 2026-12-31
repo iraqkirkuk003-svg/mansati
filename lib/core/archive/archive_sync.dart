@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'archive_delete.dart' show removeFromArchive;
 import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
+import 'archive_stamp.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'archive_pick.dart';
@@ -171,6 +173,12 @@ Future<ArchiveContents> readArchiveContents(File file, {String mine = ''}) async
 
 class MergeReport {
   int years = 0, sections = 0, folders = 0, docs = 0, updated = 0, units = 0, files = 0;
+
+  /// أسماء ونماذج وإعدادات أحدث في الجهاز الآخر أُخذت، وما حُذف هناك فحُذف هنا.
+  final renamed = <String>[], removed = <String>[];
+
+  /// تغيّر شيء يحتاج حفظاً.
+  bool get any => years + sections + folders + docs + updated + units + files > 0 || renamed.isNotEmpty || removed.isNotEmpty || changedFolders.isNotEmpty;
   final changedFolders = <ArchiveFolder>{};
 
   /// الوثائق المضافة والمحدّثة لكل إضبارة (للتقرير).
@@ -184,6 +192,8 @@ class MergeReport {
       if (docs > 0) '${counted(docs, 'وثيقة', adj: 'جديد')}',
       if (updated > 0) '${counted(updated, 'وثيقة')} حُدّثت',
       if (units > 0) '${counted(units, 'وحدة')} في المرجع',
+      if (renamed.isNotEmpty) 'تحديث: ${renamed.toSet().join('، ')}',
+      if (removed.isNotEmpty) 'حُذف كما في الجهاز الآخر: ${removed.join('، ')}',
     ];
     return p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}';
   }
@@ -201,7 +211,8 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
 
 /// مثل [mergeArchiveZip] من ملف على القرص: كل صورة تُقرأ وحدها وقت الحاجة، والتالفة تُتجاوز.
 /// [folders]: الأضابير المختارة من الحزمة فقط (null = كلها).
-Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>? folders}) async {
+/// [sync]: مزامنة تلقائية بين جهازين (لا استعادة نسخة): ما حُذف نهائياً هنا لا يعود، وما حُذف هناك يُحذف هنا.
+Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>? folders, bool sync = false}) async {
   final zip = ZipFileReader.open(file);
   // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
   final inners = <String, ZipFileReader?>{};
@@ -235,7 +246,7 @@ Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>?
       }
     }
 
-    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry);
+    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry, whole: folders == null, sync: sync);
   } finally {
     for (final r in inners.values) {
       r?.close();
@@ -257,7 +268,7 @@ class ForeignArchiveError implements Exception {
 
 /// الدمج نفسه: بيانات أرشيف ([j] مثل archive.json) وملفاته من [entry] (مسار نسبي ← البايتات).
 /// يستخدمه النقل بين الأجهزة، واسترجاع نسخة يومية (آخر 30 يوم).
-Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry) async {
+Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry, {bool whole = true, bool sync = false}) async {
   // كل حساب أرشيفه: حزمة أرشيف حساب ثاني (شخص ثاني، شغله ومرجعه غير) ما تندمج أبداً حتى ما يتداخل الشغل
   final mine = '${s.extra['ownerUid'] ?? ''}', theirs = '${(j['extra'] as Map?)?['ownerUid'] ?? ''}';
   if (mine.isNotEmpty && theirs.isNotEmpty && mine != theirs) {
@@ -265,6 +276,9 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   }
   final rep = MergeReport();
   final sep = Platform.pathSeparator;
+  stampChanges(s); // أوقات ما هنا قبل المقارنة
+  final theirStamps = whole ? stampsOf(j['extra']) : <String, Stamp>{}, had = tracked(s).keys.toSet();
+  final gone = _Gone(s, j, theirStamps, on: sync);
 
   Future<bool> writeIfMissing(String relLocal, Uint8List? data) async {
     // حزمة من جهاز آخر: لا تكتب أي ملف خارج مجلد الأرشيف
@@ -281,9 +295,11 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   final yearMap = <String, String>{};
   for (final x in (j['years'] as List? ?? [])) {
     final y = ArchiveYear.fromJson(Map<String, dynamic>.from(x));
-    final local = s.years.where((l) => l.year == y.year).firstOrNull;
+    final local = s.years.where((l) => l.year == y.year).firstOrNull ?? s.years.where((l) => l.id == y.id).firstOrNull;
     if (local != null) {
       yearMap[y.id] = local.id;
+    } else if (gone.year(y.id)) {
+      continue;
     } else {
       s.years.add(y);
       yearMap[y.id] = y.id;
@@ -300,6 +316,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
         s.sections.where((l) => l.id == sec.id).firstOrNull;
     if (local != null) {
       secMap[sec.id] = local.id;
+    } else if (gone.section(sec.id) || !s.years.any((y) => y.id == yid)) {
+      continue;
     } else {
       s.sections.add(ArchiveSection(id: sec.id, yearId: yid, name: sec.name));
       secMap[sec.id] = sec.id;
@@ -324,6 +342,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
         f.template.file = rel;
         local.template = f.template;
       }
+    } else if (gone.folder(f.id)) {
+      continue;
     } else {
       f.template.file = _insidePath(f.template.file);
       if (f.template.file.isNotEmpty) await writeIfMissing(f.template.file, entry(f.template.file));
@@ -347,6 +367,12 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     if (local != null) matched.add(local.id);
     final incomingPages = [...d.pages];
     if (local == null) {
+      if (gone.doc(d)) continue;
+      // استعادة وثيقة حُذفت نهائياً: أحدث من حذفها، فلا يعيد الجهاز الآخر حذفها
+      if (gone.docs.containsKey(d.id)) {
+        d.editedAt = DateTime.now();
+        s.extra['goneDocs'] = {...goneDocsOf(s.extra)}..remove(d.id);
+      }
       d.folderId = fid;
       d.pages.clear();
       s.docs.add(d);
@@ -377,6 +403,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       ..status = d.status
       ..approvedAt = d.approvedAt
       ..editedAt = d.editedAt
+      ..returnedAt = d.returnedAt
       ..deletedAt = d.deletedAt
       ..folderId = fid;
     local.doubts
@@ -417,7 +444,275 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   s.log.sort((a, b) => a.at.compareTo(b.at));
   if (s.ownUnit.isEmpty) s.ownUnit = j['ownUnit'] ?? '';
   await _mergeExtra(s, Map<String, dynamic>.from(j['extra'] as Map? ?? {}), writeIfMissing, entry);
+  if (whole) {
+    await _takeNewer(s, j, theirStamps, entry, rep);
+    if (sync) await _applyGone(s, j, theirStamps, rep);
+    alignStamps(s, theirStamps, had);
+    // مشروعان بدآ منفصلين ودُمجا: هوية واحدة للمزامنة (الأصغر، فيتفق الجهازان مهما كان ترتيب الدمج)
+    final a = syncIdOf(s), b = syncIdIn(j['extra']);
+    if (a.isNotEmpty && b.isNotEmpty && a != b) s.extra['syncId'] = a.compareTo(b) < 0 ? a : b;
+  }
   return rep;
+}
+
+/// ما حُذف نهائياً هنا ولم يتغير بعد حذفه في الجهاز الآخر: لا يعود بالمزامنة.
+class _Gone {
+  _Gone(ArchiveStore s, this.j, this.theirs, {required this.on})
+      : mine = stampsOf(s.extra),
+        docs = goneDocsOf(s.extra);
+  final Map<String, dynamic> j;
+  final Map<String, Stamp> theirs, mine;
+  final Map<String, String> docs;
+  final bool on;
+
+  bool doc(ArchiveDoc d) => on && docs[d.id] != null && stampTime(lastOf(d)).compareTo(docs[d.id]!) <= 0;
+  bool _is(String key) {
+    final m = mine[key];
+    return on && m != null && m.hash.isEmpty && (theirs[key]?.at ?? '').compareTo(m.at) < 0;
+  }
+
+  List<Map> _in(String k, String by, String id) => [for (final x in j[k] as List? ?? const []) if ((x as Map)[by] == id) x];
+  bool folder(String id) => _is('fol:$id') && _in('docs', 'folderId', id).every((d) => doc(ArchiveDoc.fromJson(Map<String, dynamic>.from(d))));
+  bool section(String id) => _is('sec:$id') && _in('folders', 'sectionId', id).every((f) => folder('${f['id']}'));
+  bool year(String id) => _is('year:$id') && _in('sections', 'yearId', id).every((x) => section('${x['id']}'));
+}
+
+/// الأسماء والنماذج والإعدادات التي تغيّرت في الجهاز الآخر بعد آخر تغيير لها هنا: تؤخذ. ما لا يمكن (رقم مستعمل مثلاً) يبقى.
+Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stamp> theirs, Uint8List? Function(String) entry, MergeReport rep) async {
+  final inc = trackedOf(j), mine = tracked(s), e = s.extra, ie = Map<String, dynamic>.from(j['extra'] as Map? ?? {});
+  Map m(Object? x) => x is Map ? x : const {};
+  Map? byId(String list, String id) => [for (final x in j[list] as List? ?? const []) if ((x as Map)['id'] == id) x].firstOrNull;
+  var forms = false;
+  bool newer(String key) {
+    final t = theirs[key], l = stampOf(e, key);
+    if (t == null || t.hash == (l?.hash ?? '')) return false;
+    // غير موجود هنا أصلاً، أو هنا النموذج الجاهز الذي لم يغيّره أحد وهناك نموذج اختاره المستخدم
+    if (l == null || (l.at.isEmpty && isBuiltinForm(mine[key] ?? '') && !isBuiltinForm(inc[key] ?? '') && inc.containsKey(key))) return true;
+    return t.at.isNotEmpty && t.at.compareTo(l.at) > 0;
+  }
+
+  Future<void> take(String key, String label, Future<bool> Function() f, {bool onForms = true}) async {
+    if (!newer(key)) return;
+    final was = tracked(s)[key];
+    try {
+      if (!await f()) return;
+    } on StateError {
+      return; // الاسم أو الرقم مستعمل هنا لغيره
+    } on FileSystemException {
+      return; // ملف مفتوح: يبقى القديم ويُعاد في المزامنة القادمة
+    }
+    adoptStamp(s, key, theirs[key]!.at);
+    if (tracked(s)[key] == was) return;
+    rep.renamed.add(label);
+    if (onForms) forms = true;
+  }
+
+  /// ملف نموذج من الحزمة إلى مكانه، والموجود المختلف يبقى باسم مؤرخ.
+  Future<String?> file(String from) async {
+    final rel = _insidePath(from), data = rel.isEmpty ? null : entry(from);
+    if (data == null) return null;
+    final f = File('${s.root.path}${Platform.pathSeparator}$rel');
+    if (await f.exists()) {
+      if (ArchiveStore.sumOf(await f.readAsBytes()) == ArchiveStore.sumOf(data)) return rel;
+      await f.rename('${f.path}.${DateTime.now().toIso8601String().substring(0, 19).replaceAll(':', '-')}.قديم');
+    }
+    await f.parent.create(recursive: true);
+    await f.writeAsBytes(data, flush: true);
+    return rel;
+  }
+
+  Future<Map<String, dynamic>?> tpl(Object? x) async {
+    final t = TemplateMap.fromJson(Map<String, dynamic>.from(x as Map));
+    if (t.file.isNotEmpty && t.file != ArchiveStore.noGradeMark) {
+      final rel = await file(t.file);
+      if (rel == null) return null;
+      t.file = rel;
+    }
+    return t.toJson();
+  }
+
+  for (final y in s.years.toList()) {
+    final x = byId('years', y.id);
+    if (x != null) await take('year:${y.id}', 'السنوات', () async => s.renameYear(y, x['year'] as int).then((_) => true));
+  }
+  for (final sec in s.sections.toList()) {
+    final x = byId('sections', sec.id);
+    if (x != null) await take('sec:${sec.id}', 'أسماء الأقسام', () async => s.renameSection(sec, '${x['name']}').then((_) => true));
+  }
+  for (final f in s.folders.toList()) {
+    final x = byId('folders', f.id);
+    if (x == null) continue;
+    await take('fol:${f.id}', 'أسماء الأضابير وأرقامها', () async {
+      final to = s.sections.where((c) => c.id == x['sectionId'] && c.yearId == s.sectionOf(f).yearId).firstOrNull;
+      await s.renameFolder(f, '${x['name']}', '${x['number']}', section: to);
+      return true;
+    });
+    await take('ft:${f.id}', 'النماذج', () async {
+      final t = inc.containsKey('ft:${f.id}') ? await tpl(x['template']) : TemplateMap().toJson();
+      if (t == null) return false;
+      f.template = TemplateMap.fromJson(t);
+      return true;
+    });
+  }
+  for (final u in s.units) {
+    final x = byId('units', u.id);
+    if (x == null) continue;
+    await take('unit:${u.id}', 'المرجع', () async {
+      u.name = '${x['name']}'; // رموزها اتحاد ما في الجهازين (دُمجت قبل هذا)
+      return true;
+    }, onForms: false);
+  }
+  await take('own', 'اسم الوحدة', () async {
+    s.ownUnit = '${j['ownUnit'] ?? ''}';
+    return true;
+  });
+  await take('parts', 'المرجع', () async {
+    s.fileRefParts = (j['fileRefParts'] as num?)?.toInt() ?? 2;
+    return true;
+  }, onForms: false);
+  await take('formation', 'التشكيل', () async {
+    inc.containsKey('formation') ? e['formation'] = ie['formation'] : e.remove('formation');
+    return true;
+  });
+  for (final (name, pre, label, onForms) in [('yearUnits', 'yu', 'اسم الوحدة', true), ('sectionKeys', 'key', 'المرجع', false), ('folderRefs', 'ref', 'المرجع', false)]) {
+    for (final k in {...m(e[name]).keys, ...m(ie[name]).keys}) {
+      await take('$pre:$k', label, () async {
+        final now = {...m(e[name])};
+        if (!inc.containsKey('$pre:$k')) {
+          now.remove(k);
+        } else if (pre == 'ref') {
+          // قائمة أضابير القسم: الأسماء من الأحدث، وما أُضيف هنا وحده يبقى
+          final names = {for (final r in m(ie[name])[k] as List? ?? const []) numberKey('${(r as Map)['number'] ?? ''}'): '${r['name'] ?? ''}'};
+          now[k] = [for (final r in now[k] as List? ?? const []) {'name': names[numberKey('${(r as Map)['number'] ?? ''}')] ?? '${r['name'] ?? ''}', 'number': '${r['number'] ?? ''}'}];
+        } else {
+          now[k] = m(ie[name])[k];
+        }
+        e[name] = now;
+        return true;
+      }, onForms: onForms);
+    }
+  }
+  for (final (name, pre) in [('gradeTemplates', 'grade'), ('bookTemplates', 'book')]) {
+    for (final k in {...m(e[name]).keys, ...m(ie[name]).keys}) {
+      await take('$pre:$k', 'النماذج', () async {
+        final now = {...m(e[name])};
+        if (inc.containsKey('$pre:$k')) {
+          final t = await tpl(m(ie[name])[k]);
+          if (t == null) return false;
+          now[k] = t;
+        } else {
+          now.remove(k);
+        }
+        e[name] = now;
+        return true;
+      });
+    }
+  }
+  final yg = m(e['yearGradeTemplates']), iyg = m(ie['yearGradeTemplates']);
+  for (final y in {...yg.keys, ...iyg.keys}) {
+    for (final g in {...m(yg[y]).keys, ...m(iyg[y]).keys}) {
+      await take('yg:$y:$g', 'النماذج', () async {
+        final all = {...m(e['yearGradeTemplates'])}, now = {...m(all[y])};
+        if (inc.containsKey('yg:$y:$g')) {
+          final t = await tpl(m(iyg[y])[g]);
+          if (t == null) return false;
+          now[g] = t;
+        } else {
+          now.remove(g);
+        }
+        now.isEmpty ? all.remove(y) : all[y] = now;
+        e['yearGradeTemplates'] = all;
+        return true;
+      });
+    }
+  }
+  for (final k in {...m(e['indexTemplates']).keys, ...m(ie['indexTemplates']).keys}) {
+    await take('index:$k', 'النماذج', () async {
+      final now = {...m(e['indexTemplates'])}, maps = {...m(e['indexMaps'])}..remove(k);
+      if (inc.containsKey('index:$k')) {
+        final rel = await file('${m(ie['indexTemplates'])[k]}');
+        if (rel == null) return false;
+        now[k] = rel;
+        if (m(ie['indexMaps'])[k] != null) maps[k] = m(ie['indexMaps'])[k];
+      } else {
+        now.remove(k);
+      }
+      e['indexTemplates'] = now;
+      e['indexMaps'] = maps;
+      return true;
+    });
+  }
+  await take('cover', 'النماذج', () async {
+    if (inc.containsKey('cover')) {
+      final rel = await file('${ie['coverTemplate']}');
+      if (rel == null) return false;
+      e['coverTemplate'] = rel;
+      ie['coverLines'] is Map ? e['coverLines'] = ie['coverLines'] : e.remove('coverLines');
+    } else {
+      e
+        ..remove('coverTemplate')
+        ..remove('coverLines');
+    }
+    return true;
+  });
+  if (forms) rep.changedFolders.addAll(s.folders);
+}
+
+/// ما حُذف نهائياً في الجهاز الآخر: الوثيقة تذهب هنا إلى السلة (30 يوماً)، والإضبارة والقسم والسنة تُحذف إذا خلت من أي وثيقة.
+Future<void> _applyGone(ArchiveStore s, Map<String, dynamic> j, Map<String, Stamp> theirs, MergeReport rep) async {
+  final docs = goneDocsOf(j['extra']);
+  var n = 0;
+  for (final d in s.docs) {
+    final t = docs[d.id];
+    if (t == null || d.isDeleted || stampTime(lastOf(d)).compareTo(t) >= 0) continue;
+    d.deletedAt = DateTime.parse(t).toLocal();
+    rep.changedFolders.add(s.folderOf(d));
+    n++;
+  }
+  if (n > 0) rep.removed.add('${counted(n, 'وثيقة')} (إلى السلة)');
+  final mine = stampsOf(s.extra);
+  bool gone(String key) => theirs[key]?.hash == '' && theirs[key]!.at.compareTo(mine[key]?.at ?? '') > 0;
+  final used = {for (final d in s.docs) d.folderId};
+  final fs = [for (final f in s.folders) if (gone('fol:${f.id}') && !used.contains(f.id)) f];
+  final left = {for (final f in s.folders) if (!fs.contains(f)) f.sectionId};
+  final secs = [for (final x in s.sections) if (gone('sec:${x.id}') && !left.contains(x.id)) x];
+  if (fs.isNotEmpty || secs.isNotEmpty) {
+    await removeFromArchive(s, folders: fs, sections: secs);
+    rep.changedFolders.removeAll(fs);
+    if (fs.isNotEmpty) rep.removed.add(counted(fs.length, 'إضبارة'));
+    if (secs.isNotEmpty) rep.removed.add(counted(secs.length, 'قسم'));
+  }
+  for (final y in s.years.toList()) {
+    if (!gone('year:${y.id}') || s.sections.any((x) => x.yearId == y.id)) continue;
+    await removeFromArchive(s, year: y);
+    rep.removed.add('سنة ${y.year}');
+  }
+  for (final k in [for (final e in theirs.entries) if (e.value.hash.isEmpty) e.key]) {
+    if (k.startsWith('unit:') && gone(k)) s.units.removeWhere((u) => 'unit:${u.id}' == k);
+  }
+}
+
+/// حزمة كاملة إلى مكان فارغ: كل ملفاتها كما هي (حتى ما وضعه المستخدم بنفسه)، وبكل إعداداتها وهويتها.
+Future<void> unpackArchive(File zip, Directory to) async {
+  final from = zip.path, root = to.path, sep = Platform.pathSeparator;
+  await Isolate.run(() {
+    final z = ZipFileReader.open(File(from));
+    try {
+      if (z.find(_dbEntry) == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+      for (final x in z.items) {
+        if (x.name.endsWith('/') || !isInsidePath(x.name) || !inArchivePackage(x.name)) continue;
+        final f = File('$root$sep${localPath(x.name)}');
+        f.parent.createSync(recursive: true);
+        try {
+          z.extract(x, f);
+        } on FormatException {
+          if (x.name == _dbEntry) rethrow; // صورة تالفة في الحزمة: الباقي يُنقل
+        }
+      }
+    } finally {
+      z.close();
+    }
+  });
 }
 
 /// ملفات مؤقتة من صفحات الحزمة (بالترتيب).
@@ -473,6 +768,9 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
     final rel = _insidePath('${x.value}');
     await write(rel, entry('${x.value}'));
     it[x.key] = rel;
+    // وربطه كما اختاره المستخدم هناك
+    final im = (inc['indexMaps'] as Map?)?[x.key];
+    if (im != null) e['indexMaps'] = {...((e['indexMaps'] as Map?) ?? const {}), x.key: im};
   }
   e['indexTemplates'] = it;
   // نماذج سجل أرقام الكتب (الصادرة/الواردة): الناقص ينجاب وياه ملفه

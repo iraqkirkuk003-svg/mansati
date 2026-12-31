@@ -434,7 +434,15 @@ class _TrashScreenState extends State<TrashScreen> {
                           : () => _do(() async {
                                 if (!d.isDeleted) return;
                                 s.restore(d);
+                                // رقمها أُعطي لكتاب آخر بعد حذفها: لا يدخل السجل رقمان، ترجع للمراجعة
+                                final twin = d.status == DocStatus.approved ? s.blockingDuplicatesOf(d).firstOrNull?.doc : null;
+                                if (twin != null) s.unapprove(d);
                                 await widget.ctx.commit(registers: [s.folderOf(d)]);
+                                if (!context.mounted) return;
+                                (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
+                                    content: Text(twin == null
+                                        ? 'رجعت الوثيقة ${showNumber(d.number)} إلى إضبارة «${s.folderOf(d).name}»'
+                                        : 'رجعت ${showNumber(d.number)} للمراجعة: رقمها مستخدم الآن في إضبارة «${s.folderOf(twin).name}»')));
                               }),
                     ),
                     IconButton(

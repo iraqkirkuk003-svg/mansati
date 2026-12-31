@@ -1,3 +1,4 @@
+import 'archive_stamp.dart' show lastOf;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -91,10 +92,13 @@ ArchiveDoc? matchLocalDoc(ArchiveStore s, ArchiveDoc d, String? localYearId, {Se
 /// الجاية أحدث من المحلية؟ (نفس قاعدة الدمج: المعتمدة تغلب الجديدة، وإلا الأحدث بالوقت)
 bool incomingNewer(ArchiveDoc local, ArchiveDoc d) {
   // آخر شي صار للوثيقة: حذف، اعتماد، أو تعديل حقولها (التعديل بعد الاعتماد هم ينتقل)
-  DateTime last(ArchiveDoc x) => [x.deletedAt, x.approvedAt, x.editedAt].whereType<DateTime>().fold(x.createdAt, (a, b) => b.isAfter(a) ? b : a);
-  final localAt = last(local);
-  final inAt = last(d);
-  return (d.status == DocStatus.approved && local.status == DocStatus.pending) || inAt.isAfter(localAt);
+  if (local.status == d.status) return lastOf(d).isAfter(lastOf(local));
+  // مرحّلة هنا وغير مرحّلة هناك (أو بالعكس): المرحّلة تغلب، إلا إذا أُرجعت الأخرى للمراجعة بعد ترحيلها، أو حُذفت بعدها.
+  // نفس الحكم من الجهتين، فيتفق الجهازان
+  final a = d.status == DocStatus.approved ? d : local, p = d.status == DocStatus.approved ? local : d;
+  final back = p.returnedAt?.isAfter(a.approvedAt ?? a.createdAt) ?? false;
+  final pendingWins = back || (p.isDeleted || a.isDeleted) && lastOf(p).isAfter(lastOf(a));
+  return identical(a, d) ? !pendingWins : pendingWins;
 }
 
 String _docTitle(ArchiveDoc d) =>

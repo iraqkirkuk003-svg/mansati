@@ -4,11 +4,13 @@ import 'dart:math';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/archive/archive_stamp.dart';
 import '../../core/archive/archive_sync.dart';
 import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/temp_files.dart';
+import '../common/device_identity.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
 import '../../core/long_dir.dart';
@@ -95,6 +97,56 @@ class ArchiveAutoSync {
     return n;
   }
 
+  /// حزم الأجهزة على Drive: أجهزة هذا المشروع (ومنها هذا الجهاز)، ومشاريع من أجهزة أخرى بالحساب نفسه لم تُربط به.
+  Future<List<SyncPeer>> peers(ArchiveCtx c) async {
+    final drive = GoogleAccount.instance.drive(interactive: false), p = await SharedPreferences.getInstance();
+    final folder = await drive.findFolder(syncDriveFolder);
+    if (folder == null) return const [];
+    final me = await deviceId(), id = syncIdOf(c.store), out = <String, SyncPeer>{};
+    for (final f in await drive.list(folder)) {
+      final m = RegExp(r'^sync-(.+)-([a-z0-9]+)\.zip$').firstMatch(f.name);
+      if (m == null) continue;
+      final dev = m[2]!, x = SyncPeer(f, m[1]!, dev, me: dev == me, linked: m[1] == id, merged: p.getString(_seenKey(m[1]!, dev)) == _sigOf(f));
+      if (x.me && !x.linked) continue; // مشروع آخر من هذا الجهاز
+      final old = out['${x.project}|$dev'];
+      if (old == null || (f.modified ?? DateTime(0)).isAfter(old.file.modified ?? DateTime(0))) out['${x.project}|$dev'] = x;
+    }
+    return out.values.toList();
+  }
+
+  static String _seenKey(String project, String dev) => 'archive_sync_seen_${project}_$dev';
+  static String _sigOf(DriveFile f) => '${f.id}|${f.modified?.toIso8601String()}';
+  static Future<String> _dbSig(ArchiveCtx c) async {
+    final j = File('${c.store.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
+    return await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}' : '';
+  }
+
+  /// آخر عمل في هذا الجهاز رُفع؟
+  static Future<bool> uploaded(ArchiveCtx c) async =>
+      await _dbSig(c) == (await SharedPreferences.getInstance()).getString('${_upSigKey}_${syncIdOf(c.store)}');
+
+  /// يربط مشروعاً من جهاز آخر بهذا المشروع ويدمجه: بعدها يتزامنان كأي جهازين.
+  Future<SyncResult> link(ArchiveCtx c, SyncPeer x) async {
+    final drive = GoogleAccount.instance.drive(), zip = await sendFileFor('sync.zip');
+    try {
+      await drive.downloadTo(x.file.id, zip);
+      final r = await c.store.exclusive(() async {
+        final r = await mergeArchivePackage(c.store, zip);
+        // الهوية هوية المشروع المرفوع: الجهاز الآخر يراه مباشرة بلا أي خطوة فيه
+        c.store.extra['syncId'] = x.project;
+        await c.commit(registers: r.changedFolders);
+        return r;
+      });
+      await (await SharedPreferences.getInstance()).setString(_seenKey(x.project, x.device), _sigOf(x.file));
+      final s = await syncNow();
+      return s..notes.insert(0, '$r');
+    } catch (e) {
+      return SyncResult()..error = friendlyError(e);
+    } finally {
+      await dropSendFile(zip);
+    }
+  }
+
   /// مزامنة هسه. [quiet]: بدون طلب تسجيل دخول (للتلقائي). مزامنة وحدة بالوقت.
   Future<SyncResult> syncNow({bool quiet = false}) {
     final r = _running;
@@ -114,7 +166,7 @@ class ArchiveAutoSync {
       final drive = GoogleAccount.instance.drive(interactive: !quiet);
       final folder = await drive.ensureFolder(syncDriveFolder);
       final me = await deviceId();
-      final prefix = 'sync-${c.archiveId}-';
+      final start = syncIdOf(c.store), prefix = 'sync-$start-';
       final files = (await drive.list(folder)).where((f) => f.name.startsWith(prefix) && f.name.endsWith('.zip')).toList();
       final p = await SharedPreferences.getInstance();
       // ١) حزم الأجهزة الثانية الي تغيّرت من آخر دمج
@@ -126,8 +178,7 @@ class ArchiveAutoSync {
         if (old == null || (f.modified ?? DateTime(0)).isAfter(old.modified ?? DateTime(0))) others[dev] = f;
       }
       for (final e in others.entries) {
-        final key = 'archive_sync_seen_${c.archiveId}_${e.key}';
-        final sig = '${e.value.id}|${e.value.modified?.toIso8601String()}';
+        final key = _seenKey(start, e.key), sig = _sigOf(e.value);
         if (p.getString(key) == sig) continue;
         if (c != ArchiveCtx.current) break;
         final zip = await sendFileFor('sync.zip');
@@ -137,9 +188,9 @@ class ArchiveAutoSync {
         if (c != ArchiveCtx.current) break;
         // الدمج والحفظ بقفل الأرشيف: ما يتداخل ويّه إضافة أو اعتماد أو نقل شغّال هسه
         r = await c.store.exclusive(() async {
-          final r = await mergeArchivePackage(c.store, zip);
+          final r = await mergeArchivePackage(c.store, zip, sync: true);
           // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
-          if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files > 0 || r.changedFolders.isNotEmpty) {
+          if (r.any) {
             await c.commit(registers: r.changedFolders);
           }
           return r;
@@ -148,26 +199,25 @@ class ArchiveAutoSync {
           await dropSendFile(zip);
         }
         await p.setString(key, sig);
-        if (r.years + r.sections + r.folders + r.docs + r.updated + r.units + r.files == 0 && r.changedFolders.isEmpty) continue;
+        if (!r.any) continue;
         res.merged++;
         res.notes.add('$r');
       }
       // ٢) رفع أرشيف هذا الجهاز إذا تغيّر (أو اندمج شي)
-      final j = File('${c.store.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
-      Future<String> sigNow() async => await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}' : '';
+      final upKey = '${_upSigKey}_$start';
       final mineOld = files.where((f) => f.name == '$prefix$me.zip').toList();
-      final changed = await sigNow() != p.getString('${_upSigKey}_${c.archiveId}') || mineOld.isEmpty || res.merged > 0;
+      final changed = await _dbSig(c) != p.getString(upKey) || mineOld.isEmpty || res.merged > 0;
       if (changed && await _archiveBytes(c.store.root) > maxAutoBytes) {
         res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميغابايت: انقله بطريقة أخرى (قرص خارجي، ذاكرة فلاش، واي فاي) حتى لا يُثقل الجهاز');
       } else if (changed) {
         // التصدير بالقفل: صورة كاملة للأرشيف (مو نص ملف ينكتب هسه)
         final (pack, sig) = await c.store.exclusive(() async {
           final b = await exportArchiveFile(c.store);
-          return (b, await sigNow()); // بعد الحفظ الي يسويه التصدير
+          return (b, await _dbSig(c)); // بعد الحفظ الي يسويه التصدير
         });
         final DriveFile up;
         try {
-          up = await drive.uploadFile(folder, '$prefix$me.zip', pack);
+          up = await drive.uploadFile(folder, '$prefix$me.zip', pack, description: await _about(c));
         } finally {
           await dropSendFile(pack);
         }
@@ -177,7 +227,7 @@ class ArchiveAutoSync {
             await drive.delete(o.id);
           } catch (_) {}
         }
-        await p.setString('${_upSigKey}_${c.archiveId}', sig);
+        await p.setString(upKey, sig);
         res.uploaded++;
       }
       await p.setString(_lastKey, DateTime.now().toIso8601String());
@@ -186,4 +236,22 @@ class ArchiveAutoSync {
     }
     return res;
   }
+}
+
+/// ملخص حزمة الجهاز (يظهر في الجهاز الآخر قبل التنزيل): اسمه وما فيه.
+Future<String> _about(ArchiveCtx c) async {
+  final s = c.store, docs = s.docs.where((d) => !d.isDeleted).length;
+  return '${(await currentDeviceInfo()).name} • ${counted(s.folders.length, 'إضبارة')}، ${counted(docs, 'وثيقة')}';
+}
+
+/// حزمة جهاز على Drive.
+class SyncPeer {
+  SyncPeer(this.file, this.project, this.device, {required this.me, required this.linked, required this.merged});
+  final DriveFile file;
+  final String project, device;
+
+  /// هذا الجهاز نفسه / مشروعه هو هذا المشروع / آخر ما رفعه دُمج هنا.
+  final bool me, linked, merged;
+  String get name => file.description.split(' • ').first.trim().isEmpty ? 'جهاز آخر' : file.description.split(' • ').first.trim();
+  String get what => file.description.contains(' • ') ? file.description.split(' • ').skip(1).join(' • ') : '';
 }

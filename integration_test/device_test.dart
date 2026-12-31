@@ -567,9 +567,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_sync')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('sync_lan_send')), findsOneWidget);
+    expect(find.byKey(const Key('copies_mirror_state')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('copies_refresh')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('sync_lan_send')), 300, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('sync_file_merge')), findsOneWidget);
-    await tester.tapAt(const Offset(5, 5));
+    await tester.pageBack();
     await tester.pumpAndSettle();
     step('archive: sync ok (${zip.length} bytes)');
     // خيارات الإضافة: كتاب واحد، كتاب ويه مرفقاته، عدة كتب ويه مرفقاتها، عدة كتب بدون مرفقات

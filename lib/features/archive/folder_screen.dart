@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 
 import '../common/pick.dart' show messengerOf;
@@ -452,62 +451,6 @@ Future<void> applyRead(ArchiveStore s, ArchiveDoc d, ReadResult r) async {
     saveLayouts(s, all);
   }
 }
-
-/// شاشة ربط أعمدة النموذج: كل حقل بأي عمود (أو بدون).
-class TemplateMapDialog extends StatefulWidget {
-  const TemplateMapDialog({super.key, required this.name, required this.bytes, required this.map});
-  final String name;
-  final Uint8List bytes;
-  final TemplateMap map;
-  @override
-  State<TemplateMapDialog> createState() => _TemplateMapDialogState();
-}
-
-class _TemplateMapDialogState extends State<TemplateMapDialog> {
-  late final Map<String, int> cols = {...widget.map.cols};
-  late final List<String> heads = templateHeaders(widget.name, widget.bytes, widget.map);
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('أعمدة النموذج «${widget.name}»'),
-      content: SizedBox(
-        width: 460,
-        child: ListView(shrinkWrap: true, children: [
-          const Text('تأكد من العمود الذي تُكتب فيه كل معلومة، واختر «بدون» لما لا تريده.'),
-          const SizedBox(height: 8),
-          for (final e in templateFields.entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(children: [
-                Expanded(child: Text(e.value)),
-                DropdownButton<int>(
-                  key: Key('archive_map_${e.key}'),
-                  value: cols[e.key] ?? -1,
-                  items: [
-                    const DropdownMenuItem(value: -1, child: Text('بدون')),
-                    for (var i = 0; i < heads.length; i++)
-                      if (heads[i].trim().isNotEmpty) DropdownMenuItem(value: i, child: Text(heads[i], overflow: TextOverflow.ellipsis)),
-                  ],
-                  onChanged: (v) => setState(() => cols[e.key] = v ?? -1),
-                ),
-              ]),
-            ),
-        ]),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-        FilledButton(
-          key: const Key('archive_map_ok'),
-          onPressed: () => Navigator.pop(
-              context, TemplateMap(sheet: widget.map.sheet, headerRow: widget.map.headerRow, cols: {for (final e in cols.entries) if (e.value >= 0) e.key: e.value})),
-          child: const Text('اعتمد النموذج'),
-        ),
-      ],
-    );
-  }
-}
-
 
 /// تحديد الأساسي والمرفق: كل صفحة إما «أساسية» (وثيقة جديدة) أو «مرفق» للوثيقة الي قبلها.
 /// الافتراضي: كل ملف مختار وثيقة (وصفحات الـPDF الوحد وياه)، والماسح وثيقة وحدة. يتذكر آخر اختيار عام.

@@ -117,11 +117,30 @@ class _DocScreenState extends State<DocScreen> {
     }
     final from = s.folderOf(d);
     final oldRef = d.fileRef;
+    // تاريخ عُدّل إلى سنة بعد سنة الإضبارة: يُسأل مثل الاعتماد (لا يدخل سجل سنة أخرى بالخطأ)
+    ArchiveFolder? otherYear;
+    final day = normalizeDate(_date.text), later = day == d.date ? null : laterYear(s, from, day);
+    if (later != null && mounted) {
+      final right = s.years.where((y) => y.year == later).firstOrNull;
+      otherYear = right == null ? null : s.folderByNumber(right.id, _fileRef.text.trim().isEmpty ? from.number : _fileRef.text) ?? s.folderByNumber(right.id, from.number);
+      setState(() => _asking = true);
+      final a = await askLaterYear(context, docYear: later, folderYear: s.yearOf(s.sectionOf(from)).year, moveTo: otherYear == null ? null : s.describe(otherYear));
+      if (!mounted) return;
+      setState(() => _asking = false);
+      if (a == LaterYear.back) return;
+      if (a == LaterYear.keep) otherYear = null;
+    }
     if (!await _saveFields()) return;
     final touched = <ArchiveFolder>{from};
     var moved = '';
+    if (otherYear != null) {
+      await s.updateDoc(d, folder: otherYear);
+      _fileRef.text = d.fileRef;
+      touched.add(otherYear);
+      moved = ' • نُقلت إلى إضبارة «${otherYear.name}» سنة $later';
+    }
     final ref = d.fileRef;
-    if (numberKey(ref) != numberKey(oldRef) && numberKey(ref).isNotEmpty && matchFolderNumber(ref, [from.number]) == null) {
+    if (otherYear == null && numberKey(ref) != numberKey(oldRef) && numberKey(ref).isNotEmpty && matchFolderNumber(ref, [from.number]) == null) {
       final yearId = s.sectionOf(from).yearId;
       final num = matchFolderNumber(ref, [for (final f in s.foldersOfYear(yearId)) f.number]);
       final target = num == null ? null : s.folderByNumber(yearId, num);
@@ -253,7 +272,10 @@ class _DocScreenState extends State<DocScreen> {
         trailing: Wrap(spacing: 4, children: [
           if (names.length > have) TextButton(onPressed: _busy ? null : _attach, child: const Text('إضافة')),
           TextButton(
-              onPressed: () => setState(() => d.attachNames = null),
+              onPressed: () async {
+                setState(() => d.attachNames = null);
+                await s.save(); // لا يرجع التنبيه عند فتحها ثانية
+              },
               child: const Text('تجاهل')),
         ]),
       ),
@@ -408,6 +430,24 @@ class _DocScreenState extends State<DocScreen> {
         r = await readDocument(s, page, await layoutOnPage(l, page, engine, kind: d.kind), engine, widget.ctx.digits, kind: d.kind);
         if (canAi) _snack('لا يوجد اتصال بالإنترنت: قُرئت بالقارئ الداخلي');
       }
+      if (d.status == DocStatus.approved) {
+        // مرحّلة: القراءة تملأ الخانات فقط، ولا يتغير السجل إلا بـ«حفظ التعديل»
+        final x = r;
+        setState(() {
+          for (final (c, v) in [
+            (_number, x.number),
+            (_date, isRealDate(x.date) ? x.date : ''),
+            (_subject, x.subject),
+            if (d.kind == DocKind.incoming) (_unit, x.unit),
+            if (d.kind == DocKind.incoming) (_inRef, x.inRef),
+            (_fileRef, x.doubts.contains('fileRef') ? '' : x.fileRef),
+          ]) {
+            if (v.trim().isNotEmpty) c.text = v;
+          }
+        });
+        _snack('مُلئت الخانات من الصورة: راجعها ثم اضغط «حفظ التعديل»');
+        return;
+      }
       await applyRead(s, d, r);
       _notes
         ..clear()
@@ -484,19 +524,19 @@ class _DocScreenState extends State<DocScreen> {
   }
 
   Future<void> _toPdf() async {
-    final imgs = <Uint8List>[];
-    for (final p in d.pages) {
-      final b = await s.pageBytes(p);
-      if (b == null) {
-        _snack('إحدى صور الكتاب غير موجودة');
-        return;
+    Uint8List? pdf;
+    await _guard(() async {
+      final imgs = <Uint8List>[];
+      for (final p in d.pages) {
+        final b = await s.pageBytes(p);
+        if (b == null) return _snack('إحدى صور الكتاب غير موجودة');
+        imgs.add(b);
       }
-      imgs.add(b);
-    }
-    final pdf = await imagesToPdf(imgs, fit: ImageFit.original);
-    if (!mounted) return;
+      pdf = await imagesToPdf(imgs, fit: ImageFit.original);
+    });
+    if (pdf == null || !mounted) return;
     // ينحفظ أو يتشارك وين ما تريد (ما ينضاف ملف داخل الأرشيف حتى يبقى ترتيبه: ملف أو مجلد باسم الرقم)
-    await deliverOutputs(context, [('${safeName(d.number.isEmpty ? 'وثيقة' : indicDigits(d.number))}.pdf', pdf)], title: 'PDF الوثيقة');
+    await deliverOutputs(context, [('${safeName(d.number.isEmpty ? 'وثيقة' : indicDigits(d.number))}.pdf', pdf!)], title: 'PDF الوثيقة');
   }
 
   /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.
@@ -588,7 +628,7 @@ class _DocScreenState extends State<DocScreen> {
                     tooltip: 'القيمة صحيحة',
                     icon: const Icon(Icons.check_circle_outline_rounded),
                     onPressed: () async {
-                      await _saveFields();
+                      if (!await _saveFields()) return; // القيمة نفسها مرفوضة (تاريخ غير موجود): لا تُؤكَّد
                       s.confirmField(d, key);
                       await s.save();
                       if (mounted) setState(() {});
@@ -596,7 +636,8 @@ class _DocScreenState extends State<DocScreen> {
                 : null,
           ),
           onChanged: (_) {
-            if (d.doubts.contains(key)) setState(() {});
+            // الجهة: «ثبّته اسم وحدتي» والاقتراحات والإضافة إلى المرجع تتبع ما يُكتب
+            if (key == 'unit' || d.doubts.contains(key)) setState(() {});
           },
         ),
         if (doubt)
@@ -654,14 +695,21 @@ class _DocScreenState extends State<DocScreen> {
                                   )) ==
                           true;
                   if (!ok) return;
-                  if (yearOwn) {
-                    s.setYearUnit(year, text);
-                  } else {
-                    s.ownUnit = text;
-                  }
-                  await _saveFields();
-                  s.confirmField(d, 'unit');
-                  await s.save();
+                  await _guard(() async {
+                    if (!await _saveFields()) return;
+                    if (yearOwn) {
+                      s.setYearUnit(year, text);
+                    } else {
+                      s.ownUnit = text;
+                    }
+                    s.confirmField(d, 'unit');
+                    // الاسم مطبوع في واجهة كل إضبارة وعنوان سجلها وفهرسها: تُكتب كلها به
+                    final f = s.folderOf(d);
+                    for (final y in s.years) {
+                      if (!yearOwn || y.year == year) widget.ctx.rewriteYear(y.id);
+                    }
+                    await widget.ctx.commit(registers: yearOwn ? s.foldersOfYear(s.sectionOf(f).yearId) : s.folders);
+                  });
                   if (mounted) setState(() {});
                 },
               ),
@@ -787,7 +835,10 @@ class _DocScreenState extends State<DocScreen> {
             Text('${h.reason}\nالسابقة: ${h.doc.kind.label} رقم ${showNumber(h.doc.number)} • ${h.doc.date} • ${h.doc.subject}'),
             Wrap(spacing: 6, children: [
               TextButton(
-                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc))),
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DocScreen(ctx: widget.ctx, doc: h.doc)));
+                  if (mounted) setState(() {}); // ربما عُدّلت أو حُذفت
+                },
                 child: const Text('افتح السابقة'),
               ),
               TextButton(key: const Key('archive_dup_keep'), onPressed: () => _notDuplicate(h.doc), child: const Text('ليست مكررة (احتفظ بالاثنتين)')),
@@ -919,7 +970,7 @@ class _DocScreenState extends State<DocScreen> {
         ],
         OutlinedButton.icon(key: const Key('archive_attach'), icon: const Icon(Icons.attach_file_rounded), label: Text(d.pages.isEmpty ? 'إضافة صورة' : 'إضافة مرفق'), onPressed: _busy ? null : _attach),
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _busy ? null : _moveTo),
-        if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _toPdf),
+        if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _busy ? null : _toPdf),
         OutlinedButton.icon(
             key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : _delete),
       ]),

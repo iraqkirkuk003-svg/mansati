@@ -4,7 +4,9 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'archive_stamp.dart';
 import 'archive_text.dart';
+import 'form_names.dart';
 import 'zip_box.dart';
 import '../ar_text.dart';
 import '../long_dir.dart';
@@ -69,31 +71,51 @@ class ArchiveSection {
 
 /// ربط نموذج الإكسل: الورقة وصف العناوين، وكل حقل بأي عمود (-1 = ما موجود).
 class TemplateMap {
-  TemplateMap({this.file = '', this.sheet = 0, this.headerRow = 0, Map<String, int>? cols}) : cols = cols ?? {};
+  TemplateMap({this.file = '', this.sheet = 0, this.headerRow = 0, Map<String, int>? cols, this.lines}) : cols = cols ?? {};
   String file; // مسار النموذج نسبةً لمجلد الأرشيف
   int sheet;
   int headerRow;
   final Map<String, int> cols; // seq, unit, number, date, subject, kind, fileRef
-  Map<String, dynamic> toJson() => {'file': file, 'sheet': sheet, 'headerRow': headerRow, 'cols': cols};
+
+  /// العمود ← حقوله بترتيبها (قد يختار المستخدم حقلين لعمود واحد: «اسم الإضبارة ورقمها»).
+  Map<int, List<String>> get byColumn {
+    final out = <int, List<String>>{};
+    for (final f in {...templateFields.keys, ...cols.keys}) {
+      final c = cols[f];
+      if (c != null && c >= 0) (out[c] ??= []).add(f);
+    }
+    return out;
+  }
+
+  /// أعلى الورقة كما اختاره المستخدم: الحقل ← السطر («» = لا يُنقل). null = كما يعرفه البرنامج من النموذج.
+  final Map<String, String>? lines;
+  Map<String, dynamic> toJson() => {'file': file, 'sheet': sheet, 'headerRow': headerRow, 'cols': cols, if (lines != null) 'lines': lines};
   static TemplateMap fromJson(Map<String, dynamic>? j) => j == null
       ? TemplateMap()
       : TemplateMap(
           file: j['file'] ?? '',
           sheet: j['sheet'] ?? 0,
           headerRow: j['headerRow'] ?? 0,
-          cols: {for (final e in ((j['cols'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toInt()});
+          cols: {for (final e in ((j['cols'] as Map?) ?? {}).entries) '${e.key}': (e.value as num).toInt()},
+          lines: j['lines'] is Map ? {for (final e in (j['lines'] as Map).entries) '${e.key}': '${e.value}'} : null);
 }
 
 /// الحقول الي ممكن تنربط بأعمدة النموذج.
 const templateFields = {
   'seq': 'التسلسل',
-  'unit': 'القسم/الوحدة',
+  'unit': 'اسم الوحدة (الدائرة التي أنشأت الوثيقة)',
   'number': 'رقم الوثيقة',
   'date': 'تاريخ الوثيقة',
   'subject': 'موضوع الوثيقة',
-  'kind': 'النوع (صادرة/واردة)',
-  'folderName': 'اسم الاضبارة',
-  'fileRef': 'رقم الاضبارة',
+  'grade': 'الصنف',
+  'folderName': 'اسم الإضبارة',
+  'fileRef': 'رقم الإضبارة',
+  'ownUnit': 'اسم الوحدة الكامل (من المرجع)',
+  'year': 'السنة',
+  'section': 'القسم',
+  'inRef': 'رقم الوارد',
+  'docKind': 'صادرة / واردة',
+  'kind': 'الملاحظات (نوع الصادر إذا لم يكن عادياً)',
 };
 
 class ArchiveFolder {
@@ -133,6 +155,7 @@ class ArchiveDoc {
     this.approvedAt,
     this.deletedAt,
     this.editedAt,
+    this.returnedAt,
   })  : pages = pages ?? [],
         okDups = okDups ?? {},
         readVals = readVals ?? {},
@@ -174,6 +197,9 @@ class ArchiveDoc {
   /// (قبل: التعديل بعد الاعتماد ما ينتقل للجهاز الثاني).
   DateTime? editedAt;
 
+  /// آخر مرة أُرجعت فيها من الترحيل إلى المراجعة (حتى لا ترحّلها المزامنة من جديد من الجهاز الآخر).
+  DateTime? returnedAt;
+
   bool get isDeleted => deletedAt != null;
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -198,6 +224,7 @@ class ArchiveDoc {
         'approvedAt': approvedAt?.toIso8601String(),
         'deletedAt': deletedAt?.toIso8601String(),
         if (editedAt != null) 'editedAt': editedAt!.toIso8601String(),
+        if (returnedAt != null) 'returnedAt': returnedAt!.toIso8601String(),
       };
   static ArchiveDoc fromJson(Map<String, dynamic> j) => ArchiveDoc(
         id: j['id'],
@@ -222,6 +249,7 @@ class ArchiveDoc {
         approvedAt: j['approvedAt'] == null ? null : DateTime.parse(j['approvedAt']),
         deletedAt: j['deletedAt'] == null ? null : DateTime.parse(j['deletedAt']),
         editedAt: j['editedAt'] == null ? null : DateTime.tryParse('${j['editedAt']}'),
+        returnedAt: j['returnedAt'] == null ? null : DateTime.tryParse('${j['returnedAt']}'),
       );
 }
 
@@ -338,6 +366,10 @@ class ArchiveStore {
       }
       s._localizePaths();
       await s._recoverRename();
+      // أرشيف من إصدار سابق: ما فيه الآن هو الأصل، والتغيير من الآن يُختم بوقته
+      if (s.extra['at'] is! Map) stampChanges(s);
+    } else {
+      s.extra['at'] = <String, dynamic>{};
     }
     return s;
   }
@@ -369,6 +401,12 @@ class ArchiveStore {
         if (v is Map && v['file'] is String) v['file'] = fix(v['file'] as String);
       }
     }
+    for (final y in extra['yearGradeTemplates'] is Map ? (extra['yearGradeTemplates'] as Map).values : const []) {
+      for (final v in y is Map ? y.values : const []) {
+        if (v is Map && v['file'] is String) v['file'] = fix(v['file'] as String);
+      }
+    }
+    if (extra['coverTemplate'] is String) extra['coverTemplate'] = fix(extra['coverTemplate'] as String);
     final it = extra['indexTemplates'];
     if (it is Map) {
       for (final k in it.keys.toList()) {
@@ -469,6 +507,7 @@ class ArchiveStore {
   Future<void> _writeDb() async {
     final f = _dbFile;
     await f.parent.create(recursive: true);
+    stampChanges(this);
     final data = archiveJsonWithCheck(toJson());
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(data, flush: true);
@@ -476,19 +515,19 @@ class ArchiveStore {
     await ZipBox.replace(tmp, f.path);
   }
 
-  /// بيانات الأرشيف كما تُكتب.
-  Map<String, dynamic> toJson() => {
+  /// بيانات الأرشيف كما تُكتب. [docsToo] = false: الأسماء والنماذج والإعدادات فقط (بلا الوثائق والسجل).
+  Map<String, dynamic> toJson({bool docsToo = true}) => {
       'version': 1,
       'years': [for (final x in years) x.toJson()],
       'sections': [for (final x in sections) x.toJson()],
       'folders': [for (final x in folders) x.toJson()],
-      'docs': [for (final x in docs) x.toJson()],
+      'docs': [if (docsToo) for (final x in docs) x.toJson()],
       'units': [for (final x in units) x.toJson()],
-      'log': [for (final x in log) x.toJson()],
+      'log': [if (docsToo) for (final x in log) x.toJson()],
       'ownUnit': ownUnit,
       'fileRefParts': fileRefParts,
       'extra': extra,
-      'sums': _liveSums(),
+      'sums': docsToo ? _liveSums() : const <String, String>{},
     };
 
   /// سجل العمليات: آخر ٢٠٠٠٠ عملية (سنين من الشغل) حتى الحفظ يبقى سريع.
@@ -1032,6 +1071,10 @@ class ArchiveStore {
           if (data == null) continue; // الأصل مو موجود: يبقى مثل ما هو
           final dst = File(_sep(root.path, m.$4));
           await dst.parent.create(recursive: true);
+          // ملف بهذا الاسم وضعه المستخدم بنفسه في مجلد الكتب: يُحفظ جانباً ولا يُكتب فوقه
+          if (photoSlot(m.$4) != null && await dst.exists() && !_sameBytes(await dst.readAsBytes(), data)) {
+            await _keepStray(dst, safeName('${folderOf(m.$1).name} - ${folderOf(m.$1).number}'));
+          }
           await writeFileAtomic(dst, data);
           _setSum(m.$4, data);
           done.add(m);
@@ -1065,6 +1108,14 @@ class ArchiveStore {
       _drops.add(from);
     }
     if (err != null) Error.throwWithStackTrace(err, st!);
+  }
+
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   File get _renameJournal => File(_sep(_sep(root.path, '.nexa_archive'), 'rename.json'));
@@ -1186,6 +1237,24 @@ class ArchiveStore {
     }
   }
 
+  /// صور لقاها نيكسا بمجلدات الكتب المصورة وما هي لأي كتاب: وضعها المستخدم بنفسه. تنتقل لمجلد ظاهر بالأرشيف
+  /// ([strayDir]) وما تنمسح، ويضيفها منه متى شاء. (بهذا الفتح)
+  final strays = <String>[];
+  static const strayDir = 'صور بلا وثيقة';
+
+  Future<void> _keepStray(File x, String folder) async {
+    final name = x.uri.pathSegments.last, dot = name.lastIndexOf('.');
+    final stem = dot <= 0 ? name : name.substring(0, dot), ext = dot <= 0 ? '' : name.substring(dot);
+    final d = dir(_sep(strayDir, folder));
+    await d.create(recursive: true);
+    var to = File(_sep(d.path, name));
+    for (var i = 2; await to.exists(); i++) {
+      to = File(_sep(d.path, '$stem ($i)$ext'));
+    }
+    await x.rename(to.path);
+    strays.add(to.path.substring(root.path.length + 1));
+  }
+
   /// وقت الفتح: أي صورة بمكان نيكسا (zip الكتب، الجديدة، السلة) ما إلها كتاب بالبيانات
   /// (بقايا انطفاء بالنص) تنتقل لـ «.nexa_archive/orphans/التاريخ» وتبقى 30 يوم (ما تنمسح مباشرة).
   /// يرجع عددها.
@@ -1208,6 +1277,25 @@ class ArchiveStore {
       await f.parent.create(recursive: true);
       await writeFileAtomic(f, data);
       n++;
+    }
+
+    // صورة بنفس محتوى صورة كتاب محفوظ؟
+    Map<int, List<String>>? bySize;
+    Future<bool> samePage(List<int> data) async {
+      if (bySize == null) {
+        final m = <int, List<String>>{};
+        for (final p in used) {
+          if (isZipRef(p)) continue;
+          try {
+            (m[await File(_sep(root.path, p)).length()] ??= []).add(p);
+          } catch (_) {}
+        }
+        bySize = m;
+      }
+      for (final p in bySize![data.length] ?? const <String>[]) {
+        if (_sameBytes(await File(_sep(root.path, p)).readAsBytes(), data)) return true;
+      }
+      return false;
     }
 
     for (final fo in folders.toList()) {
@@ -1234,8 +1322,15 @@ class ArchiveStore {
                 continue;
               }
               if (used.contains(_sep(rel, inner))) continue;
-              await keepOrphan(_sep(safeName(name), inner), await x.readAsBytes());
-              await x.delete();
+              final data = await x.readAsBytes();
+              if (await samePage(data)) {
+                // نسخة زايدة من صورة كتاب محفوظ (بقايا انطفاء)
+                await keepOrphan(_sep(safeName(name), inner), data);
+                await x.delete();
+              } else {
+                // صورة وضعها المستخدم بنفسه في المجلد (أو كتاب انطفى الجهاز قبل حفظه): تبقى ظاهرة ولا تنمسح أبداً
+                await _keepStray(x, safeName('${fo.name} - ${fo.number}'));
+              }
             }
           } catch (_) {}
           continue;
@@ -1312,6 +1407,7 @@ class ArchiveStore {
       _drops.addAll(d.pages);
       _log('حذف نهائي', d.number.isEmpty ? d.id : showNumber(d.number));
     }
+    noteGoneDocs(this, mine);
     docs.removeWhere((d) => ids.contains(d.folderId));
     folders.removeWhere((f) => ids.contains(f.id));
     sections.removeWhere(secs.contains);
@@ -1320,6 +1416,26 @@ class ArchiveStore {
       _log('حذف سنة', '${year.year}');
     }
     return mine.length;
+  }
+
+  /// مجلد إضبارة انتقلت وثائقها منه: نماذج نيكسا والمجلدات الفارغة تُشال، وأي ملف وضعه المستخدم يبقى مكانه.
+  Future<void> _sweepFolder(ArchiveFolder f, Directory old) async {
+    try {
+      if (!await old.exists()) return;
+      await dropForms(old, notedForms(this, f.id));
+      await dropEmptyDirs(old);
+    } catch (_) {}
+  }
+
+  Future<void> _sweepSection(ArchiveSection sec, Directory old, {Iterable<ArchiveFolder> folders = const []}) async {
+    for (final f in folders) {
+      await _sweepFolder(f, Directory(_sep(old.path, safeName('${f.name} - ${f.number}'))));
+    }
+    try {
+      if (!await old.exists()) return;
+      await dropForms(old, notedForms(this, sec.id));
+      await dropEmptyDirs(old);
+    } catch (_) {}
   }
 
   Future<void> _renameFolder(ArchiveFolder f, String name, String number, ArchiveSection sec) async {
@@ -1335,6 +1451,7 @@ class ArchiveStore {
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
     final oldNumber = f.number;
+    noteForms(this, f.id, folderForms(f));
     f
       ..sectionId = sec.id
       ..name = name
@@ -1351,12 +1468,7 @@ class ArchiveStore {
     if (await target.exists()) {
       // مجلد بنفس الاسم موجود: الوثائق تنتقل وحدة وحدة
       await _relocate(docs.where((d) => d.folderId == f.id).toList());
-      try {
-        await for (final e in oldDir.entries(followLinks: true)) {
-          if (e is File && RegExp(r'^اضبارة .*\.(xlsx|docx)$').hasMatch(e.uri.pathSegments.last)) await e.delete();
-        }
-        if (await oldDir.entries(followLinks: true).isEmpty) await oldDir.delete();
-      } catch (_) {}
+      await _sweepFolder(f, oldDir);
     } else {
       await target.parent.create(recursive: true);
       await _journaledRename(oldPath, newPath);
@@ -1386,6 +1498,13 @@ class ArchiveStore {
     final ids = {for (final f in mine) f.id};
     final mineDocs = docs.where((d) => ids.contains(d.folderId)).toList();
     final oldYear = y.year;
+    final mySecs = sections.where((x) => x.yearId == y.id).toList();
+    for (final x in mySecs) {
+      noteForms(this, x.id, sectionForms(this, x));
+    }
+    for (final f in mine) {
+      noteForms(this, f.id, folderForms(f));
+    }
     y.year = year;
     final oldDir = dir(oldPath);
     try {
@@ -1394,6 +1513,10 @@ class ArchiveStore {
         if (await target.exists() && !(await target.entries(followLinks: true).isEmpty)) {
           // مجلد بنفس الرقم موجود (مو سنة بالأرشيف): كل كتاب ينتقل لحاله
           await _relocate(mineDocs);
+          for (final x in mySecs) {
+            await _sweepSection(x, Directory(_sep(oldDir.path, safeName(x.name))), folders: mine.where((f) => f.sectionId == x.id));
+          }
+          await dropEmptyDirs(oldDir);
         } else {
           if (await target.exists()) await target.delete();
           await _journaledRename(oldPath, newPath);
@@ -1447,6 +1570,7 @@ class ArchiveStore {
     }
     final y = '${yearOf(sec).year}';
     final oldPath = _sep(y, safeName(sec.name));
+    noteForms(this, sec.id, sectionForms(this, sec));
     sec.name = name;
     final newPath = _sep(y, safeName(name));
     final mine = folders.where((f) => f.sectionId == sec.id).toList();
@@ -1456,7 +1580,11 @@ class ArchiveStore {
         final target = dir(newPath);
         if (await target.exists()) {
           // مجلد بنفس الاسم موجود: كل وثيقة تنتقل لحالها
+          for (final f in mine) {
+            noteForms(this, f.id, folderForms(f));
+          }
           await _relocate(docs.where((d) => mine.any((f) => f.id == d.folderId)).toList());
+          await _sweepSection(sec, oldDir, folders: mine);
         } else {
           await _journaledRename(oldPath, newPath);
           for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
@@ -1964,6 +2092,7 @@ class ArchiveStore {
     if (d.status != DocStatus.approved) return;
     d.status = DocStatus.pending;
     d.approvedAt = null;
+    d.returnedAt = DateTime.now();
     _log('إرجاع للمراجعة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
   }
 
@@ -1972,6 +2101,7 @@ class ArchiveStore {
     // مسترجعة من قبل (ضغطة «تراجع» ثانية): ما يتغير تسلسلها
     if (!d.isDeleted) return;
     d.deletedAt = null;
+    d.editedAt = DateTime.now(); // أحدث من الحذف: لا يعيد الجهاز الآخر حذفها عند المزامنة
     // ترجع بآخر التسلسل (وقت الاسترجاع)
     if (d.status == DocStatus.approved) d.approvedAt = at ?? _nextApprovedAt();
     _log('استرجاع وثيقة', '${describe(folderOf(d))} — ${showNumber(d.number)}');
@@ -1985,6 +2115,7 @@ class ArchiveStore {
     final gone = only != null
         ? [only]
         : [for (final d in trashed) if (t.difference(d.deletedAt!).inDays >= trashDays) d];
+    noteGoneDocs(this, gone);
     for (final d in gone) {
       // الصور تنشال بعد ما تنحفظ البيانات بدونها
       _drops.addAll(d.pages);

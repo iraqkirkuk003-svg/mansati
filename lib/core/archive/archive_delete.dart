@@ -1,8 +1,8 @@
 import 'dart:io';
 
-import '../long_dir.dart';
 import 'archive_store.dart';
 import 'archive_text.dart' show safeName;
+import 'form_names.dart';
 
 /// حذف أضابير وأقسام وسنة من الأرشيف (بعد تأكيد المستخدم في الشاشة).
 /// البيانات تُحفظ أولاً، ثم تُمسح ملفات نيكسا فقط (نموذج الترحيل، الواجهة، السجلات، الفهرس، والمجلدات الفارغة):
@@ -15,39 +15,34 @@ Future<int> removeFromArchive(ArchiveStore s, {List<ArchiveFolder> folders = con
       final folderDirs = [for (final f in gone) s.dir(s.folderPath(f))];
       final secDirs = [for (final x in secs) s.dir('${s.yearOf(x).year}$sep${safeName(x.name)}')];
       final yearDir = year == null ? null : s.dir('${year.year}');
+      // أسماء ما كتبه نيكسا فقط: ملف المستخدم يبقى ولو بدأ بكلمة «اضبارة»
+      final folderNames = [for (final f in gone) [...folderForms(f), ...notedForms(s, f.id)]];
+      final secNames = [for (final x in secs) [...sectionForms(s, x), ...notedForms(s, x.id)]];
       final docs = s.dropFolders(gone, secs, year);
+      if (s.extra['formNames'] is Map) {
+        final ids = {for (final f in gone) f.id, for (final x in secs) x.id};
+        s.extra['formNames'] = {for (final e in (s.extra['formNames'] as Map).entries) if (!ids.contains(e.key)) e.key: e.value};
+      }
       await s.save();
-      for (final d in folderDirs) {
-        await _clean(d, const ['اضبارة ', 'واجهة اضبارة ']);
+      for (final (i, d) in folderDirs.indexed) {
+        await _clean(d, folderNames[i]);
       }
-      for (final d in secDirs) {
-        await _clean(d, const ['سجل أرقام الكتب ', 'فهرس أضابير ']);
+      for (final (i, d) in secDirs.indexed) {
+        await _clean(d, secNames[i]);
       }
-      if (yearDir != null) await _clean(yearDir, const ['فهرس ']);
+      if (yearDir != null) await _clean(yearDir, const []);
       return docs;
     });
 
-/// يمسح ملفات نيكسا (بأول أسمائها) والمجلدات الفارغة، ثم المجلد نفسه إذا فرغ.
-Future<void> _clean(Directory d, List<String> prefixes) async {
+/// يمسح نماذج نيكسا والمجلدات الفارغة، ثم المجلد نفسه إذا فرغ.
+Future<void> _clean(Directory d, List<String> names) async {
   try {
     if (!await d.exists()) return;
-    for (final e in await d.entries().toList()) {
-      final name = e.path.split(Platform.pathSeparator).last;
-      if (e is File && prefixes.any(name.startsWith) && RegExp(r'\.(xlsx|docx)$').hasMatch(name)) await e.delete();
-    }
-    await _dropEmpty(d);
+    await dropForms(d, names);
+    await dropEmptyDirs(d);
   } on FileSystemException {
     // ملف مفتوح في برنامج آخر: يبقى المجلد، والبيانات محفوظة بدونه
   }
-}
-
-Future<bool> _dropEmpty(Directory d) async {
-  var empty = true;
-  for (final e in await d.entries().toList()) {
-    if (e is! Directory || !await _dropEmpty(e)) empty = false;
-  }
-  if (empty) await d.delete();
-  return empty;
 }
 
 /// ينقل كل وثائق إضبارة (حتى التي في السلة) إلى إضبارة أخرى، ويصير رقم إضبارتها رقم الجديدة.

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_diff.dart';
-import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_sync.dart';
@@ -113,14 +112,15 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
     if (go != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      final rep = await mergeArchiveData(s, j, (rel) => versionEntry(s, widget.ctx.mirror, rel));
-      await widget.ctx.commit(registers: {...rep.changedFolders, ...s.folders});
-      for (final y in s.years.toList()) {
-        try {
-          await writeIndex(s, y);
-        } catch (_) {}
-      }
-      await s.save();
+      // بقفل الأرشيف: المزامنة التلقائية لا تتداخل مع الاسترجاع
+      final rep = await s.exclusive(() async {
+        final rep = await mergeArchiveData(s, j, (rel) => versionEntry(s, widget.ctx.mirror, rel));
+        for (final y in s.years) {
+          widget.ctx.rewriteYear(y.id);
+        }
+        await widget.ctx.commit(registers: {...rep.changedFolders, ...s.folders});
+        return rep;
+      });
       _snack('استُرجع من نسخة ${_day(day)}: $rep');
     } catch (e) {
       _snack('تعذّر الاسترجاع: ${friendlyError(e)}');
@@ -130,7 +130,9 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
   }
 
   void _snack(String m) {
-    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override

@@ -255,6 +255,9 @@ void main() {
     await tap(t, 'sync_file_merge');
     await until(t, () => st().docs.any((d) => d.number == '77'), 'الدمج');
     await settle(t, c);
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pageBack();
+    await t.pump(const Duration(milliseconds: 600));
     expect(st().docs.length, 4);
     expect(inRegister(c, byNum(c, '1/47'), 'من الجهاز الثاني'), isTrue);
     // استبدال بالوارد
@@ -366,6 +369,7 @@ void main() {
     }))!;
     pick(idx);
     await tap(t, 'tpl_idx_all');
+    await tap(t, 'archive_map_ok');
     await until(t, () => '${indexTemplates(st())['all']}'.contains('فهرسي'), 'الفهرس');
     await settle(t, c);
     expect(sectionText(c, 'الإدارة'), contains('نقل وتعيين الضباط'));

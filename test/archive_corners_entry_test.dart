@@ -250,7 +250,7 @@ void main() {
     await tap(t, 'archive_template');
     await until(t, () => has(k('archive_map_subject')), 'الربط');
     await tap(t, 'archive_map_unit');
-    await tapF(t, find.text('بدون').hitTestable(), 'بدون');
+    await tapF(t, find.text('لا يُنقل').hitTestable(), 'لا يُنقل');
     await tap(t, 'archive_map_ok');
     await tap(t, 'tpl_scope_folder');
     await until(t, () => byNum(c, '1/2/1').template.file.isNotEmpty, 'النموذج الخاص');

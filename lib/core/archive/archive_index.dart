@@ -5,13 +5,14 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
-import '../long_dir.dart';
 import '../ooxml/package.dart';
 import '../tables/table_source.dart' show docxRowCells, docxCellText;
 import '../tables/table_writer.dart' show setDocxCellText;
 import 'archive_excel.dart' show fillHeaderLines, unitLineOf;
 import 'archive_store.dart';
 import 'archive_text.dart';
+import 'form_names.dart';
+import 'template_transfer.dart';
 import '../safe_zip.dart';
 
 /// فهرس الأضابير السنوي: صف لكل اضبارة بالسنة (اسمها ورقمها وسنتها وعدد وثائقها الصادرة والواردة
@@ -53,6 +54,18 @@ List<IndexRow> indexRows(ArchiveStore s, ArchiveYear year, {String? grade, Archi
   return rows;
 }
 
+/// قيم الأعمدة الإضافية في الفهرس (يختارها المستخدم عند نقل المحتوى).
+String indexExtra(ArchiveStore s, IndexRow r, String field, {String? grade}) {
+  int of(DocKind k) => s.approvedOf(r.folder).where((d) => d.kind == k && (grade == null || (d.grade.isEmpty ? 'ج' : d.grade) == grade)).length;
+  return switch (field) {
+    'out' => '${of(DocKind.outgoing)}',
+    'in' => '${of(DocKind.incoming)}',
+    'section' => s.sectionOf(r.folder).name,
+    'ownUnit' => s.ownUnitFor(r.folder),
+    _ => '',
+  };
+}
+
 /// نماذج الفهرس: 'all' للفهرس العام، أو صنف (أ/ب/ج) لفهرس ذاك الصنف. المسار نسبةً للأرشيف.
 Map<String, String> indexTemplates(ArchiveStore s) =>
     {for (final e in ((s.extra['indexTemplates'] as Map?) ?? {}).entries) '${e.key}': '${e.value}'};
@@ -60,7 +73,7 @@ Map<String, String> indexTemplates(ArchiveStore s) =>
 /// التشكيل (يطلع بعنوان الفهرس الافتراضي) — من المرجع.
 String formationOf(ArchiveStore s) => (s.extra['formation'] as String?) ?? '';
 
-Future<void> attachIndexTemplate(ArchiveStore s, String scope, String name, Uint8List bytes) async {
+Future<void> attachIndexTemplate(ArchiveStore s, String scope, String name, Uint8List bytes, {({Map<String, int> cols, Map<String, String> lines})? map}) async {
   final sep = Platform.pathSeparator;
   // [scope]: «all» الفهرس العام، صنف (أ/ب/ج)، أو «y2016» فهرس سنة وحدة (من ملفها القديم)
   final label = scope == 'all'
@@ -77,6 +90,7 @@ Future<void> attachIndexTemplate(ArchiveStore s, String scope, String name, Uint
   }
   await file.writeAsBytes(bytes, flush: true);
   s.extra['indexTemplates'] = {...indexTemplates(s), scope: rel};
+  setIndexMap(s, scope, map);
 }
 
 String _e(String v) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -158,7 +172,26 @@ class IndexLayout {
   bool get usable => cols.containsKey('name') || cols.containsKey('number');
 }
 
-IndexLayout detectIndexLayout(XmlElement tbl) {
+/// جدول الفهرس في النموذج: أول جدول تُفهم عناوينه، وإلا أكبر جدول (المستخدم يختار أعمدته).
+(int, XmlElement)? indexTable(XmlDocument doc) {
+  final all = descendantsNamed(doc, 'tbl').toList();
+  (int, XmlElement)? big;
+  var most = 0;
+  for (var i = 0; i < all.length; i++) {
+    final lay = detectIndexLayout(all[i]);
+    if (lay.usable && lay.headerRows > 0) return (i, all[i]);
+    final trs = childrenNamed(all[i], 'tr');
+    final n = trs.isEmpty ? 0 : docxRowCells(trs.first).length;
+    if (n > most) {
+      most = n;
+      big = (i, all[i]);
+    }
+  }
+  return big;
+}
+
+/// [atLeast]: أقل عدد لصفوف العناوين (نموذج لا يعرف البرنامج عناوينه: صفه الأول عناوين).
+IndexLayout detectIndexLayout(XmlElement tbl, {int atLeast = 0}) {
   final lay = IndexLayout();
   final trs = childrenNamed(tbl, 'tr').toList();
   for (var r = 0; r < trs.length && r < 4; r++) {
@@ -193,6 +226,7 @@ IndexLayout detectIndexLayout(XmlElement tbl) {
     if (!header) break;
     lay.headerRows = r + 1;
   }
+  if (lay.headerRows < atLeast) lay.headerRows = atLeast;
   for (var r = lay.headerRows; r < trs.length; r++) {
     if (docxRowCells(trs[r]).any((c) => arabicKey(docxCellText(c.tc)) == 'المجموع')) {
       lay.totalRow = r;
@@ -206,15 +240,36 @@ IndexLayout detectIndexLayout(XmlElement tbl) {
 /// أول صف بيانات، ويحدّث صف المجموع، ويغيّر السنة بالعنوان («لعام (2019)» ← السنة الحالية).
 /// يرجع null إذا ما فهم الجدول (حتى ينطلع الافتراضي).
 /// [unit] و[formation] ينكتبون بس إذا سطورهم فارغة بالنموذج (النموذج المرجعي).
-Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> rows, {String unit = '', String formation = ''}) {
+/// [map]: الأعمدة والأسطر كما اختارها المستخدم عند نقل المحتوى، و[extra] قيم حقولها الإضافية، و[head] قيم أعلى الورقة.
+Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> rows,
+    {String unit = '',
+    String formation = '',
+    ({Map<String, int> cols, Map<String, String> lines})? map,
+    String Function(IndexRow r, String field)? extra,
+    Map<String, String> head = const {}}) {
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
   if (doc == null) return null;
-  final tbl = descendantsNamed(doc, 'tbl').firstOrNull;
-  if (tbl == null) return null;
-  final lay = detectIndexLayout(tbl);
-  if (!lay.usable || lay.headerRows == 0) return null;
+  final found = indexTable(doc);
+  if (found == null) return null;
+  final (sheet, tbl) = found;
+  final lay = detectIndexLayout(tbl, atLeast: map == null ? 0 : 1);
+  if (map == null && (!lay.usable || lay.headerRows == 0)) return null;
+  final skip = <String>{};
+  if (map != null) {
+    lay.cols
+      ..clear()
+      ..addAll(map.cols);
+    final lines = templateLines('فهرس.docx', bytes, sheet: sheet, tables: false), custom = <String, String>{};
+    for (final f in headLabels.keys) {
+      final to = map.lines[f] ?? '', auto = autoIndexLine(f, lines);
+      if (to.isNotEmpty && to == auto) continue;
+      skip.add(f);
+      if (to.isNotEmpty) custom[f] = to;
+    }
+    applyDocLines(doc, sheet, custom, head);
+  }
   final trs = childrenNamed(tbl, 'tr').toList();
   final dataEnd = lay.totalRow ?? trs.length;
   final old = trs.sublist(lay.headerRows, dataEnd);
@@ -229,11 +284,14 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
   for (final r in old) {
     tbl.children.remove(r);
   }
+  // حقلان اختيرا لعمود واحد يُكتبان معاً
+  final cells = <int, List<(String, String)>>{};
   void put(XmlElement tr, String field, String value) {
     final col = lay.cols[field];
     if (col == null) return;
+    final v = joinFields((cells[col] ??= [])..add((field, value)));
     for (final c in docxRowCells(tr)) {
-      if (col >= c.start && col < c.start + c.span) setDocxCellText(c.tc, value, highlight: false);
+      if (col >= c.start && col < c.start + c.span) setDocxCellText(c.tc, v, highlight: false);
     }
   }
 
@@ -241,6 +299,7 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
   for (var i = 0; i < rows.length; i++) {
     final r = rows[i];
     final tr = model.copy();
+    cells.clear();
     for (final c in docxRowCells(tr)) {
       setDocxCellText(c.tc, '', highlight: false);
     }
@@ -252,6 +311,9 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
     for (final g in ArchiveStore.grades) {
       put(tr, g, n(r.byGrade[g] ?? 0));
     }
+    for (final f in const ['out', 'in', 'section', 'ownUnit']) {
+      if (extra != null && lay.cols.containsKey(f)) put(tr, f, extra(r, f));
+    }
     if (anchor != null) {
       tbl.children.insert(tbl.children.indexOf(anchor), tr);
     } else {
@@ -259,13 +321,17 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
     }
   }
   if (anchor != null) {
+    cells.clear();
     put(anchor, 'count', '${rows.fold(0, (a, r) => a + r.total)}');
     for (final g in ArchiveStore.grades) {
       put(anchor, g, n(rows.fold(0, (a, r) => a + (r.byGrade[g] ?? 0))));
     }
+    for (final f in const ['out', 'in']) {
+      if (extra != null && lay.cols.containsKey(f)) put(anchor, f, n(rows.fold(0, (a, r) => a + (int.tryParse(extra(r, f)) ?? 0))));
+    }
   }
   // السنة بالعنوان (خارج الجدول): «لعام (2019)» ← السنة
-  for (final p in descendantsNamed(doc, 'p')) {
+  for (final p in skip.contains('h.year') ? const <XmlElement>[] : descendantsNamed(doc, 'p')) {
     if (p.ancestors.any((a) => a is XmlElement && a.name.local == 'tbl')) continue;
     final text = descendantsNamed(p, 't').map((t) => t.innerText).join();
     if (!RegExp(r'(لعام|العام|سنة|لسنة)').hasMatch(text)) continue;
@@ -281,7 +347,7 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
   }
   blankSignatureBoxes(doc);
   fillHeaderLines(descendantsNamed(doc, 'p').where((p) => !p.ancestors.any((a) => a is XmlElement && a.name.local == 'tbl')),
-      folderName: '', folderNumber: '', year: year.year, unit: unit, formation: formation);
+      folderName: '', folderNumber: '', year: year.year, unit: unit, formation: formation, skip: skip);
   final archive = openZip(bytes);
   final out = Archive();
   for (final f in archive.files) {
@@ -354,36 +420,35 @@ Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
       if (t != null && await File('${s.root.path}$sep$t').exists()) {
         try {
           bytes = fillIndexTemplate(await File('${s.root.path}$sep$t').readAsBytes(), y, rows,
-              unit: unitLineOf(s, rows.map((r) => r.folder), section: sec), formation: formationOf(s));
+              unit: unitLineOf(s, rows.map((r) => r.folder), section: sec),
+              formation: formationOf(s),
+              map: t == tpls[scope] ? indexMapOf(s, scope) : null,
+              extra: (r, f) => indexExtra(s, r, f, grade: grade),
+              head: headValues(s, section: sec, grade: grade ?? ''));
         } catch (_) {}
       }
       bytes ??= defaultIndexDocx(s, y, rows, grade: grade, section: sec);
       final f = File('${s.root.path}$sep${sectionIndexPath(y, sec, grade: grade)}');
       await f.parent.create(recursive: true);
+      await keepUserFile(s, sec.id, indexBase(sec, y.year), f);
       await writeFileAtomic(f, bytes);
       out.add(f);
     }
   }
   // القديم: فهرس السنة بمجلد السنة، وفهرس قسم باسم/صنف ما بقى
   final keep = {for (final f in out) f.path};
-  for (final g in [null, ...ArchiveStore.grades]) {
+  // (مرة واحدة لكل سنة: بعدها ملف بهذا الاسم وضعه المستخدم بنفسه يبقى)
+  final done = {for (final x in (s.extra['yearIndexGone'] as List?) ?? const []) '$x'};
+  if (!done.contains(y.id)) s.extra['yearIndexGone'] = [...done, y.id];
+  for (final g in done.contains(y.id) ? const <String?>[] : [null, ...ArchiveStore.grades]) {
     final old = File('${s.root.path}$sep${indexPath(y, grade: g)}');
     try {
       if (await old.exists()) await old.delete();
     } catch (_) {}
   }
   for (final sec in secs) {
-    final d = Directory('${s.root.path}$sep${y.year}$sep${safeName(sec.name)}');
-    if (!await d.exists()) continue;
-    await for (final e in d.entries()) {
-      if (e is! File || keep.contains(e.path)) continue;
-      final n = e.uri.pathSegments.last;
-      if (n.startsWith(sectionIndexPrefix) && n.endsWith('.docx')) {
-        try {
-          await e.delete();
-        } catch (_) {}
-      }
-    }
+    noteForms(s, sec.id, [indexBase(sec, y.year)]);
+    await dropForms(Directory('${s.root.path}$sep${y.year}$sep${safeName(sec.name)}'), [for (final b in notedForms(s, sec.id)) if (b.startsWith(sectionIndexPrefix)) b], keep: keep);
   }
   return out;
 }

@@ -36,7 +36,10 @@ class GoogleAccount {
   OAuthTokens? _desktop;
   String? _lastAndroidToken;
 
-  static bool get supported => Platform.isAndroid || Platform.isWindows;
+  static bool get supported => debugDrive != null || Platform.isAndroid || Platform.isWindows;
+
+  /// للاختبار: Drive وهمي بدل الحقيقي.
+  static DriveClient Function()? debugDrive;
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
@@ -191,6 +194,7 @@ class GoogleAccount {
   }
 
   DriveClient drive({bool interactive = true}) =>
+      debugDrive?.call() ??
       DriveClient(({bool force = false}) => accessToken(force: force, interactive: interactive), client: _http);
 
   Future<void> signOut() async {

@@ -14,6 +14,7 @@ import '../../core/archive/archive_excel.dart';
 import '../../core/archive/archive_cover.dart' show builtinCoverVersion, coverPath, coverTemplate, installBuiltinCover, writeCover;
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
+import '../../core/archive/form_names.dart' show seedFormNames;
 import '../../core/archive/archive_move.dart' show findExistingArchives;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/folder_refs.dart' show learnAllFolderRefs;
@@ -254,6 +255,7 @@ class ArchiveCtx {
     }
     final s = await ArchiveStore.open(Directory(root));
     screenIndic = s.extra['numerals'] == 'indic';
+    seedFormNames(s);
     // كل حساب أرشيفه: أرشيف حساب ثاني ما ينفتح أبداً، وأرشيف قبل الحسابات يصير لهذا الحساب
     final uid = accountUid;
     if (uid == null && accountsOn && '${s.extra['ownerUid'] ?? ''}'.isNotEmpty) {
@@ -283,7 +285,7 @@ class ArchiveCtx {
       } catch (_) {}
       unawaited(_dropStaleMirrors(base, roots.values.toSet()));
     }
-    final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive, verify: s.pageOk);
+    final mirror = ArchiveMirror(Directory(root), Directory('${base.path}$sep$id'), guard: s.exclusive, verify: s.pageOk, needed: () => {for (final d in s.docs) for (final p in d.pages) ArchiveStore.isZipRef(p) ? ArchiveStore.splitZipRef(p).$1 : p});
     if (!on) await mirror.stop();
     // صورة تلفت/انمسحت بالجهاز وقت العرض أو القراءة: تنجاب من نسخة نيكسا وترجع لمكانها
     if (on) s.recover = (ref) => mirror.pageFromCopy(ref, mark: ArchiveStore.zipMark);

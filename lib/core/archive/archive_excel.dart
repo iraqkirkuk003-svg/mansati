@@ -7,7 +7,6 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../checker/checker.dart' show CellEdit;
-import '../long_dir.dart';
 import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
@@ -17,6 +16,8 @@ import 'archive_cover.dart' show writeCover;
 import 'archive_index.dart' show attachIndexTemplate, blankSignatureBoxes, blankSignatureLines, indexTemplates;
 import 'archive_store.dart';
 import 'archive_text.dart';
+import 'form_names.dart';
+import 'template_transfer.dart';
 import '../safe_zip.dart';
 
 /// نموذج الترحيل (إكسل أو وورد): المستخدم يختار أي جدول، والنظام يتعرف على أعمدته من عناوينها
@@ -36,13 +37,20 @@ const _keywords = {
   // اسم الاضبارة قبل رقمها (حتى «اسم الاضبارة» ما ينحسب رقم)
   'folderName': ['اسم الاضبارة'],
   'fileRef': ['رقم الاضبارة', 'الاضبارة', 'اضبارة'],
+  'grade': ['الصنف', 'صنف الوثيقة', 'درجة التصنيف'],
+  'ownUnit': ['اسم الوحدة الكامل'],
+  'year': ['السنة'],
+  'inRef': ['رقم الوارد', 'تسلسل الوارد'],
 };
 
 /// يقرا نموذج إكسل ويخمّن ربط الأعمدة من العناوين (المستخدم يراجعه ويعدّله قبل الاعتماد).
 /// يرجع null إذا ما لكى صف عناوين.
 /// [learned] = عناوين صححها المستخدم قبل (عنوان ← حقل): تغلب على التخمين.
-TemplateMap? detectTemplate(String name, Uint8List bytes, {Map<String, String> learned = const {}}) {
+/// [any]: جدول بعناوين لا يعرفها البرنامج يُقبل أيضاً (المستخدم يختار لكل حقل عموده).
+TemplateMap? detectTemplate(String name, Uint8List bytes, {Map<String, String> learned = const {}, bool any = false}) {
   final t = loadTableFile(name, bytes);
+  TemplateMap? wide;
+  var most = 1;
   for (final s in t.sheets) {
     final hr = s.frame.headerRow;
     if (hr < 0 || hr >= s.rows.length) continue;
@@ -66,8 +74,13 @@ TemplateMap? detectTemplate(String name, Uint8List bytes, {Map<String, String> l
       }
     }
     if (cols.length >= 2) return TemplateMap(sheet: s.index, headerRow: hr, cols: cols);
+    final n = heads.where((h) => h.isNotEmpty).toSet().length;
+    if (n > most) {
+      most = n;
+      wide = TemplateMap(sheet: s.index, headerRow: hr, cols: cols);
+    }
   }
-  return null;
+  return any ? wide : null;
 }
 
 /// العناوين بالنموذج (للعرض بشاشة الربط).
@@ -103,22 +116,29 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
       'kind' => d.kind == DocKind.outgoing ? d.series : '',
       'fileRef' => rtlNumber(indicDigits(d.fileRef.isEmpty ? s.folderOf(d).number : d.fileRef)),
       'folderName' => s.folderOf(d).name,
+      // حقول يختارها المستخدم عند نقل المحتوى إلى نموذج جديد
+      'grade' => d.grade.isEmpty ? 'ج' : d.grade,
+      'year' => indicDigits('${s.yearOf(s.sectionOf(s.folderOf(d))).year}'),
+      'section' => s.sectionOf(s.folderOf(d)).name,
+      'ownUnit' => s.ownUnitFor(s.folderOf(d)),
+      'inRef' => rtlNumber(indicDigits(d.inRef)),
+      'docKind' => d.kind.label,
       _ => '',
     };
 
 /// سجل ترحيل: من النموذج نفسه (بتنسيقه وعناوينه ومعادلاته)، و[docs] صف لكل وثيقة بعد العناوين
 /// بالتسلسل. ينبني من جديد كل مرة (فالحذف يعيد الترقيم صح).
 /// [folder] و[grade]: تنكتب بمربعات النص بالنموذج («اسم ورقم الاضبارة … لسنة …» و«الصنف:»).
-Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes, {ArchiveFolder? folder, String grade = ''}) {
+Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes, {ArchiveFolder? folder, String grade = '', ArchiveSection? section, DocKind? kind}) {
   final word = isDocxTemplate(m.file);
+  final (skip, custom) = headPlan(m, templateBytes, all: folder == null);
   // وورد: جدول النموذج يتوسع بنسخ صف بنفس تنسيقه لكل وثيقة
   if (word) templateBytes = ensureDocxRows(templateBytes, m.sheet, m.headerRow + 1 + docs.length);
   final t = loadTableFile(word ? 'نموذج.docx' : 'نموذج.xlsx', templateBytes);
   final edits = <CellEdit>[];
   for (var i = 0; i < docs.length; i++) {
-    for (final e in m.cols.entries) {
-      if (e.value < 0) continue;
-      edits.add(CellEdit(sheetIndex: m.sheet, row: m.headerRow + 1 + i, col: e.value, value: fieldValue(s, docs[i], e.key, i + 1)));
+    for (final e in m.byColumn.entries) {
+      edits.add(CellEdit(sheetIndex: m.sheet, row: m.headerRow + 1 + i, col: e.key, value: joinFields([for (final f in e.value) (f, fieldValue(s, docs[i], f, i + 1))])));
     }
   }
   // نموذج فيه صفوف قديمة معبّاة: اللي بعد آخر وثيقة تنمسح (القيم بس، التنسيق يبقى)
@@ -135,6 +155,9 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
     }
   }
   var out = edits.isEmpty ? templateBytes : applyEdits(t, edits, highlight: false);
+  if (custom.isNotEmpty && (folder != null || section != null)) {
+    out = applyLines(m.file, out, custom, headValues(s, folder: folder, section: section, grade: grade, kind: kind), sheet: m.sheet);
+  }
   final unitLine = folder == null ? '' : unitLineOf(s, [folder]);
   final formation = (s.extra['formation'] as String?) ?? '';
   if (word) {
@@ -145,7 +168,8 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
         year: s.yearOf(s.sectionOf(folder)).year,
         grade: grade,
         unit: unitLine,
-        formation: formation);
+        formation: formation,
+        skip: skip);
   }
   // التاريخ نص بأرقام عربية (مثل الوورد)، مو رقم تاريخ إكسل الي يطلع بأرقام إنكليزية
   out = xlsxRightToLeft(finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, -1));
@@ -158,7 +182,25 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
       unit: unitLine,
       formation: formation,
       firstDataRow: m.headerRow + 1,
-      count: docs.length);
+      count: docs.length,
+      skip: skip);
+}
+
+/// ما يكتبه البرنامج في أعلى الورقة حسب اختيار المستخدم ([TemplateMap.lines]): الحقول التي لا يملؤها بطريقته
+/// المعتادة ([skip])، وأسطر الحقول التي اختار لها مكاناً آخر ([custom]). بلا اختيار: كل شيء كالمعتاد.
+/// [all]: سجل القسم لا تُملأ ترويسته بالطريقة المعتادة، فكل ما اختاره يُكتب من هنا.
+(Set<String> skip, Map<String, String> custom) headPlan(TemplateMap m, Uint8List template, {bool all = false}) {
+  final chosen = m.lines;
+  if (chosen == null) return (const {}, const {});
+  final lines = templateLines(m.file, template, sheet: m.sheet, headerRow: m.headerRow);
+  final skip = <String>{}, custom = <String, String>{};
+  for (final f in headLabels.keys) {
+    final to = chosen[f] ?? '', auto = autoLine(f, lines);
+    if (!all && to.isNotEmpty && to == auto) continue;
+    skip.add(f);
+    if (to.isNotEmpty) custom[f] = to;
+  }
+  return (skip, custom);
 }
 
 /// أسطر العنوان بالنموذج (إكسل أو وورد): «اسم ورقم الاضبارة <الاسم> (<الرقم>) لسنة <السنة>»،
@@ -166,31 +208,29 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
 /// [unit] و[formation]: ينكتبون بس إذا سطر «الوحدة :» أو «التشكيل:» فارغ بالنموذج (نموذج مرجعي مفرّغ)؛
 /// إذا النموذج بيه اسم مكتوب يبقى مثل ما هو.
 int fillHeaderLines(Iterable<XmlElement> paras,
-    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = ''}) {
-  final unitRe = RegExp(r'^(\s*الوح[ـ]*دة\s*[:：]\s*)$');
-  final formRe = RegExp(r'^(\s*التشكيل\s*[:：]\s*)$');
-  final nameRe = RegExp(r'^(\s*اسم\s*ورقم\s*ال?[اأإ]ضبار[ةه]\s*)');
-  final yearRe = RegExp(r'(لسنة|لعام|سنة|عام)\s*\(?\s*\d{4}');
-  final gradeRe = RegExp(r'^(\s*الصنف\s*[:：]\s*)');
-  final dateRe = RegExp(r'^(\s*التاريخ\s*[:：][\s/]*)(\d{4})(\s*)$');
+    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = '', Set<String> skip = const {}}) {
   var n = 0;
   for (final p in paras.toList()) {
     final ts = descendantsNamed(p, 't').toList();
     if (ts.isEmpty) continue;
     final text = ts.map((t) => t.innerText).join();
     String? next;
-    final nm = nameRe.firstMatch(text);
+    final nm = folderLineRe.firstMatch(text);
     if (nm != null && folderName.trim().isNotEmpty) {
-      final y = yearRe.firstMatch(text);
-      next = '${nm[1]}${folderTitle(folderName, folderNumber)} (${rtlNumber(folderNumber)})${y == null ? '' : ' ${y[1]} ${indicDigits('$year')}'}';
+      final y = folderYearRe.firstMatch(text), keepYear = skip.contains('h.year');
+      if (!skip.contains('h.folder')) {
+        next = '${nm[1]}${folderTitle(folderName, folderNumber)} (${rtlNumber(folderNumber)})${y == null ? '' : ' ${keepYear ? y[0] : '${y[1]} ${indicDigits('$year')}'}'}';
+      } else if (y != null && !keepYear) {
+        next = text.replaceFirst(folderYearRe, '${y[1]} ${indicDigits('$year')}');
+      }
     }
-    final gm = gradeRe.firstMatch(text);
+    final gm = skip.contains('h.grade') ? null : gradeLineRe.firstMatch(text);
     if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';
-    final dm = dateRe.firstMatch(text);
+    final dm = skip.contains('h.year') ? null : dateLineRe.firstMatch(text);
     if (next == null && dm != null) next = '${dm[1]}${indicDigits('$year')}${dm[3]}';
-    final um = unitRe.firstMatch(text);
+    final um = skip.contains('h.unit') ? null : unitLineRe.firstMatch(text);
     if (next == null && um != null && unit.trim().isNotEmpty) next = '${um[1]}${unit.trim()}';
-    final fm = formRe.firstMatch(text);
+    final fm = skip.contains('h.formation') ? null : formationLineRe.firstMatch(text);
     if (next == null && fm != null && formation.trim().isNotEmpty) next = '${fm[1]}${formation.trim()}';
     if (next == null || next == text) continue;
     ts.first.children
@@ -236,13 +276,13 @@ Uint8List xlsxRightToLeft(Uint8List bytes) {
 
 /// سجل وورد: نفس أسطر العنوان ومجموعة التواقيع.
 Uint8List finishDocxRegister(Uint8List bytes,
-    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = ''}) {
+    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = '', Set<String> skip = const {}}) {
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
   if (doc == null) return bytes;
   final a = fillHeaderLines(descendantsNamed(doc, 'p'),
-      folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation);
+      folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation, skip: skip);
   final b = blankSignatureBoxes(doc);
   if (a + b == 0) return bytes;
   final archive = openZip(bytes);
@@ -281,7 +321,7 @@ Future<bool> installBuiltinTemplates(ArchiveStore s, Uint8List register, Uint8Li
 }
 
 /// مسار ورقة إكسل [sheet] داخل الملف.
-String? _sheetPath(OoxmlPackage pkg, int sheet) {
+String? sheetPathOf(OoxmlPackage pkg, int sheet) {
   const wbPath = 'xl/workbook.xml';
   final wb = pkg.xml(wbPath);
   if (wb == null) return null;
@@ -306,9 +346,10 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
     String unit = '',
     String formation = '',
     int firstDataRow = -1,
-    int count = 0}) {
+    int count = 0,
+    Set<String> skip = const {}}) {
   final pkg = OoxmlPackage(bytes);
-  final sp = _sheetPath(pkg, sheet);
+  final sp = sheetPathOf(pkg, sheet);
   final sx = sp == null ? null : pkg.xml(sp);
   if (sp == null || sx == null) return bytes;
   final dr = descendantsNamed(sx, 'drawing').firstOrNull;
@@ -352,7 +393,7 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
   }
   // ٢) اسم ورقم الاضبارة وسنتها، والصنف، وسنة التاريخ
   if (fillHeaderLines(descendantsNamed(doc, 'p'),
-          folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation) >
+          folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation, skip: skip) >
       0) {
     changed = true;
     _fitTitle(doc);
@@ -441,8 +482,13 @@ Future<List<ArchiveFolder>> attachGradeTemplateFor(ArchiveStore s, String grade,
     TemplateReach.oneYear => 'نماذج${sep}صنف $grade${sep}سنة ${year ?? DateTime.now().year}',
     TemplateReach.nextYears => 'نماذج${sep}صنف $grade${sep}الجديد ${DateTime.now().toIso8601String().substring(0, 10)}',
   };
-  final rel = await _storeTemplate(s, dir, name, bytes);
-  final m = TemplateMap(file: rel, sheet: map.sheet, headerRow: map.headerRow, cols: {...map.cols});
+  // نفس الاسم في اليوم نفسه للسنوات القادمة: مجلد آخر، حتى لا يتبدّل ملف تثبّتت عليه سنة موجودة
+  var to = dir;
+  for (var i = 2; reach == TemplateReach.nextYears && await File('${s.root.path}$sep$to$sep${safeName(name)}').exists(); i++) {
+    to = '$dir ($i)';
+  }
+  final rel = await _storeTemplate(s, to, name, bytes);
+  final m = TemplateMap(file: rel, sheet: map.sheet, headerRow: map.headerRow, cols: {...map.cols}, lines: map.lines);
   bool inYear(ArchiveFolder f, String y) => '${s.yearOf(s.sectionOf(f)).year}' == y;
   switch (reach) {
     case TemplateReach.allYears:
@@ -764,24 +810,14 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
     final suffix = groups.length > 1 ? 'صنف ${(grades.toList()..sort()).join('،')}' : '';
     final file = File('${s.root.path}$sep${registerPath(s, f, template: m, suffix: suffix)}');
     await file.parent.create(recursive: true);
+    await keepUserFile(s, f.id, registerBase(f), file);
     await writeFileAtomic(file, renderRegister(s, list, m, tpl, folder: f, grade: grades.length == 1 ? grades.first : ''));
     out.add(file);
   }
-  // سجلات قديمة لنفس الاضبارة (قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما تتلخبط
-  final prefix = safeName('اضبارة ${f.name} ${indicDigits(plainNumber(f.number).replaceAll('/', '-'))}');
-  final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
-  if (await dir.exists()) {
-    final keep = {for (final o in out) o.path};
-    await for (final e in dir.entries(followLinks: true)) {
-      final n = e.uri.pathSegments.last;
-      // سجلات هذي الاضبارة القديمة: بنفس الاسم، أو باسمها/رقمها القديم قبل التعديل (كلها تبدي «اضبارة »)
-      if (e is File && !keep.contains(e.path) && (n.startsWith(prefix) || n.startsWith('اضبارة ')) && (n.endsWith('.xlsx') || n.endsWith('.docx'))) {
-        try {
-          await e.delete();
-        } catch (_) {}
-      }
-    }
-  }
+  // سجلات كتبها نيكسا لنفس الاضبارة (باسمها/رقمها القديم، أو قبل تقسيمها حسب الصنف أو بعد دمجها) تنشال حتى ما
+  // تتلخبط؛ وملفات المستخدم تبقى ولو اسمها يبدي بـ«اضبارة »
+  noteForms(s, f.id, [registerBase(f)]);
+  await dropForms(Directory('${s.root.path}$sep${s.folderPath(f)}'), [for (final b in notedForms(s, f.id)) if (b.startsWith('اضبارة ')) b], keep: {for (final o in out) o.path});
   // واجهة الاضبارة (إذا إلها نموذج): أعدادها تتحدّث ويه السجل
   await writeCover(s, f);
   return out;
@@ -809,6 +845,19 @@ Future<void> attachGradeTemplate(ArchiveStore s, String grade, String name, Uint
   map.file = await _storeTemplate(s, 'نماذج${Platform.pathSeparator}صنف $grade', name, bytes);
   _saveGradeTemplates(s, {...gradeTemplates(s), grade: map});
 }
+
+/// «تعديل النقل»: ربط جديد لنفس ملف نموذج الصنف (وللسنوات التي تستعمل الملف نفسه).
+void setGradeMap(ArchiveStore s, String grade, TemplateMap m) {
+  _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
+  final per = yearGradeTemplates(s);
+  for (final y in per.values) {
+    if (y[grade]?.file == m.file) y[grade] = m;
+  }
+  _saveYearGradeTemplates(s, per);
+}
+
+void setBookMap(ArchiveStore s, DocKind kind, TemplateMap m) =>
+    s.extra['bookTemplates'] = {...((s.extra['bookTemplates'] as Map?) ?? {}), kind.name: m.toJson()};
 
 /// نموذج الصنف يرجع للنموذج الافتراضي.
 void detachGradeTemplate(ArchiveStore s, String grade) => _saveGradeTemplates(s, {...gradeTemplates(s)}..remove(grade));
@@ -902,25 +951,19 @@ Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
     final tplFile = m == null ? null : File('${s.root.path}$sep${m.file}');
     Uint8List bytes;
     if (m != null && tplFile != null && await tplFile.exists()) {
-      bytes = renderRegister(s, sectionBookDocs(s, sec, k), m, await tplFile.readAsBytes());
+      bytes = renderRegister(s, sectionBookDocs(s, sec, k), m, await tplFile.readAsBytes(), section: sec, kind: k);
       if (isDocxTemplate(m.file)) path = '${path.substring(0, path.length - 5)}.docx';
     } else {
       bytes = buildXlsx([(k == DocKind.outgoing ? 'الصادرة' : 'الواردة', sectionBookRows(s, sec, k))], grid: true);
     }
     final f = File(path);
     await f.parent.create(recursive: true);
+    await keepUserFile(s, sec.id, bookBase(sec, k), f);
     await writeFileAtomic(f, bytes);
     out.add(f);
   }
   // سجلات بالاسم القديم (القسم تغيّر اسمه) تنشال
-  final dir = out.first.parent;
-  final keep = {for (final o in out) o.path};
-  await for (final e in dir.entries(followLinks: true)) {
-    if (e is File && !keep.contains(e.path) && e.uri.pathSegments.last.startsWith('سجل أرقام الكتب ') && (e.path.endsWith('.xlsx') || e.path.endsWith('.docx'))) {
-      try {
-        await e.delete();
-      } catch (_) {}
-    }
-  }
+  noteForms(s, sec.id, [for (final k in DocKind.values) bookBase(sec, k)]);
+  await dropForms(out.first.parent, [for (final b in notedForms(s, sec.id)) if (b.startsWith('سجل أرقام الكتب ')) b], keep: {for (final o in out) o.path});
   return out;
 }

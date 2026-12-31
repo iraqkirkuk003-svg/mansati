@@ -496,7 +496,8 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
           MaterialPageRoute(
             builder: (_) => PlaceDocScreen(
               store: s,
-              yearId: intakeYearId,
+              // كتاب تاريخه في سنة لاحقة موجودة: أضابير سنته هي التي تُعرض
+              yearId: yearForDate(s, intakeYearId, w.read == null || w.read!.doubts.contains('date') ? '' : w.read!.date),
               page: w.pages.first,
               kind: kind,
               title: waiting.length == 1 ? 'أين يُحفظ الكتاب؟' : 'أين يُحفظ الكتاب؟ (${i + 1} من ${waiting.length})',

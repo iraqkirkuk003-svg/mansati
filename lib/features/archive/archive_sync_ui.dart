@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_sync.dart';
@@ -14,7 +15,6 @@ import '../../core/temp_files.dart';
 import '../common/pick.dart' show pickPackage;
 import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen, receiveFolder;
-import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 
 /// مزامنة الأرشيف: إرسال للجهاز الثاني بالواي فاي، دمج حزمة مستلمة، ورفع/دمج من Google Drive.
@@ -111,6 +111,7 @@ Future<String> uploadArchiveDrive(ArchiveCtx c) async {
       await drive.delete(o.id);
     } catch (_) {}
   }
+  await noteOutsideCopy(c, 'Google Drive');
   return 'رُفع الأرشيف إلى Drive ✅ (${formatSize(f.size ?? size)})';
 }
 
@@ -174,124 +175,38 @@ Future<void> autoArchiveDrive(ArchiveCtx c) async {
       } catch (_) {}
     }
     await prefs.setString(_lastAuto, DateTime.now().toIso8601String());
+    await noteOutsideCopy(c, 'Google Drive');
   } catch (_) {}
 }
 
-/// قائمة المزامنة (من شاشة الأرشيف).
-Future<String?> archiveSyncSheet(BuildContext context, ArchiveCtx c) async {
-  final drive = GoogleAccount.supported && await GoogleAccount.instance.email() != null;
-  if (!context.mounted) return null;
-  final v = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: ListView(shrinkWrap: true, children: [
-        const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('المزامنة والنسخ: الدمج يضيف الناقص فقط، ولا يحذف شيئاً', style: TextStyle(fontWeight: FontWeight.w700))),
-        ListTile(key: const Key('sync_lan_send'), leading: const Icon(Icons.wifi_rounded), title: const Text('إرسال الأرشيف إلى الجهاز الآخر (واي فاي)'),
-            subtitle: const Text('في الجهاز الآخر افتح «النقل عبر الواي فاي ← استقبال»'), onTap: () => Navigator.pop(ctx, 'lan')),
-        ListTile(key: const Key('sync_file_merge'), leading: const Icon(Icons.merge_rounded), title: const Text('دمج حزمة أرشيف (ملف zip)'),
-            onTap: () => Navigator.pop(ctx, 'file')),
-        if (drive) ...[
-          _AutoSyncTile(onNow: () => Navigator.pop(ctx, 'now')),
-          ListTile(leading: const Icon(Icons.cloud_upload_rounded), title: const Text('رفع نسخة الأرشيف إلى Google Drive'),
-              subtitle: const Text('يحتفظ بآخر 10 نسخ'), onTap: () => Navigator.pop(ctx, 'up')),
-          ListTile(leading: const Icon(Icons.cloud_download_rounded), title: const Text('دمج من Google Drive'), onTap: () => Navigator.pop(ctx, 'down')),
-        ] else
-          const ListTile(leading: Icon(Icons.cloud_off_rounded), title: Text('Google Drive'), subtitle: Text('سجّل الدخول من «النسخ الاحتياطي» لتستخدمه هنا')),
-        ListTile(leading: const Icon(Icons.save_alt_rounded), title: const Text('حفظ نسخة الأرشيف (قرص خارجي، MEGA…)'), onTap: () => Navigator.pop(ctx, 'save')),
-      ]),
-    ),
-  );
-  if (!context.mounted) return null;
+/// آخر نسخة كاملة خرجت من هذا الجهاز: متى وإلى أين.
+String _outsideKey(ArchiveCtx c) => 'archive_outside_copy_${c.archiveId}';
+
+Future<void> noteOutsideCopy(ArchiveCtx c, String where) async =>
+    (await SharedPreferences.getInstance()).setString(_outsideKey(c), '${DateTime.now().toIso8601String()}|$where');
+
+Future<(DateTime, String)?> lastOutsideCopy(ArchiveCtx c) async {
+  final v = ((await SharedPreferences.getInstance()).getString(_outsideKey(c)) ?? '').split('|'), at = DateTime.tryParse(v.first);
+  return at == null ? null : (at, v.skip(1).join('|'));
+}
+
+/// حفظ حزمة المشروع كاملة في مكان يختاره (فلاش، قرص، مجلد MEGA). null = أُلغي.
+Future<String?> saveArchiveCopy(BuildContext context, ArchiveCtx c) async {
+  final f = await _export(c);
   try {
-    switch (v) {
-      case 'lan':
-        await sendArchiveLan(context, c);
-        return null;
-      case 'file':
-        return await mergeArchiveFile(c);
-      case 'now':
-        return '${await ArchiveAutoSync.instance.syncNow()}';
-      case 'up':
-        return await uploadArchiveDrive(c);
-      case 'down':
-        return await mergeFromDrive(context, c);
-      case 'save':
-        final f = await _export(c);
-        try {
-          if (!context.mounted) return null;
-          return await savePackage(context, f, title: 'أين تريد حفظ نسخة الأرشيف؟') ? 'حُفظت نسخة الأرشيف ✅' : null;
-        } finally {
-          await dropSendFile(f);
-        }
-    }
-  } catch (e) {
-    return friendlyError(e);
+    if (!context.mounted || !await savePackage(context, f, title: 'أين تريد حفظ نسخة الأرشيف؟')) return null;
+    await noteOutsideCopy(c, 'ملف حفظته');
+    return 'حُفظت نسخة الأرشيف ✅';
+  } finally {
+    await dropSendFile(f);
   }
-  return null;
 }
 
-
-/// مزامنة الأجهزة (Google Drive): مفتاح التلقائي، وزر «زامن هسه».
-class _AutoSyncTile extends StatefulWidget {
-  const _AutoSyncTile({required this.onNow});
-  final VoidCallback onNow;
-  @override
-  State<_AutoSyncTile> createState() => _AutoSyncTileState();
-}
-
-class _AutoSyncTileState extends State<_AutoSyncTile> {
-  bool? _on;
-  DateTime? _last;
-
-  @override
-  void initState() {
-    super.initState();
-    () async {
-      final on = await ArchiveAutoSync.enabled();
-      final last = await ArchiveAutoSync.last();
-      if (mounted) {
-        setState(() {
-          _on = on;
-          _last = last;
-        });
-      }
-    }();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = _last;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      SwitchListTile(
-        key: const Key('sync_auto'),
-        secondary: const Icon(Icons.sync_rounded),
-        title: const Text('مزامنة تلقائية بين الهاتف والحاسوب'),
-        subtitle: const Text('حساب Google نفسه في الجهازين: عند الفتح، وكل ١٠ دقائق، وعند الخروج'),
-        value: _on ?? false,
-        onChanged: _on == null
-            ? null
-            : (v) async {
-                await ArchiveAutoSync.setEnabled(v);
-                if (v) {
-                  await ArchiveAutoSync.instance.start();
-                } else {
-                  ArchiveAutoSync.instance.stop();
-                }
-                if (mounted) setState(() => _on = v);
-              },
-      ),
-      ListTile(
-        key: const Key('sync_now'),
-        leading: const Icon(Icons.sync_alt_rounded),
-        title: const Text('زامن الآن (يدوياً)'),
-        subtitle: Text(l == null
-            ? 'لم تتم أي مزامنة بعد'
-            : 'آخر مزامنة: ${l.year}/${l.month.toString().padLeft(2, '0')}/${l.day.toString().padLeft(2, '0')} ${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}'),
-        onTap: widget.onNow,
-      ),
-    ]);
-  }
+/// مشاركة الحزمة إلى تطبيق (MEGA، تيليغرام…).
+Future<String?> shareArchiveCopy(ArchiveCtx c) async {
+  final f = await _export(c); // تُحذف عند الفتح التالي: التطبيق المستلم قد يقرأها بعد إغلاق المشاركة
+  final r = await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], fileNameOverrides: [f.uri.pathSegments.last]));
+  if (r.status != ShareResultStatus.success) return null;
+  await noteOutsideCopy(c, 'مشاركة إلى تطبيق');
+  return 'سُلّمت النسخة إلى التطبيق: تأكد فيه من اكتمال الرفع';
 }

@@ -9,6 +9,8 @@ import '../long_dir.dart';
 import '../ooxml/package.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
+import 'form_names.dart';
+import 'template_transfer.dart';
 import '../safe_zip.dart';
 
 /// «واجهة الاضبارة»: ورقة وورد لكل اضبارة (من نموذج المستخدم) بمجلدها، تنملي وحدها وتتحدّث ويا كل حفظ:
@@ -21,7 +23,7 @@ String? coverTemplate(ArchiveStore s) {
 }
 
 /// يعتمد نموذج الواجهة (وورد .docx). السابق ينحفظ بنفس المجلد باسم «.قديم».
-Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes) async {
+Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes, {Map<String, String>? lines}) async {
   if (OoxmlPackage(bytes).xml('word/document.xml') == null) throw StateError('يجب أن يكون النموذج ملف وورد ‎.docx (احفظه من وورد: «حفظ باسم» ← Word Document)');
   final sep = Platform.pathSeparator;
   final rel = 'نماذج${sep}واجهة الاضبارة$sep${safeName(name)}';
@@ -33,9 +35,12 @@ Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes) a
   }
   await file.writeAsBytes(bytes, flush: true);
   s.extra['coverTemplate'] = rel;
+  lines == null ? s.extra.remove('coverLines') : s.extra['coverLines'] = lines;
 }
 
-void detachCoverTemplate(ArchiveStore s) => s.extra.remove('coverTemplate');
+void detachCoverTemplate(ArchiveStore s) => s.extra
+  ..remove('coverTemplate')
+  ..remove('coverLines');
 
 /// نموذج الواجهة الجاهز (بالبرنامج): ينضاف مرة وحدة إذا ما مضاف نموذج، حتى كل اضبارة إلها واجهة من أول يوم.
 /// ترويسته تنكتب من اسم وحدتي (سطر لكل مستوى). نموذج المستخدم (ويه الشعار) يتبدّل من «النماذج».
@@ -86,8 +91,6 @@ String coverName(ArchiveFolder f) => '${safeName('$coverPrefix${f.name} ${indicD
 
 String coverPath(ArchiveStore s, ArchiveFolder f) => '${s.folderPath(f)}${Platform.pathSeparator}${coverName(f)}';
 
-String _k(String t) => arabicKey(t.replaceAll('ـ', '')).replaceAll(RegExp(r'[\s()]'), '');
-
 /// يملي سطر «العنوان : القيمة»: العنوان يبقى بتنسيقه، والقيمة تنكتب بأول قطعة بعد «:» والباقي ينمسح.
 bool _setValue(List<XmlElement> ts, String value) {
   var colonRun = -1;
@@ -124,7 +127,7 @@ bool _setValue(List<XmlElement> ts, String value) {
 
 /// يملي نموذج الواجهة. [byGrade]: الصنف ← عدد الوثائق المرحّلة.
 Uint8List fillCover(Uint8List tpl,
-    {required String unit, required String section, required String name, required String number, required Map<String, int> byGrade}) {
+    {required String unit, required String section, required String name, required String number, required Map<String, int> byGrade, Map<String, String>? lines, int? year}) {
   final pkg = OoxmlPackage(tpl);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
@@ -142,40 +145,40 @@ Uint8List fillCover(Uint8List tpl,
       ..clear()
       ..add(XmlText(v));
   }
-  String gradeOf(String text) {
-    final m = RegExp(r'صن[ـ]*ف\s*\(?\s*([أابج])').firstMatch(text.replaceAll('ـ', ''));
-    final g = m?[1];
-    return g == 'ا' ? 'أ' : (g ?? '');
-  }
-
+  String? valueOf(String field) => switch (field) {
+        'unit' => unit.trim().isEmpty ? null : unit.trim(),
+        'section' => section,
+        'name' => name,
+        'number' => number,
+        'total' => '$total',
+        'year' => year == null ? null : indicDigits('$year'),
+        _ => (byGrade[field] ?? 0) > 0 ? '(${byGrade[field]})' : 'ــــــــــــ',
+      };
   for (final p in descendantsNamed(doc, 'p').toList()) {
     // الفقرة الي جوّاها مربع نص بفقرات: نملي الفقرات الداخلية بس (حتى سطر ما يمسح الي بعده)
     if (descendantsNamed(p, 'p').any((x) => !identical(x, p))) continue;
     final ts = descendantsNamed(p, 't').toList();
     if (ts.isEmpty) continue;
     final text = ts.map((t) => t.innerText).join();
-    final colon = text.indexOf(':');
-    if (colon < 0) continue;
-    final label = _k(text.substring(0, colon));
-    String? v;
-    if (label.contains(_k('اسمالدائره'))) {
-      if (unit.trim().isNotEmpty) v = unit.trim();
-    } else if (label.startsWith(_k('القسم'))) {
-      v = section;
-    } else if (label.contains(_k('اسمالاضباره'))) {
-      v = name;
-    } else if (label.contains(_k('رقمالاضباره'))) {
-      v = number;
-    } else if (label.contains(_k('عددالوثائقصنف'))) {
-      final g = gradeOf(text.substring(0, colon));
-      if (g.isNotEmpty) {
-        final n = byGrade[g] ?? 0;
-        v = n > 0 ? '($n)' : 'ــــــــــــ';
-      }
-    } else if (label.contains(_k('عددالوثائق'))) {
-      v = '$total';
+    if (lines == null) {
+      final f = coverFieldOf(text), v = f == null ? null : valueOf(f);
+      if (v != null) _setValue(ts, v);
+      continue;
     }
-    if (v != null) _setValue(ts, v);
+    // ما اختاره المستخدم عند نقل المحتوى: حقل واحد لسطره المعتاد كالمعتاد، وغيره يُركّب في مكانه
+    final k = lineKey(text);
+    final mine = [for (final f in coverLabels.keys) if (lines[f] == k) (f, valueOf(f) ?? '')]..removeWhere((x) => x.$2.isEmpty);
+    if (mine.isEmpty) continue;
+    if (mine.length == 1 && mine.single.$1 != 'year' && _setValue(ts, mine.single.$2)) continue;
+    final next = composeLine(text, mine);
+    if (next == text) continue;
+    ts.first.children
+      ..clear()
+      ..add(XmlText(next));
+    ts.first.setAttribute('xml:space', 'preserve');
+    for (final t in ts.skip(1)) {
+      t.children.clear();
+    }
   }
   final archive = openZip(tpl);
   final out = Archive();
@@ -194,12 +197,15 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   final rel = coverTemplate(s);
   final tf = rel == null ? null : File('${s.root.path}$sep$rel');
   final keep = tf != null && await tf.exists();
-  // القديمة: zip الإصدار القبله، وواجهات بغير اسم (الاضبارة تغيّر اسمها/رقمها)
+  // القديمة: zip الإصدار القبله، وواجهات كتبها نيكسا باسم الاضبارة القديم
+  if (keep) await keepUserFile(s, f.id, coverBase(f), file);
+  if (keep) noteForms(s, f.id, [coverBase(f)]);
+  final mine = [for (final b in notedForms(s, f.id)) if (b.startsWith(coverPrefix)) b];
   if (await dir.exists()) {
     await for (final e in dir.entries()) {
       if (e is! File) continue;
       final n = e.uri.pathSegments.last;
-      final old = n == coverZipName || (n.startsWith(coverPrefix) && n.endsWith('.docx') && (!keep || e.path != file.path));
+      final old = n == coverZipName || (isFormFile(n, mine) && (!keep || e.path != file.path));
       if (!old) continue;
       try {
         await e.delete();
@@ -213,7 +219,7 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
     byGrade[g] = (byGrade[g] ?? 0) + 1;
   }
   final bytes = fillCover(await tf.readAsBytes(),
-      unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: rtlNumber(plainNumber(f.number)), byGrade: byGrade);
+      unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: rtlNumber(plainNumber(f.number)), byGrade: byGrade, lines: coverLinesOf(s), year: s.yearOf(s.sectionOf(f)).year);
   await dir.create(recursive: true);
   // نفس المحتوى (نص الورقة) = ما ينكتب (الضغط يحط وقت بكل مرة فالبايتات تختلف)
   List<int>? now;

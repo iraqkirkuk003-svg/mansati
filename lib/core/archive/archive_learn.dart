@@ -88,7 +88,7 @@ LearnReport learnFromFilledRegister(ArchiveStore s, String name, Uint8List bytes
 LearnReport learnFromFilledIndex(ArchiveStore s, Uint8List bytes, {String section = 'الاضابير', int? year}) {
   final r = LearnReport();
   final doc = OoxmlPackage(bytes).xml('word/document.xml');
-  final tbl = doc == null ? null : descendantsNamed(doc, 'tbl').firstOrNull;
+  final tbl = doc == null ? null : indexTable(doc)?.$2;
   if (doc == null || tbl == null) {
     r.notes.add('لا يحتوي على جدول');
     return r;

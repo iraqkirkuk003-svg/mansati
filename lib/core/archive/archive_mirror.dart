@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import '../long_dir.dart';
 import 'zip_box.dart';
@@ -13,7 +14,11 @@ import 'zip_box.dart';
 /// - [restoreAll]: مجلد الأرشيف كله انحذف: يرجع كامل من النسخة.
 /// كل نسخ ملف: لملف مؤقت ثم تبديل، حتى الإطفاء أو السكر بالنص ما يتلف النسخة.
 class ArchiveMirror {
-  ArchiveMirror(this.root, this.base, {this.guard, this.verify});
+  ArchiveMirror(this.root, this.base, {this.guard, this.verify, this.needed});
+
+  /// ملفات تحتاجها وثائق الأرشيف الآن (صورها): إذا مُسحت من مجلد الجهاز من خارج البرنامج وهو يعمل ترجع من النسخة ولا
+  /// تُعدّ محذوفة.
+  final Set<String> Function()? needed;
 
   /// بصمة صورة الكتاب (من بيانات الأرشيف): false = تالفة (ما تنكتب فوق السليمة بالنسخة)، null = ما معروفة.
   final bool? Function(String rel, List<int> bytes)? verify;
@@ -112,7 +117,13 @@ class ArchiveMirror {
     for (final e in cur.entries.toList()) {
       final m = man[e.key];
       final dst = File('${files.path}$_sep${e.key}');
-      if (m != null && m == e.value && await dst.exists()) continue;
+      if (m != null && m.$1 == e.value.$1 && m.$2.abs() == e.value.$2 && await dst.exists()) {
+        // وقت سالب = كُتب لحظة التزامن السابق: قد يكون كُتب ثانية في اللحظة نفسها وبالحجم نفسه، فيُقارن محتواه
+        if (m.$2 >= 0) continue;
+        try {
+          if (await _sameFile(File('${root.path}$_sep${e.key}'), dst)) continue;
+        } catch (_) {}
+      }
       try {
         final src = File('${root.path}$_sep${e.key}');
         await _guarded(() async {
@@ -142,9 +153,27 @@ class ArchiveMirror {
       }
     }
     // الي انمسح بالبرنامج من مجلد الجهاز يطلع من النسخة (حتى ما يرجع بالغلط)، ويبقى 30 يوم بـ deleted
+    final need = needed?.call() ?? const <String>{};
     for (final rel in man.keys) {
       if (cur.containsKey(rel)) continue;
       final f = File('${files.path}$_sep$rel');
+      if (need.contains(rel)) {
+        try {
+          final here = File('${root.path}$_sep$rel');
+          await _guarded(() async {
+            if (await here.exists() || !needed!().contains(rel) || !await f.exists()) return;
+            await _atomicCopy(f, here);
+          });
+          if (await here.exists()) {
+            final st = await here.stat();
+            cur[rel] = (st.size, st.modified.millisecondsSinceEpoch);
+            continue;
+          }
+        } catch (_) {
+          cur[rel] = man[rel]!; // لم ترجع الآن: تبقى في النسخة ويُعاد في التزامن القادم
+          continue;
+        }
+      }
       try {
         if (await f.exists()) {
           final keep = File('${deleted.path}$_sep$day$_sep$rel');
@@ -155,9 +184,12 @@ class ArchiveMirror {
         removed++;
       } catch (_) {}
     }
+    final clock = DateTime.now().millisecondsSinceEpoch;
+    bool fresh(int t) => t > clock - 2500 && t < clock + 60000; // (وقت في المستقبل = ساعة جهاز خاطئة: لا يُنتظر)
+    _fresh = cur.values.any((v) => fresh(v.$2));
     await _atomicWrite(_manifest, jsonEncode({
       'at': (now ?? DateTime.now()).toIso8601String(),
-      'files': {for (final e in cur.entries) e.key.replaceAll('\\', '/'): [e.value.$1, e.value.$2]},
+      'files': {for (final e in cur.entries) e.key.replaceAll('\\', '/'): [e.value.$1, fresh(e.value.$2) ? -e.value.$2 : e.value.$2]},
     }));
     await _atomicWrite(_meta, jsonEncode({'root': root.absolute.path, 'at': (now ?? DateTime.now()).toIso8601String()}));
     await _snapshot(now ?? DateTime.now());
@@ -401,6 +433,72 @@ class ArchiveMirror {
     return n;
   }
 
+  /// ما في مجلد الجهاز وما في النسخة، وما الناقص في كل منهما. [deep]: يقارن محتوى كل ملف لا حجمه فقط.
+  Future<MirrorStatus> status({bool deep = false}) async {
+    final a = root.path, b = base.path;
+    final r = await Isolate.run(() => _compare(a, b, deep));
+    DateTime? at;
+    try {
+      at = DateTime.tryParse('${(jsonDecode(await _meta.readAsString()) as Map)['at']}');
+    } catch (_) {}
+    return MirrorStatus(r, at, listVersions().map((x) => x.$1).toList());
+  }
+
+  static Map<String, Object> _compare(String root, String base, bool deep) {
+    Map<String, int> scan(String d) {
+      final out = <String, int>{}, dir = Directory(d);
+      if (!dir.existsSync()) return out;
+      for (final e in dir.entriesSync(recursive: true)) {
+        if (e is! File) continue;
+        final rel = e.path.substring(d.length).replaceFirst(RegExp(r'^[\\/]+'), '');
+        if (skip(rel)) continue;
+        try {
+          out[rel] = e.lengthSync();
+        } catch (_) {}
+      }
+      return out;
+    }
+
+    bool same(String rel) {
+      final x = File('$root$_sep$rel').openSync(), y = File('$base${_sep}files$_sep$rel').openSync();
+      try {
+        while (true) {
+          final p = x.readSync(1 << 20), q = y.readSync(1 << 20);
+          if (p.length != q.length) return false;
+          if (p.isEmpty) return true;
+          for (var i = 0; i < p.length; i++) {
+            if (p[i] != q[i]) return false;
+          }
+        }
+      } finally {
+        x.closeSync();
+        y.closeSync();
+      }
+    }
+
+    final here = scan(root), copy = scan('$base${_sep}files'), gone = scan('$base${_sep}deleted');
+    final differ = <String>[];
+    for (final e in here.entries) {
+      if (!copy.containsKey(e.key)) continue;
+      var ok = copy[e.key] == e.value;
+      if (ok && deep) {
+        try {
+          ok = same(e.key);
+        } catch (_) {
+          ok = false;
+        }
+      }
+      if (!ok) differ.add(e.key);
+    }
+    int sum(Map<String, int> m) => m.values.fold(0, (a, b) => a + b);
+    return {
+      'here': here.length, 'hereBytes': sum(here), 'copy': copy.length, 'copyBytes': sum(copy), 'kept': gone.length, 'keptBytes': sum(gone), //
+      'notCopied': [for (final k in here.keys) if (!copy.containsKey(k)) k],
+      'differ': differ,
+      'onlyCopy': [for (final k in copy.keys) if (!here.containsKey(k)) k],
+    };
+  }
+
   /// النسخة بيها بيانات أرشيف؟
   bool get hasData => File('${files.path}$_sep.nexa_archive${_sep}archive.json').existsSync();
 
@@ -436,11 +534,29 @@ class ArchiveMirror {
 
   bool _stopped = false;
 
+  /// ملفات كُتبت لحظة التزامن الأخير: تزامن آخر بعد ثوانٍ يتأكد منها.
+  bool _fresh = false;
+
+  static Future<bool> _sameFile(File a, File b) async {
+    if (await a.length() != await b.length()) return false;
+    final x = await a.readAsBytes(), y = await b.readAsBytes();
+    for (var i = 0; i < x.length; i++) {
+      if (x[i] != y[i]) return false;
+    }
+    return true;
+  }
+
   /// يوقف التزامن (قبل نقل/مسح مجلد الأرشيف) وينتظر الشغال يخلص.
   Future<void> stop() async {
     _stopped = true;
     _timer?.cancel();
     await _running;
+  }
+
+  /// نقل أو استبدال لم يتم والأرشيف باقٍ في مكانه: يعود التزامن (وإلا توقفت النسخة حتى إعادة تشغيل البرنامج).
+  void resume() {
+    _stopped = false;
+    schedule();
   }
 
   void schedule({Duration delay = const Duration(seconds: 2)}) {
@@ -472,6 +588,7 @@ class ArchiveMirror {
     _running = run;
     await run;
     _running = null;
+    if (_fresh && !_again) schedule(delay: const Duration(seconds: 3));
     if (_again) {
       _again = false;
       final c = _againDone;
@@ -483,4 +600,27 @@ class ArchiveMirror {
       }
     }
   }
+}
+
+/// حالة مجلد الجهاز ونسخة نيكسا.
+class MirrorStatus {
+  MirrorStatus(Map<String, Object> m, this.at, this.days)
+      : here = m['here'] as int,
+        hereBytes = m['hereBytes'] as int,
+        copy = m['copy'] as int,
+        copyBytes = m['copyBytes'] as int,
+        kept = m['kept'] as int,
+        keptBytes = m['keptBytes'] as int,
+        notCopied = m['notCopied'] as List<String>,
+        differ = m['differ'] as List<String>,
+        onlyCopy = m['onlyCopy'] as List<String>;
+  final int here, hereBytes, copy, copyBytes, kept, keptBytes;
+
+  /// في مجلد الجهاز ولم تُنسخ بعد، ومختلفة، وفي نسخة نيكسا فقط (مُسحت من المجلد).
+  final List<String> notCopied, differ, onlyCopy;
+
+  /// آخر تزامن، وأيام النسخ اليومية (الأحدث أولاً).
+  final DateTime? at;
+  final List<DateTime> days;
+  bool get same => notCopied.isEmpty && differ.isEmpty && onlyCopy.isEmpty;
 }
