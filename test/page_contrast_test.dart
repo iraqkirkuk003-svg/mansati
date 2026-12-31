@@ -41,6 +41,27 @@ void main() {
     }
   });
 
+  testWidgets('المقياس نفسه يكشف الكتابة غير المقروءة', (t) async {
+    t.view.physicalSize = const Size(412, 300);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(RepaintBoundary(
+      key: _key,
+      child: const MaterialApp(
+        home: ColoredBox(
+          color: Color(0xFF18191D),
+          child: Column(children: [
+            Text('الصفحة الرئيسية', style: TextStyle(color: Color(0xFF5C4100), fontSize: 16)),
+            Text('إدراج', style: TextStyle(color: Color(0xFF2E3138), fontSize: 16)),
+            Text('واضح', style: TextStyle(color: Colors.white, fontSize: 16)),
+          ]),
+        ),
+      ),
+    ));
+    final bad = await contrastProblems(t, _key);
+    expect(bad.length, 2, reason: '$bad');
+  });
+
   for (final (tag, size, prefs) in <(String, Size, Map<String, Object>)>[
     ('فحمي نهاري هاتف', const Size(412, 915), {'theme_mode': ThemeMode.light.index, 'theme_gold': true}),
     ('فحمي ليلي هاتف', const Size(412, 915), {'theme_mode': ThemeMode.dark.index, 'theme_gold': true}),

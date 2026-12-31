@@ -200,7 +200,7 @@ Future<void> uploadFlow(BuildContext context, DriveClient drive) async {
   });
   if (done == null) return;
   final head = 'رُفعت النسخة إلى Google Drive ✅ (${formatSize(done)})';
-  if (!context.mounted) return;
+  // الشاشة أُغلقت أثناء الرفع: تظهر رسالة بدل التقرير
   await showReport(context, 'تفاصيل ما رُفع', head, onlyPicked(tree, keys));
 }
 

@@ -155,7 +155,7 @@ class BackupContentScreenState extends State<BackupContentScreen> {
                             Text(
                               free.isEmpty
                                   ? 'كل ما في هذه النسخة موجود عندك'
-                                  : (chosen.items == 0 ? 'لم تحدد شيئاً بعد' : 'المحدد: ${chosen.parts.isEmpty ? 'الإعدادات' : chosen}'),
+                                  : (chosen.items == 0 ? 'لم تحدد شيئاً بعد' : 'المحدد: ${[if (chosen.parts.isNotEmpty) '$chosen', if (_sel.contains('s') || _sel.contains('+s')) 'الإعدادات'].join(' • ')}'),
                               key: const Key('content_chosen'),
                               textAlign: TextAlign.center,
                               style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.5),

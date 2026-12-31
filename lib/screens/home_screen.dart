@@ -405,7 +405,7 @@ class _Hero extends StatelessWidget {
       ),
     ]);
     final search = Material(
-      color: Colors.white.withValues(alpha: dark ? 0.16 : 0.26),
+      color: Colors.white.withValues(alpha: dark ? 0.16 : 0.12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(26),
         side: BorderSide(color: Surfaces.of(context).gold ? goldLine : Colors.white.withValues(alpha: 0.85), width: 1.6),
