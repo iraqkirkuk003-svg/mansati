@@ -39,6 +39,7 @@ import '../fill/fill_screen.dart' show FillScreen;
 import '../reader/reader_screen.dart' show shareStoredFile;
 import '../reader/viewers.dart' show PdfFileView;
 import '../word_tools/word_tools_screen.dart' show proofreadDocx;
+import '../common/ui.dart' show OnBar;
 
 part 'word_dialogs.dart';
 part 'word_tabs.dart';
@@ -1102,10 +1103,11 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // الشاشة الضيقة: الاسم بلا صيغته، وإلا انقطع قبل أن يُقرأ
+            title: Text(narrow ? name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '') : prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
-              IconButton(key: const Key('wed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              if (!narrow) IconButton(key: const Key('wed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              OnBar(child: IconButton(key: const Key('wed_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded))),
+              if (!narrow) OnBar(child: IconButton(key: const Key('wed_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded))),
               IconButton(key: const Key('wed_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
               if (!narrow) IconButton(key: const Key('wed_print'), tooltip: 'طباعة (المستند أو النص المحدد)', onPressed: printDoc, icon: const Icon(Icons.print_rounded)),
               IconButton(key: const Key('wed_save'), tooltip: 'حفظ', onPressed: save, icon: const Icon(Icons.save_rounded)),

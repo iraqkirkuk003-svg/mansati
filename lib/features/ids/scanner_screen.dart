@@ -128,11 +128,11 @@ class _ScannerScreenState extends State<ScannerScreen> {
         title: const Text('الماسح'),
         actions: [
           if (has)
-            IconButton(
+            OnBar(child: IconButton(
               tooltip: 'مشاركة',
               icon: const Icon(Icons.share_rounded),
               onPressed: _busy ? null : _share,
-            ),
+            )),
         ],
       ),
       body: LayoutBuilder(builder: (context, box) {

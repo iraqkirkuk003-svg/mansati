@@ -15,6 +15,7 @@ import '../common/recent_files.dart';
 import '../ids/scan_editor.dart';
 import 'rotate_editor.dart';
 import '../../core/errors.dart';
+import '../common/ui.dart' show OnBar;
 
 class _EraseJob {
   _EraseJob(this.bytes, this.strokes, this.brush);
@@ -233,7 +234,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
         title: const Text('تعديل الصور'),
         actions: [
           if (im != null && !_rotating) ...[
-            IconButton(
+            OnBar(child: IconButton(
               tooltip: 'تراجع',
               icon: const Icon(Icons.undo_rounded),
               onPressed: _history.isEmpty
@@ -243,12 +244,12 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
                         _strokes = [];
                         _dirty = _history.isNotEmpty;
                       }),
-            ),
-            IconButton(
+            )),
+            OnBar(child: IconButton(
               tooltip: 'حفظ',
               icon: const Icon(Icons.save_rounded),
               onPressed: _busy ? null : _save,
-            ),
+            )),
           ],
         ],
       ),

@@ -104,6 +104,24 @@ class BackupContentScreenState extends State<BackupContentScreen> {
             child: widget.tree.isEmpty
                 ? EmptyState(icon: Icons.inbox_rounded, title: widget.empty)
                 : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    // ثابت فوق القائمة: البحث والتحديد بمتناول اليد مهما نزلت
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                      child: SearchBox(compact: true, fieldKey: const Key('content_search'), controller: _find, hint: 'ابحث باسم ملف أو إضبارة', onChanged: (_) => setState(() {})),
+                    ),
+                    if (_pick)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                        child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                          TextButton.icon(
+                            key: const Key('content_all'),
+                            icon: Icon(allOn ? Icons.remove_done_rounded : Icons.done_all_rounded, size: 20),
+                            label: Text(allOn ? 'إلغاء التحديد' : 'تحديد الكل'),
+                            onPressed: free.isEmpty ? null : () => setState(() => allOn ? _sel.clear() : _sel.addAll(free)),
+                          ),
+                          FilterChip(key: const Key('content_only'), label: const Text('المحدد فقط'), selected: _onlyPicked, onSelected: (v) => setState(() => _onlyPicked = v)),
+                        ]),
+                      ),
                     Expanded(
                       child: ListView.builder(
                         key: const Key('content_list'),
@@ -120,20 +138,6 @@ class BackupContentScreenState extends State<BackupContentScreen> {
                               if (widget.note != null)
                                 Padding(padding: const EdgeInsets.only(top: 8), child: Text(widget.note!, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.6))),
                               const SizedBox(height: 10),
-                              SearchBox(compact: true, fieldKey: const Key('content_search'), controller: _find, hint: 'ابحث باسم ملف أو إضبارة', onChanged: (_) => setState(() {})),
-                              const SizedBox(height: 6),
-                              Row(children: [
-                                if (_pick)
-                                  TextButton.icon(
-                                    key: const Key('content_all'),
-                                    icon: Icon(allOn ? Icons.remove_done_rounded : Icons.done_all_rounded, size: 20),
-                                    label: Text(allOn ? 'إلغاء التحديد' : 'تحديد الكل'),
-                                    onPressed: free.isEmpty ? null : () => setState(() => allOn ? _sel.clear() : _sel.addAll(free)),
-                                  ),
-                                const Spacer(),
-                                if (_pick)
-                                  FilterChip(key: const Key('content_only'), label: const Text('المحدد فقط'), selected: _onlyPicked, onSelected: (v) => setState(() => _onlyPicked = v)),
-                              ]),
                               if (rows.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Text(_onlyPicked && _find.text.isEmpty ? 'لم تحدد شيئاً' : 'لا توجد نتيجة', textAlign: TextAlign.center)),
                             ]);
                           }

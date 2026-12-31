@@ -13,7 +13,7 @@ void main() {
     await t.pump();
     expect(t.takeException(), isNull);
     final all = [for (final (_, tools) in excelToolGroups) ...tools];
-    expect(all.length, 22);
+    expect(all.length, 23);
     expect(excelToolGroups.length, 6);
     expect(all.map((x) => x.id).toSet().length, all.length);
     for (final x in all) {

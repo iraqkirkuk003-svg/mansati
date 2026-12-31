@@ -4,6 +4,7 @@ import '../core/errors.dart';
 import '../app_state.dart';
 import '../core/license/license.dart';
 import '../core/ar_text.dart';
+import '../features/common/ui.dart' show OnBar;
 
 /// دخول المطور (مخفي): إيميل وكلمة مرور حساب Firebase مالته. يرجع true إذا دخل.
 Future<bool> showAdminLogin(BuildContext context, License license) async {
@@ -254,7 +255,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     final d = _devices;
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة المطور'), actions: [
-        IconButton(tooltip: 'تحديث قائمة الأجهزة', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_rounded)),
+        OnBar(child: IconButton(tooltip: 'تحديث قائمة الأجهزة', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh_rounded))),
         PopupMenuButton<String>(tooltip: 'المزيد', 
           onSelected: (v) async {
             if (v == 'logout') {

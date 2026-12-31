@@ -14,6 +14,7 @@ import '../common/output.dart';
 import '../common/pick.dart';
 import '../reader/viewers.dart' show PdfFileView;
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 /// إنشاء مستند وورد جديد قطعة قطعة (عنوان، فقرة، قائمة، جدول، صورة، خط، مربع، فاصل صفحة)،
 /// أو إضافة هذه القطع إلى نهاية مستند موجود ([target]).
@@ -207,12 +208,12 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
       appBar: AppBar(
         title: Text(widget.target == null ? 'مستند سريع' : 'إضافة إلى ${prettyName(widget.target!.name)}', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
+          OnBar(child: IconButton(
             key: const Key('compose_undo'),
             tooltip: 'تراجع خطوة واحدة',
             onPressed: _undo.isEmpty ? null : () => setState(() => _blocks..clear()..addAll(_undo.removeLast())),
             icon: const Icon(Icons.undo_rounded),
-          ),
+          )),
           IconButton(key: const Key('compose_settings'), tooltip: 'الخط والحجم والورق والهوامش', onPressed: _settings, icon: const Icon(Icons.tune_rounded)),
           IconButton(key: const Key('compose_preview'), tooltip: 'معاينة الشكل قبل الحفظ', onPressed: _preview, icon: const Icon(Icons.visibility_rounded)),
           IconButton(key: const Key('compose_save'), tooltip: 'حفظ ملف وورد', onPressed: _save, icon: const Icon(Icons.save_rounded)),

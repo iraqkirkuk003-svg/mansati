@@ -41,6 +41,7 @@ import '../reader/reader_screen.dart' show shareStoredFile;
 import '../word_editor/rich_para_controller.dart' show hexColor;
 import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
 import 'excel_grid.dart';
+import '../common/ui.dart' show OnBar;
 
 part 'excel_dialogs.dart';
 part 'excel_tabs.dart';
@@ -1427,10 +1428,11 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // الشاشة الضيقة: الاسم بلا صيغته، وإلا انقطع قبل أن يُقرأ
+            title: Text(narrow ? name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '') : prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
-              IconButton(key: const Key('xed_undo'), tooltip: 'تراجع (Ctrl+Z)', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              if (!narrow) IconButton(key: const Key('xed_redo'), tooltip: 'إعادة (Ctrl+Y)', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              OnBar(child: IconButton(key: const Key('xed_undo'), tooltip: 'تراجع (Ctrl+Z)', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded))),
+              if (!narrow) OnBar(child: IconButton(key: const Key('xed_redo'), tooltip: 'إعادة (Ctrl+Y)', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded))),
               IconButton(key: const Key('xed_search'), tooltip: 'بحث واستبدال (Ctrl+F)', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
               if (!narrow) IconButton(key: const Key('xed_print'), tooltip: 'طباعة الورقة أو النطاق المحدد (Ctrl+P)', onPressed: printSheet, icon: const Icon(Icons.print_rounded)),
               IconButton(key: const Key('xed_save'), tooltip: 'حفظ (Ctrl+S)', onPressed: save, icon: const Icon(Icons.save_rounded)),

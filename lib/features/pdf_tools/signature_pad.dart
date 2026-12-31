@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../common/ui.dart' show OnBar;
 
 /// لوحة رسم التوقيع بالإصبع أو الفأرة. ترجع صورة PNG بخلفية شفافة (مقصوصة على حدود التوقيع).
 class SignaturePadScreen extends StatefulWidget {
@@ -45,18 +46,18 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('ارسم توقيعك'), actions: [
-        IconButton(
+        OnBar(child: IconButton(
           key: const Key('sig_undo'),
           tooltip: 'تراجع عن آخر خط',
           onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.removeLast()),
           icon: const Icon(Icons.undo_rounded),
-        ),
-        IconButton(
+        )),
+        OnBar(child: IconButton(
           key: const Key('sig_clear'),
           tooltip: 'مسح التوقيع كله',
           onPressed: _strokes.isEmpty ? null : () => setState(_strokes.clear),
           icon: const Icon(Icons.delete_outline_rounded),
-        ),
+        )),
       ]),
       body: Column(children: [
         Padding(

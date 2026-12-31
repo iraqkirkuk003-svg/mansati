@@ -22,6 +22,7 @@ import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/recent_files.dart';
 import '../reader/table_view.dart';
+import '../common/ui.dart' show OnBar;
 
 /// المحرر: وورد، إكسل، CSV، نص. حفظ نسخة، تراجع، إعادة، نسخ ولصق.
 class EditorScreen extends StatelessWidget {
@@ -116,9 +117,9 @@ class _History<K> {
 }
 
 List<Widget> _historyActions(_History h, VoidCallback undo, VoidCallback redo, VoidCallback? save) => [
-      IconButton(tooltip: 'تراجع', icon: const Icon(Icons.undo_rounded), onPressed: h.canUndo ? undo : null),
-      IconButton(tooltip: 'إعادة', icon: const Icon(Icons.redo_rounded), onPressed: h.canRedo ? redo : null),
-      IconButton(tooltip: 'حفظ نسخة', icon: const Icon(Icons.save_rounded), onPressed: save),
+      OnBar(child: IconButton(tooltip: 'تراجع', icon: const Icon(Icons.undo_rounded), onPressed: h.canUndo ? undo : null)),
+      OnBar(child: IconButton(tooltip: 'إعادة', icon: const Icon(Icons.redo_rounded), onPressed: h.canRedo ? redo : null)),
+      OnBar(child: IconButton(tooltip: 'حفظ نسخة', icon: const Icon(Icons.save_rounded), onPressed: save)),
     ];
 
 /// يسأل قبل الخروج إذا في الشاشة تعديل لم يُحفظ.
@@ -352,15 +353,15 @@ class _TextEditorState extends State<_TextEditor> {
           ValueListenableBuilder<UndoHistoryValue>(
             valueListenable: _c,
             builder: (context, v, _) => Row(children: [
-              IconButton(tooltip: 'تراجع', icon: const Icon(Icons.undo_rounded), onPressed: v.canUndo ? _c.undo : null),
-              IconButton(tooltip: 'إعادة', icon: const Icon(Icons.redo_rounded), onPressed: v.canRedo ? _c.redo : null),
+              OnBar(child: IconButton(tooltip: 'تراجع', icon: const Icon(Icons.undo_rounded), onPressed: v.canUndo ? _c.undo : null)),
+              OnBar(child: IconButton(tooltip: 'إعادة', icon: const Icon(Icons.redo_rounded), onPressed: v.canRedo ? _c.redo : null)),
             ]),
           ),
-          IconButton(
+          OnBar(child: IconButton(
             tooltip: 'حفظ نسخة',
             icon: const Icon(Icons.save_rounded),
             onPressed: _loaded ? _save : null,
-          ),
+          )),
         ],
       ),
       body: !_loaded

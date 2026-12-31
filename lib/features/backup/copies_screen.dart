@@ -9,6 +9,7 @@ import '../common/hint.dart';
 import '../common/pick.dart';
 import '../common/selection.dart' show savePackage;
 import 'backup_actions.dart';
+import '../common/ui.dart' show OnBar;
 
 enum _Do { edit, rename, save, delete }
 
@@ -145,15 +146,15 @@ class _DriveCopiesScreenState extends State<DriveCopiesScreen> {
         leading: _sel.isEmpty ? null : IconButton(key: const Key('copies_clear'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_sel.clear)),
         title: Text(_sel.isEmpty ? 'النسخ المرفوعة' : 'المحدد: ${_sel.length}'),
         actions: _sel.isEmpty
-            ? [IconButton(tooltip: 'تحديث', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _load)]
+            ? [OnBar(child: IconButton(tooltip: 'تحديث', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _load))]
             : [
                 IconButton(key: const Key('copies_all'), tooltip: 'تحديد الكل', icon: const Icon(Icons.select_all_rounded), onPressed: () => setState(() => _sel.addAll([for (final c in shown) c.file.id]))),
-                IconButton(
+                OnBar(child: IconButton(
                   key: const Key('copies_delete'),
                   tooltip: 'حذف المحدد',
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: _busy ? null : () => _delete([for (final c in all!) if (_sel.contains(c.file.id)) c]),
-                ),
+                )),
               ],
       ),
       body: SafeArea(

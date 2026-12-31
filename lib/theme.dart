@@ -175,6 +175,15 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
       ),
     ),
     // الخيارات المختارة تبين بوضوح (لون أساسي + علامة ✓ + كتابة غامقة فوق الفاتح والعكس)
+    // التبويبات في كل البرنامج داخل الشريط العلوي: فوق الأسود تكون بيضاء والمختار ذهبياً (لون الصفحة لا يُقرأ هناك)
+    tabBarTheme: goldBar
+        ? const TabBarThemeData(
+            labelColor: goldAccent,
+            unselectedLabelColor: Color(0xFFDDE1EA),
+            indicatorColor: goldAccent,
+            dividerColor: Colors.transparent,
+          )
+        : null,
     chipTheme: base.chipTheme.copyWith(
       selectedColor: vivid,
       checkmarkColor: onVivid,

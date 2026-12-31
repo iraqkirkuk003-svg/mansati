@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/scanner_inbox.dart';
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 /// استقبال من جهاز السكنر: المستخدم يختار الاضبارة والنوع، يمسح الكتاب ومرفقاته بالسكنر،
 /// وكل ورقة توصل هنا وحدها. بعدين يضغط «كتاب واحد ويه مرفقاته» (أو كل ورقة كتاب، أو رتبها)،
@@ -166,7 +167,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
         title: Text('الماسح الضوئي — ${widget.kind.label}'),
         actions: [
           if (widget.onChangeDir != null)
-            IconButton(key: const Key('scanner_change_dir'), tooltip: 'تغيير مجلد الماسح الضوئي', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir),
+            OnBar(child: IconButton(key: const Key('scanner_change_dir'), tooltip: 'تغيير مجلد الماسح الضوئي', icon: const Icon(Icons.folder_open_rounded), onPressed: _busy ? null : _changeDir)),
         ],
       ),
       body: SafeArea(

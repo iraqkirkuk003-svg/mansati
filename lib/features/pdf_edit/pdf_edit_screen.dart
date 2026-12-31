@@ -13,6 +13,7 @@ import '../../core/pdf/pdf_edit.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 enum _Mode { text, add, image, erase }
 
@@ -369,24 +370,24 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
         appBar: AppBar(
           title: const Text('تعديل PDF'),
           actions: [
-            IconButton(
+            OnBar(child: IconButton(
               key: const Key('pdf_undo'),
               tooltip: 'تراجع خطوة واحدة',
               onPressed: _undo.isEmpty ? null : _undoStep,
               icon: const Icon(Icons.undo_rounded),
-            ),
-            IconButton(
+            )),
+            OnBar(child: IconButton(
               key: const Key('pdf_print_page'),
               tooltip: 'طباعة: الصفحة الحالية أو كل الصفحات أو صفحات محددة',
               onPressed: _doc == null ? null : _printPage,
               icon: const Icon(Icons.print_rounded),
-            ),
-            IconButton(
+            )),
+            OnBar(child: IconButton(
               key: const Key('pdf_save'),
               tooltip: 'حفظ',
               onPressed: _edits.isEmpty ? null : _save,
               icon: const Icon(Icons.save_rounded),
-            ),
+            )),
           ],
         ),
         body: Column(children: [

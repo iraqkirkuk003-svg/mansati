@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../common/ui.dart' show OnBar;
 
 /// خط مرسوم باليد.
 class InkStroke {
@@ -147,7 +148,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('الرسم'), actions: [
-        IconButton(
+        OnBar(child: IconButton(
           key: const Key('draw_undo'),
           tooltip: 'تراجع',
           onPressed: _undo.isEmpty
@@ -159,8 +160,8 @@ class _DrawingScreenState extends State<DrawingScreen> {
                       ..addAll(_undo.removeLast());
                   }),
           icon: const Icon(Icons.undo_rounded),
-        ),
-        IconButton(
+        )),
+        OnBar(child: IconButton(
           tooltip: 'إعادة',
           onPressed: _redo.isEmpty
               ? null
@@ -171,8 +172,8 @@ class _DrawingScreenState extends State<DrawingScreen> {
                       ..addAll(_redo.removeLast());
                   }),
           icon: const Icon(Icons.redo_rounded),
-        ),
-        IconButton(
+        )),
+        OnBar(child: IconButton(
           tooltip: 'مسح الكل',
           onPressed: _strokes.isEmpty
               ? null
@@ -181,7 +182,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
                   setState(_strokes.clear);
                 },
           icon: const Icon(Icons.delete_sweep_rounded),
-        ),
+        )),
         IconButton(key: const Key('draw_done'), tooltip: 'إدراج في المستند', onPressed: _done, icon: const Icon(Icons.check_rounded)),
       ]),
       body: Column(children: [

@@ -7,6 +7,7 @@ import '../../core/image/cutout_model.dart';
 import '../../core/image/image_tools.dart' show outName, ImgFormat;
 import '../common/output.dart';
 import '../common/pick.dart' show runTask;
+import '../common/ui.dart' show OnBar;
 
 /// ألوان الخلفية الجاهزة.
 const cutoutColors = <(int, String)>[(0xFFFFFF, 'أبيض'), (0x1E66D0, 'أزرق'), (0xD32F2F, 'أحمر'), (0x000000, 'أسود'), (0xEEEEEE, 'رمادي فاتح'), (0x2E7D32, 'أخضر')];
@@ -159,9 +160,9 @@ class CutoutScreenState extends State<CutoutScreen> {
       appBar: AppBar(
         title: const Text('إزالة الخلفية'),
         actions: [
-          IconButton(key: const Key('cutout_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : _back, icon: const Icon(Icons.undo_rounded)),
-          IconButton(key: const Key('cutout_reset'), tooltip: 'الرجوع إلى العزل التلقائي', onPressed: ready ? _reset : null, icon: const Icon(Icons.restart_alt_rounded)),
-          IconButton(key: const Key('cutout_save'), tooltip: 'حفظ', onPressed: ready ? _save : null, icon: const Icon(Icons.save_rounded)),
+          OnBar(child: IconButton(key: const Key('cutout_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : _back, icon: const Icon(Icons.undo_rounded))),
+          OnBar(child: IconButton(key: const Key('cutout_reset'), tooltip: 'الرجوع إلى العزل التلقائي', onPressed: ready ? _reset : null, icon: const Icon(Icons.restart_alt_rounded))),
+          OnBar(child: IconButton(key: const Key('cutout_save'), tooltip: 'حفظ', onPressed: ready ? _save : null, icon: const Icon(Icons.save_rounded))),
         ],
       ),
       body: _error != null

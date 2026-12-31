@@ -37,6 +37,7 @@ import '../word_editor/word_editor_screen.dart' show editorFonts, paletteHex, pr
 import '../word_tools/word_tools_screen.dart' show proofreadTexts;
 import 'slide_canvas.dart';
 import 'slide_show.dart';
+import '../common/ui.dart' show OnBar;
 
 part 'pptx_dialogs.dart';
 part 'pptx_tabs.dart';
@@ -1676,10 +1677,11 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
         skipTraversal: true,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // الشاشة الضيقة: الاسم بلا صيغته، وإلا انقطع قبل أن يُقرأ
+            title: Text(narrow ? name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '') : prettyName(name), maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
-              IconButton(key: const Key('ped_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded)),
-              if (!narrow) IconButton(key: const Key('ped_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded)),
+              OnBar(child: IconButton(key: const Key('ped_undo'), tooltip: 'تراجع', onPressed: _undo.isEmpty ? null : undo, icon: const Icon(Icons.undo_rounded))),
+              if (!narrow) OnBar(child: IconButton(key: const Key('ped_redo'), tooltip: 'إعادة', onPressed: _redo.isEmpty ? null : redo, icon: const Icon(Icons.redo_rounded))),
               if (!narrow) IconButton(key: const Key('ped_search'), tooltip: 'بحث واستبدال', onPressed: () => setState(() => _search = !_search), icon: const Icon(Icons.search_rounded)),
               IconButton(key: const Key('ped_play'), tooltip: 'عرض من الشريحة الحالية', onPressed: play, icon: const Icon(Icons.slideshow_rounded)),
               if (!narrow) IconButton(key: const Key('ped_print'), tooltip: 'طباعة', onPressed: printDeck, icon: const Icon(Icons.print_rounded)),

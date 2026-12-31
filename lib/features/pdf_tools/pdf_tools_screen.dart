@@ -355,7 +355,7 @@ class _PagesScreenState extends State<_PagesScreen> {
         title: Text(sel == 0 ? 'الصفحات' : 'محدد $sel'),
         actions: [
           if (pages != null)
-            IconButton(key: const Key('pages_undo'), tooltip: 'تراجع خطوة واحدة', icon: const Icon(Icons.undo_rounded), onPressed: _undo.isEmpty ? null : _undoOne),
+            OnBar(child: IconButton(key: const Key('pages_undo'), tooltip: 'تراجع خطوة واحدة', icon: const Icon(Icons.undo_rounded), onPressed: _undo.isEmpty ? null : _undoOne)),
           if (pages != null)
             IconButton(
               tooltip: 'تحديد الكل',

@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/ids/scan.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 /// مصدر الصورة.
 enum ImageSourceKind { scanner, camera, gallery }
@@ -430,12 +431,12 @@ class _ScanEditorState extends State<ScanEditor> {
         title: Text(widget.title),
         actions: [
           if (_result == null)
-            IconButton(
+            OnBar(child: IconButton(
               key: const Key('scan_undo'),
               tooltip: 'تراجع خطوة واحدة',
               icon: const Icon(Icons.undo_rounded),
               onPressed: _undo.isEmpty || _shown == null ? null : _undoStep,
-            ),
+            )),
           if (_result == null)
             IconButton(
               tooltip: 'تدوير الصورة ربع دورة',

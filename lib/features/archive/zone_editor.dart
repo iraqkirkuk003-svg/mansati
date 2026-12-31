@@ -9,6 +9,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/line_fit.dart';
 import '../../core/archive/reader.dart';
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
@@ -220,13 +221,13 @@ class _ZoneEditorState extends State<ZoneEditor> {
       appBar: AppBar(
         title: const Text('تعليم المواضع'),
         actions: [
-          TextButton.icon(
+          OnBar(child: TextButton.icon(
             key: const Key('archive_zone_undo'),
             icon: const Icon(Icons.undo_rounded),
             label: const Text('تراجع'),
             onPressed: _history.isEmpty ? null : _undo,
-          ),
-          TextButton(
+          )),
+          OnBar(child: TextButton(
             key: const Key('archive_zones_save'),
             onPressed: _zones.isEmpty
                 ? null
@@ -240,7 +241,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
                       zones: [for (final e in _zones.entries) Zone(e.key, e.value.left, e.value.top, e.value.right, e.value.bottom)],
                     )),
             child: const Text('حفظ'),
-          ),
+          )),
         ],
       ),
       body: Column(children: [

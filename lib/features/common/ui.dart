@@ -406,3 +406,19 @@ void removeWithUndo<T>(BuildContext context, List<T> list, int index, VoidCallba
     ),
   ));
 }
+
+/// زر داخل الشريط العلوي: وهو معطّل يبقى مرئياً فوق الشريط الأسود في الشكل الفحمي (لونه يُؤخذ من كتابة الشريط لا من لون الصفحة).
+class OnBar extends StatelessWidget {
+  const OnBar({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), bar = t.appBarTheme;
+    if (bar.foregroundColor == null) return child;
+    return Theme(
+      data: t.copyWith(colorScheme: t.colorScheme.copyWith(onSurface: bar.foregroundColor, primary: bar.actionsIconTheme?.color)),
+      child: child,
+    );
+  }
+}

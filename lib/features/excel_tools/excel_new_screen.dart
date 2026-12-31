@@ -6,6 +6,7 @@ import '../../core/excel/excel_ops.dart' show AggFn, AggText;
 import '../../core/excel/formula_refs.dart';
 import '../common/output.dart';
 import '../../core/ar_text.dart';
+import '../common/ui.dart' show OnBar;
 
 /// جدول إكسل جديد: عناوين وصفوف تكتبها مباشرة، وصف إجمالي بمعادلات حقيقية اختيارياً.
 class ExcelNewScreen extends StatefulWidget {
@@ -87,7 +88,7 @@ class _ExcelNewScreenState extends State<ExcelNewScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('جدول سريع'), actions: [
-        IconButton(key: const Key('xnew_undo'), tooltip: 'تراجع خطوة واحدة', onPressed: _undo.isEmpty ? null : _restore, icon: const Icon(Icons.undo_rounded)),
+        OnBar(child: IconButton(key: const Key('xnew_undo'), tooltip: 'تراجع خطوة واحدة', onPressed: _undo.isEmpty ? null : _restore, icon: const Icon(Icons.undo_rounded))),
         IconButton(key: const Key('xnew_save'), tooltip: 'حفظ ملف إكسل', onPressed: _save, icon: const Icon(Icons.save_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [

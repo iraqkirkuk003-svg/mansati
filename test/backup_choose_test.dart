@@ -155,7 +155,8 @@ void main() {
       expect({for (final f in inside.folders) f.number}, {'45/2', '46/1'});
       final b = await ArchiveStore.open(Directory('${tmp.path}/B'));
       final r = await mergeArchivePackage(b, part, folders: {general.id});
-      expect((b.folders.map((f) => f.number).toList(), b.docs.length), (['45/2'], 2));
+      expect([for (final f in b.folders) f.number], ['45/2']);
+      expect(b.docs.length, 2);
       expect([for (final e in r.addedTo.entries) (e.key.number, e.value)], [('45/2', 2)]);
       final less = await trimArchivePackage(part, 'أقل.zip', {leave.id});
       expect([for (final f in (await readArchiveContents(less)).folders) (f.number, f.docs.length)], [('46/1', 1)]);
@@ -194,7 +195,12 @@ void main() {
 
   Future<void> tap(WidgetTester t, Finder f) async {
     final list = find.byKey(const Key('content_list'));
-    if (!sees(f) && sees(list)) await t.scrollUntilVisible(f, 120, scrollable: find.descendant(of: list, matching: find.byType(Scrollable)).first);
+    if (!sees(f) && sees(list)) {
+      final sc = find.descendant(of: list, matching: find.byType(Scrollable)).first;
+      t.state<ScrollableState>(sc).position.jumpTo(0);
+      await t.pump();
+      if (!sees(f)) await t.scrollUntilVisible(f, 120, scrollable: sc);
+    }
     if (sees(f)) await t.ensureVisible(f.first);
     await t.pump(const Duration(milliseconds: 100));
     await t.tap(f.first);
@@ -239,9 +245,9 @@ void main() {
       final word = s.files.firstWhere((f) => f.name.startsWith('محضر'));
       await tap(t, k('node_k:word'));
       await tap(t, k('pick_f:${word.id}')); // إزالة ملف واحد
+      expect(t.widget<Checkbox>(k('pick_k:word')).value, isNull, reason: 'بعضها محدد');
       await tap(t, k('pick_k:image')); // والصور كلها
       await _shot(t, '${tag}_2_picked');
-      expect(t.widget<Checkbox>(k('pick_k:word')).value, isNull, reason: 'بعضها محدد');
       // الأرشيف غير محدد من البداية: تُختار إضبارة واحدة بالبحث
       await tap(t, k('content_search'));
       await t.enterText(k('content_search'), 'اجازات');
@@ -257,7 +263,7 @@ void main() {
       final files = d.live.firstWhere((x) => x.name.startsWith('نيكسا - نسخة احتياطية')), arch = d.live.firstWhere((x) => x.name.startsWith(archivePartPrefix));
       expect(files.description, startsWith('نسخة جزئية • 3 ملفات'));
       expect(arch.description, 'نسخة جزئية • إضبارة واحدة • وثيقة واحدة');
-      await t.pageBack();
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
       await until(t, () => sees(find.text('النسخ المرفوعة')), why: 'رجوع');
 
       // حذف ملفين من الجهاز ثم استعادة واحد منهما من النسخة
