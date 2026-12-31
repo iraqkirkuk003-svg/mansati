@@ -50,7 +50,7 @@ class NewFolderInput {
   /// إضبارة موجودة: يُعرض قسمها (ويُبدَّل إذا تغيّر الرقم).
   void show(String sectionName, [String folderName = '']) {
     section.text = _autoSection = sectionName;
-    name.text = _autoName = folderName == unnamedFolder ? '' : folderName;
+    name.text = _autoName = isUnnamedFolder(folderName) ? '' : folderName;
   }
 
   /// مفتاح القسم المكتوب: المعروف، وإلا أول رقم من يمين رقم الإضبارة (يُحفظ للقسم الجديد). ما كتبه المستخدم لا يتغير.
@@ -129,7 +129,7 @@ class NewFolderFields extends StatelessWidget {
 
     final sectionField = SectionMenu(controller: input.section, sections: [for (final n in names) (n, keys.keyOf(n))], onChanged: sectionChanged);
     // اسم الإضبارة: الموجودة والمعروفة بالمرجع يظهر اسمها، والجديدة أو «غير مسماة» يُكتب ويُضاف إلى المرجع
-    final named = target.folder != null && target.folder!.name != unnamedFolder;
+    final named = target.folder != null && !isUnnamedFolder(target.folder!.name);
     final nameField = TextField(
       key: const Key('manual_folder_name'),
       controller: input.name,

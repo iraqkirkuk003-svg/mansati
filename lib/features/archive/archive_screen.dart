@@ -39,7 +39,7 @@ import 'reference_screen.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../../core/archive/section_keys.dart';
-import 'new_folder_fields.dart' show FolderNumberFormatter;
+import 'add_folder_dialog.dart';
 import 'archive_edit_ui.dart';
 import 'archive_setup.dart';
 
@@ -621,7 +621,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     });
   }
 
-  Future<String?> _ask(String title, {String label = '', String initial = '', TextInputType? keyboard, bool folderNumber = false}) async {
+  Future<String?> _ask(String title, {String label = '', String initial = '', TextInputType? keyboard}) async {
     final ctl = TextEditingController(text: initial);
     final r = await showDialog<String>(
       context: context,
@@ -632,7 +632,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           controller: ctl,
           autofocus: true,
           keyboardType: keyboard,
-          inputFormatters: folderNumber ? [FolderNumberFormatter()] : null,
           decoration: InputDecoration(labelText: label),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
@@ -962,20 +961,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _addSection() async {
     final v = await _ask('قسم/وحدة جديدة', label: 'اسم القسم أو مفتاحه (مثل 4 للميرة)');
     if (v == null || v.isEmpty) return;
+    ArchiveSection? made;
     await _run((s) {
       final name = SectionKeys.of(s).resolve(v);
       if (name == null) throw StateError('لا يوجد قسم مفتاحه «$v»: اكتب اسم القسم');
-      s.addSection(_yearId!, RegExp(r'^\d+$').hasMatch(westernDigits(v)) ? name : v);
+      made = s.addSection(_yearId!, RegExp(r'^\d+$').hasMatch(westernDigits(v)) ? name : v);
     });
+    // قسم جديد: أول إضبارة فيه برقمها واسمها حالاً (أو لاحقاً)
+    if (made != null && mounted && _ctx!.store.foldersOf(made!.id).isEmpty) await _addFolder(made!, first: true);
   }
 
-  Future<void> _addFolder(ArchiveSection sec) async {
-    final name = await _ask('إضبارة جديدة في قسم «${sec.name}»', label: 'اسم الإضبارة');
-    if (name == null || name.isEmpty || !mounted) return;
-    final num = await _ask('رقم الإضبارة «$name»', label: 'الرقم كما هو مكتوب في العدد (من اليمين)', folderNumber: true);
-    if (num == null || num.isEmpty) return;
+  Future<void> _addFolder(ArchiveSection sec, {bool first = false}) async {
+    final r = await askNewFolder(context, _ctx!.store, sec, first: first);
+    if (r == null || !mounted) return;
     ArchiveFolder? made;
-    await _run((s) => made = s.addFolder(sec.id, name, indicDigits(num)));
+    await _run((s) {
+      made = s.addFolder(sec.id, r.$2, indicDigits(r.$1));
+      learnFolderRef(s, sec.name, made!.name, made!.number);
+    });
     // سجل الترحيل ينضاف بمجلد الاضبارة فوراً (بنموذجه، باسمها ورقمها)، والفهرس ينحدّث
     if (made != null) {
       try {

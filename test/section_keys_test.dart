@@ -137,6 +137,8 @@ void main() {
       c.store
         ..ownUnit = 'الفوج التجريبي'
         ..addYear(2027);
+      // إضبارة أنشأها إصدار سابق بلا اسم
+      ensureFolder(c.store, c.store.years.single.id, '٤/٢', section: 'الميرة', name: '');
       await c.commit();
       return c;
     }))!;
@@ -163,7 +165,20 @@ void main() {
       expect(st.docs.length, n + 1, reason: [for (final e in find.byType(Text).evaluate()) (e.widget as Text).data].whereType<String>().join(' ‖ '));
     }
 
-    await save('10', '٤/١', section: '٤'); // الميرة من المفتاح، بلا اسم
+    // رقم مكان الاسم لا يُقبل
+    await t.enterText(k('manual_number'), '10');
+    await t.enterText(k('manual_date'), '2027/1/2');
+    await t.enterText(k('manual_subject'), 'كتاب 10');
+    await t.enterText(k('manual_fileref'), '٤/١');
+    await t.pump(const Duration(milliseconds: 200));
+    for (final (bad, why) in [('', 'اكتب اسم الإضبارة'), ('٣/١', 'هذا رقم وليس اسماً')]) {
+      await t.enterText(k('manual_folder_name'), bad);
+      await t.tap(k('manual_save'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining(why), findsWidgets);
+      expect(st.docs, isEmpty);
+    }
+    await save('10', '٤/١', section: '٤', name: 'العقود'); // الميرة من المفتاح
     await save('11', '٩/١', section: 'الهندسة', name: 'الأبنية'); // قسم جديد يكتبه
     expect(SectionKeys.of(st).isOwn('الهندسة'), isTrue, reason: 'مفتاح القسم الجديد حُفظ (9)');
     // اختار القسم بالاسم فقط: مفتاحه يُكتب، ورقم الإضبارة وتخصيصها في خانتيهما
@@ -196,11 +211,10 @@ void main() {
     await save('12', '٩/٢', name: 'الطرق'); // تعلّم مفتاح الهندسة
     expect([for (final r in folderRefsFor(st, 'الهندسة')) (r.name, numberKey(r.number))], [('الأبنية', '9/1'), ('الطرق', '9/2')]);
     // «غير مسماة»: اسمها يُكتب مع كتاب جديد فيها، فيتبدل مجلدها ويُضاف إلى المرجع
-    expect(folderRefsFor(st, 'الميرة'), isEmpty);
-    await save('13', '٤/١', name: 'العقود');
-    expect([for (final r in folderRefsFor(st, 'الميرة')) (r.name, numberKey(r.number))], [('العقود', '4/1')]);
+    await save('13', '٤/٢', name: 'الأرزاق');
+    expect([for (final r in folderRefsFor(st, 'الميرة')) (r.name, numberKey(r.number))], [('العقود', '4/1'), ('الأرزاق', '4/2')]);
     final where = {for (final d in st.docs) d.number: (st.sectionOf(st.folderOf(d)).name, st.folderOf(d).name, numberKey(st.folderOf(d).number))};
-    expect(where, {'10': ('الميرة', 'العقود', '4/1'), '13': ('الميرة', 'العقود', '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});
+    expect(where, {'10': ('الميرة', 'العقود', '4/1'), '13': ('الميرة', 'الأرزاق', '4/2'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});
     expect(st.docs.every((d) => d.status == DocStatus.approved), isTrue);
     expect(c.unwritten, isEmpty);
     final sep = Platform.pathSeparator;

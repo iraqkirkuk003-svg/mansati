@@ -10,6 +10,7 @@ import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../common/search_box.dart';
 import 'new_folder_fields.dart';
+import '../../core/archive/folder_refs.dart' show learnFolderRef;
 import '../../core/archive/folder_suggest.dart';
 
 /// كتاب لم تُعرف إضبارته بيقين: صورته وما قُرئ منه، والمستخدم يكتب رقم الإضبارة أو يختارها. ترجع الإضبارة، أو null = تُخطّي.
@@ -55,7 +56,10 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       if (_new.section.text.trim().isEmpty) throw StateError('اكتب اسم القسم');
       final bad = _new.keepKey(s);
       if (bad != null) throw StateError(bad);
+      final noName = folderNameProblem(_new.name.text);
+      if (noName != null) throw StateError('$noName ${showNumber(_number)}');
       final f = ensureFolder(s, widget.yearId, t.refNumber ?? _number, section: _new.section.text, name: _new.name.text);
+      learnFolderRef(s, s.sectionOf(f).name, f.name, f.number);
       _done(f);
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is StateError ? e.message : friendlyError(e))));

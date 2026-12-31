@@ -18,9 +18,9 @@ Future<List<Uint8List>> aiPages(Uint8List bytes) async {
     im = (await codec.getNextFrame()).image;
     codec.dispose();
     final raw = (await im.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
-    return compute(_cut, (raw, im.width, im.height));
+    return await compute(_cut, (raw, im.width, im.height));
   } catch (_) {
-    return compute(_slow, bytes); // صيغة لا يفكها الجهاز (تيف مثلاً)
+    return await compute(_slow, bytes); // صيغة لا يفكها الجهاز (تيف مثلاً)
   } finally {
     im?.dispose();
   }

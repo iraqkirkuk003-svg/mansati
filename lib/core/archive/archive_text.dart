@@ -149,6 +149,16 @@ String arabicKey(String s) => westernDigits(s)
 /// اسم إضبارة أُنشئت برقمها فقط؛ يسمّيها المستخدم متى شاء فتتغير في كل النماذج.
 const unnamedFolder = 'غير مسماة';
 
+/// إضبارة بلا اسم حقيقي: «غير مسماة»، أو انكتب رقمها مكان الاسم («٣/١»).
+bool isUnnamedFolder(String name) => name.trim() == unnamedFolder || !RegExp(r'[\u0621-\u064Aa-zA-Z]').hasMatch(name);
+
+/// سبب رفض اسم إضبارة، أو null إذا يصلح.
+String? folderNameProblem(String name) => name.trim().isEmpty
+    ? 'اكتب اسم الإضبارة'
+    : isUnnamedFolder(name)
+        ? 'هذا رقم وليس اسماً: اكتب اسم الإضبارة'
+        : null;
+
 /// اسم آمن لمجلد/ملف (الخط المائل يصير شرطة).
 String safeName(String s) {
   var t = s.replaceAll(_rlm, '').replaceAll(RegExp(r'[/\\]'), '-').replaceAll(RegExp(r'[:*?"<>|\x00-\x1F]'), '').trim();

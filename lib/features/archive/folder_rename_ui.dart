@@ -20,7 +20,8 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   final res = await showDialog<(String, String, String)>(
     context: context,
     builder: (_) => _RenameDialog(
-      name: f.name,
+      // بلا اسم حقيقي (أو رقم مكان الاسم): الخانة فارغة، أو اسمها من المرجع
+      name: isUnnamedFolder(f.name) ? (folderRefsOf(s).values.expand((l) => l).where((r) => numberKey(r.number) == numberKey(f.number) && !isUnnamedFolder(r.name)).firstOrNull?.name ?? '') : f.name,
       number: showNumber(f.number),
       sectionId: sec.id,
       sections: [for (final x in secs) (x.id, x.name)],
@@ -52,6 +53,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
   final done = await runWithProgress(context, 'جارٍ تعديل الإضبارة في كل النماذج…', () async {
     await s.renameFolder(f, newName, newNumber, section: to);
     renameFolderRef(s, sec.name, oldNumber, f.name, f.number);
+    learnFolderRef(s, to.name, f.name, f.number);
     if (to.id != sec.id) {
       // انتقلت إلى قسم آخر: مرجعها معها، وسجلات القسم القديم تُكتب بدونها
       final old = folderRefsFor(s, sec.name), k = numberKey(f.number);
@@ -86,6 +88,7 @@ class _RenameDialogState extends State<_RenameDialog> {
   late final _name = TextEditingController(text: widget.name);
   late final _number = TextEditingController(text: widget.number);
   late String _sec = widget.sectionId;
+  String? _bad;
 
   @override
   void dispose() {
@@ -100,7 +103,7 @@ class _RenameDialogState extends State<_RenameDialog> {
         title: const Text('تعديل الإضبارة'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            TextField(key: const Key('rename_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الإضبارة')),
+            TextField(key: const Key('rename_name'), controller: _name, autofocus: widget.name.isEmpty, onChanged: (_) => setState(() => _bad = null), decoration: InputDecoration(labelText: 'اسم الإضبارة', hintText: 'اكتب اسم الإضبارة', floatingLabelBehavior: FloatingLabelBehavior.always, errorText: _bad)),
             const SizedBox(height: 10),
             TextField(
               key: const Key('rename_number'),
@@ -135,7 +138,10 @@ class _RenameDialogState extends State<_RenameDialog> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-          FilledButton(key: const Key('rename_ok'), onPressed: () => Navigator.pop(context, (_name.text, _number.text, _sec)), child: const Text('تعديل')),
+          FilledButton(key: const Key('rename_ok'), onPressed: () {
+            setState(() => _bad = folderNameProblem(_name.text));
+            if (_bad == null) Navigator.pop(context, (_name.text, _number.text, _sec));
+          }, child: const Text('تعديل')),
         ],
       );
 }

@@ -454,6 +454,11 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         return _snack('الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسم القسم لتُنشأ فيه');
       }
     }
+    // رقم الإضبارة لازم وياه اسمها (الجديدة، والموجودة بلا اسم)
+    if (t.folder == null || isUnnamedFolder(t.folder!.name)) {
+      final bad = folderNameProblem(_new.name.text);
+      if (bad != null) return _snack('$bad ${showNumber(fileRef)}');
+    }
     final year = s.years.firstWhere((y) => y.id == _yearId).year, docYear = int.parse(normalizeDate(_date.text).split('/').first);
     if (docYear > year) {
       final right = s.years.where((y) => y.year == docYear).firstOrNull;
@@ -471,7 +476,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       if (created) _new.keepKey(s, keyIsNumber: true);
       final typedName = _new.name.text.trim();
       final folder = t.folder ?? ensureFolder(s, _yearId, t.refNumber ?? fileRef, section: _new.section.text, name: typedName);
-      if (folder.name == unnamedFolder && typedName.isNotEmpty) await s.renameFolder(folder, typedName, folder.number);
+      if (isUnnamedFolder(folder.name) && typedName.isNotEmpty) await s.renameFolder(folder, typedName, folder.number);
       learnFolderRef(s, s.sectionOf(folder).name, folder.name, folder.number);
       final read = _read;
       final r = await addManualDoc(s, folder, _kind,
