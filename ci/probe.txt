@@ -1,6 +1,2 @@
+test/editors_sweep_test.dart
 test/pptx_editor_test.dart
-test/slide_edit_test.dart
-test/slides_pdf_test.dart
-test/widget_test.dart
-test/screens_test.dart
-test/reader_test.dart

@@ -337,6 +337,7 @@ void main() {
     await key(t, LogicalKeyboardKey.keyG, ctrl: true, shift: true);
     expect(s.shapes.length, 2);
     // النقر الأيمن
+    await key(t, LogicalKeyboardKey.escape);
     await t.tapAt(at(s, s.shapes.last), buttons: 2, kind: PointerDeviceKind.mouse);
     await t.pumpAndSettle();
     await t.tap(find.text('حذف').last);

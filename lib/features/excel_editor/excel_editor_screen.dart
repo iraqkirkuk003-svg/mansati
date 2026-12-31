@@ -189,6 +189,9 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
     super.dispose();
   }
 
+  /// الملف كما يُحفظ الآن (للاختبار).
+  Uint8List get currentBytes => _bytes();
+
   /// الملف بكل تعديلاته، وقيم معادلات كل الأوراق محدّثة (الأوراق الأخرى قد تعتمد على هذه).
   Uint8List _bytes() {
     sheet.write();
