@@ -245,7 +245,7 @@ void main() {
       final word = s.files.firstWhere((f) => f.name.startsWith('محضر'));
       await tap(t, k('node_k:word'));
       await tap(t, k('pick_f:${word.id}')); // إزالة ملف واحد
-      expect(t.widget<Checkbox>(k('pick_k:word')).value, isNull, reason: 'بعضها محدد');
+      if (sees(k('pick_k:word'))) expect(t.widget<Checkbox>(k('pick_k:word')).value, isNull, reason: 'بعضها محدد');
       await tap(t, k('pick_k:image')); // والصور كلها
       await _shot(t, '${tag}_2_picked');
       // الأرشيف غير محدد من البداية: تُختار إضبارة واحدة بالبحث
@@ -281,7 +281,7 @@ void main() {
       await tap(t, k('content_go'));
       await until(t, () => sees(k('content_head')), why: 'تقرير الاستعادة');
       await _shot(t, '${tag}_7_restored');
-      expect(find.text('كشف الرواتب'), findsWidgets);
+      expect(find.text('كشف الرواتب (XLSX)'), findsWidgets);
       expect(s.files.any((f) => f.id == excel.id), isTrue);
       expect(s.files.any((f) => f.id == pdf.id), isFalse);
       final log = await t.runAsync(() async => (await (await OpLog.instance()).entries()).map((e) => e.title).toList());

@@ -69,7 +69,7 @@ const _kindPlural = {
 
 /// محتوى نسخة الملفات. [have]: ما هو موجود على هذا الجهاز (عند الاستعادة)، فيُعلَّم «موجود».
 /// [prefix] يسبق المفاتيح (لعرض مصدرين معاً في شاشة واحدة).
-List<PickNode> backupTree(BackupContent c, {BackupContent? have, String prefix = '', String freshTag = 'جديد', bool allowAgain = true}) {
+List<PickNode> backupTree(BackupContent c, {BackupContent? have, String prefix = '', String freshTag = 'ناقص عندك', bool allowAgain = true}) {
   final files = {for (final f in have?.files ?? const <BackupFile>[]) f.id}, persons = {for (final p in have?.persons ?? const <BackupEntry>[]) p.id};
   final temps = {for (final t in have?.templates ?? const <BackupEntry>[]) t.id};
   final restoring = have != null;
