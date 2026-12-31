@@ -288,7 +288,7 @@ class Crawler {
         await calm();
       }
       final row = find.ancestor(of: find.textContaining('$want ('), matching: rows);
-      if (row.evaluate().isNotEmpty) await t.tap(row.first);
+      if (row.evaluate().isNotEmpty) await t.tap(row.last);
       await _pump();
     }
     for (final i in order != null ? const <int>{} : {if (n > 0) 0, if (n > 1) 1}) {
@@ -387,6 +387,12 @@ class Crawler {
       _nav.pop();
       await calm(seconds: 10);
     }
+    // ما بقي يُكتب يكتمل قبل الاختبار التالي (الكتابة تتقدم فقط مع الضخ)
+    for (var i = 0; i < 200 && (store.saving || OpLog.saving); i++) {
+      await _real(20);
+      await _pump(20);
+    }
+    expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي');
     t.takeException();
   }
 

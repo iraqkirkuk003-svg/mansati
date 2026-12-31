@@ -85,6 +85,7 @@ class OpLog {
   }
 
   Future<void>? _saving;
+  static bool get saving => _instance?._saving != null;
   var _dirty = false;
 
   /// عمليتان معاً (واحدة بالخلفية وتراجع عن أخرى) لا تكتبان الملف نفسه في اللحظة نفسها: حفظ واحد يجمعهما.

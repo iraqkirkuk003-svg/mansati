@@ -111,6 +111,9 @@ class FileStore {
   }
 
   Future<void>? _saving;
+
+  /// الفهرس يُكتب الآن.
+  bool get saving => _saving != null;
   bool _dirty = false;
   int _writes = 0;
 
