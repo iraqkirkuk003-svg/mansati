@@ -223,6 +223,15 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
               final (w, v) = controls()[k];
               final name = now = '$what › ${w.key ?? w.runtimeType} $k${v == null ? '' : ' = «$v»'}';
               await change(k, name);
+              // المحررات المغلقة تُجمع من الذاكرة بين التجارب (test_deep/memory_test يثبت أن لا شيء يمسكها)
+              if (changes % 8 == 7) {
+                await t.runAsync(() async {
+                  for (var k = 0; k < 5; k++) {
+                    expect([for (var i = 0; i < 40; i++) List<int>.filled(1 << 17, i)].length, 40);
+                    await Future<void>.delayed(const Duration(milliseconds: 12));
+                  }
+                });
+              }
               if (++changes % 50 == 0) debugPrint('$app: $changes تغييراً، الذاكرة ${ProcessInfo.currentRss >> 20} ميغا، $name');
               await settle(true, name);
               await check(s, name);
