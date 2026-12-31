@@ -92,7 +92,8 @@ class Crawler {
     while (quiet < 3) {
       await _real(20);
       await _pump(80);
-      final busy = find.byWidgetPredicate((w) => w is ProgressIndicator && w.value == null).hitTestable().evaluate().isNotEmpty;
+      // «بانتظار الماسح الضوئي» انتظار مقصود لا نهاية له
+      final busy = find.byWidgetPredicate((w) => w is ProgressIndicator && w.value == null).hitTestable().evaluate().isNotEmpty && find.byKey(const Key('scanner_waiting')).evaluate().isEmpty;
       quiet = busy || t.binding.hasScheduledFrame && sw.elapsedMilliseconds < 2500 ? 0 : quiet + 1;
       if (sw.elapsed.inSeconds > seconds) {
         bad.add('$_last: لا ينتهي (${sw.elapsed.inSeconds} ثانية)');
@@ -314,6 +315,7 @@ class Crawler {
       for (final e in find.byType(TextField).hitTestable().evaluate().toList()) {
         final w = e.widget as TextField, k = '$where › خانة ${w.key ?? w.decoration?.labelText ?? w.decoration?.hintText}';
         if (w.key case ValueKey(:final value)) _keys.add('$value');
+        if (find.byWidget(w).evaluate().isEmpty) continue; // أُعيد بناؤها بعد كتابة ما قبلها: في الدورة التالية
         if (!_done.add(k) || w.readOnly || w.enabled == false || (w.controller?.text.isNotEmpty ?? false)) continue;
         final num = w.keyboardType == TextInputType.number || w.keyboardType == TextInputType.datetime || '${w.keyboardType}'.contains('number');
         _last = k;
