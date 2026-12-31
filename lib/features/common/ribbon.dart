@@ -254,7 +254,12 @@ class EditorMore extends StatelessWidget {
         onSelected: (i) => items[i].$3?.call(),
         itemBuilder: (_) => [
           for (final (i, (icon, label, f)) in items.indexed)
-            PopupMenuItem(value: i, enabled: f != null, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Text(label)])),
+            PopupMenuItem(value: i, enabled: f != null, child: Row(children: [
+                // لون القائمة لا لون الشريط العلوي (أيقوناته ذهبية فوق الأسود)
+                Icon(icon, size: 20, color: Theme.of(context).colorScheme.onSurface.withValues(alpha: f == null ? 0.38 : 0.85)),
+                const SizedBox(width: 12),
+                Text(label),
+              ])),
         ],
       );
 }

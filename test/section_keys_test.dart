@@ -178,6 +178,9 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     await t.tap(k('manual_spec_2'));
     await t.pump();
+    if (box('manual_spec') != '2') {
+      debugPrint('حالة الشاشة: ${[for (final a in find.byType(AbsorbPointer).evaluate()) (a.widget as AbsorbPointer).absorbing]} ${[for (final a in find.byType(IgnorePointer).evaluate()) (a.widget as IgnorePointer).ignoring]} تقدم ${find.byType(LinearProgressIndicator).evaluate().length} ${[for (final e in find.byType(Text).evaluate()) (e.widget as Text).data].whereType<String>().join(' ‖ ')}');
+    }
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));
     // شكل الأرقام
     await t.tap(k('numerals_indic'));

@@ -1322,7 +1322,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     } else if (sel == null) {
       main = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.apartment_rounded, size: 48, color: cs.primary),
+          Icon(Icons.apartment_rounded, size: 48, color: sf.gold ? goldLine : cs.primary),
           const SizedBox(height: 10),
           const Text('أضف أول قسم لهذه السنة'),
           const SizedBox(height: 10),

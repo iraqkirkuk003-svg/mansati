@@ -62,6 +62,7 @@ class _ArchiveSetupCardState extends State<ArchiveSetupCard> {
   }
 
   Future<void> _go() async {
+    if (_busy) return; // ضغطتان متتاليتان
     final y = int.tryParse(westernDigits(_year.text.trim())) ?? 0;
     if (y < 1900 || y > 2200) return setState(() => _error = 'اكتب السنة بأربعة أرقام، مثل ${archiveClock().year}');
     if (_unit.text.trim().isEmpty) return setState(() => _error = 'اكتب اسم وحدتك: يُطبع في النماذج والواجهات');

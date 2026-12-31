@@ -1,13 +1,1 @@
 test/section_keys_test.dart
-test/archive_quick_add_test.dart
-test/folder_suggest_test.dart
-test/archive_projects_test.dart
-test/archive_edit_delete_test.dart
-test/archive_transfer_flow_test.dart
-test/archive_model_test.dart
-test/archive_layout_test.dart
-test/archive_e2e_test.dart
-test/ai_reader_test.dart
-test_deep/sweep_archive_test.dart
-test_deep/sweep_files_test.dart
-test_deep/sweep_laptop_test.dart
