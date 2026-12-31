@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
@@ -63,16 +65,22 @@ ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {requir
 /// نتيجة الوثيقة اليدوية: انعتمدت (وترحّلت للنماذج) لو بقت جديدة وليش.
 typedef ManualResult = ({ArchiveDoc doc, bool approved, String why});
 
-/// وثيقة مكتوبة (بدون صورة): الحقول تنحفظ مثل ما انكتبت، ورقم الاضبارة = رقم اضبارتها.
+/// وثيقة من شاشة الإضافة، مكتوبة أو مع صورها [pages] (الأولى الكتاب والباقي مرفقات): الحقول تنحفظ مثل ما انكتبت، ورقم الاضبارة = رقم اضبارتها.
 /// إذا كاملة وما مكررة تنعتمد فوراً (وتترحّل للنماذج بعد [ArchiveCtx.commit])؛ المكررة توكف وتنذكر.
 Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind kind,
-    {required String number, required String date, required String subject, String unit = '', String inRef = ''}) async {
+    {required String number, required String date, required String subject, String unit = '', String inRef = '', List<File> pages = const [], Future<void> Function(ArchiveDoc d)? withRead}) async {
   final day = normalizeDate(date);
   if (day.isEmpty) throw StateError('التاريخ «$date» غير مفهوم: اكتبه سنة/شهر/يوم');
   var u = unit.trim();
   if (u.isNotEmpty) u = s.matchUnit(u).exact?.name ?? u;
-  final d = await s.addDoc(folder, kind, const [], number: number.trim(), fileRef: folder.number, date: day, subject: subject.trim(), unit: u);
-  if (inRef.trim().isNotEmpty) d.inRef = plainNumber(inRef.trim());
+  final d = await s.addDoc(folder, kind, pages, number: number.trim(), fileRef: folder.number, date: day, subject: subject.trim(), unit: u);
+  if (withRead != null) {
+    // ما قُرئ من الصورة (الصنف، المرفقات، والقراءة التي يتعلم منها)، ثم الحقول كما راجعها المستخدم
+    await withRead(d);
+    await s.updateDoc(d, number: number.trim(), fileRef: folder.number, date: day, subject: subject.trim(), unit: u.isEmpty ? d.unit : u);
+    d.doubts.clear();
+  }
+  d.inRef = plainNumber(inRef.trim());
   final miss = s.missingFields(d);
   if (miss.isNotEmpty) return (doc: d, approved: false, why: 'ناقص: ${miss.join('، ')}');
   final dup = s.blockingDuplicatesOf(d);

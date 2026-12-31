@@ -12,6 +12,7 @@ import 'package:image/image.dart' as img;
 import 'package:nexa/core/ai/gemini_client.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:nexa/features/archive/doc_intake.dart' show targetByRef;
@@ -110,13 +111,19 @@ void main() {
     await until(t, () => has(k('archive_quick_add')), 'شاشة الأرشفة');
     await shot(t, '${size.width.round()}_0_home');
     await t.tap(k('archive_quick_add'));
-    await until(t, () => has(k('quick_out')), 'شاشة الإضافة');
+    await until(t, () => has(k('add_batch')), 'شاشة الإضافة');
     return c;
   }
 
   Future<void> add(WidgetTester t, String kind, String src, List<String> files) async {
     picks.add(files);
-    await t.tap(k(kind));
+    if (kind == 'quick_out') {
+      await t.tap(find.text('صادرة'));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    await t.ensureVisible(k('add_batch'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.tap(k('add_batch'));
     await until(t, () => has(k(src)), 'مصدر الكتاب');
     await t.ensureVisible(k(src));
     await t.pump(const Duration(milliseconds: 200));
@@ -161,12 +168,10 @@ void main() {
     });
   }
 
-  testWidgets('بلا إنترنت: لا يُحفظ بالتخمين، يُسأل عن الكتاب مع مرفقه ويبقى للمراجعة في إضبارته', (t) async {
+  testWidgets('بلا إنترنت: لا يُحفظ بالتخمين، يُسأل عن الكتاب ويبقى للمراجعة في إضبارته', (t) async {
     final c = await open(t, const Size(412, 915)), s = c.store;
-    final files = [photo(5), photo(6)];
-    await add(t, 'quick_out', 'archive_src_single', files);
-    await until(t, () => has(k('group_ok')), 'الأصل والمرفق');
-    await t.tap(k('group_ok'));
+    final files = [photo(5)];
+    await add(t, 'quick_out', 'archive_src_files', files);
     await until(t, () => has(k('place_ref')), 'السؤال');
     expect(s.docs, isEmpty);
     await t.enterText(k('place_ref'), 'التعاميم');
@@ -176,10 +181,10 @@ void main() {
     await t.tap(k('place_folder_45/2'));
     await until(t, () => s.docs.length == 1 && !has(k('place_ref')) && !has(find.byType(LinearProgressIndicator)), 'الحفظ');
     final d = s.docs.single;
-    expect((s.folderOf(d).number, d.fileRef, d.status, d.pages.length), ('45/2', '45/2', DocStatus.pending, 2));
+    expect((s.folderOf(d).number, d.fileRef, d.status, d.pages.length), ('45/2', '45/2', DocStatus.pending, 1));
     expect(d.doubts, containsAll(['number', 'date', 'subject']));
     expect(d.doubts.contains('fileRef'), isFalse, reason: 'المستخدم اختارها');
-    for (var i = 0; i < 2; i++) {
+    for (var i = 0; i < 1; i++) {
       final f = await t.runAsync(() => s.pageFile(d.pages[i]));
       expect(f!.readAsBytesSync(), File(files[i]).readAsBytesSync());
     }
@@ -198,5 +203,107 @@ void main() {
     expect(targetByRef(s, y26.id, '45/2', date: '2027/01/04'), b);
     expect(targetByRef(s, y26.id, '45/21', date: '2027/01/04'), isNull, reason: 'غير موجودة في سنة الكتاب: يُسأل');
     expect(targetByRef(s, y27.id, '45/2', date: '2026/12/30'), b, reason: 'كتاب آخر السنة وصل في الجديدة');
+  });
+
+  testWidgets('شاشة واحدة بلا إنترنت: الصورة تبقى، والبيانات تُكتب باليد وتُحفظ معها ومع مرفقها', (t) async {
+    final c = await open(t, const Size(1366, 768)), s = c.store;
+    final files = [photo(21), photo(22)];
+    picks.add(files);
+    await t.tap(k('add_images'));
+    await until(t, () => has(k('read_again')), 'انتهت محاولة القراءة');
+    await t.enterText(k('manual_number'), '٧٧');
+    await t.enterText(k('manual_unit'), 'اللواء التجريبي الثاني');
+    await t.enterText(k('manual_subject'), 'كتاب بلا إنترنت');
+    await t.enterText(k('manual_fileref'), '٤٦/١');
+    await t.pump(const Duration(milliseconds: 300));
+    // المرفق هو الكتاب: يُبدَّل
+    await t.tap(k('page_first_1'));
+    await until(t, () => has(k('read_again')), 'بعد التبديل');
+    await shot(t, 'one_laptop');
+    await t.tap(k('manual_save'));
+    await until(t, () => has(k('manual_result')) && !has(find.byType(LinearProgressIndicator)), 'الحفظ');
+    final d = s.docs.single;
+    expect((s.folderOf(d).number, d.number, d.subject, d.status), ('46/1', '77', 'كتاب بلا إنترنت', DocStatus.approved));
+    expect([for (final p in d.pages) File('${s.root.path}${Platform.pathSeparator}$p').readAsBytesSync()], [for (final f in [files[1], files[0]]) File(f).readAsBytesSync()]);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('شاشة واحدة: كتاب بصورته ومرفقين لقسم وإضبارة غير موجودين، والمشكوك يُؤكَّد، ثم كتاب بصورة بلا مرفق، ثم مكتوبة', (t) async {
+    final c = await open(t, const Size(412, 915)), s = c.store, year = '${DateTime.now().year}';
+    Future<void> tapOn(String key) async {
+      await until(t, () => has(k(key)), key);
+      await t.ensureVisible(k(key));
+      await t.pump(const Duration(milliseconds: 350));
+      await t.tap(k(key));
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    String box(String key) => t.widget<TextField>(k(key)).controller!.text;
+    String plain(String key) => plainNumber(box(key));
+    Future<void> photos(List<String> files, String answer) async {
+      picks.add(files);
+      answers.add(answer);
+      await tapOn('add_images');
+      await until(t, () => has(k('read_again')), 'القراءة');
+    }
+
+    String book(int n, String ref, {String unclear = ''}) =>
+        '{"file_ref":"$ref","number":"$n","date":"$year/04/05","subject":"كتاب موضوعه $n","sender":"اللواء التجريبي الثاني","unclear":[$unclear]}';
+
+    // ١) كتاب ومرفقان: القسم «الميرة» من المفتاح ٤، ينشأ هو وإضبارته
+    final files = [photo(11), photo(12), photo(13)];
+    await photos(files, book(911, '4/7', unclear: '"number"'));
+    expect((plain('manual_number'), plain('manual_date'), box('manual_subject'), box('manual_unit')), ('911', '$year/04/05', 'كتاب موضوعه 911', 'اللواء التجريبي الثاني'));
+    expect(has(k('page_2')), isTrue);
+    await shot(t, 'one_1_photo');
+    if (box('manual_fileref').isEmpty) await t.enterText(k('manual_fileref'), '٤/٧'); // رقم غير موجود لا يُقبل من القارئ بلا تأكيد
+    await t.pump();
+    expect((box('manual_section'), box('manual_section_key'), box('manual_fileref')), ('الميرة', '4', '7'));
+    await t.ensureVisible(k('manual_folder_name'));
+    await t.enterText(k('manual_folder_name'), 'الأرزاق');
+    await t.pump(const Duration(milliseconds: 300));
+    await shot(t, 'one_2_place');
+    await tapOn('manual_save');
+    expect(has(k('doubt_ok')), isTrue, reason: 'الرقم مشكوك: لا يُحفظ قبل التأكيد');
+    expect(s.docs, isEmpty);
+    await tapOn('doubt_ok');
+    await until(t, () => has(k('manual_result')) && !has(find.byType(LinearProgressIndicator)), 'الحفظ');
+    await shot(t, 'one_3_saved');
+    final d = s.docs.single, f = s.folderOf(d);
+    expect((s.sectionOf(f).name, f.name, numberKey(f.number), d.status, d.doubts.isEmpty), ('الميرة', 'الأرزاق', '4/7', DocStatus.approved, true));
+    expect(d.pages.length, 3);
+    final sep = Platform.pathSeparator;
+    for (final (i, p) in d.pages.indexed) {
+      expect(p, contains('كتب مصورة واردة صنف ج$sep٩١١$sep'), reason: 'كتاب مع مرفقات: مجلد برقمه');
+      expect(File('${s.root.path}$sep$p').readAsBytesSync(), File(files[i]).readAsBytesSync(), reason: 'الصورة نفسها بلا تغيير');
+    }
+    expect((box('manual_number'), has(k('page_0'))), ('', false), reason: 'الشاشة جاهزة للتالي');
+
+    // ٢) كتاب بصورة واحدة لإضبارة موجودة في قسم آخر: القارئ يكتب الرقم والقسم
+    await photos([photo(14)], book(912, '47/1'));
+    await until(t, () => box('manual_section') == 'التدريب', 'القسم من الرقم: ${box('manual_section')} ${box('manual_fileref')}');
+    await tapOn('manual_save');
+    await until(t, () => s.docs.length == 2 && !has(find.byType(LinearProgressIndicator)), 'الثاني');
+    final d2 = s.docs.firstWhere((x) => x.number == '912');
+    expect((s.folderOf(d2).number, d2.status), ('47/1', DocStatus.approved));
+    expect(d2.pages.single, endsWith('${sep}٩١٢.jpg'));
+
+    // ٣) مكتوبة بلا صورة، إضبارتها من قائمة القسم
+    await t.enterText(k('manual_number'), '913');
+    await t.enterText(k('manual_subject'), 'مكتوبة بلا صورة');
+    await tapOn('manual_section_clear');
+    await tapOn('manual_sec_الإدارة');
+    await tapOn('manual_pick_46/1');
+    await tapOn('manual_save');
+    await until(t, () => s.docs.length == 3 && !has(find.byType(LinearProgressIndicator)), 'الثالث');
+    final d3 = s.docs.firstWhere((x) => x.number == '913');
+    expect((s.folderOf(d3).number, d3.pages.isEmpty, d3.status), ('46/1', true, DocStatus.approved));
+    expect(c.unwritten, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
   });
 }

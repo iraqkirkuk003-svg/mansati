@@ -8,3 +8,6 @@ test/manual_doc_test.dart
 test/manual_doc_screen_test.dart
 test/archive_new_year_test.dart
 test/archive_look_test.dart
+test/archive_cover_test.dart
+test/archive_delivery_test.dart
+test/archive_test.dart

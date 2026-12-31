@@ -60,7 +60,8 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
   void _say(String m) => messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
 
   /// مصدر الوثيقة: ماسح الهاتف، صور أو PDF. كل ملف/مسح = وثيقة (الصفحة الأولى أساس والباقي مرفقات).
-  Future<void> addDocs(DocKind kind) async {
+  /// [batch]: عدة كتب فقط (الكتاب الواحد والكتابة من شاشة «إضافة وثيقة» نفسها).
+  Future<void> addDocs(DocKind kind, {bool batch = false}) async {
     final src = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -87,14 +88,14 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
             subtitle: const Text('يسحب الأوراق من مجلد الماسح الضوئي، ويضع كل كتاب في إضبارته، ويُرحَّل المكتمل إلى النموذج'),
             onTap: () => Navigator.pop(ctx, 'scanner'),
           ),
-          ListTile(
+          if (!batch) ListTile(
             key: const Key('archive_src_single'),
             leading: const Icon(Icons.description_rounded),
             title: const Text('كتاب (مع مرفقاته إن وُجدت)'),
             subtitle: const Text('حدّد صورة الكتاب ومرفقاته دفعة واحدة: أول صورة تختارها هي الأصل ⭐ (ويمكنك تغييرها)'),
             onTap: () => Navigator.pop(ctx, 'single'),
           ),
-          ListTile(
+          if (!batch) ListTile(
             key: const Key('archive_src_with_att'),
             leading: const Icon(Icons.picture_as_pdf_rounded),
             title: const Text('كتاب من ملف PDF أو من الملفات'),
@@ -115,11 +116,11 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
             subtitle: const Text('اختر مجموعة كتب دفعة واحدة (عشرة مثلاً): يُقرأ كل كتاب ويملأ النموذج، ويُرحَّل المكتمل تلقائياً'),
             onTap: () => Navigator.pop(ctx, 'files'),
           ),
-          ListTile(
+          if (!batch) ListTile(
             key: const Key('archive_src_manual'),
             leading: const Icon(Icons.edit_note_rounded),
-            title: const Text('كتابة يدوية (بدون صورة)'),
-            subtitle: const Text('تكتب الرقم والتاريخ والوحدة والموضوع، فتُرحَّل إلى النموذج'),
+            title: const Text('شاشة إضافة وثيقة (بصورة أو مكتوبة)'),
+            subtitle: const Text('كتاب واحد: صورته ومرفقاته إن وُجدت، وبياناته، ومكانه'),
             onTap: () => Navigator.pop(ctx, 'manual'),
           ),
         ])),

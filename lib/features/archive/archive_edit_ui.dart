@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/ar_text.dart';
 import '../../core/archive/archive_delete.dart';
+import '../../core/archive/archive_index.dart' show compareFolderNumbers;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/folder_refs.dart';

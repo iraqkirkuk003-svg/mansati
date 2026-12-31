@@ -121,7 +121,7 @@ Uint8List defaultIndexDocx(ArchiveStore s, ArchiveYear year, List<IndexRow> rows
   String n(int v) => v == 0 ? '' : '$v';
   for (var i = 0; i < rows.length; i++) {
     final r = rows[i];
-    final vals = ['${i + 1}', r.folder.name, plainNumber(r.folder.number), '${year.year}', '${r.total}',
+    final vals = ['${i + 1}', r.folder.name, rtlNumber(plainNumber(r.folder.number)), '${year.year}', '${r.total}',
       for (final g in ArchiveStore.grades) n(r.byGrade[g] ?? 0), ''];
     b.write('<w:tr>${[for (var c = 0; c < vals.length; c++) cell(vals[c], widths[c])].join()}</w:tr>');
   }
@@ -245,7 +245,7 @@ Uint8List? fillIndexTemplate(Uint8List bytes, ArchiveYear year, List<IndexRow> r
     }
     put(tr, 'seq', '${i + 1}');
     put(tr, 'name', stripNumberFromName(r.folder.name, r.folder.number));
-    put(tr, 'number', westernDigits(folderNumberOnly(r.folder.number)));
+    put(tr, 'number', rtlNumber(westernDigits(folderNumberOnly(r.folder.number))));
     put(tr, 'date', '${year.year}');
     put(tr, 'count', '${r.total}');
     for (final g in ArchiveStore.grades) {

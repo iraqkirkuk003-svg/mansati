@@ -181,7 +181,7 @@ int fillHeaderLines(Iterable<XmlElement> paras,
     final nm = nameRe.firstMatch(text);
     if (nm != null && folderName.trim().isNotEmpty) {
       final y = yearRe.firstMatch(text);
-      next = '${nm[1]}${folderTitle(folderName, folderNumber)} ($folderNumber)${y == null ? '' : ' ${y[1]} ${indicDigits('$year')}'}';
+      next = '${nm[1]}${folderTitle(folderName, folderNumber)} (${rtlNumber(folderNumber)})${y == null ? '' : ' ${y[1]} ${indicDigits('$year')}'}';
     }
     final gm = gradeRe.firstMatch(text);
     if (next == null && gm != null && grade.isNotEmpty) next = '${gm[1]}$grade';

@@ -122,7 +122,7 @@ void main() {
   });
 
   testWidgets('وثيقة لقسم وإضبارة غير موجودين: القسم من المفتاح، ويُنشآن بنموذج الترحيل والواجهة والسجلات والفهرس والمجلدات', (t) async {
-    t.view.physicalSize = const Size(412, 1800);
+    t.view.physicalSize = const Size(412, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final docs = Directory.systemTemp.createTempSync('keys_ui');
@@ -164,14 +164,26 @@ void main() {
     await save('10', '٤/١', section: '٤'); // الميرة من المفتاح، بلا اسم
     await save('11', '٩/١', section: 'الهندسة', name: 'الأبنية'); // قسم جديد يكتبه
     expect(SectionKeys.of(st).isOwn('الهندسة'), isTrue, reason: 'مفتاح القسم الجديد حُفظ (9)');
-    // كتب رقم الإضبارة وحده وقسمها: يُعرض الرقم الكامل بضغطة، ولا يُغيَّر وحده
-    await t.enterText(k('manual_fileref'), '٢');
+    // اختار القسم بالاسم فقط: مفتاحه يُكتب، ورقم الإضبارة وتخصيصها في خانتيهما
+    String box(String key) => t.widget<TextField>(k(key)).controller!.text;
+    await t.enterText(k('manual_section'), 'ميرة');
     await t.pump();
+    expect((box('manual_section_key'), box('manual_fileref')), ('4', ''));
     await t.enterText(k('manual_section'), 'هندسة');
     await t.pump();
-    await t.tap(k('manual_full_number'));
+    expect(box('manual_section_key'), '9');
+    await t.enterText(k('manual_fileref'), '19');
+    await t.tap(k('manual_spec_2'));
     await t.pump();
-    expect(plainNumber(t.widget<TextField>(k('manual_fileref')).controller!.text), '9/2');
+    expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));
+    // شكل الأرقام
+    await t.tap(k('numerals_indic'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pump(const Duration(milliseconds: 300));
+    expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('٩', '١٩', '٢'));
+    await t.tap(k('numerals_west'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pump(const Duration(milliseconds: 300));
     await save('12', '٩/٢', name: 'الطرق'); // تعلّم مفتاح الهندسة
     final where = {for (final d in st.docs) d.number: (st.sectionOf(st.folderOf(d)).name, st.folderOf(d).name, numberKey(st.folderOf(d).number))};
     expect(where, {'10': ('الميرة', unnamedFolder, '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});

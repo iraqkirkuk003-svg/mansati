@@ -212,7 +212,7 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
     byGrade[g] = (byGrade[g] ?? 0) + 1;
   }
   final bytes = fillCover(await tf.readAsBytes(),
-      unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: plainNumber(f.number), byGrade: byGrade);
+      unit: s.ownUnitFor(f), section: s.sectionOf(f).name, name: stripNumberFromName(f.name, f.number), number: rtlNumber(plainNumber(f.number)), byGrade: byGrade);
   await dir.create(recursive: true);
   // نفس المحتوى (نص الورقة) = ما ينكتب (الضغط يحط وقت بكل مرة فالبايتات تختلف)
   List<int>? now;

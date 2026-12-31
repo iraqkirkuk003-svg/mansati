@@ -23,8 +23,14 @@ String rtlNumber(String s) {
   return clean.split('/').map((p) => p.trim()).join('$_rlm/$_rlm');
 }
 
-/// رقم للعرض بالشاشات: أرقام 123 (مو ١٢٣) وبترتيب الورقة. النماذج والملفات تبقى على [rtlNumber] و[indicDigits].
-String showNumber(String s) => rtlNumber(westernDigits(s));
+/// شكل الأرقام في شاشات الأرشفة: 123 (الأصل) أو ١٢٣. اختيار المستخدم يُحفظ في الأرشيف (`numerals`).
+bool screenIndic = false;
+
+/// الأرقام بالشكل المختار للشاشات.
+String screenDigits(String s) => screenIndic ? indicDigits(s) : westernDigits(s);
+
+/// رقم للعرض بالشاشات بالشكل المختار وبترتيب الورقة. النماذج والملفات تبقى على [rtlNumber] و[indicDigits].
+String showNumber(String s) => rtlNumber(screenDigits(s));
 
 /// أرقام عربية (هندية) ٠١٢…٩ مثل الوورد والكتب الرسمية.
 String indicDigits(String s) => s.replaceAllMapped(RegExp('[0-9\u06F0-\u06F9]'), (m) {

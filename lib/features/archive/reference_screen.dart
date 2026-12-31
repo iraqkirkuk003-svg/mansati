@@ -4,7 +4,6 @@ import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
-import '../../core/archive/folder_refs.dart' show renameSectionRefs;
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../common/ui.dart';
@@ -288,6 +287,22 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         ),
         TemplatesPanel(ctx: widget.ctx),
         _keysGroup(),
+        FormGroup(
+          title: 'شكل الأرقام',
+          icon: Icons.format_list_numbered_rtl_rounded,
+          subtitle: 'في شاشات الأرشفة وعند الكتابة. النماذج الرسمية تبقى أرقامها كما هي.',
+          children: [
+            SegmentedButton<bool>(
+              key: const Key('ref_numerals'),
+              segments: const [ButtonSegment(value: false, label: Text('123')), ButtonSegment(value: true, label: Text('١٢٣'))],
+              selected: {screenIndic},
+              onSelectionChanged: (v) async {
+                await widget.ctx.setNumerals(v.first);
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
         FormGroup(
           title: 'رقم الإضبارة في العدد',
           icon: Icons.pin_rounded,

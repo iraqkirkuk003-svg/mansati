@@ -34,7 +34,6 @@ import 'folder_screen.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
 import 'new_year.dart';
-import 'quick_add_screen.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
@@ -1071,17 +1070,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           FilledButton.icon(
             key: const Key('archive_quick_add'),
             icon: const Icon(Icons.post_add_rounded),
-            label: const Text('إضافة وثيقة (مصوّرة أو مكتوبة)'),
-            onPressed: () async {
-              await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => QuickAddScreen(ctx: _ctx!, yearId: year.id)));
-              if (mounted) setState(() {});
-            },
-          ),
-          const SizedBox(height: 8),
-          FilledButton.tonalIcon(
-            key: const Key('archive_manual_doc'),
-            icon: const Icon(Icons.edit_note_rounded),
-            label: const Text('وثيقة مكتوبة (بدون صورة)'),
+            label: const Text('إضافة وثيقة'),
             onPressed: () async {
               await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
               if (mounted) setState(() {});
@@ -1146,17 +1135,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         FilledButton.icon(
           key: const Key('archive_quick_add'),
           icon: const Icon(Icons.post_add_rounded),
-          label: const Text('إضافة وثيقة (مصوّرة أو مكتوبة)'),
-          onPressed: () async {
-            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => QuickAddScreen(ctx: _ctx!, yearId: year.id)));
-            if (mounted) setState(() {});
-          },
-        ),
-        const SizedBox(height: 8),
-        FilledButton.tonalIcon(
-          key: const Key('archive_manual_doc'),
-          icon: const Icon(Icons.edit_note_rounded),
-          label: const Text('وثيقة مكتوبة (بدون صورة)'),
+          label: const Text('إضافة وثيقة'),
           onPressed: () async {
             await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ManualDocScreen(ctx: _ctx!, yearId: year.id)));
             if (mounted) setState(() {});

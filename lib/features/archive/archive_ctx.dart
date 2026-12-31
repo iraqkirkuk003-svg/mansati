@@ -20,6 +20,7 @@ import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
+import '../../core/archive/archive_text.dart' show screenIndic;
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
@@ -240,6 +241,7 @@ class ArchiveCtx {
       } catch (_) {}
     }
     final s = await ArchiveStore.open(Directory(root));
+    screenIndic = s.extra['numerals'] == 'indic';
     // كل حساب أرشيفه: أرشيف حساب ثاني ما ينفتح أبداً، وأرشيف قبل الحسابات يصير لهذا الحساب
     final uid = accountUid;
     if (uid != null) {
@@ -328,13 +330,13 @@ class ArchiveCtx {
       for (final f in s.folders)
         if (restored.any((r) => r.startsWith('${s.folderPath(f)}$sep'))) f,
     };
-    if (s.extra['registersAll'] != 5) {
+    if (s.extra['registersAll'] != 6) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 5; // 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
+        s.extra['registersAll'] = 6; // 6 = رقم الإضبارة بترتيب الورقة في العناوين والواجهة والفهرس، 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
         await s.save();
       } catch (_) {}
     } else if (fixed.isNotEmpty || touched.isNotEmpty) {
@@ -398,6 +400,13 @@ class ArchiveCtx {
 
   /// [picked]: المستخدم اختار [folder]؛ وإلا هي أي إضبارة من السنة (لمعرفة أرقام أضابيرها فقط).
   /// يقرا الكتاب بـ Gemini من صورة صفحته الأولى. null = ماكو نت/مفتاح أو ما انفهم الجواب (يرجع للقارئ الداخلي).
+  /// شكل الأرقام في شاشات الأرشفة (يُحفظ مع الأرشيف).
+  Future<void> setNumerals(bool indic) async {
+    screenIndic = indic;
+    store.extra['numerals'] = indic ? 'indic' : 'west';
+    await store.save();
+  }
+
   Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false, bool picked = true}) async {
     final c = ai;
     if (c == null || !c.first.hasKey) return null;
