@@ -62,6 +62,9 @@ class OpLog {
   List<OpEntry>? _entries;
   static var _seq = 0;
 
+  /// للاختبارات: كل اختبار يبدأ من الملف لا من حفظ بقي معلّقاً في الذي قبله.
+  static void resetForTest() => _instance = null;
+
   static Future<OpLog> instance() async {
     if (_instance != null) return _instance!;
     final support = await getApplicationSupportDirectory();

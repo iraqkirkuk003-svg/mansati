@@ -12,6 +12,7 @@ import 'package:image/image.dart' as img;
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/file_kind.dart';
 import 'package:nexa/core/file_store.dart';
+import 'package:nexa/core/history/op_log.dart';
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
 import 'package:nexa/features/pdf_edit/pdf_edit_screen.dart';
 import 'package:nexa/features/pptx_editor/pptx_editor_screen.dart';
@@ -45,7 +46,7 @@ class Crawler {
   /// أسماء الملفات المطلوبة في كل نافذة اختيار بالترتيب (الأخير يتكرر)، أو أول ملفين.
   List<String>? pickOrder;
   var _picks = 0;
-  final _clock = Stopwatch()..start();
+  final _clock = Stopwatch()..start(), _slow = Stopwatch()..start();
   var presses = 0, _last = '', _page = '';
 
   static const _names = {
@@ -98,6 +99,7 @@ class Crawler {
       quiet = busy || t.binding.hasScheduledFrame && sw.elapsedMilliseconds < 2500 ? 0 : quiet + 1;
       if (sw.elapsed.inSeconds > seconds) {
         bad.add('$_last: لا ينتهي (${sw.elapsed.inSeconds} ثانية)');
+        debugPrint('!! $_page: لا ينتهي بعد: $_last');
         return;
       }
     }
@@ -262,6 +264,7 @@ class Crawler {
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true, ...prefs});
+    OpLog.resetForTest();
     if (before != null) await t.runAsync(before);
     final p = await SharedPreferences.getInstance();
     final state = AppState(p);
@@ -279,7 +282,12 @@ class Crawler {
     final n = rows.evaluate().length, order = pickOrder;
     if (order != null) {
       // المطلوب بالدور: المرجع ثم الملفات
-      final row = find.ancestor(of: find.textContaining(order[(_picks++).clamp(0, order.length - 1)]), matching: rows);
+      final want = order[(_picks++).clamp(0, order.length - 1)], search = find.byKey(const Key('pick_search'));
+      if (search.evaluate().isNotEmpty) {
+        await t.enterText(search, want);
+        await calm();
+      }
+      final row = find.ancestor(of: find.textContaining('$want ('), matching: rows);
       if (row.evaluate().isNotEmpty) await t.tap(row.first);
       await _pump();
     }
@@ -344,6 +352,8 @@ class Crawler {
         _done.add(next.$1);
         _last = next.$1;
         presses++;
+        if (_slow.elapsed.inSeconds > 6) debugPrint('⏱ $_page: ${_slow.elapsed.inSeconds} ثانية قبل: ${next.$1}');
+        _slow.reset();
         if (presses % 60 == 0) debugPrint('… $_page: $presses ضغطة، ${_clock.elapsed.inSeconds} ثانية: $_last');
         if (next.$2.widget.key case ValueKey(:final value)) _keys.add('$value');
         final box = next.$2.renderObject! as RenderBox;
