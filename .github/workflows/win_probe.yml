@@ -1,0 +1,26 @@
+name: سنة الأرشفة على ويندوز
+on:
+  push:
+    branches: [probe-win]
+jobs:
+  year:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [now, before]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - if: matrix.ref == 'before'
+        shell: bash
+        run: git checkout a3a0257 -- lib
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - shell: bash
+        run: |
+          flutter pub get > /dev/null
+          flutter test --reporter=expanded test/archive_year_test.dart

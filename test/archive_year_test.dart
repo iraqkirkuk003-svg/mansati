@@ -1,4 +1,4 @@
-@Timeout(Duration(minutes: 20))
+@Timeout(Duration(minutes: 50))
 library;
 
 import 'dart:io';
@@ -53,7 +53,10 @@ void main() {
     final day0 = DateTime(2026, 1, 1, 8);
     final batchMs = <int>[];
     var n = 0;
+    final all = Stopwatch()..start();
     for (var day = 0; day < 365; day++) {
+      // ignore: avoid_print
+      if (day % 30 == 0) print('يوم $day: ${all.elapsed.inSeconds} ث، دفعة ${batchMs.isEmpty ? 0 : batchMs.last} ms، كتب ${s.docs.length}');
       final today = day0.add(Duration(days: day));
       ArchiveFolder f() {
         final id = folders[rnd.nextInt(folders.length)];
