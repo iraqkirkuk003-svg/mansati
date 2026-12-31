@@ -1,4 +1,1 @@
-test/boot_test.dart
-test/widget_test.dart
-test/screens_test.dart
-test/update_test.dart
+test/page_contrast_test.dart

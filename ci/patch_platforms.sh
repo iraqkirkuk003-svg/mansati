@@ -385,6 +385,9 @@ if [ -d windows ]; then
   # البرنامج ينفتح مكبّر بكل الشاشة (حتى أوراق الأقسام الي جوه ما تنخفي ورا شريط المهام)
   sed -i 's/ShowWindow(window_handle_, SW_SHOWNORMAL)/ShowWindow(window_handle_, SW_SHOWMAXIMIZED)/' windows/runner/win32_window.cpp
   grep -q SW_SHOWMAXIMIZED windows/runner/win32_window.cpp || { echo "تعذّر تعديل فتح النافذة مكبّرة"; exit 1; }
+  # خلفية النافذة قبل أول رسم فحمية بدل البيضاء
+  sed -i 's/window_class.hbrBackground = 0;/window_class.hbrBackground = ::CreateSolidBrush(RGB(23, 25, 29));/' windows/runner/win32_window.cpp
+  grep -q CreateSolidBrush windows/runner/win32_window.cpp || echo "::warning::خلفية النافذة لم تتغير"
   sed -i 's/set(BINARY_NAME "[^"]*")/set(BINARY_NAME "NEXA")/' windows/CMakeLists.txt
   # نسخة وحدة من البرنامج: فتحه مرة ثانية (ضغطتين) يجيب النافذة المفتوحة بدل نسخة ثانية تشتغل على نفس الأرشيف
   # (نسختين = الي تحفظ أخير تمسح شغل الثانية)
@@ -486,6 +489,10 @@ static bool NexaSingle() {
     p.write_text(s, encoding='utf-8')
 print('single instance added')
 PY
+  # إغلاق النافذة = إنهاء فوري: تفريغ مكتبات الفيديو (libwinpthread) يتعطل أحياناً فتبقى نسخة قديمة معلقة في الخلفية
+  # (تُستدعى أيضاً قبل إنشاء النافذة، وقتها لا متحكم بعد)
+  grep -q TerminateProcess windows/runner/flutter_window.cpp || sed -i 's/^void FlutterWindow::OnDestroy() {/void FlutterWindow::OnDestroy() {\n  if (flutter_controller_) ::TerminateProcess(::GetCurrentProcess(), 0);/' windows/runner/flutter_window.cpp
+  grep -q TerminateProcess windows/runner/flutter_window.cpp || { echo "تعذّر تعديل إغلاق النافذة"; exit 1; }
   grep -q NEXA_single_instance windows/runner/main.cpp || { echo "تعذّر إضافة النسخة الوحدة"; exit 1; }
   # خصائص الملف: حقوق المطور فقط.
   # تنبيه مهم: لا تغيّر CompanyName ولا ProductName — الويندوز يحفظ إعدادات نيكسا وملفاتها بمجلد
