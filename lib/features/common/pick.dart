@@ -18,7 +18,30 @@ import '../../core/work/background_work.dart';
 import 'search_box.dart';
 import 'task_hub.dart';
 
-export 'task_hub.dart' show messengerOf;
+export 'task_hub.dart' show TaskHub, appMessengerKey, appNavigatorKey, messengerOf;
+
+String _wanted(Set<FileKind> kinds) => [for (final k in FileKind.values) if (kinds.contains(k)) k.examples].join('، ');
+
+/// لماذا لم يُقبل الملف، وما الذي يُختار بدله.
+Future<void> _explainWrong(BuildContext context, List<StoredFile> wrong, Set<FileKind> kinds, int ok) => showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(wrong.length == 1 ? 'هذا الملف لا يناسب الأداة' : '${counted(wrong.length, 'ملف')} لا تناسب الأداة'),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              for (final f in wrong.take(5)) '• ${prettyName(f.name)}: ${f.kind == FileKind.unknown ? 'نوع غير معروف' : f.kind.label}',
+              if (wrong.length > 5) 'و${counted(wrong.length - 5, 'ملف')} غيرها',
+              '',
+              'هذه الأداة تعمل على: ${_wanted(kinds)}.',
+              if (ok > 0) 'تكمل الآن بالملفات المناسبة (${counted(ok, 'ملف', gen: true)}).',
+            ].join('\n'),
+            style: const TextStyle(height: 1.7),
+          ),
+        ),
+        actions: [TextButton(key: const Key('pick_wrong_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
+      ),
+    );
 
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
@@ -31,6 +54,7 @@ Future<List<StoredFile>> pickStoredFiles(
   final inStore = store0.files.where((f) => kinds == null || kinds.contains(f.kind)).length;
   final imagesOnly = kinds != null && kinds.length == 1 && kinds.first == FileKind.image;
   final android = !kIsWeb && Platform.isAndroid;
+  final videosOnly = kinds != null && kinds.length == 1 && kinds.first == FileKind.video;
   if (!context.mounted) return [];
   final source = await showModalBottomSheet<String>(
     context: context,
@@ -43,21 +67,27 @@ Future<List<StoredFile>> pickStoredFiles(
             padding: const EdgeInsets.only(bottom: 8),
             child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
           ),
+          // المطلوب واضح قبل الاختيار: لا يختار المستخدم ملفاً لا تعمل عليه الأداة
+          if (kinds != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text('المطلوب: ${_wanted(kinds)}', key: const Key('pick_wanted'), textAlign: TextAlign.center, style: Theme.of(ctx).textTheme.bodySmall?.copyWith(height: 1.6)),
+            ),
           if (imagesOnly && android)
             ListTile(
               leading: const Icon(Icons.photo_camera_rounded),
               title: const Text('الكاميرا'),
               onTap: () => Navigator.pop(ctx, 'camera'),
             ),
-          if (imagesOnly && android)
+          if ((imagesOnly || videosOnly) && android)
             ListTile(
-              leading: const Icon(Icons.photo_library_rounded),
-              title: const Text('المعرض'),
+              leading: Icon(videosOnly ? Icons.video_library_rounded : Icons.photo_library_rounded),
+              title: Text(videosOnly ? 'المعرض (الفيديوهات فقط)' : 'المعرض'),
               onTap: () => Navigator.pop(ctx, 'gallery'),
             ),
           ListTile(
             leading: const Icon(Icons.folder_open_rounded),
-            title: Text(imagesOnly && android ? 'من ملفات الجهاز' : 'من الجهاز'),
+            title: Text((imagesOnly || videosOnly) && android ? 'من ملفات الجهاز' : 'من الجهاز'),
             subtitle: const Text('أي مجلد، التنزيلات، واتساب...'),
             onTap: () => Navigator.pop(ctx, 'device'),
           ),
@@ -80,13 +110,18 @@ Future<List<StoredFile>> pickStoredFiles(
   if (source == 'camera' || source == 'gallery') {
     try {
       final picker = ImagePicker();
+      if (videosOnly) {
+        // من مساره مباشرة: الفيديو الكبير لا يُحمَّل بالذاكرة
+        final vs = multiple ? await picker.pickMultiVideo() : [if (await picker.pickVideo(source: ImageSource.gallery) case final x?) x];
+        return [for (final x in vs) await store.addAny(x.name, File(x.path))];
+      }
       final xs = source == 'camera'
           ? [if (await picker.pickImage(source: ImageSource.camera, imageQuality: 95) case final x?) x]
           : (multiple ? await picker.pickMultiImage(imageQuality: 95) : [if (await picker.pickImage(source: ImageSource.gallery) case final x?) x]);
       return [for (final x in xs) await store.add(x.name, await x.readAsBytes())];
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب الصورة: ${friendlyError(e)}')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر جلب ${videosOnly ? 'الفيديو' : 'الصورة'}: ${friendlyError(e)}')));
       }
       return [];
     }
@@ -103,10 +138,13 @@ Future<List<StoredFile>> pickStoredFiles(
       if (!multiple) break;
     }
     final filtered = kinds == null ? out : out.where((f) => kinds.contains(f.kind)).toList();
-    if (filtered.length < out.length && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تجاهل ملفات لا يناسب نوعها هذا القسم')),
-      );
+    final wrong = [for (final f in out) if (!filtered.contains(f)) f];
+    if (wrong.isNotEmpty) {
+      // غير المناسب لا يبقى نسخة زائدة في «ملفاتي» (ملفك الأصلي في الجهاز لا يُلمس)
+      for (final f in wrong) {
+        await store.remove(f);
+      }
+      if (context.mounted) await _explainWrong(context, wrong, kinds!, filtered.length);
     }
     return filtered;
   }

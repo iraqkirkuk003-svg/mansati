@@ -42,18 +42,20 @@ class WordTool {
 Future<void> _push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
 final wordToolGroups = <(String, List<WordTool>)>[
-  ('الإنشاء والتحويل', [
-    WordTool('new', Icons.note_add_rounded, 'إنشاء مستند جديد', 'عناوين وفقرات منسقة وقوائم وجداول وصور ومربعات، مع معاينة قبل الحفظ.', (c) => _push(c, const WordComposeScreen())),
+  ('محرر وورد', [
+    WordTool('blank', Icons.note_add_rounded, 'مستند جديد', 'صفحة فارغة بالتبويبات الكاملة: ملف، الصفحة الرئيسية، إدراج، تصميم، تخطيط، مراجع، مراسلات، مراجعة، وعرض.', (c) => openWordEditor(c)),
+    WordTool('edit', Icons.edit_note_rounded, 'فتح مستند للتحرير', 'يفتح ملف وورد عندك في المحرر الكامل بكل تبويباته وأوامره.', (c) async {
+      final f = await _pickWord(c, multiple: false, title: 'اختر المستند للتحرير');
+      if (f.isNotEmpty && c.mounted) await openWordEditor(c, file: f.first);
+    }),
+    WordTool('new', Icons.dashboard_customize_rounded, 'مستند سريع من قطع جاهزة', 'للكتابة السريعة: تضيف عنواناً وفقرة وجدولاً وصورة قطعة قطعة، ثم معاينة وحفظ.', (c) => _push(c, const WordComposeScreen())),
+  ]),
+  ('التحويل', [
     WordTool('from_pdf', Icons.picture_as_pdf_rounded, 'PDF إلى وورد قابل للتعديل', 'بالشكل نفسه: فقرات وعناوين وجداول وصور.', (c) => _push(c, const ConverterScreen())),
     WordTool('ocr', Icons.document_scanner_rounded, 'الصور إلى وورد (OCR)', 'يقرأ الكتابة العربية من الصور بدون إنترنت، كل صورة صفحة.', _imagesToWord, batch: true),
     WordTool('convert', Icons.transform_rounded, 'النص إلى وورد ووورد إلى PDF', 'تحويل ملفات النص إلى وورد، والوورد إلى PDF أو إكسل أو بوربوينت.', (c) => _push(c, const ConverterScreen())),
   ]),
   ('التعديل والتنسيق', [
-    WordTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والألوان والفقرات، الجداول ومربع النص والرسم والصور، حدود الصفحة، والبحث.', (c) async {
-      final f = await _pickWord(c, multiple: false, title: 'اختر المستند للتحرير');
-      if (f.isNotEmpty && c.mounted) await openWordEditor(c, file: f.first);
-    }),
-    WordTool('blank', Icons.edit_document, 'مستند فارغ بالمحرر', 'صفحة جديدة تكتب فيها وتنسّق مثل وورد.', (c) => openWordEditor(c)),
     WordTool('replace', Icons.find_replace_rounded, 'البحث والاستبدال', 'في كل المستند ورؤوسه وتذييلاته، مع بقاء تنسيق الكلمات.', _findReplace, batch: true),
     WordTool('format', Icons.format_size_rounded, 'الخط والحجم واللون والفقرات', 'نوع الخط وحجمه ولونه، تباعد الأسطر، المحاذاة، وتنسيق العناوين.', _format, batch: true),
     WordTool('page', Icons.crop_portrait_rounded, 'الهوامش واتجاه الصفحة', 'الهوامش بالسنتيمتر، عمودي أو أفقي، وحجم الورق.', _pageSetup, batch: true),

@@ -86,7 +86,7 @@ class _ExcelNewScreenState extends State<ExcelNewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('جدول إكسل جديد'), actions: [
+      appBar: AppBar(title: const Text('جدول سريع'), actions: [
         IconButton(key: const Key('xnew_undo'), tooltip: 'تراجع خطوة واحدة', onPressed: _undo.isEmpty ? null : _restore, icon: const Icon(Icons.undo_rounded)),
         IconButton(key: const Key('xnew_save'), tooltip: 'حفظ ملف إكسل', onPressed: _save, icon: const Icon(Icons.save_rounded)),
       ]),

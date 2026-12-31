@@ -205,7 +205,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.target == null ? 'مستند وورد جديد' : 'إضافة إلى ${prettyName(widget.target!.name)}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(widget.target == null ? 'مستند سريع' : 'إضافة إلى ${prettyName(widget.target!.name)}', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             key: const Key('compose_undo'),

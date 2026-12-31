@@ -41,16 +41,19 @@ class ExcelTool {
 Future<void> _push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
 final excelToolGroups = <(String, List<ExcelTool>)>[
-  ('الإنشاء والتحويل', [
-    ExcelTool('new', Icons.grid_on_rounded, 'إنشاء جدول جديد', 'تكتب العناوين والبيانات، ويُحفظ ملفاً منسقاً مع صف إجمالي بمعادلات إن أردت.', (c) => _push(c, const ExcelNewScreen())),
+  ('محرر إكسل', [
+    ExcelTool('blank', Icons.note_add_rounded, 'جدول جديد', 'ورقة فارغة بالتبويبات الكاملة: ملف، الصفحة الرئيسية، إدراج، تخطيط الصفحة، صيغ، بيانات، مراجعة، وعرض.', (c) => openExcelEditor(c)),
+    ExcelTool('edit', Icons.edit_note_rounded, 'فتح جدول للتحرير', 'يفتح ملف إكسل عندك في المحرر الكامل بكل تبويباته وأوامره.', (c) async {
+      final f = await _pickExcel(c, multiple: false, title: 'اختر الجدول للتحرير');
+      if (f.isNotEmpty && c.mounted) await openExcelEditor(c, file: f.first);
+    }),
+    ExcelTool('new', Icons.table_rows_rounded, 'جدول سريع بخانات جاهزة', 'للإدخال السريع: تكتب العناوين والبيانات، ويُحفظ ملفاً منسقاً مع صف إجمالي إن أردت.', (c) => _push(c, const ExcelNewScreen())),
+  ]),
+  ('التحويل', [
     ExcelTool('convert', Icons.transform_rounded, 'تحويل من وإلى إكسل', 'PDF ووورد إلى إكسل، وإكسل إلى PDF ووورد وCSV.', (c) => _push(c, const ConverterScreen())),
     ExcelTool('images', Icons.photo_camera_rounded, 'الجداول المصوّرة إلى إكسل', 'صورة كشف أو جدول تصير ملف إكسل قابلاً للتعديل (يحتاج إنترنت).', (c) => _push(c, const AiScreen(tools: AiScreen.tableTools, title: 'جداول الصور'))),
   ]),
   ('التعديل والتنسيق', [
-    ExcelTool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'الخطوط والألوان والحدود والدمج، الفرز والتصفية، البحث، الصفوف والأعمدة، والمعادلات.', (c) async {
-      final f = await _pickExcel(c, multiple: false, title: 'اختر الجدول للتحرير');
-      if (f.isNotEmpty && c.mounted) await openExcelEditor(c, file: f.first);
-    }),
     ExcelTool('format', Icons.format_paint_rounded, 'تنسيق الجدول', 'عناوين عريضة بخلفية، حدود، عرض أعمدة مناسب، تثبيت العناوين، وزر تصفية.', _format, batch: true),
     ExcelTool('totals', Icons.functions_rounded, 'المعادلات التلقائية', 'صف إجمالي و/أو عمود إجمالي (مجموع، معدل، عدد، أصغر، أكبر) بمعادلات حقيقية.', _totals, batch: true),
     ExcelTool('chart', Icons.bar_chart_rounded, 'رسم بياني', 'أعمدة أو أشرطة أو خطوط أو دائرة داخل الملف، ويتحدث مع البيانات.', _chart),

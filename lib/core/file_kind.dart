@@ -24,6 +24,21 @@ enum FileKind {
   final IconData icon;
   final Color color;
 
+  /// أشهر الصيغ، لتوضيح المطلوب عند اختيار الملفات.
+  String get examples => switch (this) {
+        pdf => 'PDF',
+        word => 'وورد (DOCX)',
+        excel => 'إكسل (XLSX أو XLS)',
+        powerpoint => 'بوربوينت (PPTX)',
+        csv => 'CSV',
+        image => 'صورة (JPG أو PNG أو HEIC…)',
+        text => 'ملف نصي (TXT)',
+        video => 'فيديو (MP4 أو MOV أو MKV أو AVI…)',
+        audio => 'صوت (MP3 أو M4A أو WAV…)',
+        legacyOffice => 'أوفيس قديم (DOC أو PPT)',
+        unknown => 'ملف آخر',
+      };
+
   /// يُطبع من شاشة الطباعة.
   bool get printable => !const {FileKind.video, FileKind.audio, FileKind.legacyOffice, FileKind.unknown}.contains(this);
 }
@@ -76,6 +91,15 @@ FileKind sniffKind(Uint8List b) {
   if (starts([0x52, 0x49, 0x46, 0x46]) && b.length > 12 && b[8] == 0x57 && b[9] == 0x45) {
     return FileKind.image; // WEBP
   }
+  // وسائط بلا امتداد (المعرض وبعض البرامج تعطي الملف رقماً بلا امتداد)
+  String at(int i, int n) => b.length < i + n ? '' : String.fromCharCodes(b, i, i + n);
+  if (at(4, 4) == 'ftyp') {
+    final brand = at(8, 4);
+    if (const {'heic', 'heix', 'mif1', 'msf1', 'hevc', 'avif'}.contains(brand)) return FileKind.image;
+    return brand.startsWith('M4A') || brand.startsWith('M4B') ? FileKind.audio : FileKind.video;
+  }
+  if (starts([0x1A, 0x45, 0xDF, 0xA3]) || at(0, 4) == 'RIFF' && at(8, 4) == 'AVI ' || at(0, 3) == 'FLV' || starts([0x00, 0x00, 0x01, 0xBA])) return FileKind.video;
+  if (at(0, 4) == 'RIFF' && at(8, 4) == 'WAVE' || at(0, 3) == 'ID3' || at(0, 4) == 'OggS' || at(0, 4) == 'fLaC' || at(0, 5) == '#!AMR' || b.length > 1 && b[0] == 0xFF && (b[1] & 0xE6) == 0xE2) return FileKind.audio;
   if (starts([0xD0, 0xCF, 0x11, 0xE0])) return isXlsBytes(b) ? FileKind.excel : FileKind.legacyOffice;
   if (starts([0x50, 0x4B, 0x03, 0x04])) {
     try {

@@ -891,6 +891,10 @@ void main() {
         must(c(x, 1, 3) == '1000', 'المعادلة ${c(x, 1, 3)}');
         must(c(x, 3, 1) == '6', 'الإجمالي ${c(x, 3, 1)}');
       });
+      await tool(page, 'exceltool_blank', 'جدول جديد: المحرر الكامل', options: () async {
+        await see(find.byType(ExcelEditorScreen));
+        await see(k('xed_formula'));
+      });
       await tool(page, 'exceltool_convert', 'إكسل إلى PDF', options: () async {
         await tapText('اختر ملفات');
         await pick([a]);

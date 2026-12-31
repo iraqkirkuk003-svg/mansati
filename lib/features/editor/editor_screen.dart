@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../word_editor/word_editor_screen.dart' show WordEditorScreen;
-import '../excel_editor/excel_editor_screen.dart' show ExcelEditorScreen;
+import '../word_editor/word_editor_screen.dart' show WordEditorScreen, openWordEditor;
+import '../excel_editor/excel_editor_screen.dart' show ExcelEditorScreen, openExcelEditor;
+import '../pptx_editor/pptx_editor_screen.dart' show openPptxEditor;
 import '../../core/excel/excel_ops.dart' show ensureXlsx;
 
 import '../../core/checker/checker.dart' show CellEdit;
@@ -28,13 +29,14 @@ class EditorScreen extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final f = await pickStoredFiles(context,
-        kinds: {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text}, multiple: false, title: 'اختر ملفاً للتعديل');
+        kinds: {FileKind.word, FileKind.excel, FileKind.powerpoint, FileKind.csv, FileKind.text}, multiple: false, title: 'اختر ملفاً للتعديل');
     if (f.isEmpty || !context.mounted) return;
     openInEditor(context, f.first);
   }
 
   /// القراءة (وتحويل إكسل القديم) بخيط منفصل مع نافذة انتظار، والملف التالف أو المحذوف يطلع برسالة واضحة.
   static Future<void> openInEditor(BuildContext context, StoredFile file) async {
+    if (file.kind == FileKind.powerpoint) return openPptxEditor(context, file: file);
     Uint8List? bytes;
     if (file.kind == FileKind.word || file.kind == FileKind.excel) {
       bytes = await runWithProgress(context, 'جارٍ فتح الملف...', () async {
@@ -58,10 +60,20 @@ class EditorScreen extends StatelessWidget {
         body: StartPanel(
           icon: Icons.edit_note_rounded,
           title: 'عدّل ملفاتك',
-          text: 'وورد وإكسل وCSV والنصوص. يُحفظ التعديل في نسخة جديدة ويبقى الأصل كما هو.',
-          action: 'اختر ملفاً',
+          text: 'وورد وإكسل وبوربوينت بتبويباتها وأوامرها، وCSV والنصوص. يبقى ملفك الأصلي كما هو.',
+          action: 'افتح ملفاً',
+          more: [
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+              for (final (key, kind, label, open) in <(String, FileKind, String, Future<void> Function(BuildContext))>[
+                ('new_word', FileKind.word, 'وورد جديد', openWordEditor),
+                ('new_excel', FileKind.excel, 'إكسل جديد', openExcelEditor),
+                ('new_pptx', FileKind.powerpoint, 'بوربوينت جديد', openPptxEditor),
+              ])
+                OutlinedButton.icon(key: Key(key), icon: Icon(kind.icon, size: 20, color: kind.color), label: Text(label), onPressed: () => open(context)),
+            ]),
+          ],
           onAction: () => _open(context),
-          kinds: const {FileKind.word, FileKind.excel, FileKind.csv, FileKind.text},
+          kinds: const {FileKind.word, FileKind.excel, FileKind.powerpoint, FileKind.csv, FileKind.text},
           onFile: (f) => openInEditor(context, f),
           points: const [
             (Icons.undo_rounded, 'تراجع وإعادة'),

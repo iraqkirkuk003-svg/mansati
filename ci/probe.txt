@@ -1,4 +1,6 @@
 test/backup_choose_test.dart
 test/backup_restore_test.dart
 test/cloud_test.dart
-test/archive_transfer_flow_test.dart
+test/new_opens_editor_test.dart
+test/word_tools_screen_test.dart
+test/excel_tools_screen_test.dart

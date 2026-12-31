@@ -63,11 +63,11 @@ class PptxToolsScreen extends StatelessWidget {
         kinds: const {FileKind.powerpoint},
         sets: [
           ToolSet('التحرير والعرض', [
-            _tool('edit', Icons.edit_note_rounded, 'المحرر المتكامل', 'النصوص والأشكال والجداول والصور والرسوم، السمات والانتقالات والحركات.', (c) async {
+            _tool('blank', Icons.note_add_rounded, 'عرض جديد', 'قالب جاهز بالعربي وتسعة تخطيطات.', openPptxEditor),
+            _tool('edit', Icons.edit_note_rounded, 'فتح عرض للتحرير', 'النصوص والأشكال والجداول والصور والرسوم، السمات والانتقالات والحركات.', (c) async {
               final f = await _pick(c, title: 'اختر العرض للتحرير');
               if (f.isNotEmpty && c.mounted) await openPptxEditor(c, file: f.first);
             }),
-            _tool('blank', Icons.note_add_rounded, 'عرض جديد', 'قالب جاهز بالعربي وتسعة تخطيطات.', openPptxEditor),
             _tool('show', Icons.slideshow_rounded, 'عرض الشرائح', 'ملء الشاشة بالانتقالات والحركات، مع قلم ومؤشر ضوئي.', _show),
             _tool('replace', Icons.find_replace_rounded, 'البحث والاستبدال', 'في كل الشرائح والجداول، مع بقاء التنسيق.', _replace, batch: true),
           ]),

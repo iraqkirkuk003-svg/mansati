@@ -390,7 +390,7 @@ Future<bool> editCopy(BuildContext context, DriveClient drive, DriveCopy c) asyn
         await _keepUnlessCancelled(task, drive, () => drive.uploadFile(dir, name, f, description: 'نسخة معدّلة • ${c.archive ? archiveSummary(sum) : [counted(sum.files, 'ملف'), if (sum.persons > 0) counted(sum.persons, 'شخص'), if (sum.templates > 0) counted(sum.templates, 'قالب')].join(' • ')}',
             progress: (sent, total) {
           if (sent < total) task.check();
-          task.fraction(total == 0 ? null : sent / total, '${formatSize(sent)} من ${formatSize(total)}');
+          task.fraction(total == 0 ? 0 : sent / total, '${formatSize(sent)} من ${formatSize(total)}');
         }));
       } finally {
         await dropSendFile(f);

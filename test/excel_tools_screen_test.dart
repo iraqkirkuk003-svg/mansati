@@ -14,7 +14,7 @@ void main() {
     expect(t.takeException(), isNull);
     final all = [for (final (_, tools) in excelToolGroups) ...tools];
     expect(all.length, 22);
-    expect(excelToolGroups.length, 5);
+    expect(excelToolGroups.length, 6);
     expect(all.map((x) => x.id).toSet().length, all.length);
     for (final x in all) {
       expect(find.byKey(Key('exceltool_${x.id}')), findsOneWidget, reason: x.title);
