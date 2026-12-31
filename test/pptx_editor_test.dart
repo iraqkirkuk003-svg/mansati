@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -697,5 +698,37 @@ void main() {
     await drag(t, t.getCenter(k('slide_stage')) + const Offset(-60, 170), const Offset(120, 0), kind: PointerDeviceKind.touch);
     expect(s.cur, 2);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('السرعة: عرض من 150 شريحة يفتح ويُكتب فيه ويُحفظ بسرعة', (t) async {
+    final big = PptxPkg(look);
+    for (var i = 0; i < 144; i++) {
+      big.duplicate(i % 5 + i ~/ 5 * 5);
+    }
+    final bytes = big.save(), sw = Stopwatch()..start();
+    final s = await open(t, bytes);
+    final opened = sw.elapsedMilliseconds;
+    expect(s.count, 150);
+    s.go(1);
+    await t.pumpAndSettle();
+    s.startEdit(s.shapes.firstWhere((x) => x.ph == 'body'));
+    await t.pumpAndSettle();
+    sw.reset();
+    for (var i = 0; i < 40; i++) {
+      await type(t, s, 'ا');
+    }
+    final typed = sw.elapsedMilliseconds;
+    sw.reset();
+    for (var i = 0; i < 20; i++) {
+      s.go(i * 7);
+      await t.pumpAndSettle();
+    }
+    final moved = sw.elapsedMilliseconds;
+    sw.reset();
+    final b = s.finalBytes();
+    debugPrint('150 شريحة (${bytes.length ~/ 1024} KB): فتح $opened، 40 حرفاً $typed، 20 تنقلاً $moved، حفظ ${sw.elapsedMilliseconds} مللي ثانية (${b.length ~/ 1024} KB)');
+    expect(opened, lessThan(6000));
+    expect(typed, lessThan(6000));
+    expect(moved, lessThan(6000));
   });
 }

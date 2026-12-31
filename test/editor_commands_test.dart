@@ -539,6 +539,20 @@ void main() {
       expect([for (final r in dataRows(s.sheet)) if (rowHidden(s.sheet, r)) s.sheet.text(r, 1)], ['الصيانة']);
       expect([for (final r in s.sheet.rows.keys) if (rowHidden(saved(s).$1, r)) r].length, 1);
       expect(saved(s).$1.doc.toXmlString(), contains('blank="1"'));
+      // زر التصفية على عنوان عمود آخر، بشرط رقمي: الشرطان معاً
+      final head = filtersOf(s.sheet)!.area.$1;
+      await t.tapAt(s.grid.filterCenter(head, 2));
+      await t.pumpAndSettle();
+      await t.tap(find.text('شرط'));
+      await t.pumpAndSettle();
+      await press(t, 'xf_op1');
+      await t.tap(find.text('أكبر من').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('xf_val1')), '1000');
+      await press(t, 'xf_ok');
+      final left = [for (final r in dataRows(s.sheet)) if (!rowHidden(s.sheet, r)) r];
+      expect(left, isNotEmpty);
+      expect(left.every((r) => num.parse(s.sheet.text(r, 2)) > 1000 && s.sheet.text(r, 1) != 'الصيانة'), isTrue);
       await press(t, 'xed_unfilter');
       expect(s.sheet.rows.keys.where((r) => rowHidden(s.sheet, r)), isEmpty);
       await cell(t, 2, 0);

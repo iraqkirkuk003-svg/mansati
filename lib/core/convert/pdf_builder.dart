@@ -66,7 +66,7 @@ pw.Widget _pdfParagraph(DocParagraph p) {
     return out;
   }
 
-  if (p.listItem) spans.add(pw.TextSpan(text: mark('•  ')));
+  if (p.listItem) spans.add(pw.TextSpan(text: mark('${p.label}  ')));
   for (final r in p.runs) {
     if (r.image != null) {
       widgets.add(pw.Padding(

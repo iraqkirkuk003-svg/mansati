@@ -331,7 +331,7 @@ Future<String> _sampleText(StoredFile f, Uint8List b) async {
   try {
     switch (f.kind) {
       case FileKind.word:
-        return parseDocx(b).plainText;
+        return parseDocx(b).labeledText;
       case FileKind.excel:
         return parseSpreadsheet(b).sheets.expand((s) => s.rows.take(60)).expand((r) => r).join(' ');
       case FileKind.powerpoint:

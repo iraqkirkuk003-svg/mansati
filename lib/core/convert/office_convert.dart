@@ -362,7 +362,7 @@ List<NamedTable> docxToTables(Uint8List bytes) {
   final d = parseDocx(bytes);
   final paras = [
     for (final b in d.blocks)
-      if (b is DocParagraph && b.plainText.trim().isNotEmpty) [b.plainText.trim()],
+      if (b is DocParagraph && b.plainText.trim().isNotEmpty) [b.labeledText.trim()],
   ];
   if (paras.isNotEmpty || out.isEmpty) out.add(('النص', paras));
   return out;
@@ -419,7 +419,8 @@ Uint8List docxToPptx(String title, Uint8List bytes) {
         flush();
         head = t;
       } else {
-        buf.add(t);
+        // نقاط الشريحة تغني عن النقطة، والرقم يبقى
+        buf.add(RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(b.label) ? '${b.label} $t' : t);
       }
     }
   }

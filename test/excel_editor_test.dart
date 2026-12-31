@@ -8,6 +8,7 @@ import 'package:nexa/core/excel/excel_ops.dart';
 import 'package:nexa/core/excel/xlsx_edit.dart';
 import 'package:nexa/core/excel/xlsx_pkg.dart';
 import 'package:nexa/core/excel/xlsx_styles.dart';
+import 'package:nexa/core/tables/xlsx_builder.dart' show buildXlsx;
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
 
 /// محرر إكسل: التنسيقات والإدراج والتصفية وتمييز المكرر على ملف حقيقي، والنواتج تُفحص بـ openpyxl (expected.json).
@@ -146,5 +147,31 @@ void main() {
     await t.pump();
     expect(duplicateCells(s.sheet), isEmpty);
     expect(t.takeException(), isNull);
+  });
+
+  test('تصفية عدة أعمدة معاً، وشروط الأرقام والنصوص، وتبقى بعد الحفظ', () {
+    final p = XlsxPkg(buildXlsx([('كشف', [['القسم', 'العدد', 'الاسم'], ['المالية', '10', 'أحمد علي'], ['الإدارة', '25', 'علي حسن'], ['المالية', '40', 'سعد كريم'], ['المخازن', '7', ''], ['المالية', '٣٥', 'علي سعد']])]));
+    final s = p.sheet(0);
+    const area = (0, 5, 0, 2);
+    List<int> shown(XSheet s) => [for (var r = 1; r <= 5; r++) if (!rowHidden(s, r)) r];
+    expect(setFilter(s, area, 0, const ColFilter.values({'المالية'})), 2);
+    expect(shown(s), [1, 3, 5]);
+    setFilter(s, area, 1, const ColFilter.rules([('greaterThan', '20')]));
+    expect(shown(s), [3, 5], reason: 'الشرطان معاً');
+    setFilter(s, area, 2, const ColFilter.rules([('equal', '*علي*')]));
+    expect(shown(s), [5]);
+    s.write();
+    final again = XlsxPkg(p.save()).sheet(0), f = filtersOf(again)!;
+    expect((f.area, f.cols.keys.toList(), f.cols[0]!.values, f.cols[1]!.rules, f.cols[2]!.rules), ((0, 5, 0, 2), [0, 1, 2], {'المالية'}, [('greaterThan', '20')], [('equal', '*علي*')]));
+    expect(shown(again), [5]);
+    setFilter(again, area, 0, null);
+    expect(shown(again), [2, 5], reason: 'إزالة شرط عمود تُبقي شروط غيره');
+    setFilter(again, area, 1, const ColFilter.rules([('lessThan', '10'), ('greaterThanOrEqual', '40')], both: false));
+    setFilter(again, area, 2, null);
+    expect(shown(again), [3, 4]);
+    setFilter(again, area, 2, const ColFilter.values({''}));
+    expect(shown(again), [4], reason: 'الفارغ');
+    clearFilter(again);
+    expect(shown(again), [1, 2, 3, 4, 5]);
   });
 }

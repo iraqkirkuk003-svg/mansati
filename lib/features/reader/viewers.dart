@@ -387,7 +387,7 @@ Widget _paragraph(BuildContext context, DocParagraph p) {
   final headingSize = switch (p.headingLevel) { 1 => 24.0, 2 => 21.0, 3 => 19.0, 4 || 5 || 6 => 17.0, _ => null };
 
   final spans = <InlineSpan>[];
-  if (p.listItem) spans.add(const TextSpan(text: '•  '));
+  if (p.listItem) spans.add(TextSpan(text: '${p.label}  '));
   for (final r in p.runs) {
     if (r.image != null) {
       spans.add(WidgetSpan(
@@ -421,7 +421,7 @@ Widget _paragraph(BuildContext context, DocParagraph p) {
   }
   if (spans.isEmpty) return const SizedBox(height: 12);
   return Padding(
-    padding: EdgeInsets.only(bottom: 8, top: p.headingLevel > 0 ? 8 : 0),
+    padding: EdgeInsetsDirectional.only(bottom: 8, top: p.headingLevel > 0 ? 8 : 0, start: p.level * 18),
     child: Text.rich(
       TextSpan(children: spans, style: const TextStyle(fontSize: 15, height: 1.6)),
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
@@ -449,7 +449,8 @@ Widget _table(BuildContext context, DocTable t) {
   final naturalTotal = natural.fold<double>(0, (a, b) => a + b);
 
   return LayoutBuilder(builder: (context, c) {
-    final avail = c.maxWidth.isFinite ? c.maxWidth : naturalTotal;
+    // الإطار الخارجي بكسل من كل جهة
+    final avail = c.maxWidth.isFinite ? c.maxWidth - 2 : naturalTotal;
     // إذا الجدول أصغر من الشاشة نكبّره ليملأها، وإذا أكبر نخليه يتمرر أفقياً
     final scale = naturalTotal < avail ? avail / naturalTotal : 1.0;
     final widths = [for (final w in natural) w * scale];
@@ -466,7 +467,7 @@ Widget _table(BuildContext context, DocTable t) {
     final table = Directionality(
       textDirection: t.rtl ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
-        width: total,
+        width: total + 2,
         decoration: BoxDecoration(border: Border(top: side, left: side, right: side)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

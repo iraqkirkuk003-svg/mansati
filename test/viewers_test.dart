@@ -10,14 +10,17 @@ import 'package:nexa/features/pptx_editor/slide_show.dart';
 import 'package:nexa/features/reader/viewers.dart';
 import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:pdfrx/pdfrx.dart' show PdfViewer;
 
+import 'helpers/fake_paths.dart';
 import 'screens_test.dart' show loadFonts;
 
 /// القارئ يفتح ملفاً حقيقياً من كل نوع، والملف التالف يظهر له شرح لا شاشة خطأ.
 void main() {
   final shotKey = GlobalKey(), shots = Directory('build/test_out/responsive')..createSync(recursive: true), tmp = Directory.systemTemp.createTempSync('viewers');
   setUpAll(loadFonts);
+  setUpAll(() => PathProviderPlatform.instance = FakePaths(tmp.path));
   tearDownAll(() => tmp.deleteSync(recursive: true));
 
   Future<void> show(WidgetTester t, Widget w, {Size size = const Size(1100, 800)}) async {
@@ -54,6 +57,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(SelectionArea), findsOneWidget);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('1.  البند الأول'), findsOneWidget, reason: 'رقم القائمة يظهر');
     await shot(t, 'word_text');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 5));
@@ -74,6 +79,11 @@ void main() {
     await t.tap(find.byKey(const Key('read_text')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('read_show')));
+    // يقرأ الملف من القرص: وقت حقيقي
+    for (var i = 0; i < 20 && find.byType(SlideShowScreen).evaluate().isEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await t.pump(const Duration(seconds: 1));
     expect(find.byType(SlideShowScreen), findsOneWidget);
     await t.tap(find.byKey(const Key('show_exit')));

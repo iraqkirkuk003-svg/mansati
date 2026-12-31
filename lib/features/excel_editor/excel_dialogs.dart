@@ -535,6 +535,112 @@ extension _Dialogs on ExcelEditorScreenState {
     });
   }
 
+  // ───────── التصفية ─────────
+
+  /// نافذة تصفية عمود: القيم مع بحث، أو شرط أو شرطان. ترجع (الشرط أو null لإزالته)، أو null للإلغاء.
+  Future<(ColFilter?,)?> filterDialog(int h, int last, int col, ColFilter? now) {
+    final seen = <String>{}, values = <(String, num?)>[];
+    for (var r = h + 1; r <= last; r++) {
+      final t = sheet.text(r, col);
+      if (seen.add(normCell(t))) values.add((t.trim(), sheet.cell(r, col)?.number));
+    }
+    // الأرقام حسب قيمتها ثم النصوص، والفارغ آخراً
+    values.sort((a, b) => a.$1.isEmpty != b.$1.isEmpty ? (a.$1.isEmpty ? 1 : -1) : (a.$2 != null && b.$2 != null ? a.$2!.compareTo(b.$2!) : (a.$2 != null ? -1 : (b.$2 != null ? 1 : a.$1.compareTo(b.$1)))));
+    final keep = {for (final (v, n) in values) if (now?.values == null || now!.test(v, n)) v};
+    final find = TextEditingController(), a = TextEditingController(), b = TextEditingController();
+    var byRule = now != null && now.values == null, opA = 'contains', opB = '', both = now?.both ?? true;
+    const ops = [('equal', 'يساوي'), ('notEqual', 'لا يساوي'), ('contains', 'يحتوي'), ('notContains', 'لا يحتوي'), ('starts', 'يبدأ بـ'), ('ends', 'ينتهي بـ'), ('greaterThan', 'أكبر من'), ('greaterThanOrEqual', 'أكبر أو يساوي'), ('lessThan', 'أصغر من'), ('lessThanOrEqual', 'أصغر أو يساوي')];
+    // في الملف: يحتوي = *نص*، ويبدأ = نص*
+    (String, String) shown((String, String) q) {
+      final (op, v) = q;
+      final s = v.startsWith('*'), e = v.endsWith('*') && v.length > 1, bare = v.substring(s ? 1 : 0, e ? v.length - 1 : v.length);
+      if ((op == 'equal' || op == 'notEqual') && s && e) return (op == 'equal' ? 'contains' : 'notContains', bare);
+      if (op == 'equal' && e) return ('starts', bare);
+      if (op == 'equal' && s) return ('ends', bare);
+      return (op, v);
+    }
+
+    (String, String) raw(String op, String v) => switch (op) { 'contains' => ('equal', '*$v*'), 'notContains' => ('notEqual', '*$v*'), 'starts' => ('equal', '$v*'), 'ends' => ('equal', '*$v'), _ => (op, v) };
+    if (byRule) {
+      final l = [for (final q in now!.rules) shown(q)];
+      if (l.isNotEmpty) {
+        opA = l.first.$1;
+        a.text = l.first.$2;
+      }
+      if (l.length > 1) {
+        opB = l[1].$1;
+        b.text = l[1].$2;
+      }
+    }
+    String? err;
+    final title = sheet.text(h, col).trim();
+    final r = showDialog<(ColFilter?,)>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final q = normCell(find.text), list = [for (final (v, _) in values) if (q.isEmpty || normCell(v).contains(q)) v];
+        return AlertDialog(
+          title: Text('تصفية «${title.isEmpty ? colLetters(col) : title}»'),
+          content: SizedBox(
+            width: 380,
+            height: 400,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SegmentedButton<bool>(segments: const [ButtonSegment(value: false, label: Text('القيم')), ButtonSegment(value: true, label: Text('شرط'))], selected: {byRule}, onSelectionChanged: (s) => set(() => byRule = s.first)),
+              const SizedBox(height: 10),
+              if (!byRule) ...[
+                SearchBox(compact: true, fieldKey: const Key('xf_search'), controller: find, hint: 'ابحث في القيم', onChanged: (_) => set(() {})),
+                Row(children: [
+                  TextButton(key: const Key('xf_all'), onPressed: () => set(() => keep.addAll(list)), child: const Text('الكل')),
+                  TextButton(key: const Key('xf_none'), onPressed: () => set(() => keep.removeAll(list)), child: const Text('لا شيء')),
+                  const Spacer(),
+                  Text('${showNumber('${keep.length}')} من ${showNumber('${values.length}')}', style: const TextStyle(fontSize: 12.5)),
+                ]),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: list.length,
+                    itemExtent: 44,
+                    itemBuilder: (_, i) => CheckboxListTile(key: Key('xf_${list[i]}'), dense: true, value: keep.contains(list[i]), title: Text(list[i].isEmpty ? '(فارغ)' : list[i], maxLines: 1, overflow: TextOverflow.ellipsis), onChanged: (x) => set(() => x! ? keep.add(list[i]) : keep.remove(list[i]))),
+                  ),
+                ),
+              ] else
+                Expanded(
+                  child: ListView(children: [
+                    _pick('الشرط', opA, ops, (v) => set(() => opA = v), key: 'xf_op1'),
+                    _field(a, 'القيمة', key: 'xf_val1'),
+                    Row(children: [
+                      ChoiceChip(key: const Key('xf_and'), label: const Text('و'), selected: both, onSelected: (_) => set(() => both = true)),
+                      const SizedBox(width: 8),
+                      ChoiceChip(key: const Key('xf_or'), label: const Text('أو'), selected: !both, onSelected: (_) => set(() => both = false)),
+                    ]),
+                    _pick('الشرط الثاني', opB, [('', 'بلا شرط ثانٍ'), ...ops], (v) => set(() => opB = v), key: 'xf_op2'),
+                    if (opB.isNotEmpty) _field(b, 'القيمة', key: 'xf_val2'),
+                  ]),
+                ),
+              if (err != null) Text(err!, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+            ]),
+          ),
+          actions: [
+            if (now != null) TextButton(key: const Key('xf_clear'), onPressed: () => Navigator.pop(ctx, (null,)), child: const Text('إزالة الشرط')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            FilledButton(
+              key: const Key('xf_ok'),
+              onPressed: () {
+                if (byRule) {
+                  if (a.text.trim().isEmpty || (opB.isNotEmpty && b.text.trim().isEmpty)) return set(() => err = 'اكتب قيمة الشرط');
+                  return Navigator.pop(ctx, (ColFilter.rules([raw(opA, a.text.trim()), if (opB.isNotEmpty) raw(opB, b.text.trim())], both: both),));
+                }
+                if (keep.isEmpty) return set(() => err = 'اختر قيمة واحدة على الأقل');
+                Navigator.pop(ctx, (keep.length == values.length ? null : ColFilter.values({...keep}),));
+              },
+              child: const Text('تطبيق'),
+            ),
+          ],
+        );
+      }),
+    );
+    r.whenComplete(() => [find, a, b].forEach(disposeSoon)).ignore();
+    return r;
+  }
+
   // ───────── التنسيق الشرطي ─────────
 
   Future<void> condDialog() async {

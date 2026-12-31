@@ -33,7 +33,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           rm -rf /tmp/shots && mkdir /tmp/shots
-          [ -d build/test_out/responsive ] && cp -r build/test_out/responsive /tmp/shots/ || exit 0
+          [ -d build/test_out ] || exit 0
+          cp -r build/test_out/. /tmp/shots/ && find /tmp/shots -size +4M -delete
           cd /tmp/shots && git init -q && git checkout -q -b shots
           git -c user.name=ci -c user.email=ci@nexa add -A && git -c user.name=ci -c user.email=ci@nexa commit -qm "probe ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" shots

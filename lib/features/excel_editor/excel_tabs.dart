@@ -318,7 +318,8 @@ extension _Tabs on ExcelEditorScreenState {
           RibbonAction(key: const Key('xed_sort_asc'), Icons.arrow_upward_rounded, 'فرز تصاعدي', () => sortBy(true)),
           RibbonAction(key: const Key('xed_sort_desc'), Icons.arrow_downward_rounded, 'فرز تنازلي', () => sortBy(false)),
           RibbonAction(key: const Key('xed_sort_custom'), Icons.sort_rounded, 'فرز مخصص', sortDialog),
-          RibbonAction(key: const Key('xed_filter'), Icons.filter_alt_rounded, 'تصفية', filter, on: _filtered),
+          RibbonAction(key: const Key('xed_filter'), Icons.filter_alt_rounded, 'تصفية العمود', filter, on: _filtered),
+          RibbonAction(key: const Key('xed_filter_btns'), Icons.arrow_drop_down_circle_outlined, 'أزرار التصفية', toggleFilterButtons, on: _filterCells.isNotEmpty),
           RibbonAction(key: const Key('xed_unfilter'), Icons.filter_alt_off_rounded, 'إظهار الكل', _filtered ? unfilter : null),
         ]),
         RibbonGroup('أدوات البيانات', [

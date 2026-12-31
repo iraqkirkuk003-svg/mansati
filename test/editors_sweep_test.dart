@@ -62,12 +62,24 @@ void main() {
     }
 
     final bad = <String>[];
-    var presses = 0;
+    var presses = 0, now = '';
+    // شيء يدور بلا نهاية (مؤشر انتظار مثلاً): ننتظر عمله الحقيقي، وإن لم ينتهِ فهو خطأ باسم أمره
+    Future<void> calm() async {
+      for (var i = 0; i < 4; i++) {
+        for (var k = 0; k < 40; k++) {
+          await t.pump(const Duration(milliseconds: 100));
+          if (!t.binding.hasScheduledFrame) return;
+        }
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+      }
+      bad.add('$app/$now: لا يهدأ');
+    }
+
     bool dialog() => find.byType(AlertDialog).evaluate().isNotEmpty || find.byType(SimpleDialog).evaluate().isNotEmpty || find.byType(BottomSheet).evaluate().isNotEmpty;
     Future<void> show(Finder f) async {
       final at = t.element(f), bar = Scrollable.maybeOf(at);
       if (bar != null) await bar.position.ensureVisible(at.renderObject!, alignment: 0.5);
-      await t.pumpAndSettle();
+      await calm();
     }
 
     Future<void> check(State s, String what) async {
@@ -101,17 +113,17 @@ void main() {
         }
         if (go != null) {
           await t.ensureVisible(go);
-          await t.pumpAndSettle();
+          await calm();
           await t.tap(go, warnIfMissed: false);
         } else {
           t.state<NavigatorState>(find.byType(Navigator).first).maybePop().ignore();
         }
-        await t.pumpAndSettle();
+        await calm();
       }
       if (dialog()) {
         bad.add('$app/$what: نافذة لا تُغلق');
         t.state<NavigatorState>(find.byType(Navigator).first).popUntil((r) => r.isFirst);
-        await t.pumpAndSettle();
+        await calm();
       }
     }
 
@@ -124,13 +136,13 @@ void main() {
       expect(keys.toSet().length, keys.length, reason: '$app/$tab: مفاتيح مكررة');
       for (final (key, n) in counts) {
         if (skip.contains(key.substring(key.indexOf('_') + 1))) continue;
-        final what = '$tab/$key';
+        final what = now = '$tab/$key';
         if (n == 0) {
           for (final ok in [false, true]) {
             final s = await open(tab);
             await show(find.byKey(Key(key)));
             await t.tap(find.byKey(Key(key)), warnIfMissed: false);
-            await t.pumpAndSettle();
+            await calm();
             presses++;
             final had = dialog();
             await settle(ok, what);
@@ -143,16 +155,16 @@ void main() {
             final s = await open(tab);
             await show(find.byKey(Key(key)));
             await t.tap(find.byKey(Key(key)));
-            await t.pumpAndSettle();
+            await calm();
             final all = find.byWidgetPredicate((w) => w is PopupMenuItem);
             if (all.evaluate().length != n) {
               bad.add('$app/$what: القائمة لم تفتح (${all.evaluate().length} من $n)');
               break;
             }
             await t.ensureVisible(all.at(i));
-            await t.pumpAndSettle();
+            await calm();
             await t.tap(all.at(i));
-            await t.pumpAndSettle();
+            await calm();
             presses++;
             await settle(true, what);
             await check(s, '$what[$i]');

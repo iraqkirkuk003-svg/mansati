@@ -4,8 +4,10 @@ import 'docx_pkg.dart';
 
 /// ترقيم وورد الحقيقي (numbering.xml): نص علامة كل فقرة كما يظهر في وورد. يستعمله المحرر والطباعة معاً.
 class WNumbering {
-  WNumbering(DocxPkg pkg) {
-    final n = pkg.has('word/numbering.xml') ? pkg.xml('word/numbering.xml')!.rootElement : null;
+  WNumbering(DocxPkg pkg) : this.of(pkg.has('word/numbering.xml') ? pkg.xml('word/numbering.xml')!.rootElement : null);
+
+  /// من جذر numbering.xml مباشرة (null: مستند بلا قوائم).
+  WNumbering.of(XmlElement? n) {
     if (n == null) return;
     final abs = <String, Map<int, XmlElement>>{};
     for (final a in n.childElements.where((e) => e.localName == 'abstractNum')) {

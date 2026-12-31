@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xml/xml.dart' show XmlElement;
 
+import '../../core/ar_text.dart';
 import '../../core/archive/archive_text.dart' show showNumber, westernDigits;
 import '../../core/batch/batch_edit.dart' show replaceNormalized;
 import '../../core/convert/fonts.dart' show excelToPdf;
@@ -109,6 +110,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
   Set<(int, int)> _dups = {};
   Map<(int, int), CondLook> _cond = const {};
   Set<(int, int)> _comments = const {}, _links = const {};
+  Map<(int, int), bool> _filterCells = const {};
   List<SheetObject> _objects = const [];
   final _images = <SheetObject, ui.Image>{};
   final _imageCache = <int, ui.Image>{};
@@ -413,6 +415,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
       for (final h in hl?.childElements ?? const <XmlElement>[])
         if (parseRange(h.getAttribute('ref') ?? '') case final r?) (r.$1, r.$2),
     };
+    final fl = filtersOf(sheet);
+    _filterCells = fl == null ? const {} : {for (var c = fl.area.$3; c <= fl.area.$4 && c < fl.area.$3 + 400; c++) (fl.area.$1, c): fl.cols.containsKey(c)};
     _objects = sheetObjects(sheet);
     _object = null;
     _loadImages();
@@ -986,56 +990,33 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
     if (n != null) _snack('رُتّب ${showNumber('$n')} صف حسب العمود ${colLetters(ac)}');
   }
 
-  Future<void> filter() async {
-    final h = headerRow(sheet);
-    final data = dataRows(sheet);
-    if (data.isEmpty) return _snack('لا توجد بيانات للتصفية');
-    final col = ac;
-    final seen = <String>{};
-    final values = <String>[
-      // الصفوف الفارغة بين البيانات ضمن النطاق أيضاً: تظهر «(فارغ)» ولا تختفي بلا علم المستخدم
-      for (var r = h + 1; r <= data.last; r++)
-        if (seen.add(normCell(sheet.text(r, ac)))) sheet.text(r, ac).trim(),
-    ]..sort();
-    final keep = values.toSet();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          title: Text('تصفية «${sheet.text(h, ac).isEmpty ? colLetters(ac) : sheet.text(h, ac)}»'),
-          content: SizedBox(
-            width: 320,
-            height: 360,
-            child: Column(children: [
-              Row(children: [
-                TextButton(onPressed: () => set(() => keep.addAll(values)), child: const Text('الكل')),
-                TextButton(onPressed: () => set(keep.clear), child: const Text('لا شيء')),
-              ]),
-              Expanded(
-                child: ListView(children: [
-                  for (final v in values)
-                    CheckboxListTile(
-                      key: Key('xf_$v'),
-                      dense: true,
-                      value: keep.contains(v),
-                      title: Text(v.isEmpty ? '(فارغ)' : v),
-                      onChanged: (x) => set(() => x! ? keep.add(v) : keep.remove(v)),
-                    ),
-                ]),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-            FilledButton(key: const Key('xf_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('تطبيق')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    final n = _op(() => applyFilter(sheet, h, data.last, 0, sheet.maxCol, col, keep));
-    if (n != null) _snack('أُخفي ${showNumber('$n')} صف');
+  Future<void> filter([int? column]) async {
+    final had = filtersOf(sheet), col = column ?? ac;
+    var area = had?.area;
+    if (area == null || col < area.$3 || col > area.$4) {
+      final data = dataRows(sheet);
+      if (data.isEmpty) return _snack('لا توجد بيانات للتصفية');
+      area = (headerRow(sheet), data.last, 0, sheet.maxCol);
+    }
+    final (h, last, _, _) = area;
+    final at = area, now = had?.cols[col];
+    final f = await filterDialog(h, last, col, now);
+    if (f == null || !mounted) return;
+    final n = _op(() => setFilter(sheet, at, col, f.$1));
+    if (n != null) _snack(n == 0 ? 'كل الصفوف ظاهرة' : 'أُخفي ${showNumber(countAr(n, one: 'صف واحد', two: 'صفان', few: 'صفوف', many: 'صفاً'))}');
   }
+
+  /// أزرار التصفية على العناوين بلا شروط، أو إزالتها.
+  void toggleFilterButtons() => _op(() {
+        if (filtersOf(sheet) != null) {
+          clearFilter(sheet);
+          sheet.removeElement('autoFilter');
+          return;
+        }
+        final data = dataRows(sheet);
+        if (data.isEmpty) throw const FormatException('لا توجد بيانات للتصفية');
+        sheet.element('autoFilter').setAttribute('ref', rangeRef(headerRow(sheet), 0, data.last, sheet.maxCol));
+      });
 
   void unfilter() => _op(() => clearFilter(sheet));
 
@@ -1506,6 +1487,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
             hit: _search && _hit >= 0 && _hit < _hits.length ? _hits[_hit] : null,
             comments: _comments,
             links: _links,
+            filters: _filterCells,
             objects: _objects,
             images: _images,
             object: _object,
@@ -1599,6 +1581,9 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         });
         if (_painter != null) _paintFormat();
         _gridFocus.requestFocus();
+      case GridZone.filter:
+        select(h.r, h.c);
+        filter(h.c);
       case GridZone.object:
         _commit();
         setState(() => _object = h.object);

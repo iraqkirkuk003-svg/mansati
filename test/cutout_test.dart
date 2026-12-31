@@ -15,7 +15,8 @@ void main() {
       const s = cutoutSide * cutoutSide;
       for (var c = 0; c < 3; c++) {
         final m = x.sublist(c * s, (c + 1) * s).reduce((a, b) => a + b) / s;
-        expect(m, closeTo(want[c], 0.02), reason: '$n قناة $c');
+        // القسمة على أعلى لون في الصورة المصغّرة، وهو يختلف درجتين أو ثلاثاً حسب مرشّح التصغير (±0.04)
+        expect(m, closeTo(want[c], 0.04), reason: '$n قناة $c');
       }
       var t = 0.0;
       for (var y = 100; y < 200; y++) {

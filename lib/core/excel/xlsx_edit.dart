@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:xml/xml.dart';
 
+import '../archive/archive_text.dart' show westernDigits;
 import 'excel_ops.dart' show normCell;
 import 'formula_refs.dart';
 import 'number_format.dart';
@@ -426,32 +427,96 @@ void _setHidden(XSheet s, int r, bool hide) {
   if (hide) row.attrs.add(XmlAttribute(XmlName('hidden'), '1'));
 }
 
-/// تصفية: تُظهر فقط صفوف [r1+1..r2] التي قيمة العمود [col] فيها من [keep]. صف [r1] العناوين.
-/// تُكتب مثل إكسل (autoFilter مع filterColumn والصفوف المخفية). يرجع عدد المخفي.
-int applyFilter(XSheet s, int r1, int r2, int c1, int c2, int col, Set<String> keep) {
+/// شرط تصفية عمود: قيم بعينها، أو شرط أو شرطان (يساوي، أكبر، يحتوي…) كما في إكسل.
+class ColFilter {
+  const ColFilter.values(Set<String> this.values)
+      : rules = const [],
+        both = true;
+  const ColFilter.rules(this.rules, {this.both = true}) : values = null;
+  final Set<String>? values;
+
+  /// (العملية، القيمة): equal، notEqual، greaterThan، greaterThanOrEqual، lessThan، lessThanOrEqual، والنص يقبل * و؟.
+  final List<(String, String)> rules;
+
+  /// الشرطان معاً، أو أحدهما.
+  final bool both;
+
+  bool test(String shown, num? number) {
+    final v = values;
+    if (v != null) return v.any((k) => normCell(k) == normCell(shown));
+    bool one((String, String) q) {
+      final (op, raw) = q;
+      final n = double.tryParse(westernDigits(raw.trim()));
+      if (n != null && number != null) {
+        final d = number.compareTo(n);
+        return switch (op) { 'notEqual' => d != 0, 'greaterThan' => d > 0, 'greaterThanOrEqual' => d >= 0, 'lessThan' => d < 0, 'lessThanOrEqual' => d <= 0, _ => d == 0 };
+      }
+      final a = normCell(shown), b = normCell(raw);
+      if (op == 'equal' || op == 'notEqual') {
+        final m = raw.contains('*') || raw.contains('?') ? RegExp('^${b.split('').map((c) => c == '*' ? '.*' : (c == '?' ? '.' : RegExp.escape(c))).join()}\$', dotAll: true).hasMatch(a) : a == b;
+        return op == 'equal' ? m : !m;
+      }
+      // مقارنة نص برقم: لا تطابق
+      if (n != null || a.isEmpty) return false;
+      final d = a.compareTo(b);
+      return switch (op) { 'greaterThan' => d > 0, 'greaterThanOrEqual' => d >= 0, 'lessThan' => d < 0, _ => d <= 0 };
+    }
+
+    return rules.isEmpty || (both ? rules.every(one) : rules.any(one));
+  }
+}
+
+/// تصفية الورقة: (أول صف العناوين، آخر صف، أول عمود، آخر عمود)، وشرط كل عمود. null إذا بلا زر تصفية.
+({(int, int, int, int) area, Map<int, ColFilter> cols})? filtersOf(XSheet s) {
+  final af = s.doc.rootElement.childElements.where((e) => e.localName == 'autoFilter').firstOrNull, r = af == null ? null : parseRange(af.getAttribute('ref') ?? '');
+  if (af == null || r == null) return null;
+  final cols = <int, ColFilter>{};
+  for (final f in af.childElements.where((e) => e.localName == 'filterColumn')) {
+    final c = r.$2 + (int.tryParse(f.getAttribute('colId') ?? '') ?? 0), k = f.childElements.firstOrNull;
+    if (k == null) continue;
+    if (k.localName == 'filters') {
+      cols[c] = ColFilter.values({if (k.getAttribute('blank') == '1') '', for (final x in k.childElements) if (x.localName == 'filter') x.getAttribute('val') ?? ''});
+    } else if (k.localName == 'customFilters') {
+      cols[c] = ColFilter.rules([for (final x in k.childElements) (x.getAttribute('operator') ?? 'equal', x.getAttribute('val') ?? '')], both: k.getAttribute('and') == '1');
+    }
+  }
+  return (area: (r.$1, r.$3, r.$2, r.$4), cols: cols);
+}
+
+/// يضع شرط العمود [col] (أو يزيله إذا null) مع بقاء شروط الأعمدة الأخرى، ويُخفي ما لا يطابقها كلها. يرجع عدد المخفي.
+int setFilter(XSheet s, (int, int, int, int) area, int col, ColFilter? f) {
+  final (r1, r2, c1, c2) = area;
+  final cols = {...?filtersOf(s)?.cols};
+  f == null ? cols.remove(col) : cols[col] = f;
+  final af = s.element('autoFilter');
+  af.children.removeWhere((e) => e is XmlElement && (e.localName == 'filterColumn' && e.getAttribute('colId') == '${col - c1}'));
+  // شروط لا يكتبها نيكسا (اللون، أعلى 10) تبقى في الملف كما هي
+  af
+    ..attributes.removeWhere((a) => a.name.local == 'ref')
+    ..setAttribute('ref', rangeRef(r1, c1, r2, c2));
+  if (f != null) {
+    final fc = XmlElement(XmlName('filterColumn'), [XmlAttribute(XmlName('colId'), '${col - c1}')]);
+    final v = f.values;
+    if (v != null) {
+      // الخلايا الفارغة لها علامتها الخاصة في إكسل (blank)، لا قيمة فارغة
+      fc.children.add(XmlElement(XmlName('filters'), [if (v.any((k) => k.trim().isEmpty)) XmlAttribute(XmlName('blank'), '1')], [for (final k in v) if (k.trim().isNotEmpty) XmlElement(XmlName('filter'), [XmlAttribute(XmlName('val'), k)])]));
+    } else {
+      fc.children.add(XmlElement(XmlName('customFilters'), [if (f.both && f.rules.length > 1) XmlAttribute(XmlName('and'), '1')], [for (final (op, x) in f.rules) XmlElement(XmlName('customFilter'), [if (op != 'equal') XmlAttribute(XmlName('operator'), op), XmlAttribute(XmlName('val'), westernDigits(x))])]));
+    }
+    final after = af.childElements.where((e) => e.localName == 'filterColumn' && (int.tryParse(e.getAttribute('colId') ?? '') ?? 0) > col - c1).firstOrNull;
+    after == null ? af.children.insert(af.childElements.where((e) => e.localName == 'filterColumn').length, fc) : af.children.insert(af.children.indexOf(after), fc);
+  }
   var hidden = 0;
-  final want = {for (final k in keep) normCell(k)};
   for (var r = r1 + 1; r <= r2; r++) {
-    final v = normCell(s.text(r, col));
-    final show = want.contains(v);
+    final show = cols.entries.every((e) => e.value.test(s.text(r, e.key), s.cell(r, e.key)?.number));
     _setHidden(s, r, !show);
     if (!show) hidden++;
   }
-  final af = s.element('autoFilter');
-  af.attributes.clear();
-  af.children.clear();
-  af.setAttribute('ref', rangeRef(r1, c1, r2, c2));
-  final fc = XmlElement(XmlName('filterColumn'), [XmlAttribute(XmlName('colId'), '${col - c1}')]);
-  final filters = XmlElement(XmlName('filters'));
-  // الخلايا الفارغة لها علامتها الخاصة في إكسل (blank)، لا قيمة فارغة
-  if (keep.any((k) => k.trim().isEmpty)) filters.setAttribute('blank', '1');
-  for (final k in keep) {
-    if (k.trim().isNotEmpty) filters.children.add(XmlElement(XmlName('filter'), [XmlAttribute(XmlName('val'), k)]));
-  }
-  fc.children.add(filters);
-  af.children.add(fc);
   return hidden;
 }
+
+/// تصفية عمود بقيم محددة فقط. صف [r1] العناوين.
+int applyFilter(XSheet s, int r1, int r2, int c1, int c2, int col, Set<String> keep) => setFilter(s, (r1, r2, c1, c2), col, ColFilter.values(keep));
 
 /// إلغاء التصفية: كل الصفوف ظاهرة، وزر التصفية يبقى بلا شروط.
 void clearFilter(XSheet s) {

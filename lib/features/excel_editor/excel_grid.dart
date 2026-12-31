@@ -142,6 +142,7 @@ class GridModel {
     this.hit,
     this.comments = const {},
     this.links = const {},
+    this.filters = const {},
     this.objects = const [],
     this.images = const {},
     this.object,
@@ -159,6 +160,8 @@ class GridModel {
   final (int, int) frozen;
   final Map<(int, int), CondLook> cond;
   final Set<(int, int)> dups, hits, comments, links;
+  /// أزرار التصفية على خلايا العناوين، وهل عمودها مصفّى الآن.
+  final Map<(int, int), bool> filters;
   final (int, int)? hit;
   final List<SheetObject> objects;
   final Map<SheetObject, ui.Image> images;
@@ -176,7 +179,7 @@ class GridModel {
   final bool handles;
 }
 
-enum GridZone { cell, colHead, rowHead, corner, colEdge, rowEdge, startHandle, endHandle, object }
+enum GridZone { cell, colHead, rowHead, corner, colEdge, rowEdge, startHandle, endHandle, object, filter }
 
 class GridHit {
   const GridHit(this.zone, this.r, this.c, {this.object});
@@ -228,6 +231,7 @@ class SheetGridState extends State<SheetGrid> {
   /// وسط خلية ظاهرة على الشاشة (للاختبار والقوائم).
   Offset cellCenter(int r, int c) => render.localToGlobal(render.cellRect(r, c).center);
   Offset colHeadCenter(int c) => render.localToGlobal(render.colHeadRect(c).center);
+  Offset filterCenter(int r, int c) => render.localToGlobal(render.filterRect(r, c).center);
   Offset rowHeadCenter(int r) => render.localToGlobal(render.rowHeadRect(r).center);
   Rect cellRect(int r, int c) => render.cellRect(r, c);
 
@@ -384,6 +388,7 @@ class SheetGridState extends State<SheetGrid> {
                 GridZone.rowEdge => SystemMouseCursors.resizeRow,
                 GridZone.cell => SystemMouseCursors.cell,
                 GridZone.object => SystemMouseCursors.move,
+                GridZone.filter => SystemMouseCursors.click,
                 _ => SystemMouseCursors.basic,
               };
               if (c != _cursor) setState(() => _cursor = c);
@@ -629,7 +634,14 @@ class RenderSheetGrid extends RenderBox {
       if (objectRect(o).contains(p) && x > _hw + _fw && p.dy > _hh + _fh) return GridHit(GridZone.object, r, c, object: o);
     }
     final m = l.mergeOf(r, c);
+    if (_m.filters.containsKey((r, c)) && filterRect(r, c).inflate(touch ? 8 : 1).contains(p)) return GridHit(GridZone.filter, r, c);
     return GridHit(GridZone.cell, m?.$1 ?? r, m?.$2 ?? c);
+  }
+
+  /// زر التصفية في آخر خلية العنوان.
+  Rect filterRect(int r, int c) {
+    final q = cellRect(r, c), s = math.min(18.0 * _z.clamp(0.7, 1.4), math.min(q.height, q.width) - 2);
+    return Rect.fromLTWH(_m.rtl ? q.left + 2 : q.right - s - 2, q.bottom - s - 1, s, s);
   }
 
   // ───────────── الرسم ─────────────
@@ -814,6 +826,21 @@ class RenderSheetGrid extends RenderBox {
       if (_m.typing != null && _m.active == (r, c)) continue;
       final x = s.cell(r, c);
       if (x != null && (x.text.isNotEmpty || (_m.formulas && x.formula != null))) _text(canvas, r, c, x, rc, m);
+      final on = _m.filters[(r, c)];
+      if (on != null) {
+        final q = filterRect(r, c), k = q.width / 18, w = Paint()..color = on ? const Color(0xFF1F7A3D) : const Color(0xFF5B6470);
+        canvas
+          ..drawRRect(RRect.fromRectAndRadius(q, Radius.circular(3 * k)), Paint()..color = const Color(0xFFF7F8FA))
+          ..drawRRect(
+              RRect.fromRectAndRadius(q, Radius.circular(3 * k)),
+              Paint()
+                ..style = PaintingStyle.stroke
+                ..color = const Color(0xFFB8BEC8));
+        // قمع إذا العمود مصفّى، وإلا سهم
+        Offset o(double x, double y) => q.topLeft + Offset(x * k, y * k);
+        final f = on ? [o(4, 5), o(14, 5), o(10.4, 9.6), o(10.4, 14), o(7.6, 12.2), o(7.6, 9.6)] : [o(5, 7), o(13, 7), o(9, 12)];
+        canvas.drawPath(Path()..addPolygon(f, true), w);
+      }
       if (_m.comments.contains((r, c))) {
         final p = _m.rtl ? rc.topLeft : rc.topRight, d = _m.rtl ? 1 : -1;
         canvas.drawPath(
