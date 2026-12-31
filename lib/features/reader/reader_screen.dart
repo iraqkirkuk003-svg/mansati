@@ -319,8 +319,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
     super.dispose();
   }
 
+  // حُذف الملف وهو مفتوح (تراجع عن عمليته مثلاً): يظهر ذلك فوراً، وتختفي أوامره
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable: FileStore.changes, builder: (context, _, __) => _page(context, File(widget.file.path).existsSync()));
+
+  Widget _page(BuildContext context, bool here) {
     final file = widget.file;
     final body = switch (file.kind) {
       FileKind.pdf => PdfFileView(path: file.path, name: file.name),
@@ -350,7 +353,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
       appBar: AppBar(
         title: Text(prettyName(file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (const {FileKind.word, FileKind.excel, FileKind.powerpoint}.contains(file.kind))
+          if (here && const {FileKind.word, FileKind.excel, FileKind.powerpoint}.contains(file.kind))
             IconButton(
               key: const Key('viewer_edit'),
               tooltip: 'تعديل في المحرر',
@@ -362,14 +365,14 @@ class _ViewerScreenState extends State<ViewerScreen> {
               },
             ),
           // ملف PDF له زر طباعة بالصفحة الحالية داخل العارض
-          if (file.kind.printable && file.kind != FileKind.pdf)
+          if (here && file.kind.printable && file.kind != FileKind.pdf)
             IconButton(
               key: const Key('viewer_print'),
               tooltip: 'طباعة',
               icon: const Icon(Icons.print_rounded),
               onPressed: () => printFile(context, file, current: _print.current.value, selection: _print.selection.value, sheet: _print.sheet.value),
             ),
-          Builder(
+          if (here) Builder(
             builder: (ctx) => IconButton(
               tooltip: 'مشاركة',
               icon: const Icon(Icons.share_rounded),
@@ -378,7 +381,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           ),
         ],
       ),
-      body: File(file.path).existsSync()
+      body: here
           ? body
           : const _Message(icon: Icons.error_outline_rounded, text: 'لم يعد الملف موجوداً على الجهاز'),
     );

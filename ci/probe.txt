@@ -1,2 +1,3 @@
-test_deep/sweep_rest_test.dart
-test/history_test.dart
+test/viewers_test.dart
+test/screens_test.dart
+test_deep/sweep_laptop_test.dart

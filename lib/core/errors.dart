@@ -47,6 +47,8 @@ String friendlyError(Object e) {
     // رسالة عربية من الكود: نشيل بادئة اسم الاستثناء إن وجدت
     return text.replaceFirst(RegExp(r'^([A-Za-z]*(Exception|Error)|Bad state|Invalid argument(\(s\))?|Unsupported operation):\s*'), '');
   }
+  if (text.contains('FPDF_ERR_FILE')) return 'الملف غير موجود (ربما نُقل أو حُذف).';
+  if (text.startsWith('PdfException')) return text.contains('PASSWORD') ? 'الملف محمي بكلمة سر.' : 'تعذّرت قراءة ملف PDF: الملف تالف أو غير مكتمل.';
   if (e is FormatException || RegExp('RangeError|Invalid|^Archive|^Xml|No element').hasMatch(text)) {
     return 'تعذّرت قراءة الملف: صيغته غير مدعومة أو الملف تالف.';
   }
