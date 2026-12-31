@@ -10,6 +10,7 @@ import '../../core/update/android_update.dart';
 import '../../core/update/installer.dart';
 import '../../core/update/update_check.dart';
 import 'pick.dart';
+import '../../boot.dart' show quitNow;
 
 Future<void> _open(String url) => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
 
@@ -100,7 +101,7 @@ Future<void> installUpdate(BuildContext context, UpdateInfo u) async {
       final appDir = File(Platform.resolvedExecutable).parent.path;
       await startWindowsUpdater(File('${dir.path}${Platform.pathSeparator}nexa-update.ps1'),
           windowsUpdaterScript(pid: pid, from: src.path, to: appDir));
-      exit(0);
+      quitNow();
     } else {
       final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
       if (r.type != ResultType.done && context.mounted) {

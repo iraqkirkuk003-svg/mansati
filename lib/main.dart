@@ -10,7 +10,9 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
+import 'boot.dart';
 import 'core/cloud/backup_service.dart';
+import 'core/license/license.dart' show DeviceInfo;
 import 'core/output_style.dart';
 import 'core/prefs_guard.dart';
 import 'core/temp_files.dart';
@@ -29,12 +31,9 @@ import 'screens/onboarding_screen.dart';
 import 'glass.dart';
 import 'theme.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await pdfrxFlutterInitialize();
-  if (Platform.isWindows) {
-    await guardPrefsFile(File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}shared_preferences.json'));
-  }
+  watchErrors();
   // خلل في رسم جزء من الشاشة: رسالة هادئة مكانه بدل مربع رمادي، وبقية البرنامج تعمل
   if (kReleaseMode) {
     ErrorWidget.builder = (_) => const Material(
@@ -47,14 +46,29 @@ Future<void> main() async {
           ),
         );
   }
-  final prefs = await SharedPreferences.getInstance();
-  OutputStyle.arabicDigits = prefs.getBool(kArabicDigits) ?? true;
-  final state = AppState(prefs);
-  // التحكم بالأجهزة (إذا البناء بيه Firebase): الحالة المحفوظة فوراً، والتأكد من السيرفر بالخلفية
-  state.initLicense(await currentDeviceInfo());
-  state.initAccounts();
-  runApp(MansatiApp(state: state));
-  unawaited(state.recheckLicense(force: true));
+  late SharedPreferences prefs;
+  var device = DeviceInfo(name: Platform.operatingSystem, platform: Platform.operatingSystem, model: '', version: appVersion);
+  runApp(BootScreen(
+    steps: [
+      BootStep('سجل الفتح', () => BootLog.open(appVersion)),
+      BootStep('قارئ PDF', () async => pdfrxFlutterInitialize()),
+      if (Platform.isWindows)
+        BootStep('سلامة الإعدادات', () async {
+          await guardPrefsFile(File('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}shared_preferences.json'));
+        }),
+      BootStep('الإعدادات', () async => prefs = await SharedPreferences.getInstance(), limit: const Duration(seconds: 20), must: true),
+      BootStep('معلومات الجهاز', () async => device = await currentDeviceInfo(), limit: const Duration(seconds: 4)),
+    ],
+    app: () {
+      OutputStyle.arabicDigits = prefs.getBool(kArabicDigits) ?? true;
+      final state = AppState(prefs);
+      // التحكم بالأجهزة (إذا البناء بيه Firebase): الحالة المحفوظة فوراً، والتأكد من السيرفر بالخلفية
+      state.initLicense(device);
+      state.initAccounts();
+      unawaited(state.recheckLicense(force: true));
+      return MansatiApp(state: state);
+    },
+  ));
 }
 
 final navigatorKey = appNavigatorKey;

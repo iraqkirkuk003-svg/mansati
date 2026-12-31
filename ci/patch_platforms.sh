@@ -395,17 +395,93 @@ s = p.read_text(encoding='utf-8')
 if 'NEXA_single_instance' not in s:
     m = re.search(r'wWinMain\([^)]*\)\s*\{', s)
     assert m, 'ما لكيت wWinMain'
-    guard = '''
-  HANDLE nexa_single = ::CreateMutexW(nullptr, TRUE, L"Local\\\\NEXA_single_instance_com.nexa");
-  if (nexa_single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND open_window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", nullptr);
-    if (open_window != nullptr) {
-      ::ShowWindow(open_window, SW_RESTORE);
-      ::SetForegroundWindow(open_window);
-    }
-    return EXIT_SUCCESS;
+    helper = r'''
+// نافذة نيكسا المفتوحة (نفس ملف البرنامج): كل برامج Flutter لها اسم الصنف نفسه، فلا يُكتفى به
+struct NexaFind { std::wstring exe; HWND window; std::vector<DWORD> pids; };
+static std::wstring NexaPath(DWORD pid) {
+  std::wstring out;
+  HANDLE p = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (p != nullptr) {
+    wchar_t buf[1024];
+    DWORD n = 1024;
+    if (::QueryFullProcessImageNameW(p, 0, buf, &n)) out.assign(buf, n);
+    ::CloseHandle(p);
   }
+  return out;
+}
+static NexaFind NexaOther() {
+  NexaFind f;
+  f.exe = NexaPath(::GetCurrentProcessId());
+  f.window = nullptr;
+  HANDLE snap = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    PROCESSENTRY32W e;
+    e.dwSize = sizeof(e);
+    for (BOOL ok = ::Process32FirstW(snap, &e); ok; ok = ::Process32NextW(snap, &e)) {
+      if (e.th32ProcessID != ::GetCurrentProcessId() && _wcsicmp(NexaPath(e.th32ProcessID).c_str(), f.exe.c_str()) == 0) f.pids.push_back(e.th32ProcessID);
+    }
+    ::CloseHandle(snap);
+  }
+  ::EnumWindows([](HWND h, LPARAM l) -> BOOL {
+    NexaFind* x = reinterpret_cast<NexaFind*>(l);
+    wchar_t c[64];
+    ::GetClassNameW(h, c, 64);
+    DWORD pid = 0;
+    ::GetWindowThreadProcessId(h, &pid);
+    for (DWORD q : x->pids) {
+      if (q == pid && wcscmp(c, L"FLUTTER_RUNNER_WIN32_WINDOW") == 0) { x->window = h; return FALSE; }
+    }
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&f));
+  return f;
+}
+// true = هذه النسخة تكمل الفتح. المفتوحة تُجلب للأمام بعد أن تُرسم (لا نافذة فارغة)، والمعلّقة تُغلق بموافقة المستخدم
+static bool NexaSingle() {
+  HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\NEXA_single_instance_com.nexa");
+  if (single == nullptr || ::GetLastError() != ERROR_ALREADY_EXISTS) return true;
+  // ضغطات كثيرة على الأيقونة: واحدة فقط تنتظر
+  HANDLE waiter = ::CreateMutexW(nullptr, TRUE, L"Local\\NEXA_waiting_instance_com.nexa");
+  if (waiter != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) return false;
+  for (int i = 0; i < 125; i++) {
+    // النسخة الأولى أُغلقت أثناء الانتظار (تحديث): نكمل نحن
+    DWORD r = ::WaitForSingleObject(single, 200);
+    if (r == WAIT_OBJECT_0 || r == WAIT_ABANDONED) { if (waiter) ::CloseHandle(waiter); return true; }
+    NexaFind f = NexaOther();
+    if (f.window != nullptr && ::IsWindowVisible(f.window) && !::IsHungAppWindow(f.window)) {
+      if (::IsIconic(f.window)) ::ShowWindow(f.window, SW_RESTORE);
+      ::SetForegroundWindow(f.window);
+      return false;
+    }
+  }
+  int a = ::MessageBoxW(nullptr,
+      L"@ASK@",
+      L"NEXA", MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND | MB_RTLREADING | MB_RIGHT);
+  if (a != IDYES) return false;
+  for (DWORD pid : NexaOther().pids) {
+    HANDLE p = ::OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+    if (p != nullptr) { ::TerminateProcess(p, 1); ::WaitForSingleObject(p, 5000); ::CloseHandle(p); }
+  }
+  ::WaitForSingleObject(single, 5000);
+  if (waiter) ::CloseHandle(waiter);
+  return true;
+}
+
 '''
+    ask = 'نيكسا مفتوح في الخلفية لكنه لا يستجيب. هل تغلقه وتفتحه من جديد؟\nملفاتك المحفوظة لا تتأثر.'
+    helper = helper.replace('@ASK@', ''.join(c if ord(c) < 128 and c != '\n' else ('\\n' if c == '\n' else '\\u%04x' % ord(c)) for c in ask))
+    # التعليقات العربية لا تدخل ملف C++ (ترميز المترجم)
+    helper = re.sub(r'//[^\n]*[^\x00-\x7f][^\n]*', '//', helper)
+    guard = '''
+  // NEXA_single_instance
+  if (!NexaSingle()) return EXIT_SUCCESS;
+'''
+    start = s.rfind('int APIENTRY wWinMain')
+    assert start > 0, 'wWinMain'
+    end = s.rfind('return EXIT_SUCCESS;')
+    # الخروج بلا تفريغ المكتبات: مكتبات الفيديو تتعطل أحياناً وقت الإغلاق فتبقى نسخة معلقة
+    s = s[:end] + '::TerminateProcess(::GetCurrentProcess(), EXIT_SUCCESS);\n  ' + s[end:]
+    s = s[:start] + '#include <tlhelp32.h>\n#include <string>\n#include <vector>\n#include <cwchar>\n' + helper + s[start:]
+    m = re.search(r'wWinMain\([^)]*\)\s*\{', s)
     s = s[:m.end()] + guard + s[m.end():]
     p.write_text(s, encoding='utf-8')
 print('single instance added')
