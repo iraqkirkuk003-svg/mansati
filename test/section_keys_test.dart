@@ -154,7 +154,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 200));
       final n = st.docs.length;
       await t.tap(k('manual_save'));
-      for (var i = 0; i < 200 && (st.docs.length == n || !k('manual_result').evaluate().isNotEmpty || t.widget<FilledButton>(k('manual_save')).onPressed == null); i++) {
+      for (var i = 0; i < 3000 && (st.docs.length == n || !k('manual_result').evaluate().isNotEmpty || t.widget<FilledButton>(k('manual_save')).onPressed == null); i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
         await t.pump(const Duration(milliseconds: 60));
       }

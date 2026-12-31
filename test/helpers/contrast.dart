@@ -91,7 +91,7 @@ Future<List<String>> contrastProblems(WidgetTester t, GlobalKey boundary) async 
     final least = off ? 1.4 : (icon ? 1.8 : 3.0);
     // اللون المطلوب لا يكفي، والمرسوم فعلاً لا يكفي أيضاً (الحروف الرقيقة تبهت حوافها فلا يُحكم بها وحدها)
     if (want < least && best < least + 0.2 || off && best < least) {
-      bad.add('«${icon ? 'أيقونة ${s.runes.first.toRadixString(16)}' : s.split(' ').take(6).join(' ')}»${off ? ' (معطّل)' : ''} ${want.toStringAsFixed(1)}/${best.toStringAsFixed(1)}');
+      bad.add('«${icon ? 'أيقونة ${s.runes.first.toRadixString(16)}' : s.split(' ').take(6).join(' ')}»${off ? ' (معطّل)' : ''} ${want.toStringAsFixed(1)}/${best.toStringAsFixed(1)} عند ${r.center.dx.round()},${r.center.dy.round()}');
     }
   }
   return bad;

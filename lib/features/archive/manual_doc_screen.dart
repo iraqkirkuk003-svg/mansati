@@ -22,6 +22,7 @@ import 'folder_screen.dart' show applyRead;
 import 'forms_delete_screen.dart';
 import 'new_folder_fields.dart';
 import 'new_year.dart';
+import '../../core/archive/folder_suggest.dart';
 
 /// إضافة وثيقة من شاشة واحدة لكل الأقسام والأضابير: بصورة (مع مرفقات أو بدونها) أو مكتوبة.
 /// ١) صورة الكتاب: اختيارية، وتُقرأ منها الحقول. ٢) بيانات الكتاب. ٣) الوجهة: القسم، والرقم بثلاث خانات من اليمين
@@ -213,8 +214,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     ReadResult? r;
     var offline = false;
     try {
-      final hint = s.foldersOfYear(_yearId).firstOrNull ?? s.folders.firstOrNull;
-      if (hint != null) r = await widget.ctx.aiRead(page, kind, hint, picked: false);
+      r = await widget.ctx.aiRead(page, kind, s.foldersOfYear(_yearId).firstOrNull, picked: false, year: _yearId);
       if (r == null) {
         offline = true;
         final engine = await widget.ctx.engine();
@@ -427,7 +427,6 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       };
 
   Future<void> _batch({bool folder = false}) async {
-    if (s.foldersOfYear(_yearId).isEmpty) return _snack('لا توجد أضابير في هذه السنة بعد: أضف وثيقة واحدة أولاً فتُنشأ إضبارتها');
     await (folder ? fromFolder(_kind) : addDocs(_kind, batch: true));
     if (mounted) setState(() {});
   }
@@ -692,7 +691,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         controller: _subject,
         minLines: 1,
         maxLines: 3,
-        onChanged: (_) => _touched('subject'),
+        onChanged: (_) => setState(() => _doubt.remove('subject')),
         decoration: _deco('subject', 'الموضوع', Icons.subject_rounded),
       ),
       if (!out)
@@ -728,6 +727,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final picks = sec == null || t.folder != null
         ? const <ArchiveFolder>[]
         : ([for (final f in s.foldersOf(sec.id)) if (no.isEmpty || (keys.read(f.number)?.folder ?? numberKey(f.number)).startsWith(no)) f]..sort((a, b) => compareFolderNumbers(a.number, b.number)));
+    // النظام يتعلم من كتبك: أين حفظت ما يشبه هذا الموضوع
+    final near = ref.isNotEmpty || _subject.text.trim().isEmpty ? const <ArchiveFolder>[] : suggestFolders(s, _yearId, subject: _subject.text, unit: _unit.text, kind: _kind);
     return FormGroup(
       title: 'أين تُحفظ؟',
       icon: Icons.folder_copy_rounded,
@@ -763,6 +764,23 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                   }),
                 ),
             ]),
+            if (near.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('المقترح من الموضوع ومما حفظته من قبل:', style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final f in near)
+                  ActionChip(
+                    key: Key('manual_near_${f.number}'),
+                    avatar: const Icon(Icons.auto_awesome_rounded, size: 18),
+                    label: Text('${showNumber(f.number)}  ${f.name}'),
+                    onPressed: () => setState(() {
+                      _doubt.remove('fileRef');
+                      _setNumber(f.number);
+                    }),
+                  ),
+              ]),
+            ],
             if (picks.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text('أضابير «${sec!.name}»:', style: TextStyle(color: cs.onSurfaceVariant)),

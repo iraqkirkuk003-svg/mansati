@@ -88,7 +88,8 @@ AiRead? parseAiRead(String text) {
 }
 
 /// تعليمات القراءة: شرح الحقول + الي يعرفه البرنامج عن أرشيفك (الاضابير، المرجع، وحدتك) + تصحيحاتك السابقة.
-String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
+/// [folder] = null: أرشيف بلا أضابير بعد، والسنة [year] وحدها معروفة.
+String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder? folder, {String? year}) {
   final b = StringBuffer()
     ..writeln('You read scanned Iraqi official letters (كتب رسمية عسكرية) in Arabic and return ONLY one JSON object.')
     ..writeln('Absolute rule: never guess. If a value is not printed/written clearly, return "" for it and put its key in "unclear".')
@@ -124,7 +125,7 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
     ..writeln('- handwritten: list of keys among number, file_ref, in_ref, date whose value (or ANY digit of it) is written by hand in pen rather than printed.')
     ..writeln('- unclear: list of keys among number, file_ref, in_ref, date, subject, sender that you are not fully sure of (handwriting, blur, stamp or signature over it).');
   // اضابير نفس السنة (أرقامها تتكرر كل سنة)
-  final yearId = s.yearOf(s.sectionOf(folder)).id;
+  final yearId = folder == null ? year! : s.yearOf(s.sectionOf(folder)).id;
   final folders = s.foldersOfYear(yearId).where((f) => f.number.trim().isNotEmpty).toList();
   if (folders.isNotEmpty) {
     b.writeln('OUR FOLDERS (number — name):');
@@ -133,7 +134,7 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder folder) {
     }
   }
   // سنة قديمة إلها اسم وحدتها (مثل ٢٠١٦): هو اسم وحدتنا بكتب ذيك السنة
-  final yearOwn = s.ownUnitFor(folder);
+  final yearOwn = s.ownUnitOfYear(s.years.firstWhere((y) => y.id == yearId).year);
   final ownForms = [if (yearOwn.trim().isNotEmpty && yearOwn != s.ownUnit) s.ownUnit, ...s.ownCodes]..removeWhere((x) => x.trim().isEmpty);
   if (yearOwn.trim().isNotEmpty) {
     b.writeln('OUR UNIT: $yearOwn${ownForms.isEmpty ? '' : ' (also written as: ${ownForms.join(' | ')})'}');
@@ -171,7 +172,7 @@ String _ref(String s) {
 
 /// يحوّل قراءة الذكاء لنتيجة قراءة البرنامج، ويفحص كل حقل. [folder] الاضبارة الي انضاف بيها الكتاب.
 /// [picked] = false: لم يختر المستخدم إضبارة، فالوارد بلا رقم إضبارة مكتوب عليه يبقى مجهولاً (يُسأل عنه).
-ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder folder, {bool picked = true}) {
+ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? folder, {bool picked = true}) {
   final r = ReadResult();
   final folders = [for (final f in s.folders) f.number];
   r.aiVals = {
@@ -224,7 +225,7 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder fold
     final ref = _ref(a.fileRef);
     if (ref.isEmpty) {
       // ماكو رقم مكتوب باليد: الاضبارة هي الي اخترتها وانت تضيف الكتاب (معلومة، مو تخمين)
-      if (picked) {
+      if (picked && folder != null) {
         r.fileRef = folderNumberOnly(folder.number);
       } else {
         doubt('fileRef', 'لا يوجد رقم إضبارة مكتوب على الكتاب: اختر إضبارته');
@@ -387,8 +388,9 @@ void _take(AiRead to, AiRead from, String f) {
 /// - الحقل المختلف يحسمه نموذج ثالث أقوى: إذا اتفق ويه وحدة منهن تنكتب، والا تبقى «مشكوك».
 /// - قراءة وحدة بس (الثاني فشل) والحَكَم ما أكدها = الأرقام والتاريخ «مشكوك».
 /// يرجع null إذا ماكو نت/مفتاح أو كل القراءات فشلت (البرنامج يقرا بالقارئ الداخلي).
-Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder folder,
+Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder? folder,
     {bool picked = true,
+    String? year,
     GeminiClient? second,
     GeminiClient? judge,
     Duration timeout = const Duration(seconds: 40),
@@ -397,7 +399,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
   // الخدمة المجانية أحياناً مزحومة: القراءة الي تتأخر تنترك (والحقل يطلع «مشكوك» بدل الانتظار دقايق)
   final jt = judgeTimeout ?? timeout * 1.5;
   if (!first.hasKey) return null;
-  final system = aiInstructions(s, kind, folder);
+  final system = aiInstructions(s, kind, folder, year: year);
   final reads = await Future.wait([
     _raw(first, page, system, kind, timeout, onError),
     if (second != null) _raw(second, page, system, kind, timeout, onError),

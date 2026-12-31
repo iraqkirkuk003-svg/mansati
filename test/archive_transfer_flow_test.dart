@@ -66,7 +66,7 @@ void main() {
 
     await t.tap(find.byKey(const Key('go')));
     await t.pumpAndSettle();
-    expect(find.text('نقل الأرشيف من جهاز آخر إلى هذا الجهاز'), findsOneWidget);
+    expect(find.text('جلب مشروع (أرشيف) إلى هذا الجهاز'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_folder')));
     await until(t, () => has(Key('move_in_found_${copied.absolute.path}')));
     await t.pumpAndSettle(); // القائمة تكمل طلعتها

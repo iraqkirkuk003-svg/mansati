@@ -10,6 +10,7 @@ import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../common/search_box.dart';
 import 'new_folder_fields.dart';
+import '../../core/archive/folder_suggest.dart';
 
 /// كتاب لم تُعرف إضبارته بيقين: صورته وما قُرئ منه، والمستخدم يكتب رقم الإضبارة أو يختارها. ترجع الإضبارة، أو null = تُخطّي.
 class PlaceDocScreen extends StatefulWidget {
@@ -70,6 +71,7 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
     final list = _ref.text.trim().isEmpty
         ? all
         : [for (final f in all) if ((typed && numberKey(f.number).contains(numberKey(westernDigits(_ref.text)))) || (q.isNotEmpty && arabicKey(f.name).contains(q))) f];
+    final near = r == null || _ref.text.trim().isNotEmpty ? const <ArchiveFolder>[] : suggestFolders(s, widget.yearId, subject: r.subject, unit: r.unit, kind: widget.kind);
     final facts = [
       if (r != null && r.number.isNotEmpty) 'العدد ${showNumber(r.number)}',
       if (r != null && r.date.isNotEmpty) 'بتاريخ ${showNumber(r.date)}',
@@ -95,14 +97,15 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       const SizedBox(height: 10),
       if (create) NewFolderFields(store: s, yearId: widget.yearId, input: _new, target: t, number: _number, onChanged: () => setState(() {})),
       const SizedBox(height: 8),
-      for (final f in list)
+      if (near.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('المقترح من الموضوع ومما حفظته من قبل ✨ في الأعلى', style: TextStyle(color: cs.onSurfaceVariant))),
+      for (final f in [...near, for (final f in list) if (!near.contains(f)) f])
         if (f != t.folder)
           Card(
             margin: const EdgeInsets.only(bottom: 6),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               key: Key('place_folder_${f.number}'),
-              leading: const Icon(Icons.folder_rounded),
+              leading: Icon(near.contains(f) ? Icons.auto_awesome_rounded : Icons.folder_rounded),
               title: Text('${f.name} — ${showNumber(f.number)}'),
               subtitle: Text('قسم ${s.sectionOf(f).name}'),
               onTap: () => _done(f),

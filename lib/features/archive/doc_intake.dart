@@ -429,7 +429,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
         // الأصل معروف (صفحة وحدة، أو المستخدم علّم ⭐): القراءة الذكية تبدي هسه بنفس وقت القارئ الداخلي
         // (بدل ما تنتظره)، فالإضافة أسرع بكثير
         final known = keepOriginal || pages.length == 1;
-        var aiEarly = known && hint != null ? c.aiRead(pages.first, kind, hint, picked: chosen != null) : null;
+        var aiEarly = known ? c.aiRead(pages.first, kind, hint, picked: chosen != null, year: intakeYearId) : null;
         // نص كل صفحة (بدون إنترنت): منه يعرف الكتاب الأصلي (إلى/ ونسخة إلى) وقائمة مرفقاته
         List<String>? texts;
         var conf = 0.0;
@@ -458,7 +458,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
           continue;
         }
         // بلا إضبارة: يُقرأ رقمها من الكتاب أولاً. لا يُحفظ في إضبارة إلا برقم مقروء بلا شك وموجود، وإلا يُسأل المستخدم
-        aiEarly ??= hint == null ? null : c.aiRead(pages.first, kind, hint, picked: false);
+        aiEarly ??= c.aiRead(pages.first, kind, hint, picked: false, year: intakeYearId);
         final read = await aiEarly;
         final sure = read != null && read.fileRef.isNotEmpty && !read.doubts.contains('fileRef');
         final date = read == null || read.doubts.contains('date') ? '' : read.date;

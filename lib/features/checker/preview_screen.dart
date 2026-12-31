@@ -820,6 +820,12 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             child: SegmentedButton<bool>(
               key: const Key('preview_before_after'),
               showSelectedIcon: false,
+              // فوق الشريط العلوي (قد يكون داكناً في الشكل الفاتح)
+              style: SegmentedButton.styleFrom(
+                foregroundColor: Theme.of(context).appBarTheme.foregroundColor ?? Theme.of(context).colorScheme.onSurface,
+                selectedForegroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+                selectedBackgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              ),
               segments: const [
                 ButtonSegment(value: false, label: Text('قبل')),
                 ButtonSegment(value: true, label: Text('بعد')),

@@ -221,7 +221,8 @@ void main() {
     await t.ensureVisible(k('page_first_1'));
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(k('page_first_1'));
-    await until(t, () => has(k('read_again')), 'بعد التبديل');
+    await t.pump(const Duration(milliseconds: 100));
+    await until(t, () => has(k('read_again')) && !has(find.textContaining('تُقرأ بيانات')), 'بعد التبديل');
     await shot(t, 'one_laptop');
     await t.tap(k('manual_save'));
     await t.pump(const Duration(milliseconds: 500));

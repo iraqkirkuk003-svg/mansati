@@ -320,9 +320,17 @@ class Crawler {
       await calm();
       _look();
       if (_measured.length < 400 && _measured.add('${_where()}|${[for (final e in find.byType(Text).hitTestable().evaluate()) (e.widget as Text).data ?? ''].join('|').hashCode}')) {
-        for (final x in await contrastProblems(t, _shotKey)) {
-          bad.add('$_page › ${_where()}: لا يُقرأ: $x');
+        var faint = (await contrastProblems(t, _shotKey)).toSet();
+        if (faint.isNotEmpty) {
+          // نافذة كانت تُفتح أو تُغلق (ظلها على الشاشة): يُقاس ثانية بعد أن تستقر
+          await _pump(700);
+          await _pump(300);
+          faint = faint.intersection((await contrastProblems(t, _shotKey)).toSet());
         }
+        for (final x in faint) {
+          bad.add('$_page › ${_where()}: لا يُقرأ: $x (بعد: $_last)');
+        }
+        if (faint.isNotEmpty) await _shot('باهت_${_routes.length}_${_where()}');
       }
       await _checkFiles();
       final now = _overlay;

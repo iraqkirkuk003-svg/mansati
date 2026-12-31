@@ -80,7 +80,7 @@ Future<void> checkLayout(ArchiveStore s, String step) async {
           expect({for (final e in fd.listSync().whereType<Directory>()) _name(e)}, s.photoDirsOf(f).map((z) => _name(Directory(z))).toSet(), reason: '$step: مجلدات صور ${f.name}');
           if (coverTemplate(s) != null) {
             final cover = docxText(File('$root$_sep${coverPath(s, f)}'));
-            expect(cover, contains(plainNumber(f.number)), reason: '$step: واجهة ${f.name} برقمها');
+            expect(cover, contains(rtlNumber(plainNumber(f.number))), reason: '$step: واجهة ${f.name} برقمها');
             final nC = s.approvedOf(f).where((d) => (d.grade.isEmpty ? 'ج' : d.grade) == 'ج').length;
             if (nC > 0) expect(cover, contains('($nC)'), reason: '$step: واجهة ${f.name}: عدد صنف ج');
             expect(cover, contains(' ${s.approvedOf(f).length}'), reason: '$step: واجهة ${f.name}: عدد الوثائق');

@@ -419,7 +419,7 @@ class ArchiveCtx {
     await store.save();
   }
 
-  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder folder, {bool force = false, bool picked = true}) async {
+  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder? folder, {bool force = false, bool picked = true, String? year}) async {
     final c = ai;
     if (c == null || !c.first.hasKey) return null;
     // النت انقطع قبل شوية: باقي الكتب بالدفعة تنقرا بالقارئ الداخلي مباشرة (بدون انتظار كل مرة)
@@ -427,7 +427,7 @@ class ArchiveCtx {
     try {
       final bytes = await compute(shrinkForAi, await firstPage.readAsBytes());
       Object? err;
-      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, picked: picked, onError: (e) => err = e);
+      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, picked: picked, year: year, onError: (e) => err = e);
       // كل القراءات فشلت بخطأ (نت/زحمة): الدفعة تكمل بالقارئ الداخلي دقيقتين بدون انتظار
       if (r == null && err != null) _aiDownUntil = DateTime.now().add(const Duration(minutes: 2));
       if (r != null) _aiDownUntil = null;
