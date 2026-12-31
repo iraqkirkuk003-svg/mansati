@@ -16,6 +16,7 @@ class FullScreen {
       await _keepOn(true);
     } else if (Platform.isWindows) {
       try {
+        await _betweenFrames();
         _windows(true);
       } catch (_) {
         // بلا ملء الشاشة: العرض يملأ نافذة البرنامج
@@ -30,10 +31,14 @@ class FullScreen {
       await _keepOn(false);
     } else if (Platform.isWindows) {
       try {
+        await _betweenFrames();
         _windows(false);
       } catch (_) {}
     }
   }
+
+  /// تغيير حجم نافذة ويندوز يصل إلى الواجهة في اللحظة نفسها: لو حدث أثناء بناء الشاشة (فتح العرض أو إغلاقه) أوقفها بخطأ.
+  static Future<void> _betweenFrames() => Future<void>.delayed(Duration.zero);
 
   static Future<void> _keepOn(bool on) async {
     try {
@@ -54,7 +59,7 @@ class FullScreen {
       setLong(_hwnd, styleIndex, _style);
       u.lookupFunction<Int32 Function(IntPtr, Pointer<Uint8>), int Function(int, Pointer<Uint8>)>('SetWindowPlacement')(_hwnd, p);
       setPos(_hwnd, 0, 0, 0, 0, 0, 0x0227);
-      malloc.free(p);
+      calloc.free(p);
       _place = null;
       _hwnd = 0;
       return;

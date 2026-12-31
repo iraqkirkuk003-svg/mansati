@@ -129,9 +129,9 @@ class LanReceiver {
       } else {
         res.statusCode = HttpStatus.notFound;
       }
-    } catch (e) {
+    } catch (_) {
       res.statusCode = HttpStatus.internalServerError;
-      res.write('$e');
+      res.write('error'); // بلا تفاصيل: الرسالة قد تحوي مسارات هذا الجهاز
     } finally {
       await res.close();
     }
@@ -327,6 +327,7 @@ Future<void> _send(String hostPort, String pin, String name, int length, Stream<
   if (status == 403) throw 'الرمز خاطئ';
   if (status == 429) throw 'أوقف الجهاز الآخر الاستقبال بعد محاولات برمز خاطئ، أعد فتح "استقبال" فيه';
   if (status == 503) throw 'الجهاز الآخر يستقبل ملفات كثيرة الآن، أعد المحاولة بعد قليل';
+  if (status == 500) throw 'لم يستطع الجهاز الآخر حفظ الملف. تأكد من المساحة الفارغة فيه ثم أعد المحاولة';
   if (status != 200) throw 'فشل الإرسال ($status)';
 }
 
