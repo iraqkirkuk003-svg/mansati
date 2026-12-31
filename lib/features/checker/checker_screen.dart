@@ -706,7 +706,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       for (final r in s.rows) {
         for (final d in r.diffs) {
           if (n++ >= 5) break;
-          b.writeln('  اختلاف ${d.label}: بالملف "${d.target}" / بالمرجع "${d.reference}"${d.spellingOnly ? ' (كتابة فقط)' : ''}');
+          b.writeln('  اختلاف ${d.label}: في الملف "${d.target}" / في المرجع "${d.reference}"${d.spellingOnly ? ' (كتابة فقط)' : ''}');
         }
       }
     }

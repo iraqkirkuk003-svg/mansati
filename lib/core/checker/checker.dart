@@ -1,3 +1,4 @@
+import '../ar_text.dart';
 import '../normalize.dart';
 import '../tables/table_source.dart';
 
@@ -492,7 +493,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
         final hits = emptyKey ? const <RefRecord>[] : (byKey[k] ?? const <RefRecord>[]);
         final dup = emptyKey ? const <int>[] : (seen[k] ?? const <int>[]);
         final dupNote = dup.length > 1
-            ? 'مكرر في هذا الملف ${dup.length} مرات (الصفوف ${dup.map((x) => x + 1).join('، ')})'
+            ? 'مكرر في هذا الملف ${_times(dup.length)} (الصفوف ${dup.map((x) => x + 1).join('، ')})'
             : '';
 
         if (hits.length > 1 && !_allSame(hits)) {
@@ -501,7 +502,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
             status: RowStatus.conflict,
             key: kRaw,
             note: [
-              'مكرر في المرجع ${hits.length} مرات بمعلومات مختلفة',
+              'مكرر في المرجع ${_times(hits.length)} بمعلومات مختلفة',
               if (dupNote.isNotEmpty) dupNote,
             ].join('، '),
           ));
@@ -580,7 +581,7 @@ CheckReport runCheck(List<TableFile> refs, List<TableFile> targets,
               row: r,
               status: RowStatus.conflict,
               key: emptyKey ? row[nameCol].trim() : kRaw,
-              note: '${emptyKey ? '${fieldLabel(key)} فارغ، و' : '${fieldLabel(key)} ما موجود بالمرجع، و'}الاسم مكرر في المرجع ${byN.length} مرات',
+              note: '${emptyKey ? '${fieldLabel(key)} فارغ، و' : '${fieldLabel(key)} غير موجود في المرجع، و'}الاسم مكرر في المرجع ${_times(byN.length)}',
             ));
             continue;
           }
@@ -896,3 +897,5 @@ Map<TableFile, List<CellEdit>> buildCorrections(
   }
   return out;
 }
+
+String _times(int n) => countAr(n, one: 'مرة واحدة', two: 'مرتين', few: 'مرات', many: 'مرة');

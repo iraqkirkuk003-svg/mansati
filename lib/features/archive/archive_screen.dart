@@ -1514,7 +1514,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             ? 'ملف وورد أو إكسل أو صورة أو PDF فيه أسماء الأضابير وأرقامها'
             : missing == 0
                 ? 'كل أضابير المرجع (${refs.length}) موجودة'
-                : '$missing ناقصة من ${refs.length} بالمرجع',
+                : '$missing ناقصة من ${refs.length} في المرجع',
       ),
     );
   }

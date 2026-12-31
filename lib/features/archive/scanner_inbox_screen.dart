@@ -184,7 +184,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                           ? 'حدّد أصل الكتاب الأول، ثم مرفقاته، ثم اضغط «أصل جديد» وحدّد الكتاب الثاني ومرفقاته… يُقرأ كل أصل ويملأ النموذج، وتُحفظ مرفقاته معه في مجلد باسم رقمه.'
                           : 'تصل كل ورقة إلى هنا تلقائياً. لكتاب واحد: ضع ☆ على الأصل. ولعدة كتب مع مرفقاتها: «تحديد عدة كتب».',
                       style: theme.textTheme.bodySmall),
-                  Text('مجلد الماسح الضوئي: $_dir', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall, textDirection: TextDirection.ltr),
+                  Text('مجلد الماسح الضوئي: ${ltr(_dir)}', key: const Key('scanner_dir'), style: theme.textTheme.bodySmall),
                   if (_missing) Text('المجلد غير موجود: تأكد من توصيل الماسح الضوئي واختر مجلده', style: TextStyle(color: theme.colorScheme.error)),
                   if (_w.oldCount > 0)
                     TextButton.icon(

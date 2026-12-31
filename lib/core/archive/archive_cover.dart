@@ -21,7 +21,7 @@ String? coverTemplate(ArchiveStore s) {
 
 /// يعتمد نموذج الواجهة (وورد .docx). السابق ينحفظ بنفس المجلد باسم «.قديم».
 Future<void> attachCoverTemplate(ArchiveStore s, String name, Uint8List bytes) async {
-  if (OoxmlPackage(bytes).xml('word/document.xml') == null) throw StateError('النموذج لازم يكون وورد .docx (احفظه بالوورد «حفظ باسم» ← Word Document)');
+  if (OoxmlPackage(bytes).xml('word/document.xml') == null) throw StateError('يجب أن يكون النموذج ملف وورد ‎.docx (احفظه من وورد: «حفظ باسم» ← Word Document)');
   final sep = Platform.pathSeparator;
   final rel = 'نماذج${sep}واجهة الاضبارة$sep${safeName(name)}';
   final file = File('${s.root.path}$sep$rel');
