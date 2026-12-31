@@ -1,2 +1,5 @@
 test/convert_matrix_test.dart
+test/sheet_pdf_test.dart
+test/damaged_files_test.dart
 test/excel_ribbon_test.dart
+test/large_files_test.dart

@@ -206,6 +206,7 @@ class _SheetPlan {
     for (var c = 0; c <= math.max(c2, lastC) + 1; c++) {
       colW.add(cw(c));
     }
+    if (!explicit) _fitColumns(widths, r1, c1, r2, c2);
     for (var r = 0; r <= math.max(r2, lastR) + 1; r++) {
       rowH.add(rowHidden(s, r) ? 0 : _height(r));
     }
@@ -306,6 +307,29 @@ class _SheetPlan {
       }
     }
     return objects.any((o) => o.r1 <= r2 && (o.r2 ?? o.r1) >= r1 && o.c1 <= c2 && (o.c2 ?? o.c1) >= c1) || merges.any((m) => m.$1 <= r2 && m.$3 >= r1 && m.$2 <= c2 && m.$4 >= c1);
+  }
+
+  /// عمود لم يحدد أحد عرضه (ملف من برنامج أو تصدير): يتسع لنصه إذا كان سيُقطع، فلا تضيع أسماء من الـPDF.
+  /// ما حدده المستخدم يبقى كما هو.
+  void _fitColumns(Map<int, double> widths, int r1, int c1, int r2, int c2) {
+    final need = <int, double>{};
+    for (final e in s.rows.entries) {
+      if (e.key < r1 || e.key > r2 || rowHidden(s, e.key)) continue;
+      for (final c in e.value.cells.entries) {
+        final x = c.value, k = c.key;
+        if (k < c1 || k > c2 || widths[k] != null || colW[k] == 0 || x.text.trim().isEmpty) continue;
+        final l = _st(x.style ?? 0), size = l.size ?? 11, now = need[k] ?? colW[k];
+        // قصير يسع مؤكداً: بلا قياس (جداول بمئات آلاف الخلايا)
+        if ((x.text.length + (x.kind == XKind.num ? 8 : 0)) * size * 0.75 + 6 <= now || l.wrap || l.shrink || l.rotation != 0 || merges.any((m) => e.key >= m.$1 && e.key <= m.$3 && k >= m.$2 && k <= m.$4)) continue;
+        final text = _shown(x, l).replaceAll('\n', ' ');
+        // الجار الفارغ يستقبل بقية النص، فلا حاجة للتوسيع
+        final base = PdfTextKit.isRtl(text), side = base == rtl ? k + 1 : k - 1;
+        if (x.kind != XKind.num && side >= c1 && side <= c2 && (s.cell(e.key, side)?.text ?? '').isEmpty) continue;
+        final w = t.width(t.visual(text, rtl: base), size, bold: l.bold) + 6;
+        if (w > now) need[k] = w;
+      }
+    }
+    need.forEach((k, w) => colW[k] = math.min(w, math.max(colW[k], 260)));
   }
 
   double _height(int r) {
