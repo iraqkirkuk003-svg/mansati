@@ -588,7 +588,7 @@ void _fitTitle(XmlDocument drawing) {
       for (final r in descendantsNamed(p, 't').map((t) => t.innerText).join().runes) {
         if (r >= 0x200B && r <= 0x200F || r >= 0x064B && r <= 0x0652) continue;
         final c = String.fromCharCode(r);
-        em += c == ' ' || c == '/' || c == 'ـ' ? 0.28 : (c == '(' || c == ')' ? 0.33 : (RegExp('[0-9\u0660-\u0669]').hasMatch(c) ? 0.56 : 0.45));
+        em += c == ' ' || c == '/' || c == 'ـ' ? 0.28 : (c == '(' || c == ')' ? 0.33 : (RegExp('[0-9\u0660-\u0669]').hasMatch(c) ? 0.56 : 0.5)); // متحفظ: خط إكسل على الهاتف أعرض من Arial
       }
       for (final pr in descendantsNamed(p, 'rPr')) {
         final size = int.tryParse(attr(pr, 'sz') ?? '');
