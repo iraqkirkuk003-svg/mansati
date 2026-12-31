@@ -343,13 +343,13 @@ class ArchiveCtx {
       for (final f in s.folders)
         if (restored.any((r) => r.startsWith('${s.folderPath(f)}$sep'))) f,
     };
-    if (s.extra['registersAll'] != 6) {
+    if (s.extra['registersAll'] != 7) {
       try {
         await ctx.commit(registers: s.folders);
         for (final y in s.years) {
           await writeIndex(s, y);
         }
-        s.extra['registersAll'] = 6; // 6 = رقم الإضبارة بترتيب الورقة في العناوين والواجهة والفهرس، 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
+        s.extra['registersAll'] = 7; // 7 = إطار جدول الترحيل يكمل بعد الكتاب السادس، 6 = رقم الإضبارة بترتيب الورقة في العناوين والواجهة والفهرس، 2 = وياها سجل أرقام الكتب لكل قسم، 3 = ملفات الكتب المصورة ونماذج كل الأصناف، 4 = واجهة وورد لكل اضبارة، 5 = فهرس لكل قسم بمجلده
         await s.save();
       } catch (_) {}
     } else if (fixed.isNotEmpty || touched.isNotEmpty) {

@@ -165,7 +165,7 @@ void main() {
     final old = s.folders.first..number = '1/47';
     await s.dir('2026${sep}الإدارة${sep}عام - ١-٤٧').rename(s.dir(s.folderPath(old)).path);
     for (final d in s.docs.where((d) => d.folderId == old.id)) {
-      d.pages = [for (final x in d.pages) x.replaceFirst('عام - ١-٤٧', 'عام - 1-47')];
+      d.pages.setAll(0, [for (final x in d.pages) x.replaceFirst('عام - ١-٤٧', 'عام - 1-47')]);
     }
     expect((await s.fixFolderNumbers()).single.id, old.id);
     await s.save();
