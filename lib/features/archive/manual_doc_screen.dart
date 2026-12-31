@@ -67,6 +67,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
   final _auto = <String, String>{};
   final _doubt = <String>{};
 
+  /// الرقم باقٍ من الوثيقة السابقة ولم يُقرأ رقم من هذه الصورة: لا يُحفظ الكتاب فيها قبل تأكيدك.
+  bool _carried = false;
+
   String _done = '';
   bool _doneOk = true;
   ArchiveDoc? _last;
@@ -235,7 +238,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     setState(() {
       _reading = false;
       _read = r;
+      final before = _fileRef;
       if (r != null) _fill(r, offline);
+      _carried = widget.folder == null && before.isNotEmpty && before == _auto['fileRef'] && _fileRef == before && (r == null || r.fileRef.trim().isEmpty);
+      if (_carried) _doubt.add('fileRef');
     });
     if (r == null) _snack('لم تُقرأ الصورة: اكتب البيانات');
   }
@@ -338,7 +344,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         builder: (ctx) => AlertDialog(
           title: const Text('تأكد قبل الحفظ'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('قُرئت من الصورة وتحتاج إلى نظرتك:'),
+            const Text('تحتاج إلى نظرتك مع الصورة:'),
             const SizedBox(height: 8),
             for (final e in open) Text('• ${e.value}: ${_valueOf(e.key)}', style: const TextStyle(fontWeight: FontWeight.w700, height: 1.8)),
           ]),
@@ -352,6 +358,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       setState(_doubt.clear);
     }
     final t = _target;
+    if (t.folder == null && t.refSection == null && _key.text.trim().isEmpty) return _snack('اكتب مفتاح القسم: أول رقم من يمين رقم الإضبارة');
     if (t.folder == null) {
       _new.suggest(s, _yearId, t, fileRef, withKey: false);
       if (_new.section.text.trim().isEmpty) {
@@ -404,6 +411,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         _read = null;
         _readRun++;
         _doubt.clear();
+        _carried = false;
         _auto
           ..clear()
           ..['date'] = _date.text
@@ -733,7 +741,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         ? const <ArchiveFolder>[]
         : ([for (final f in s.foldersOf(sec.id)) if (no.isEmpty || (keys.read(f.number)?.folder ?? numberKey(f.number)).startsWith(no)) f]..sort((a, b) => compareFolderNumbers(a.number, b.number)));
     // النظام يتعلم من كتبك: أين حفظت ما يشبه هذا الموضوع
-    final near = ref.isNotEmpty || _subject.text.trim().isEmpty ? const <ArchiveFolder>[] : suggestFolders(s, _yearId, subject: _subject.text, unit: _unit.text, kind: _kind);
+    final near = ref.isNotEmpty && !_doubt.contains('fileRef') || _subject.text.trim().isEmpty ? const <ArchiveFolder>[] : suggestFolders(s, _yearId, subject: _subject.text, unit: _unit.text, kind: _kind);
     return FormGroup(
       title: 'أين تُحفظ؟',
       icon: Icons.folder_copy_rounded,
@@ -810,7 +818,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             if (_doubt.contains('fileRef')) ...[
               const SizedBox(height: 6),
               Row(children: [
-                Expanded(child: Text('قُرئ الرقم من الصورة بشك: تأكد منه ثم اضغط ✓', style: TextStyle(color: cs.error, fontWeight: FontWeight.w700, height: 1.6))),
+                Expanded(child: Text(_carried ? 'هذه إضبارة الوثيقة السابقة ولم يُقرأ رقم من الصورة: تأكد أنها لهذا الكتاب ثم اضغط ✓' : 'قُرئ الرقم من الصورة بشك: تأكد منه ثم اضغط ✓', style: TextStyle(color: cs.error, fontWeight: FontWeight.w700, height: 1.6))),
                 IconButton(key: const Key('doubt_fileRef'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => setState(() => _doubt.remove('fileRef'))),
               ]),
             ],

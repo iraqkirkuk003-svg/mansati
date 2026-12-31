@@ -141,7 +141,7 @@ class SectionKeys {
 
   /// عكس [read]: الرقم بترتيب هذا الأرشيف.
   String write(String key, String folder, [String spec = '']) {
-    final p = [key, folder, if (spec.isNotEmpty) spec];
+    final p = [for (final x in [key, folder, spec]) if (x.isNotEmpty) x];
     return (fromRight ? p : p.reversed).join('/');
   }
 }

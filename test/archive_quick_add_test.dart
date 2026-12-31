@@ -298,6 +298,15 @@ void main() {
     expect((s.folderOf(d2).number, d2.status), ('47/1', DocStatus.approved));
     expect(d2.pages.single, endsWith('${sep}٩١٢.jpg'));
 
+    // صورة بلا رقم إضبارة بعد وثيقة محفوظة: لا تذهب إلى إضبارة الوثيقة السابقة بصمت
+    await photos([photo(15)], book(914, ''));
+    await until(t, () => box('manual_number') == '914', 'القراءة');
+    await tapOn('manual_save');
+    expect(has(k('doubt_ok')), isTrue, reason: 'الإضبارة باقية من السابقة: تحتاج تأكيداً');
+    await tapOn('doubt_back');
+    expect(s.docs.length, 2);
+    await tapOn('page_remove_0');
+
     // ٣) مكتوبة بلا صورة، إضبارتها من قائمة القسم
     await t.enterText(k('manual_number'), '913');
     await t.enterText(k('manual_subject'), 'مكتوبة بلا صورة');

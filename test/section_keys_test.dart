@@ -102,6 +102,7 @@ void main() {
     final k = SectionKeys.of(s);
     expect(k.read('١/٢/٢'), (key: '1', folder: '2', spec: '2'));
     expect(k.read('1/47'), (key: '1', folder: '47', spec: ''));
+    expect((k.write('4', '7'), k.write('4', '7', '2'), k.write('', '7')), ('4/7', '4/7/2', '7'));
     expect(siblingName(s, y.id, '1/2/2'), 'نقل وتعيين المراتب');
     expect(siblingName(s, y.id, '1/19/1'), 'الاجازات للضباط');
     expect(siblingName(s, y.id, '1/21/1'), isNull);
@@ -182,12 +183,16 @@ void main() {
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));
     // شكل الأرقام
     await t.tap(k('numerals_indic'));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await t.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 300 && box('manual_section_key') != '٩'; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 40));
+    }
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('٩', '١٩', '٢'));
     await t.tap(k('numerals_west'));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await t.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 300 && box('manual_section_key') != '9'; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 40));
+    }
     await save('12', '٩/٢', name: 'الطرق'); // تعلّم مفتاح الهندسة
     final where = {for (final d in st.docs) d.number: (st.sectionOf(st.folderOf(d)).name, st.folderOf(d).name, numberKey(st.folderOf(d).number))};
     expect(where, {'10': ('الميرة', unnamedFolder, '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});
