@@ -13,6 +13,7 @@ import '../features/backup/backup_screen.dart';
 import '../features/batch/batch_screen.dart';
 import '../features/checker/checker_screen.dart';
 import '../features/fill/fill_screen.dart';
+import '../features/pptx_tools/pptx_tools_screen.dart';
 import '../features/print/print_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/transfer/transfer_screen.dart';
@@ -637,7 +638,7 @@ Widget pageFor(String title) {
   return _fullWidth.contains(title) ? p : ReadableWidth(child: p);
 }
 
-const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات الصور', 'أدوات PDF', 'وورد', 'إكسل', 'الفيديو', 'الصوت', 'الأرشفة والترحيل'};
+const _fullWidth = {'القارئ', 'المحرر', 'تعديل الصور', 'أدوات الصور', 'أدوات PDF', 'وورد', 'إكسل', 'بوربوينت', 'الفيديو', 'الصوت', 'الأرشفة والترحيل'};
 
 /// على الشاشات العريضة جداً (أكثر من 1440): الصفحة بعرض 1440 بالنص. الصفحات نفسها تتوزع لوحات وأعمدة
 /// (WideSplit و TileGrid) حتى ما تبقى مساحات فارغة.
@@ -663,6 +664,7 @@ Widget _page(String title) => switch (title) {
       'أدوات PDF' => const PdfToolsScreen(),
       'وورد' => const WordToolsScreen(),
       'إكسل' => const ExcelToolsScreen(),
+      'بوربوينت' => const PptxToolsScreen(),
       'المدقق الذكي' => const CheckerScreen(),
       'المستمسكات' => const IdsScreen(),
       'الماسح' => const ScannerScreen(),

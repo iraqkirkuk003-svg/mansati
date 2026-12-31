@@ -90,6 +90,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   /// بوربوينت: الشرائح في الصفحة، أو الشريحة وتحتها ملاحظاتها، ومعها المخفية أو لا.
   int _perPage = 1;
   bool _notes = false, _hiddenSlides = false;
+  bool get _grouped => _perPage > 1 || _hiddenSlides;
 
   bool get _isTable => widget.kind == FileKind.excel || widget.kind == FileKind.csv;
   bool get _hasSelection => (widget.selection ?? '').trim().isNotEmpty;
@@ -170,7 +171,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         _count = n;
         _busy = false;
         _picked.removeWhere((p) => p >= n);
-        if (_mode == PrintPages.current && (widget.current == null || _onlySelection || _isTable)) _mode = PrintPages.all;
+        if (_mode == PrintPages.current && (widget.current == null || _onlySelection || _isTable || _grouped)) _mode = PrintPages.all;
       });
     } catch (e) {
       if (!mounted || gen != _gen) return;
@@ -259,7 +260,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
   @override
   Widget build(BuildContext context) {
     final wb = _wb;
-    final canCurrent = widget.current != null && !_onlySelection && !_isTable && _count > 1;
+    final canCurrent = widget.current != null && !_onlySelection && !_isTable && _count > 1 && !_grouped;
     return Scaffold(
       appBar: AppBar(title: Text('طباعة «${prettyName(widget.name)}»', maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 24), children: [

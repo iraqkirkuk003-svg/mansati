@@ -1219,7 +1219,7 @@ Uint8List extractSlides(Uint8List bytes, List<int> keep) {
   for (var i = n - 1; i >= 0; i--) {
     if (!keep.contains(i)) pkg.removeSlide(i);
   }
-  return pkg.save();
+  return saveDeckAs(pkg, 'pptx');
 }
 
 Uint8List mergeDecks(List<Uint8List> files, {bool keepLook = true}) {
@@ -1230,7 +1230,7 @@ Uint8List mergeDecks(List<Uint8List> files, {bool keepLook = true}) {
       importSlide(to, src, i, to.slides.length, keepLook: keepLook, seen: seen);
     }
   }
-  return to.save();
+  return saveDeckAs(to, 'pptx');
 }
 
 /// نفس العرض كـ«عرض شرائح» (ppsx يفتح ملء الشاشة) أو قالب (potx).
@@ -1246,6 +1246,7 @@ Uint8List saveDeckAs(PptxPkg pkg, String ext) {
     pkg.removeOverride(p);
     pkg.rels(pkg.main).rootElement.children.removeWhere((e) => e is XmlElement && (e.getAttribute('Target') ?? '').endsWith(p.split('/').last));
   }
+  pkg.prune();
   type(switch (ext) { 'ppsx' => 'slideshow', 'potx' => 'template', _ => 'presentation' });
   final b = pkg.save();
   type('presentation');

@@ -15,6 +15,7 @@ import 'package:nexa/core/pptx/slide_model.dart';
 import 'package:nexa/core/word/docx_pkg.dart' show elems;
 import 'package:nexa/features/pptx_editor/pptx_editor_screen.dart';
 import 'package:nexa/features/pptx_editor/slide_show.dart';
+import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
 import 'screens_test.dart' show loadFonts;
@@ -43,10 +44,10 @@ void main() {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final theme = mode == Brightness.dark ? darkTheme() : lightTheme();
+    final gold = mode == Brightness.dark, theme = gold ? buildTheme(Brightness.dark, gold: true) : buildTheme(Brightness.light);
     await t.pumpWidget(RepaintBoundary(
       key: shotKey,
-      child: MaterialApp(debugShowCheckedModeBanner: false, theme: theme.copyWith(platform: platform), builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!), home: PptxEditorScreen(bytes: b, name: 'عرض.pptx')),
+      child: MaterialApp(key: UniqueKey(), debugShowCheckedModeBanner: false, theme: applyGlass(theme.copyWith(platform: platform), 0.55, glassColors(dark: gold, gold: gold)), builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: GlassBackdrop(child: c!)), home: PptxEditorScreen(bytes: b, name: 'عرض.pptx')),
     ));
     await t.pumpAndSettle();
     final s = t.state<PptxEditorScreenState>(find.byType(PptxEditorScreen));

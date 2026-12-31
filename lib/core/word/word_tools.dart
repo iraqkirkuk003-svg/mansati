@@ -426,12 +426,14 @@ class CompressReport {
 }
 
 /// يصغّر الصور الكبيرة داخل المستند ويعيد ضغطها. PNG بلا شفافية يصير JPEG إذا كان أصغر.
-CompressReport docxCompressImages(Uint8List bytes, {int maxSide = 1600, int quality = 75}) {
-  final pkg = DocxPkg(bytes);
+CompressReport docxCompressImages(Uint8List bytes, {int maxSide = 1600, int quality = 75}) => compressMedia(DocxPkg(bytes), 'word', maxSide: maxSide, quality: quality);
+
+/// ضغط صور ملف أوفيس ([root] هو word أو ppt).
+CompressReport compressMedia(OpcPkg pkg, String root, {int maxSide = 1600, int quality = 75}) {
   var count = 0, before = 0, after = 0;
   final renames = <String, String>{};
   for (final name in pkg.parts.keys.toList()) {
-    if (!name.startsWith('word/media/')) continue;
+    if (!name.startsWith('$root/media/')) continue;
     final ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase();
     if (!['png', 'jpg', 'jpeg'].contains(ext)) continue;
     final data = pkg.parts[name]!;
@@ -471,7 +473,7 @@ CompressReport docxCompressImages(Uint8List bytes, {int maxSide = 1600, int qual
     if (newName != null) {
       pkg.parts.remove(name);
       pkg.parts[newName] = out;
-      renames[name.substring('word/'.length)] = newName.substring('word/'.length);
+      renames[name.substring(root.length + 1)] = newName.substring(root.length + 1);
     } else {
       pkg.parts[name] = out;
     }
@@ -487,7 +489,7 @@ CompressReport docxCompressImages(Uint8List bytes, {int maxSide = 1600, int qual
         if (t == null || r.getAttribute('TargetMode') == 'External') continue;
         final full = OoxmlPackage.resolvePath(dir, t);
         for (final e in renames.entries) {
-          if (full == 'word/${e.key}') {
+          if (full == '$root/${e.key}') {
             final oldFile = e.key.substring(e.key.lastIndexOf('/') + 1), newFile = e.value.substring(e.value.lastIndexOf('/') + 1);
             r.setAttribute('Target', t.substring(0, t.length - oldFile.length) + newFile);
           }

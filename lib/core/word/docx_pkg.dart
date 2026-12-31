@@ -59,6 +59,29 @@ class OpcPkg {
     return null;
   }
 
+  /// يحذف الأجزاء التي لا يشير إليها شيء (صور ورسوم شرائح محذوفة): الملف أصغر، والمحذوف لا يبقى مخفياً داخله.
+  int prune() {
+    final keep = <String>{'[Content_Types].xml', '_rels/.rels'}, todo = <String>[''];
+    while (todo.isNotEmpty) {
+      final p = todo.removeLast(), rel = p.isEmpty ? '_rels/.rels' : relsOf(p);
+      if (!has(rel)) continue;
+      keep.add(rel);
+      for (final id in relMap(p).keys) {
+        final t = target(p, id);
+        if (t != null && has(t) && keep.add(t)) todo.add(t);
+      }
+    }
+    final gone = [for (final k in parts.keys) if (!keep.contains(k)) k];
+    // حزمة بعلاقات غير مفهومة: لا يُحذف شيء
+    if (keep.length < 4) return 0;
+    for (final k in gone) {
+      parts.remove(k);
+      forgetPart(k);
+      if (!k.endsWith('.rels')) removeOverride(k);
+    }
+    return gone.length;
+  }
+
   static String relsOf(String part) {
     final i = part.lastIndexOf('/');
     return i < 0 ? '_rels/$part.rels' : '${part.substring(0, i)}/_rels/${part.substring(i + 1)}.rels';
@@ -155,8 +178,9 @@ class OpcPkg {
     return Map.of(parts);
   }
 
-  /// يرجع إلى حالة محفوظة بـ[freeze].
-  void thaw(Map<String, Uint8List> state) {
+  /// يرجع إلى حالة محفوظة بـ[freeze]. [flushed] كل المعدّل كُتب قبلها ولا حاجة لكتابته الآن.
+  void thaw(Map<String, Uint8List> state, {bool flushed = false}) {
+    if (!flushed) flush();
     _xml.removeWhere((k, _) => !identical(state[k], parts[k]));
     parts
       ..clear()

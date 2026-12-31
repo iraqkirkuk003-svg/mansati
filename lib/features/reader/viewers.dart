@@ -10,11 +10,15 @@ import '../../core/ooxml/package.dart' show startsRtl;
 import '../../core/ooxml/pptx_parser.dart';
 import '../../core/ooxml/spreadsheet.dart';
 import '../../core/ooxml/xlsx_parser.dart';
+import '../../core/pptx/pptx_pkg.dart';
+import '../../core/pptx/slide_model.dart';
 import '../../core/text_decode.dart';
 import '../../core/errors.dart';
 import '../common/output.dart' show printPdfWithChoice;
 import '../pdf_edit/pdf_edit_screen.dart';
 import '../pdf_tools/pdf_search_screen.dart';
+import '../pptx_editor/slide_canvas.dart';
+import '../pptx_editor/slide_show.dart';
 import 'table_view.dart';
 
 // ---------------- PDF ----------------
@@ -466,7 +470,11 @@ class PowerPointFileView extends StatefulWidget {
 
 class _PowerPointFileViewState extends State<PowerPointFileView> {
   final _pages = PageController();
+  final _images = SlideImages();
   int _index = 0;
+
+  /// النص وحده: للتحديد والنسخ.
+  bool _text = false;
 
   @override
   void initState() {
@@ -477,58 +485,76 @@ class _PowerPointFileViewState extends State<PowerPointFileView> {
   @override
   void dispose() {
     _pages.dispose();
+    _images.dispose();
     super.dispose();
   }
 
+  void _by(int d) => _pages.animateToPage(_index + d, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+
   @override
   Widget build(BuildContext context) {
-    return _Loader<PptxPresentation>(
-      load: () async => compute(parsePptx, await File(widget.path).readAsBytes()),
-      builder: (context, pres) {
-        if (pres.slides.isEmpty) return const Center(child: Text('لا توجد شرائح'));
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-              child: Text('عرض نصوص الشرائح وصورها وجداولها (دون التصميم الأصلي)',
-                  style: Theme.of(context).textTheme.bodySmall),
-            ),
+    return _Loader<(PptxPkg, PptxPresentation)>(
+      load: () async {
+        final b = await File(widget.path).readAsBytes();
+        return (PptxPkg(b), await compute(parsePptx, b));
+      },
+      builder: (context, both) {
+        final (pkg, pres) = both;
+        final (w, h) = pkg.size;
+        final rd = SlideReader(pkg), slides = <int, PSlide>{};
+        final n = pkg.slides.length;
+        if (n == 0) return const Center(child: Text('لا توجد شرائح'));
+        return StatefulBuilder(
+          builder: (context, set) => Column(children: [
             Expanded(
               child: PageView.builder(
                 controller: _pages,
-                itemCount: pres.slides.length,
+                itemCount: n,
                 onPageChanged: (i) {
-                  setState(() => _index = i);
+                  set(() => _index = i);
                   widget.print?.current.value = i;
                 },
-                itemBuilder: (context, i) => _SlideCard(slide: pres.slides[i], number: i + 1),
+                itemBuilder: (context, i) => _text && i < pres.slides.length
+                    ? _SlideCard(slide: pres.slides[i], number: i + 1)
+                    : InteractiveViewer(
+                        maxScale: 6,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: AspectRatio(
+                              aspectRatio: w / h,
+                              child: DecoratedBox(
+                                decoration: const BoxDecoration(boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 3))]),
+                                child: SlideView(key: Key('read_slide_$i'), slide: slides[i] ??= rd.read(i), size: Size(w, h), images: _images),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
+            if (!_text && pkg.notesText(_index).trim().isNotEmpty)
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('ملاحظات: ${pkg.notesText(_index)}', maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall)),
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // الأيقونات تنرسم مثل ما هي (بدون قلب تلقائي): السابق على اليمين ←، والتالي على اليسار
-                  IconButton(
-                    tooltip: 'الشريحة السابقة',
-                    icon: const Icon(Icons.chevron_right_rounded, textDirection: TextDirection.ltr),
-                    onPressed: _index > 0
-                        ? () => _pages.previousPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)
-                        : null,
-                  ),
-                  Text('${_index + 1} / ${pres.slides.length}'),
-                  IconButton(
-                    tooltip: 'الشريحة التالية',
-                    icon: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
-                    onPressed: _index < pres.slides.length - 1
-                        ? () => _pages.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut)
-                        : null,
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconButton(key: const Key('read_text'), tooltip: _text ? 'الشرائح بشكلها' : 'النص للنسخ', isSelected: _text, onPressed: () => set(() => _text = !_text), icon: const Icon(Icons.text_snippet_outlined)),
+                // الأيقونات تنرسم مثل ما هي (بدون قلب تلقائي): السابق على اليمين ←، والتالي على اليسار
+                IconButton(tooltip: 'الشريحة السابقة', icon: const Icon(Icons.chevron_right_rounded, textDirection: TextDirection.ltr), onPressed: _index > 0 ? () => _by(-1) : null),
+                Text('${_index + 1} / $n'),
+                IconButton(tooltip: 'الشريحة التالية', icon: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr), onPressed: _index < n - 1 ? () => _by(1) : null),
+                IconButton(
+                  key: const Key('read_show'),
+                  tooltip: 'عرض ملء الشاشة',
+                  icon: const Icon(Icons.slideshow_rounded),
+                  onPressed: () async {
+                    final at = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => SlideShowScreen(pkg: pkg, images: _images, start: _index)));
+                    if (at != null && _pages.hasClients) _pages.jumpToPage(at);
+                  },
+                ),
+              ]),
             ),
-          ],
+          ]),
         );
       },
     );

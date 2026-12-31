@@ -78,6 +78,14 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.functions_rounded, 'معادلات'), (Icons.bar_chart_rounded, 'رسوم بيانية'), (Icons.filter_alt_rounded, 'فرز وتصفية')],
     ),
     Section(
+      title: 'بوربوينت',
+      subtitle: 'محرر متكامل، عرض ملء الشاشة، دمج، وتحويل',
+      icon: Icons.slideshow_rounded,
+      color: Color(0xFFEA580C),
+      phase: 9,
+      points: [(Icons.edit_note_rounded, 'محرر متكامل'), (Icons.play_circle_outline_rounded, 'عرض الشرائح'), (Icons.merge_rounded, 'دمج وتقسيم')],
+    ),
+    Section(
       title: 'المستمسكات',
       subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
       icon: Icons.badge_rounded,

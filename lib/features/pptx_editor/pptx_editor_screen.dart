@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show compute;
@@ -10,7 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:xml/xml.dart' show XmlElement;
+import 'package:xml/xml.dart';
 
 import '../../core/archive/archive_text.dart' show showNumber, westernDigits;
 import '../../core/ar_text.dart';
@@ -228,7 +227,7 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
   }
 
   void _thaw(_Snap s) {
-    pkg.thaw(s.parts);
+    pkg.thaw(s.parts, flushed: true);
     _refreshAll();
     cur = s.cur.clamp(0, math.max(0, count - 1));
     picked = {cur};
@@ -285,7 +284,7 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
     } catch (e) {
       pkg
         ..forget()
-        ..thaw(before.parts);
+        ..thaw(before.parts, flushed: true);
       setState(() => _thaw(before));
       _snack(friendlyError(e));
       return false;
@@ -1489,9 +1488,9 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
     }
     if (typing) return _textKey(k, ctrl, shift);
     if (!_stageFocus.hasFocus) return KeyEventResult.ignored;
-    if (_onPane) {
+    if (_onPane && count > 0) {
       if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
-        final to = (cur + (k == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, math.max(0, count - 1));
+        final to = (cur + (k == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, count - 1);
         ctrl ? moveSlide(cur, to) : go(to);
         _onPane = true;
         return KeyEventResult.handled;
@@ -1805,7 +1804,7 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
             padding: const EdgeInsets.all(5),
             itemExtent: _thumbExtent,
             itemCount: count,
-            onReorder: (a, b) => moveSlide(a, b > a ? b - 1 : b),
+            onReorderItem: moveSlide,
             footer: strip ? Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Center(child: IconButton(key: const Key('ped_add_strip'), tooltip: 'شريحة جديدة', onPressed: addSlide, icon: const Icon(Icons.add_box_outlined)))) : null,
             itemBuilder: (_, i) {
               final t = Center(child: _thumb(i, width: math.max(20, w)));

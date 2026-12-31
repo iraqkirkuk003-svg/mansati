@@ -9,6 +9,9 @@ import '../../core/file_store.dart';
 import '../common/fill_layout.dart';
 import '../common/recent_files.dart';
 import '../common/selection.dart';
+import '../excel_editor/excel_editor_screen.dart' show openExcelEditor;
+import '../pptx_editor/pptx_editor_screen.dart' show openPptxEditor;
+import '../word_editor/word_editor_screen.dart' show openWordEditor;
 import 'viewers.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../../core/errors.dart';
@@ -346,6 +349,17 @@ class _ViewerScreenState extends State<ViewerScreen> {
       appBar: AppBar(
         title: Text(prettyName(file.name), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (const {FileKind.word, FileKind.excel, FileKind.powerpoint}.contains(file.kind))
+            IconButton(
+              key: const Key('viewer_edit'),
+              tooltip: 'تعديل في المحرر',
+              icon: const Icon(Icons.edit_note_rounded),
+              onPressed: () => switch (file.kind) {
+                FileKind.word => openWordEditor(context, file: file),
+                FileKind.excel => openExcelEditor(context, file: file),
+                _ => openPptxEditor(context, file: file),
+              },
+            ),
           // ملف PDF له زر طباعة بالصفحة الحالية داخل العارض
           if (file.kind.printable && file.kind != FileKind.pdf)
             IconButton(
