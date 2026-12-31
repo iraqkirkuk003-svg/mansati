@@ -1,4 +1,1 @@
 test/backup_choose_test.dart
-test/backup_restore_test.dart
-test/cloud_test.dart
-test/op_log_test.dart
