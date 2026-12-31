@@ -847,12 +847,23 @@ Future<void> attachGradeTemplate(ArchiveStore s, String grade, String name, Uint
 }
 
 /// «تعديل النقل»: ربط جديد لنفس ملف نموذج الصنف (وللسنوات التي تستعمل الملف نفسه).
-void setGradeMap(ArchiveStore s, String grade, TemplateMap m) {
-  _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
+void setGradeMap(ArchiveStore s, String grade, TemplateMap m, {String? year}) {
   final per = yearGradeTemplates(s);
+  if (year != null) {
+    per[year]![grade] = m;
+    return _saveYearGradeTemplates(s, per);
+  }
+  _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
   for (final y in per.values) {
     if (y[grade]?.file == m.file) y[grade] = m;
   }
+  _saveYearGradeTemplates(s, per);
+}
+
+/// السنة ترجع إلى نموذج الصنف العام.
+void detachYearGradeTemplate(ArchiveStore s, String year, String grade) {
+  final per = yearGradeTemplates(s);
+  per[year]?.remove(grade);
   _saveYearGradeTemplates(s, per);
 }
 

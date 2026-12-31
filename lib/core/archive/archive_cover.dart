@@ -169,7 +169,7 @@ Uint8List fillCover(Uint8List tpl,
     final k = lineKey(text);
     final mine = [for (final f in coverLabels.keys) if (lines[f] == k) (f, valueOf(f) ?? '')]..removeWhere((x) => x.$2.isEmpty);
     if (mine.isEmpty) continue;
-    if (mine.length == 1 && mine.single.$1 != 'year' && _setValue(ts, mine.single.$2)) continue;
+    if (mine.length == 1 && mine.single.$1 != 'year' && !yearTail.hasMatch(text) && _setValue(ts, mine.single.$2)) continue;
     final next = composeLine(text, mine);
     if (next == text) continue;
     ts.first.children

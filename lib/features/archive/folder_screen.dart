@@ -71,7 +71,39 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
   }
 
   Future<void> _template() async {
-    final msg = await pickRegisterTemplate(context, widget.ctx, folder: widget.folder);
+    var act = 'change';
+    if (widget.folder.template.file.isNotEmpty) {
+      act = await showModalBottomSheet<String>(
+            context: context,
+            showDragHandle: true,
+            builder: (ctx) => SafeArea(
+              child: ListView(shrinkWrap: true, children: [
+                ListTile(
+                    title: const Text('لهذه الإضبارة نموذج خاص بها', style: TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(widget.folder.template.file.split(RegExp(r'[\\/]')).last)),
+                ListTile(key: const Key('folder_tpl_change'), leading: const Icon(Icons.swap_horiz_rounded), title: const Text('تغيير النموذج'), onTap: () => Navigator.pop(ctx, 'change')),
+                ListTile(key: const Key('folder_tpl_map'), leading: const Icon(Icons.tune_rounded), title: const Text('تعديل النقل'), subtitle: const Text('أي معلومة في أي عمود أو سطر'), onTap: () => Navigator.pop(ctx, 'map')),
+                ListTile(key: const Key('folder_tpl_reset'), leading: const Icon(Icons.restart_alt_rounded), title: const Text('الرجوع إلى نموذج الصنف العام'), onTap: () => Navigator.pop(ctx, 'reset')),
+              ]),
+            ),
+          ) ??
+          '';
+      if (act.isEmpty || !mounted) return;
+    }
+    String? msg;
+    try {
+      if (act == 'map') {
+        msg = await editTransfer(context, widget.ctx, folder: widget.folder);
+      } else if (act == 'reset') {
+        detachFolderTemplate(widget.folder);
+        await widget.ctx.commit(registers: [widget.folder]);
+        msg = 'عادت الإضبارة إلى نموذج الصنف العام. نموذجها السابق محفوظ.';
+      } else {
+        msg = await pickRegisterTemplate(context, widget.ctx, folder: widget.folder);
+      }
+    } catch (e) {
+      msg = 'تعذّر: ${e is StateError ? e.message : friendlyError(e)}';
+    }
     if (!mounted) return;
     setState(() {});
     if (msg != null) _snack(msg);

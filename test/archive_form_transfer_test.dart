@@ -15,6 +15,7 @@ import 'package:nexa/core/archive/template_transfer.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
+import 'package:nexa/features/archive/folder_screen.dart';
 import 'package:nexa/features/archive/reference_screen.dart';
 import 'package:nexa/features/archive/template_specs.dart';
 import 'package:nexa/features/common/pick_files.dart';
@@ -85,6 +86,17 @@ void main() {
   List<File> filesIn(String dir) => Directory('${st().root.path}$sep$dir').listSync(recursive: true).whereType<File>().toList();
   File registerOf(String n) => filesIn(st().folderPath(byNum(c, n))).firstWhere((f) => f.path.split(sep).last.startsWith('اضبارة '));
   File inSection(String start) => Directory('${st().root.path}${sep}2027$sepالإدارة').listSync().whereType<File>().firstWhere((f) => f.path.split(sep).last.startsWith(start));
+
+  test('الكتابة في السطر: مكان كل قيمة، وما بعدها يبقى', () {
+    String w(String line, List<(String, String)> v) => composeLine(line, v);
+    expect(w('اسم الاضبارة: ........ لسنة 2020', [('h.folderName', 'خطة 2025'), ('h.year', '٢٠٢٧')]), 'اسم الاضبارة: خطة 2025 لسنة ٢٠٢٧');
+    expect(w('اسم الاضبارة: قديم لسنة 2020', [('h.folderName', 'خطة 2025'), ('h.year', '٢٠٢٧')]), 'اسم الاضبارة: خطة 2025 لسنة ٢٠٢٧');
+    expect(w('الاسم: ...... الرقم: ......', [('h.folderName', 'س'), ('h.folderNumber', '١/٢')]), 'الاسم: س الرقم: ١/٢');
+    expect(w('فهرس الأضابير للصنف (ج ) لعام (2019)', [('h.grade', 'أ'), ('h.year', '2027')]), 'فهرس الأضابير للصنف (أ) لعام (2027)');
+    expect(w('الوحدة :', [('h.ownUnit', 'الفوج'), ('h.section', 'الإدارة')]), 'الوحدة : الفوج - الإدارة');
+    expect(w('العنوان', [('h.section', 'الإدارة')]), 'العنوان الإدارة');
+    expect(w('ساعة العمل: قديم', [('h.section', 'الإدارة')]), 'ساعة العمل: الإدارة');
+  });
 
   testWidgets('سجل الترحيل: نموذج بعناوين مختلفة، وكل حقل إلى عموده أو سطره، ومعلومتان في عمود، ثم تعديل النقل', (t) async {
     await start(t);
@@ -271,6 +283,53 @@ void main() {
     expect(inRegister(c, byNum(c, '1/2/1'), 'كتاب مصور عشرة'), isTrue);
     expect(table(inSection('فهرس أضابير')).any((r) => r.contains('نقل وتعيين الضباط') && r.contains('1/2/1')), isTrue);
     await shot(t, 'transfer_templates_panel');
+    await close(t);
+  });
+
+  testWidgets('نموذج إضبارة خاص بها ونموذج سنة واحدة: تعديل النقل والرجوع إلى نموذج الصنف من مكانهما', (t) async {
+    size(t, const Size(412, 1500));
+    c = (await t.runAsync(openCorner))!;
+    final f = byNum(c, '1/2/1'), mine = buildXlsx([
+      ('س', [
+        ['ت', 'الموضوع', 'رقم الوثيقة', 'خانة'],
+      ])
+    ]);
+    final m = detectTemplate('خاص.xlsx', mine)!;
+    await t.runAsync(() async {
+      await attachTemplate(st(), f, 'خاص.xlsx', mine, m);
+      await attachGradeTemplateFor(st(), 'ج', 'سنة.xlsx', mine, TemplateMap(headerRow: 0, cols: {...m.cols}), reach: TemplateReach.oneYear, year: 2027);
+      await c.commit(registers: st().folders);
+    });
+    await t.pumpWidget(app(FolderScreen(ctx: c, folder: f)));
+    await tap(t, 'archive_template');
+    await tap(t, 'folder_tpl_map');
+    await until(t, () => has(k('archive_map_ok')), 'تعديل النقل');
+    await choose(t, 'grade', 'عمود 4: خانة');
+    await tap(t, 'archive_map_ok');
+    await until(t, () => f.template.cols['grade'] == 3, 'الربط');
+    await settle(t, c);
+    expect(table(registerOf('1/2/1'))[1], ['1', 'كتاب مصور عشرة', '10', 'ج']);
+    await tap(t, 'archive_template');
+    await tap(t, 'folder_tpl_reset');
+    await until(t, () => f.template.file.isEmpty, 'الرجوع');
+    await settle(t, c);
+    expect(table(registerOf('1/2/1'))[1], ['1', 'كتاب مصور عشرة', '10', ''], reason: 'نموذج السنة، وخانته بلا حقل');
+
+    await t.pumpWidget(app(ReferenceScreen(ctx: c)));
+    final general = gradeTemplates(st())['ج']!.toJson().toString();
+    await tap(t, 'tpl_reg_ج_2027_map');
+    await until(t, () => has(k('archive_map_ok')), 'نموذج السنة');
+    await choose(t, 'date', 'عمود 4: خانة');
+    await tap(t, 'archive_map_ok');
+    await until(t, () => yearGradeTemplates(st())['2027']!['ج']!.cols['date'] == 3, 'ربط السنة');
+    await settle(t, c);
+    expect(table(registerOf('1/2/1'))[1], ['1', 'كتاب مصور عشرة', '10', '2027/01/02']);
+    expect(gradeTemplates(st())['ج']!.toJson().toString(), general, reason: 'العام كما هو');
+    await tap(t, 'tpl_reg_ج_2027_reset');
+    await until(t, () => !has(k('tpl_reg_ج_2027_reset')), 'رجوع السنة');
+    await settle(t, c);
+    expect(registerOf('1/2/1').readAsBytesSync().length, greaterThan(8000), reason: 'النموذج الرسمي');
+    expect(inRegister(c, byNum(c, '1/2/1'), 'كتاب مصور عشرة'), isTrue);
     await close(t);
   });
 

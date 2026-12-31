@@ -197,31 +197,40 @@ Future<String> _keepOld(ArchiveCtx c, TransferChoice choice, String what, String
 }
 
 /// «تعديل النقل» لنموذج مستخدم الآن: نفس الشاشة بربطه الحالي، ثم تُعاد كتابة ملفاته.
-Future<String?> editTransfer(BuildContext context, ArchiveCtx c, {String? grade, DocKind? book, String? index}) async {
-  final s = c.store, reg = grade != null ? gradeTemplates(s)[grade] : (book != null ? bookTemplate(s, book) : null);
+/// [folder]: نموذج إضبارة خاص بها، و[year] مع [grade]: نموذج صنف لسنة واحدة.
+Future<String?> editTransfer(BuildContext context, ArchiveCtx c, {String? grade, DocKind? book, String? index, ArchiveFolder? folder, String? year}) async {
+  final s = c.store;
+  final reg = folder != null
+      ? folder.template
+      : grade != null
+          ? (year != null ? yearGradeTemplates(s)[year]![grade] : gradeTemplates(s)[grade])
+          : (book != null ? bookTemplate(s, book) : null);
   final rel = reg?.file ?? (index != null ? indexTemplates(s)[index] : coverTemplate(s));
   final bytes = rel == null ? null : await templateBytes(s, rel);
   if (rel == null || bytes == null) return 'ملف النموذج غير موجود: اختره من «تغيير»';
   final name = rel.split(RegExp(r'[\\/]')).last;
   final spec = reg != null
-      ? await registerSpec(s, name, bytes, reg, grade: grade, book: book, editing: true)
+      ? await registerSpec(s, name, bytes, reg, folder: folder, grade: grade, book: book, editing: true)
       : index != null
           ? await indexSpec(s, index, name, bytes, editing: true)
           : await coverSpec(s, name, bytes, editing: true);
   if (spec == null || !context.mounted) return null;
   final choice = await _transfer(context, spec);
   if (choice == null) return null;
-  final label = 'تعديل النقل - ${grade != null ? 'سجل الترحيل صنف $grade' : book != null ? 'سجل أرقام الكتب' : index != null ? 'فهرس الأضابير' : 'واجهات الأضابير'}';
+  final label = 'تعديل النقل - ${folder != null ? 'سجل ${folder.name}' : grade != null ? 'سجل الترحيل صنف $grade' : book != null ? 'سجل أرقام الكتب' : index != null ? 'فهرس الأضابير' : 'واجهات الأضابير'}';
   if (reg != null) {
     final m = registerChoice(name, bytes, reg, choice, book: book != null)..file = reg.file;
-    if (grade != null) {
-      setGradeMap(s, grade, m);
+    final mine = folder != null ? [folder] : [for (final f in s.folders) if (year == null || '${s.yearOf(s.sectionOf(f)).year}' == year) f];
+    if (folder != null) {
+      folder.template = m;
+    } else if (grade != null) {
+      setGradeMap(s, grade, m, year: year);
     } else {
       setBookMap(s, book!, m);
     }
-    final kept = await _keepOld(c, choice, grade != null ? 'register' : 'book', label, folders: s.folders, kind: book);
-    s.sections.forEach(c.rewrite);
-    await c.commit(registers: grade != null ? s.folders : const []);
+    final kept = await _keepOld(c, choice, book == null ? 'register' : 'book', label, folders: mine, kind: book);
+    if (book != null) s.sections.forEach(c.rewrite);
+    await c.commit(registers: book == null ? mine : const []);
     return 'حُفظ النقل الجديد وأُعيدت كتابة السجلات.$kept';
   }
   if (index != null) {
@@ -332,6 +341,17 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
                             if (m != null) await attachGradeTemplate(s, 'ج', 'نموذج ترحيل صنف ج.xlsx', b, m);
                           }
                           return rewriteAll('عاد صنف $g إلى النموذج الأصلي، وأُعيدت كتابة السجلات');
+                        })),
+          // نماذج اختيرت لسنة واحدة (أو سنوات ثُبّتت على نموذجها السابق)
+          for (final y in yearGradeTemplates(s).entries)
+            for (final e in y.value.entries)
+              if (e.value.file.isNotEmpty && e.value.file != ArchiveStore.noGradeMark)
+                row(Key('tpl_reg_${e.key}_${y.key}'), e.key, 'صنف ${e.key}: سنة ${y.key} فقط', _name(e.value.file),
+                    () => _do(() => pickRegisterTemplate(context, widget.ctx, grade: e.key)),
+                    map: () => _do(() => editTransfer(context, widget.ctx, grade: e.key, year: y.key)),
+                    reset: () => _do(() async {
+                          detachYearGradeTemplate(s, y.key, e.key);
+                          return rewriteAll('عادت سنة ${y.key} إلى نموذج صنف ${e.key} العام، وأُعيدت كتابة السجلات');
                         })),
         ],
       ),

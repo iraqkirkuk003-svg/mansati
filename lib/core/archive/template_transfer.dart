@@ -164,38 +164,37 @@ String joinFields(List<(String field, String value)> v) {
   return out;
 }
 
-/// نص السطر بعد كتابة القيم فيه: بعد «:»، أو مكان القوسين الفارغين أو النقاط، أو بدل السنة المكتوبة، وإلا في آخره.
+final yearTail = RegExp(r'\s*(?<![\u0621-\u064A])(لسنة|لعام|للعام|سنة|عام)\s*\(?\s*(?:\d|[٠-٩]).*$');
+
+/// نص السطر بعد كتابة القيم فيه: السنة بدل المكتوبة والصنف بين قوسيه، وغيرهما بعد «:» أو مكان القوسين الفارغين أو النقاط
+/// (كل قيمة في فراغ إن وُجد أكثر من فراغ)، وإلا في آخره. و«لسنة ٢٠٢٠» بعد الفراغ تبقى في مكانها.
 String composeLine(String text, List<(String field, String value)> values) {
   var out = text, wrote = false;
+  final rest = <(String, String)>[];
   for (final (field, value) in values) {
     if (value.trim().isEmpty) continue;
     if (field.endsWith('year') && _anyYear.hasMatch(out)) {
       out = out.replaceFirst(_anyYear, value);
-      wrote = true;
-      continue;
-    }
-    if (field == 'h.grade' && _gradeBrackets.hasMatch(out)) {
+    } else if (field == 'h.grade' && _gradeBrackets.hasMatch(out)) {
       out = out.replaceFirstMapped(_gradeBrackets, (m) => '${m[1]}($value)');
-      wrote = true;
-      continue;
+    } else {
+      rest.add((field, value));
     }
-    if (wrote) {
+  }
+  for (final (_, value) in rest) {
+    final c = out.replaceAll('：', ':').indexOf(':'), head = c < 0 ? '' : out.substring(0, c + 1), body = c < 0 ? out : out.substring(c + 1);
+    if (_emptyBrackets.hasMatch(body)) {
+      out = '$head${body.replaceFirst(_emptyBrackets, '($value)')}';
+    } else if (_blankRun.hasMatch(body)) {
+      out = '$head${c < 0 || body.startsWith(' ') ? '' : ' '}${body.replaceFirst(_blankRun, value)}';
+    } else if (wrote) {
       out = '${out.trimRight()} - $value';
-      continue;
-    }
-    wrote = true;
-    final c = out.replaceAll('：', ':').indexOf(':');
-    if (c >= 0) {
-      // «الصنف: ( )»: القوسان يبقيان حول القيمة
-      final rest = out.substring(c + 1);
-      out = _emptyBrackets.hasMatch(rest) ? '${out.substring(0, c + 1)}${rest.replaceFirst(_emptyBrackets, '($value)')}' : '${out.substring(0, c + 1)} $value';
-    } else if (_emptyBrackets.hasMatch(out)) {
-      out = out.replaceFirst(_emptyBrackets, '($value)');
-    } else if (_blankRun.hasMatch(out)) {
-      out = out.replaceFirst(_blankRun, value);
+    } else if (c >= 0) {
+      out = '$head $value${yearTail.stringMatch(body) ?? ''}';
     } else {
       out = '${out.trimRight()} $value';
     }
+    wrote = true;
   }
   return out;
 }
