@@ -468,7 +468,15 @@ class ArchiveStore {
   Future<void> _writeDb() async {
     final f = _dbFile;
     await f.parent.create(recursive: true);
-    final data = archiveJsonWithCheck({
+    final data = archiveJsonWithCheck(toJson());
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(data, flush: true);
+    if (await f.exists()) await f.copy('${f.path}.bak');
+    await ZipBox.replace(tmp, f.path);
+  }
+
+  /// بيانات الأرشيف كما تُكتب.
+  Map<String, dynamic> toJson() => {
       'version': 1,
       'years': [for (final x in years) x.toJson()],
       'sections': [for (final x in sections) x.toJson()],
@@ -480,12 +488,7 @@ class ArchiveStore {
       'fileRefParts': fileRefParts,
       'extra': extra,
       'sums': _liveSums(),
-    });
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(data, flush: true);
-    if (await f.exists()) await f.copy('${f.path}.bak');
-    await ZipBox.replace(tmp, f.path);
-  }
+    };
 
   /// سجل العمليات: آخر ٢٠٠٠٠ عملية (سنين من الشغل) حتى الحفظ يبقى سريع.
   static const logKept = 20000;

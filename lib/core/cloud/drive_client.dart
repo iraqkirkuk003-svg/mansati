@@ -4,21 +4,26 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../cancel.dart';
 import '../net/http_client.dart';
 
 /// ملف بالدرايف.
 class DriveFile {
-  DriveFile({required this.id, required this.name, this.size, this.modified});
+  DriveFile({required this.id, required this.name, this.size, this.modified, this.description = ''});
   final String id;
   final String name;
   final int? size;
   final DateTime? modified;
+
+  /// ملخص محتوى النسخة (يُكتب عند الرفع): يُعرض قبل التنزيل.
+  final String description;
 
   factory DriveFile.fromJson(Map<String, dynamic> j) => DriveFile(
         id: j['id'] as String,
         name: (j['name'] as String?) ?? '',
         size: int.tryParse('${j['size'] ?? ''}'),
         modified: DateTime.tryParse('${j['modifiedTime'] ?? ''}')?.toLocal(),
+        description: '${j['description'] ?? ''}',
       );
 }
 
@@ -45,7 +50,7 @@ class DriveClient {
   final http.Client _http;
 
   static const _folderMime = 'application/vnd.google-apps.folder';
-  static const _fields = 'id,name,size,modifiedTime';
+  static const _fields = 'id,name,size,modifiedTime,description';
 
   Future<http.Response> _send(String method, Uri url,
       {Map<String, String>? headers, Object? body, bool retried = false, Duration timeout = const Duration(seconds: 90)}) async {
@@ -109,7 +114,7 @@ class DriveClient {
   }
 
   /// رفع ملف من القرص قطعةً قطعة: لا يُحمَّل بالذاكرة، وانقطاع الإنترنت يكمل من حيث توقف.
-  Future<DriveFile> uploadFile(String folderId, String name, File file, {String mime = 'application/zip', void Function(int sent, int total)? progress}) async {
+  Future<DriveFile> uploadFile(String folderId, String name, File file, {String mime = 'application/zip', String description = '', void Function(int sent, int total)? progress}) async {
     final total = await file.length();
     if (total == 0) throw DriveError('الملف فارغ');
     final start = await _send(
@@ -120,7 +125,7 @@ class DriveClient {
         'X-Upload-Content-Type': mime,
         'X-Upload-Content-Length': '$total',
       },
-      body: jsonEncode({'name': name, 'parents': [folderId]}),
+      body: jsonEncode({'name': name, 'parents': [folderId], if (description.isNotEmpty) 'description': description}),
     );
     final loc = start.headers['location'];
     if (loc == null) throw DriveError('لم يُرجع Google Drive رابط الرفع');
@@ -142,7 +147,7 @@ class DriveClient {
                 headers: {'Content-Type': mime, 'Content-Range': 'bytes $at-${at + chunk.length - 1}/$total'}, body: chunk, timeout: const Duration(minutes: 10));
           }
         } catch (e) {
-          final fatal = e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408));
+          final fatal = e is CancelSignal || e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408));
           if (fatal || ++fails > _maxRetries) rethrow;
           await Future<void>.delayed(retryWait * (1 << (fails - 1)));
           ask = true;
@@ -228,7 +233,7 @@ class DriveClient {
           if (total != null && got < total) throw const SocketException('انقطع التنزيل');
           break;
         } catch (e) {
-          final fatal = e is FileSystemException || (e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408)));
+          final fatal = e is CancelSignal || e is FileSystemException || (e is DriveError && (e.status == null || (e.status! < 500 && e.status != 429 && e.status != 408)));
           if (fatal || ++fails > _maxRetries) rethrow;
           got = await part.exists() ? await part.length() : 0;
           await Future<void>.delayed(retryWait * (1 << (fails - 1)));
@@ -243,6 +248,16 @@ class DriveClient {
       rethrow;
     }
   }
+
+  /// إلى سلة Google Drive: تبقى 30 يوماً ويمكن إرجاعها من هناك.
+  Future<void> trash(String fileId) async {
+    await _patch(fileId, {'trashed': true});
+  }
+
+  Future<DriveFile> rename(String fileId, String name) async => DriveFile.fromJson(jsonDecode((await _patch(fileId, {'name': name})).body) as Map<String, dynamic>);
+
+  Future<http.Response> _patch(String fileId, Map<String, Object?> body) => _send('PATCH', Uri.https('www.googleapis.com', '/drive/v3/files/$fileId', {'fields': _fields}),
+      headers: {'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
 
   Future<void> delete(String fileId) async {
     await _send('DELETE', Uri.https('www.googleapis.com', '/drive/v3/files/$fileId'));

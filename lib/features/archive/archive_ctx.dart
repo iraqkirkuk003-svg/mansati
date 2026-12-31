@@ -188,6 +188,19 @@ class ArchiveCtx {
     return '${base.path}${Platform.pathSeparator}الأرشفة والترحيل';
   }
 
+  /// الأرشيف المفتوح، أو المحفوظ مكانه على هذا الجهاز لهذا الحساب. لا يوجد = null (لا يُنشأ أرشيف فارغ).
+  static Future<ArchiveCtx?> openSaved() async {
+    final now = _current;
+    if (now != null && (accountUid == null || now.store.extra['ownerUid'] == accountUid)) return now;
+    final saved = await savedRoot();
+    if (saved == null) return null;
+    final at = await locate(saved);
+    if (at == null || !await mineOrFree(at)) return null;
+    // المفتوح نفسه: لا يُفتح مرتين في الذاكرة (تعديل أحدهما يضيع بالآخر)
+    if (now != null && _abs(now.store.root.path) == _abs(at)) return now;
+    return open(at);
+  }
+
   static Future<ArchiveCtx> open(String root) async {
     try {
       return await _open(root);

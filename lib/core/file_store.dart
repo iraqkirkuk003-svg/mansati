@@ -211,13 +211,15 @@ class FileStore {
 
   /// نسخة احتياطية: كل الملفات + الفهرس + إعدادات مختارة، بملف zip واحد يُكتب على القرص مباشرة بخيط منفصل
   /// (مقاطع الفيديو الكبيرة لا تُحمَّل بالذاكرة).
-  Future<void> exportTo(File out, Map<String, Object?> settings) async {
+  /// [only]: معرّفات ما يدخل النسخة (null = الكل).
+  Future<void> exportTo(File out, Map<String, Object?> settings, {Set<String>? only}) async {
+    final pick = [for (final f in _files) if (only == null || only.contains(f.id)) f];
     final head = {
-      'manifest.json': jsonEncode({'app': 'nexa', 'format': 1, 'created': DateTime.now().toIso8601String(), 'files': _files.length}),
+      'manifest.json': jsonEncode({'app': 'nexa', 'format': 1, 'created': DateTime.now().toIso8601String(), 'files': pick.length, if (only != null && pick.length < _files.length) 'partial': true}),
       'settings.json': jsonEncode(settings),
-      'files/index.json': jsonEncode([for (final f in _files) f.toJson(_base)]),
+      'files/index.json': jsonEncode([for (final f in pick) f.toJson(_base)]),
     };
-    final files = [for (final f in _files) ('files/${f.path.substring(_base.length + 1)}', f.path)];
+    final files = [for (final f in pick) ('files/${f.path.substring(_base.length + 1)}', f.path)];
     final path = out.path;
     await Isolate.run(() => _writeBackup(path, head, files));
   }
@@ -242,17 +244,19 @@ class FileStore {
   }
 
   /// استرجاع: يضيف الملفات الناقصة فقط (لا يمسح الموجود). الملف التالف داخل النسخة يُتجاوز ويُعدّ، والباقي يُسترجع.
-  Future<RestoreResult> importFrom(File zip) async {
+  /// [only]: معرّفات ما يُسترجع (null = الكل). [again]: موجودة هنا وطلب المستخدم نسختها من الحزمة: تُضاف ملفاً ثانياً
+  /// باسم «(من النسخة)»، والذي هنا لا يُكتب فوقه أبداً.
+  Future<RestoreResult> importFrom(File zip, {Set<String>? only, Set<String> again = const {}}) async {
     final path = zip.path, base = _base, have = {for (final f in _files) f.id};
-    final (list, settings, damaged, kept) = await Isolate.run(() => _readBackup(path, base, have));
+    final (list, settings, damaged, kept) = await Isolate.run(() => _readBackup(path, base, have, only, again));
     for (final m in list) {
       _files.add(StoredFile.fromJson(m, _base));
     }
     if (list.isNotEmpty) await _save();
-    return RestoreResult(list.length, damaged, settings, kept: kept);
+    return RestoreResult(list.length, damaged.length, settings, kept: kept.length, addedNames: [for (final m in list) '${m['name']}'], keptNames: kept, damagedNames: damaged);
   }
 
-  static (List<Map<String, dynamic>>, Map<String, dynamic>, int, int) _readBackup(String path, String base, Set<String> have) {
+  static (List<Map<String, dynamic>>, Map<String, dynamic>, List<String>, List<String>) _readBackup(String path, String base, Set<String> have, Set<String>? only, Set<String> again) {
     const notOurs = FormatException('هذا الملف ليس نسخة احتياطية من نيكسا');
     final z = ZipFileReader.open(File(path));
     try {
@@ -265,21 +269,33 @@ class FileStore {
       // النسخ القديمة (قبل تغيير الاسم) مقبولة هم
       if (m is! Map || (m['app'] != 'nexa' && m['app'] != 'mansati')) throw notOurs;
       final done = <Map<String, dynamic>>[];
-      var damaged = 0, kept = 0;
+      final damaged = <String>[], kept = <String>[];
       for (final x in (json('files/index.json') as List? ?? const [])) {
         if (x is! Map) continue;
         final map = Map<String, dynamic>.from(x);
         final id = map['id'];
-        if (id is! String) continue;
-        if (!have.add(id)) {
-          kept++;
+        if (id is! String || only != null && !only.contains(id)) continue;
+        final second = have.contains(id) && again.contains(id);
+        if (!have.add(id) && !second) {
+          kept.add('${map['name'] ?? ''}');
           continue;
         }
         // اسم الملف بالنسخة لازم يكون اسم بس (بدون مجلدات أو ..)، حتى نسخة مخربطة ما تكتب برة مجلد نيكسا
-        final rel = '${map['file'] ?? ''}';
+        var rel = '${map['file'] ?? ''}';
         if (rel.isEmpty || rel.startsWith('index.json') || RegExp(r'[/\\:]').hasMatch(rel) || rel.contains('..')) continue;
         final item = z.find('files/$rel');
-        if (item == null) continue;
+        if (item == null) {
+          damaged.add('${map['name'] ?? ''}');
+          continue;
+        }
+        if (second) {
+          final stamp = '${DateTime.now().microsecondsSinceEpoch}_${done.length}', dot = rel.lastIndexOf('.');
+          rel = '$stamp${dot < 0 ? '' : rel.substring(dot)}';
+          map
+            ..['id'] = stamp
+            ..['file'] = rel
+            ..['name'] = restoredCopyName('${map['name'] ?? ''}');
+        }
         final dest = File('$base${Platform.pathSeparator}$rel');
         if (dest.existsSync()) continue;
         try {
@@ -289,7 +305,7 @@ class FileStore {
         } on FileSystemException {
           rethrow;
         } catch (_) {
-          damaged++;
+          damaged.add('${map['name'] ?? ''}');
         }
       }
       final s = json('settings.json');
@@ -320,9 +336,16 @@ class FileStore {
   }
 }
 
+/// اسم الملف المسترجع بجانب الموجود: «كشف (من النسخة).xlsx».
+String restoredCopyName(String name) {
+  final dot = name.lastIndexOf('.');
+  return dot <= 0 ? '$name (من النسخة)' : '${name.substring(0, dot)} (من النسخة)${name.substring(dot)}';
+}
+
 /// نتيجة الاسترجاع: كم ملفاً أُضيف، وكم تالفاً داخل النسخة، وكم كان موجوداً هنا أصلاً ([kept])، والإعدادات.
 class RestoreResult {
-  const RestoreResult(this.added, this.damaged, this.settings, {this.kept = 0});
+  const RestoreResult(this.added, this.damaged, this.settings, {this.kept = 0, this.addedNames = const [], this.keptNames = const [], this.damagedNames = const []});
   final int added, damaged, kept;
+  final List<String> addedNames, keptNames, damagedNames;
   final Map<String, dynamic> settings;
 }

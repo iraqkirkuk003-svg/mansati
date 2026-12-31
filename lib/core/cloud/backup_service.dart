@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ar_text.dart';
 import '../file_store.dart';
+import 'backup_content.dart';
 import 'drive_client.dart';
 import 'google_account.dart';
 import 'google_config.dart';
@@ -28,6 +29,9 @@ String backupOwnerLabel = '';
 String get autoDriveKey => backupOwnerUid == null ? kAutoDrive : '${kAutoDrive}_$backupOwnerUid';
 String get lastDriveKey => backupOwnerUid == null ? kLastDrive : '${kLastDrive}_$backupOwnerUid';
 
+/// آخر نسخة كاملة (النسخ التلقائي يعتمد عليها).
+String get lastFullKey => '${lastDriveKey}_full';
+
 /// نسخة حساب ثاني: ما تنسترجع بهذا الحساب حتى ما تختلط الملفات.
 class ForeignBackupError implements Exception {
   const ForeignBackupError();
@@ -47,12 +51,33 @@ String backupName({bool auto = false, DateTime? at}) {
   return '$p ${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}${two(d.minute)}${who.isEmpty ? '' : ' - $who'}.zip';
 }
 
-/// ما يُعرض للمستخدم من اسم النسخة: وقتها، ونوعها، وصاحبها (الاسم نفسه أرقامه تتداخل مع العربي).
-({String? when, String kind, String who}) backupLabel(String name) {
-  final m = RegExp(r'^(.*?)\s*(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(?: - (.*))?$').firstMatch(name.replaceFirst(RegExp(r'\.zip$'), ''));
-  final auto = name.startsWith(autoPrefix) || name.contains('تلقائية');
-  if (m == null) return (when: null, kind: auto ? 'تلقائية' : 'يدوية', who: '');
-  return (when: '${m[2]}/${m[3]}/${m[4]} - ${m[5]}:${m[6]}', kind: auto ? 'تلقائية' : 'يدوية', who: m[7]?.trim() ?? '');
+final _stamp = RegExp(r'^(.*?)\s*(\d{4})-(\d{2})-(\d{2}) (\d{2})(\d{2})(?: - (.*))?$');
+/// جزء من الأرشيف: اسم مختلف حتى لا يُحسب نسخة كاملة عند النقل إلى جهاز جديد أو تنظيف القديم.
+const archivePartPrefix = 'نيكسا - جزء من الأرشيف';
+const _ownNames = {'نيكسا - نسخة احتياطية', autoPrefix, 'نيكسا - أرشيف', archivePartPrefix, 'منصتي - نسخة احتياطية', 'منصتي - نسخة تلقائية'};
+
+/// ما يُعرض للمستخدم من اسم النسخة: وقتها، ونوعها، وصاحبها، والاسم الذي سمّاها به (الاسم الأصلي أرقامه تتداخل مع العربي).
+({String? when, String kind, String who, String label}) copyLabel(String name, {bool archive = false}) {
+  final bare = name.replaceFirst(RegExp(r'\.zip$'), ''), m = _stamp.firstMatch(bare);
+  final head = (m?[1] ?? bare).trim(), auto = head.contains('نسخة تلقائية');
+  return (
+    when: m == null ? null : '${m[2]}/${m[3]}/${m[4]} - ${m[5]}:${m[6]}',
+    kind: archive ? (head == archivePartPrefix ? 'جزء من الأرشيف' : 'أرشيف') : (auto ? 'ملفات، تلقائية' : 'ملفات'),
+    who: m?[7]?.trim() ?? '',
+    label: _ownNames.contains(head) ? '' : head,
+  );
+}
+
+/// اسم جديد للنسخة يحفظ وقتها وصاحبها. النسخة المسمّاة لا يحذفها التنظيف التلقائي. [label] فارغ = الاسم الأصلي.
+String renamedCopy(String name, String label, {bool archive = false, bool part = false}) {
+  final m = _stamp.firstMatch(name.replaceFirst(RegExp(r'\.zip$'), ''));
+  var clean = label.replaceAll(RegExp(r'[\\/:*?"<>|\n\r]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  // اسم يبدأ مثل أسماء نيكسا يدخل في تنظيف القديم: يُحذف منه ذلك الجزء
+  if (_ownNames.any(clean.startsWith)) clean = clean.replaceFirst(RegExp(r'^\S+ - '), '');
+  if (clean.length > 80) clean = clean.substring(0, 80).trim();
+  final head = clean.isEmpty ? (part ? archivePartPrefix : archive ? 'نيكسا - أرشيف' : 'نيكسا - نسخة احتياطية') : clean;
+  if (m == null) return '$head.zip';
+  return '$head ${m[2]}-${m[3]}-${m[4]} ${m[5]}${m[6]}${m[7] == null ? '' : ' - ${m[7]}'}.zip';
 }
 
 /// رسالة ما بعد الاستعادة: ماذا أُضيف، وماذا كان موجوداً.
@@ -64,21 +89,24 @@ String restoredText(RestoreResult r) {
 }
 
 /// يكتب نسخة احتياطية كاملة إلى ملف مؤقت باسمها ([dropSendFile] يحذفه بعد الانتهاء).
-Future<File> makeBackup({bool auto = false}) async {
+/// [pick]: ما اختاره المستخدم (null = الكل).
+Future<File> makeBackup({bool auto = false, BackupPick? pick}) async {
   final store = await FileStore.instance();
   final prefs = await SharedPreferences.getInstance();
   final f = await sendFileFor(backupName(auto: auto));
-  await store.exportTo(f, {for (final k in backupSettingsKeys) k: prefs.get(k), if (backupOwnerUid != null) 'owner_uid': backupOwnerUid});
+  final settings = {for (final k in backupSettingsKeys) k: prefs.get(k)};
+  await store.exportTo(f, {...pick == null ? settings : pick.settingsOf(settings), if (backupOwnerUid != null) 'owner_uid': backupOwnerUid}, only: pick?.files);
   return f;
 }
 
 /// يسترجع نسخة بدون ما يمسح الموجود.
-Future<RestoreResult> restoreBackup(File zip) async {
+/// [pick]: ما اختاره المستخدم من النسخة (null = الكل).
+Future<RestoreResult> restoreBackup(File zip, {BackupPick? pick}) async {
   final store = await FileStore.instance();
   final owner = backupOwner(zip);
   if (owner != null && backupOwnerUid != null && owner != backupOwnerUid) throw const ForeignBackupError();
-  final r = await store.importFrom(zip);
-  await restoreBackupSettings(r.settings);
+  final r = await store.importFrom(zip, only: pick?.files, again: pick?.again ?? const {});
+  await restoreBackupSettings(pick == null ? r.settings : pick.settingsOf(r.settings));
   return r;
 }
 
@@ -137,12 +165,12 @@ String? backupOwner(File zip) {
 }
 
 /// رفع نسخة للدرايف + حذف النسخ التلقائية القديمة (يبقي آخر 10).
-Future<DriveFile> uploadBackup(DriveClient drive, {bool auto = false}) async {
-  final folder = await drive.ensureFolder(GoogleConfig.backupFolderName);
-  final zip = await makeBackup(auto: auto);
+Future<DriveFile> uploadBackup(DriveClient drive, {bool auto = false, BackupPick? pick, String? description, void Function(int sent, int total)? progress}) async {
+  final folder = await drive.ensureFolder(GoogleConfig.backupFolderName), here = await localContent();
+  final zip = await makeBackup(auto: auto, pick: pick);
   final DriveFile f;
   try {
-    f = await drive.uploadFile(folder, zip.uri.pathSegments.last, zip);
+    f = await drive.uploadFile(folder, zip.uri.pathSegments.last, zip, description: description ?? (pick == null ? here : here.pick(pick)).summary, progress: progress);
   } finally {
     await dropSendFile(zip);
   }
@@ -157,7 +185,16 @@ Future<DriveFile> uploadBackup(DriveClient drive, {bool auto = false}) async {
     }
   }
   final prefs = await SharedPreferences.getInstance();
+  final was = prefs.getString(lastDriveKey);
   await prefs.setString(lastDriveKey, DateTime.now().toIso8601String());
+  // نسخة ببعض الملفات لا تؤجّل النسخة التلقائية الكاملة
+  final all = here.all;
+  final full = pick == null || pick.files.containsAll(all.files) && pick.persons.containsAll(all.persons) && pick.templates.containsAll(all.templates);
+  if (full) {
+    await prefs.setString(lastFullKey, DateTime.now().toIso8601String());
+  } else if (prefs.getString(lastFullKey) == null) {
+    await prefs.setString(lastFullKey, was ?? DateTime(2000).toIso8601String());
+  }
   return f;
 }
 
@@ -168,7 +205,7 @@ Future<bool> autoBackupIfDue() async {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(autoDriveKey) != true) return false;
     if (await GoogleAccount.instance.email() == null) return false;
-    final last = DateTime.tryParse(prefs.getString(lastDriveKey) ?? '');
+    final last = DateTime.tryParse(prefs.getString(lastFullKey) ?? prefs.getString(lastDriveKey) ?? '');
     if (last != null && DateTime.now().difference(last) < const Duration(hours: 24)) return false;
     await uploadBackup(GoogleAccount.instance.drive(interactive: false), auto: true);
     return true;

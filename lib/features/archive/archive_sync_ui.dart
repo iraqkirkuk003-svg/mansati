@@ -27,10 +27,13 @@ const _mergedKey = 'archive_merged_files';
 Future<File> _export(ArchiveCtx c) => c.store.exclusive(() => exportArchiveFile(c.store));
 
 /// يدمج حزمة ويحدّث السجلات والفهارس للاضابير الي تغيّرت.
-Future<String> mergePackage(ArchiveCtx c, File zip) => c.store.exclusive(() async {
-      final r = await mergeArchivePackage(c.store, zip);
+Future<String> mergePackage(ArchiveCtx c, File zip) async => '${await mergeSelected(c, zip, null)}';
+
+/// مثلها للأضابير [folders] فقط (null = كلها)، مع التقرير كاملاً.
+Future<MergeReport> mergeSelected(ArchiveCtx c, File zip, Set<String>? folders) => c.store.exclusive(() async {
+      final r = await mergeArchivePackage(c.store, zip, folders: folders);
       await c.commit(registers: r.changedFolders);
-      return r.toString();
+      return r;
     });
 
 Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
@@ -115,7 +118,7 @@ Future<String> uploadArchiveDrive(ArchiveCtx c) async {
 Future<String?> mergeFromDrive(BuildContext context, ArchiveCtx c) async {
   final drive = GoogleAccount.instance.drive();
   final folder = await drive.ensureFolder(archiveDriveFolder);
-  final files = (await drive.list(folder)).where((x) => x.name.startsWith(archiveZipPrefix)).toList();
+  final files = (await drive.list(folder)).where((x) => x.name.endsWith('.zip')).toList();
   if (files.isEmpty) return 'لا يوجد أرشيف مرفوع على Drive بعد';
   if (!context.mounted) return null;
   final pick = await showModalBottomSheet<DriveFile>(

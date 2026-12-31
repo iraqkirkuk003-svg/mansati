@@ -6,7 +6,8 @@ import 'dart:typed_data';
 import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
 import 'archive_store.dart';
 import 'archive_text.dart';
-import 'zip_box.dart' show readArchiveJson;
+import 'archive_pick.dart';
+import 'zip_box.dart' show archiveJsonWithCheck, readArchiveJson;
 import '../safe_path.dart';
 import '../temp_files.dart';
 import '../zip_stream.dart';
@@ -46,13 +47,15 @@ Future<Uint8List> exportArchiveZip(ArchiveStore s, {bool save = true}) async {
 
 /// مثل [exportArchiveZip] إلى ملف مؤقت باسم الحزمة، بخيط منفصل وبدون تحميل الأرشيف بالذاكرة
 /// (أرشيف سنوات بآلاف الصور لا يُسقط الهاتف). [dropSendFile] يحذفه بعد الانتهاء.
-Future<File> exportArchiveFile(ArchiveStore s, {bool save = true}) async {
+/// [folders]: معرّفات الأضابير المختارة فقط مع صورها (null = الأرشيف كله). السجلات والفهارس لا تدخل الحزمة الجزئية:
+/// تُكتب من جديد في الجهاز الذي يستعيدها.
+Future<File> exportArchiveFile(ArchiveStore s, {bool save = true, Set<String>? folders}) async {
   if (save) await s.save();
   final root = s.root.path;
   final out = await sendFileFor(archiveZipName());
   final path = out.path;
   try {
-    await Isolate.run(() => _zipArchiveDir(root, path));
+    await Isolate.run(() => folders == null ? _zipArchiveDir(root, path) : _zipArchivePart(root, path, folders));
   } catch (_) {
     await dropSendFile(out);
     rethrow;
@@ -78,9 +81,99 @@ void _zipArchiveDir(String root, String out) {
   }
 }
 
+const _dbEntry = '.nexa_archive/archive.json';
+
+void _zipArchivePart(String root, String out, Set<String> folders) {
+  final j = pickArchiveJson(readArchiveJson(File('$root${Platform.pathSeparator}${localPath(_dbEntry)}').readAsStringSync()), folders);
+  final w = ZipFileWriter(File(out));
+  try {
+    w.addBytes(_dbEntry, utf8.encode(archiveJsonWithCheck(j)));
+    for (final rel in archiveFilesOf(j, (p) => File('$root${Platform.pathSeparator}$p').existsSync())) {
+      if (inArchivePackage(rel)) w.addFile(zipPath(rel), File('$root${Platform.pathSeparator}$rel'));
+    }
+    w.finish();
+  } catch (_) {
+    w.abort();
+    rethrow;
+  }
+}
+
+/// حزمة جديدة من حزمة موجودة تبقى فيها الأضابير [folders] فقط. الأصلية لا تُلمس.
+Future<File> trimArchivePackage(File zip, String name, Set<String> folders) async {
+  final out = await sendFileFor(name);
+  final from = zip.path, to = out.path;
+  try {
+    await Isolate.run(() {
+      final z = ZipFileReader.open(File(from));
+      try {
+        final db = z.read(_dbEntry);
+        if (db == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+        final j = pickArchiveJson(readArchiveJson(utf8.decode(db)), folders), w = ZipFileWriter(File(to));
+        try {
+          w.addBytes(_dbEntry, utf8.encode(archiveJsonWithCheck(j)));
+          for (final p in {for (final p in archiveFilesOf(j, (p) => z.find(zipPath(p)) != null)) zipPath(p)}) {
+            w.addFrom(z, z.find(p)!);
+          }
+          w.finish();
+        } catch (_) {
+          w.abort();
+          rethrow;
+        }
+      } finally {
+        z.close();
+      }
+    });
+  } catch (_) {
+    await dropSendFile(out);
+    rethrow;
+  }
+  return out;
+}
+
+/// ملف zip هذا حزمة أرشيف (لا نسخة ملفات)؟
+Future<bool> isArchivePackage(File f) async {
+  final path = f.path;
+  return Isolate.run(() {
+    final z = ZipFileReader.open(File(path));
+    try {
+      return z.find(_dbEntry) != null;
+    } finally {
+      z.close();
+    }
+  });
+}
+
+/// محتوى حزمة أرشيف بلا دمجها: السنوات والأقسام والأضابير وعدد وثائق وصور كل واحدة.
+/// [mine]: صاحب الأرشيف هنا؛ حزمة حساب آخر تُرفض كما في الدمج.
+Future<ArchiveContents> readArchiveContents(File file, {String mine = ''}) async {
+  final path = file.path;
+  final (c, owner, email) = await Isolate.run(() {
+    final zip = ZipFileReader.open(File(path));
+    try {
+      final db = zip.read(_dbEntry);
+      if (db == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+      final Map<String, dynamic> j;
+      try {
+        j = readArchiveJson(utf8.decode(db));
+      } catch (_) {
+        throw const FormatException('بيانات الأرشيف داخل الحزمة تالفة');
+      }
+      final x = j['extra'] as Map?;
+      return (archiveContents(j), '${x?['ownerUid'] ?? ''}', '${x?['ownerEmail'] ?? ''}');
+    } finally {
+      zip.close();
+    }
+  });
+  if (mine.isNotEmpty && owner.isNotEmpty && mine != owner) throw ForeignArchiveError(email);
+  return c;
+}
+
 class MergeReport {
   int years = 0, sections = 0, folders = 0, docs = 0, updated = 0, units = 0, files = 0;
   final changedFolders = <ArchiveFolder>{};
+
+  /// الوثائق المضافة والمحدّثة لكل إضبارة (للتقرير).
+  final addedTo = <ArchiveFolder, int>{}, updatedIn = <ArchiveFolder, int>{};
   @override
   String toString() {
     final p = [
@@ -106,7 +199,8 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
 }
 
 /// مثل [mergeArchiveZip] من ملف على القرص: كل صورة تُقرأ وحدها وقت الحاجة، والتالفة تُتجاوز.
-Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file) async {
+/// [folders]: الأضابير المختارة من الحزمة فقط (null = كلها).
+Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>? folders}) async {
   final zip = ZipFileReader.open(file);
   // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
   final inners = <String, ZipFileReader?>{};
@@ -140,7 +234,7 @@ Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file) async {
       }
     }
 
-    return await mergeArchiveData(s, j, entry);
+    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry);
   } finally {
     for (final r in inners.values) {
       r?.close();
@@ -260,6 +354,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       rep.files += d.pages.length;
       rep.docs++;
       rep.changedFolders.add(s.folderOf(d));
+      rep.addedTo.update(s.folderOf(d), (n) => n + 1, ifAbsent: () => 1);
       continue;
     }
     // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد).
@@ -294,6 +389,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       await s.place(local);
     }
     rep.updated++;
+    rep.updatedIn.update(s.folderOf(local), (n) => n + 1, ifAbsent: () => 1);
     rep.changedFolders
       ..add(was)
       ..add(s.folderOf(local));

@@ -82,10 +82,18 @@ void main() {
   });
 
   test('عرض النسخ: وقت واضح ونوع وصاحب، والأسماء القديمة وغير المعروفة', () {
-    expect(backupLabel('نيكسا - نسخة احتياطية 2026-12-31 1152 - Abo Ali.zip'), (when: '2026/12/31 - 11:52', kind: 'يدوية', who: 'Abo Ali'));
-    expect(backupLabel('$autoPrefix 2026-12-31 0805.zip'), (when: '2026/12/31 - 08:05', kind: 'تلقائية', who: ''));
-    expect(backupLabel('منصتي - نسخة احتياطية 2026-12-10 1740.zip').when, '2026/12/10 - 17:40');
-    expect(backupLabel('ملف آخر.zip').when, isNull);
+    expect(copyLabel('نيكسا - نسخة احتياطية 2026-12-31 1152 - Abo Ali.zip'), (when: '2026/12/31 - 11:52', kind: 'ملفات', who: 'Abo Ali', label: ''));
+    expect(copyLabel('$autoPrefix 2026-12-31 0805.zip'), (when: '2026/12/31 - 08:05', kind: 'ملفات، تلقائية', who: '', label: ''));
+    expect(copyLabel('منصتي - نسخة احتياطية 2026-12-10 1740.zip').when, '2026/12/10 - 17:40');
+    expect(copyLabel('ملف آخر.zip'), (when: null, kind: 'ملفات', who: '', label: 'ملف آخر'));
+    expect(copyLabel('نيكسا - أرشيف 2026-12-31 1152.zip', archive: true).kind, 'أرشيف');
+    // التسمية: الوقت والصاحب يبقيان، والاسم الذي يشبه أسماء نيكسا لا يدخل في تنظيف القديم، وفارغ = الاسم الأصلي
+    final named = renamedCopy('$autoPrefix 2026-12-31 0805 - Abo Ali.zip', ' قبل/تبديل:الهاتف ');
+    expect(named, 'قبل تبديل الهاتف 2026-12-31 0805 - Abo Ali.zip');
+    expect(copyLabel(named), (when: '2026/12/31 - 08:05', kind: 'ملفات', who: 'Abo Ali', label: 'قبل تبديل الهاتف'));
+    expect(renamedCopy(named, ''), 'نيكسا - نسخة احتياطية 2026-12-31 0805 - Abo Ali.zip');
+    expect(renamedCopy(named, '$autoPrefix مهمة').startsWith(autoPrefix), isFalse);
+    expect(renamedCopy('نيكسا - أرشيف 2026-12-31 1152.zip', '', archive: true, part: true), '$archivePartPrefix 2026-12-31 1152.zip');
     expect(restoredText(const RestoreResult(0, 0, {})), 'لا توجد ملفات في هذه النسخة');
     expect(restoredText(const RestoreResult(0, 1, {}, kept: 3)), contains('تالف'));
   });

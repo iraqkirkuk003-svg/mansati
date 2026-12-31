@@ -83,6 +83,9 @@ class ZipFileWriter {
     return true;
   }
 
+  /// ينقل ملفاً من حزمة أخرى كما هو، قطعةً قطعة مع التحقق من بصمته. تالف = FormatException.
+  void addFrom(ZipFileReader r, ZipItem e, {String? name}) => _add(name ?? e.name, e.usize, (emit) => r._stream(e, emit));
+
   void _add(String name, int length, void Function(void Function(List<int>) emit) read) {
     final big = length >= 0xE0000000; // يقارب 4 غيغابايت: صيغة zip64
     final deflate = !big && length > 64 && !_packed.hasMatch(name);

@@ -11,6 +11,7 @@ import '../../core/ar_text.dart';
 import '../../core/archive/archive_text.dart' show arabicKey;
 import '../../core/file_kind.dart';
 import '../../core/file_store.dart';
+import '../../core/cancel.dart';
 import '../../core/errors.dart';
 import '../../core/temp_files.dart';
 import '../../core/work/background_work.dart';
@@ -249,7 +250,7 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
 }
 
 /// المستخدم ضغط "إلغاء" بنافذة التقدّم.
-class TaskCancelled implements Exception {
+class TaskCancelled implements CancelSignal {
   @override
   String toString() => 'أُلغيت العملية';
 }
