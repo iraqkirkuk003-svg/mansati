@@ -931,7 +931,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final bad = _doubt.contains('fileRef') || ref.isEmpty;
     final text = ref.isEmpty
         ? 'اكتب القسم ورقم الإضبارة ليعرف البرنامج مكان الكتاب'
-        : 'المكان: ${sec.isEmpty ? 'اكتب اسم القسم' : sec} ← ${f?.name ?? t.refName ?? 'إضبارة جديدة'} ${showNumber(f?.number ?? ref)}${_doubt.contains('fileRef') ? ' (تأكد منه)' : ''}';
+        : 'المكان: ${sec.isEmpty ? 'اكتب اسم القسم' : sec} ← ${f?.name ?? (_new.name.text.trim().isEmpty ? 'إضبارة جديدة' : '${_new.name.text.trim()} (جديدة)')} ${showNumber(f?.number ?? ref)}${_doubt.contains('fileRef') ? ' (تأكد منه)' : ''}';
     return Text(text, key: const Key('manual_where'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(color: bad ? cs.error : cs.primary, fontWeight: FontWeight.w700));
   }
 

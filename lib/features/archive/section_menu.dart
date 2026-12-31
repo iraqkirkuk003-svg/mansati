@@ -110,7 +110,7 @@ class _SectionMenuState extends State<SectionMenu> {
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: cs.outlineVariant)),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 340),
+              constraints: const BoxConstraints(maxHeight: 470),
               child: SingleChildScrollView(
                 child: Column(children: [
                   for (final (name, key) in show)

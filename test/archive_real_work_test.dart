@@ -409,11 +409,10 @@ void main() {
 
     // ── ٤) اضبارة بيدي ──
     await tapKey(t, 'archive_add_folder_الأفراد');
-    await type(t, 'archive_ask_field', 'السجلات');
-    await tapKey(t, 'archive_ask_ok');
-    await until(t, () => has(find.textContaining('رقم الإضبارة «السجلات»')) && find.byKey(const Key('archive_ask_field')).evaluate().length == 1, 'نافذة الرقم');
-    await type(t, 'archive_ask_field', '50/2');
-    await tapKey(t, 'archive_ask_ok');
+    await type(t, 'add_folder_key', '50');
+    await type(t, 'add_folder_no', '2');
+    await type(t, 'add_folder_name', 'السجلات');
+    await tapKey(t, 'add_folder_ok');
     await until(t, () => st().folders.any((f) => f.name == 'السجلات') && idle(), 'الاضبارة اليدوية');
     expect(numberKey(fol('50/2').number), numberKey('50/2'));
     await until(t, () => st().folders.every((f) => Directory('${st().root.path}$sep${st().folderPath(f)}').existsSync()), 'مجلد كل اضبارة بالقرص');

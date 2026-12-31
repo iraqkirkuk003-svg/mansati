@@ -488,6 +488,12 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, List<Uint
     base.unclear.addAll(other.unclear);
     base.handwritten.addAll(other.handwritten);
     if (diff.isNotEmpty) {
+      // قبل انتظار الحَكَم: الي انحسم يبين حالاً، والمختلف «تأكد»
+      if (onFirst != null && judge != null) {
+        final now = aiToResult(s, base, kind, folder, picked: picked);
+        now.doubts.addAll(diff.where(aiFields.contains));
+        onFirst(now);
+      }
       final c = judge == null ? null : await _raw(judge, pages, system, kind, jt, onError);
       final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder, picked: picked));
       for (final f in diff) {
