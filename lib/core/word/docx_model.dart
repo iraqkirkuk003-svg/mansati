@@ -325,6 +325,9 @@ class WordDoc {
       pw = int.tryParse(sz == null ? '' : wAttr(sz, 'w') ?? '') ?? pw;
       ml = int.tryParse(mar == null ? '' : wAttr(mar, 'left') ?? '') ?? ml;
       mr = int.tryParse(mar == null ? '' : wAttr(mar, 'right') ?? '') ?? mr;
+      // مقاسات مستحيلة من ملف معطوب: مقاس A4
+      if (pw < 1440 || pw > 32000) pw = 11906;
+      if (ml < 0 || mr < 0 || ml + mr > pw - 720) ml = mr = pw ~/ 8;
       final b = child(sect, 'pgBorders');
       final top = b == null ? null : child(b, 'top');
       if (top != null) {

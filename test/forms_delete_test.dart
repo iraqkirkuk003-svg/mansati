@@ -122,7 +122,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('forms_clear')));
     await t.pumpAndSettle();
-    expect(find.textContaining('إفراغ النماذج: سنة 2026 كلها — 3 وثيقة؟'), findsOneWidget);
+    expect(find.textContaining('إفراغ النماذج: سنة 2026 كلها — 3 وثائق؟'), findsOneWidget);
     await t.tap(find.byKey(const Key('forms_delete_ok')));
     await until(t, () => s.approvedOf(f).isEmpty && !allFormsText(root).contains('موضوع اول تجريبي'));
     final empty = (await t.runAsync(() async => allFormsText(root)))!;

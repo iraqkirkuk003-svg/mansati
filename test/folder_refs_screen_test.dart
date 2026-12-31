@@ -68,7 +68,7 @@ void main() {
     await t.tap(find.byKey(const Key('open')));
     await t.pumpAndSettle();
     expect(find.text('⚠ لا يوجد رقم: اكتبه'), findsOneWidget);
-    expect(find.text('حفظ المرجع (3 إضبارة)'), findsOneWidget);
+    expect(find.text('حفظ المرجع (3 أضابير)'), findsOneWidget);
 
     // بلا قسم: ما ينحفظ
     await t.tap(find.byKey(const Key('refs_save')));
@@ -86,7 +86,7 @@ void main() {
     expect(find.text('اكتب اسم القسم'), findsNothing);
     await t.tap(find.byKey(const Key('refs_on_0_2')));
     await t.pump();
-    expect(find.text('حفظ المرجع (2 إضبارة)'), findsOneWidget);
+    expect(find.text('حفظ المرجع (إضبارتان)'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('refs_save')));
     await until(t, () => find.byKey(const Key('refs_apply')).evaluate().isNotEmpty);
@@ -95,7 +95,7 @@ void main() {
 
     await t.tap(find.byKey(const Key('refs_apply')));
     await until(t, () => find.byKey(const Key('refs_result_ok')).evaluate().isNotEmpty, max: 150);
-    expect(find.textContaining('أُضيفت 1 إضبارة'), findsOneWidget);
+    expect(find.textContaining('أُضيفت إضبارة واحدة'), findsOneWidget);
     expect(find.textContaining('1 موجودة مسبقاً'), findsOneWidget);
     final names = {for (final f in s.folders) numberKey(f.number): f.name};
     expect(names, {'45/2': 'تعاميم قديمة', '45/3': 'الإجازات'}, reason: 'الموجودة ما تتغير، والناقصة انضافت');

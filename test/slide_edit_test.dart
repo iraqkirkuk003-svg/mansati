@@ -229,7 +229,7 @@ void main() {
     File('${out.path}/ps_lines.pptx').writeAsBytesSync(b);
     final pkg = PptxPkg(b);
     expect(pkg.layouts.length, 9);
-    expect(SlideReader(pkg).read(0).shapes.where((s) => !s.fixed).first.ph, 'title');
+    expect([for (final i in [0, 1]) SlideReader(pkg).read(i).shapes.where((s) => !s.fixed).first.ph], ['ctrTitle', 'title']);
     pkg.addSlide(pkg.layouts.first.$1, 1);
     expect(pkg.slides.length, 3);
     expect(fx('sample.pptx'), isNotEmpty);

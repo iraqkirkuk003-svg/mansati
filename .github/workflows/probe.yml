@@ -22,7 +22,6 @@ jobs:
       - name: تحليل الكود
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: الاختبارات المحددة
-        if: always()
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

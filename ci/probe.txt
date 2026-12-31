@@ -49,6 +49,7 @@ test/convert_matrix_test.dart
 test/convert_test.dart
 test/crop_modes_test.dart
 test/cutout_test.dart
+test/damaged_files_test.dart
 test/doc_edit_sim_test.dart
 test/dup_series_screen_test.dart
 test/duplicates_test.dart

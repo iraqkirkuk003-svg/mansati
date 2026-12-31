@@ -73,7 +73,7 @@ void main() {
     expect(find.textContaining('عُثر على'), findsOneWidget);
     await t.tap(find.byKey(Key('move_in_found_${copied.absolute.path}')));
     await until(t, () => has(const Key('move_in_go')));
-    expect(find.textContaining('سيُنقل: 1 سنة، 1 قسم، 2 إضبارة، 3 وثيقة'), findsOneWidget);
+    expect(find.textContaining('سيُنقل: سنة واحدة، قسم واحد، إضبارتان، 3 وثائق'), findsOneWidget);
     await t.tap(find.byKey(const Key('move_in_go')));
     await until(t, () => has(const Key('move_info_ok')), max: 1200);
     expect(find.textContaining('نُقل الأرشيف إلى هذا الجهاز ✅'), findsOneWidget);

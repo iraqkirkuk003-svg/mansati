@@ -603,10 +603,10 @@ void main() {
     final page2 = img.Image.from(page);
     img.fillRect(page2, x1: 0, y1: 0, x2: 40, y2: 40, color: img.ColorRgb8(0, 0, 0));
     File('${scanDir.path}/scan_0002.png').writeAsBytesSync(img.encodePng(page2));
-    for (var i = 0; i < 60 && find.textContaining('(2 ورقة)').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 60 && find.textContaining('(ورقتان)').evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
-    expect(find.textContaining('(2 ورقة)'), findsOneWidget, reason: 'الورقتين وصلن من مجلد السكنر');
+    expect(find.textContaining('(ورقتان)'), findsOneWidget, reason: 'الورقتين وصلن من مجلد السكنر');
     // المستخدم يعلّم الورقة الثانية هي الأصل
     await tester.tap(find.byKey(const Key('scanner_original_1')));
     await tester.pump(const Duration(milliseconds: 300));

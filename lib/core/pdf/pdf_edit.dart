@@ -251,7 +251,9 @@ String lineText(List<({int code, double left, double right, double size})> chars
       final gap = c.left - bases[i - 1].right;
       final em = math.max(c.size, bases[i - 1].size);
       // إذا الملف بيه مسافات مكتوبة نعتمدها، والفراغ لوحده لازم يكون كبير حتى ينحسب مسافة
-      if (gap > em * (hasSpaces ? 0.8 : 0.18)) words.add([]);
+      // (بعد الألف وأخواتها فراغ طبيعي داخل الكلمة العربية يقارب خُمس الحجم)
+      final arabic = c.code >= 0x600 && bases[i - 1].code >= 0x600;
+      if (gap > em * (hasSpaces ? 0.8 : (arabic ? 0.25 : 0.18))) words.add([]);
     }
     words.last.add([c.code, ...?extras[order[i]], ...?marks[i]]);
   }

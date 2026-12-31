@@ -96,7 +96,7 @@ void main() {
     // رقم مستخدم: يرفض وما يتغير شي
     await t.tap(find.byKey(const Key('go')));
     await t.pumpAndSettle();
-    expect(find.textContaining('ورقم الإضبارة في 1 وثيقة'), findsOneWidget);
+    expect(find.textContaining('ورقم الإضبارة في وثيقة واحدة'), findsOneWidget);
     await t.enterText(find.byKey(const Key('rename_number')), '45/3');
     await t.tap(find.byKey(const Key('rename_ok')));
     await t.pumpAndSettle();

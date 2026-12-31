@@ -216,7 +216,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('forms_kind_in')));
     await t.pump();
-    expect(find.text('إفراغ: 1 وثيقة (1 في النماذج)'), findsOneWidget);
+    expect(find.text('إفراغ: وثيقة واحدة (1 في النماذج)'), findsOneWidget);
     await t.ensureVisible(find.byKey(const Key('forms_clear')));
     await t.tap(find.byKey(const Key('forms_clear')));
     await t.pumpAndSettle();

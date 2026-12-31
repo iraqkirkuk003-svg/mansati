@@ -546,7 +546,7 @@ extension _Dialogs on ExcelEditorScreenState {
     }
     // الأرقام حسب قيمتها ثم النصوص، والفارغ آخراً
     values.sort((a, b) => a.$1.isEmpty != b.$1.isEmpty ? (a.$1.isEmpty ? 1 : -1) : (a.$2 != null && b.$2 != null ? a.$2!.compareTo(b.$2!) : (a.$2 != null ? -1 : (b.$2 != null ? 1 : a.$1.compareTo(b.$1)))));
-    final keep = {for (final (v, n) in values) if (now?.values == null || now.test(v, n)) v};
+    final keep = {for (final (v, n) in values) if (now == null || now.values == null || now.test(v, n)) v};
     final find = TextEditingController(), a = TextEditingController(), b = TextEditingController();
     var byRule = now != null && now.values == null, opA = 'contains', opB = '', both = now?.both ?? true;
     const ops = [('equal', 'يساوي'), ('notEqual', 'لا يساوي'), ('contains', 'يحتوي'), ('notContains', 'لا يحتوي'), ('starts', 'يبدأ بـ'), ('ends', 'ينتهي بـ'), ('greaterThan', 'أكبر من'), ('greaterThanOrEqual', 'أكبر أو يساوي'), ('lessThan', 'أصغر من'), ('lessThanOrEqual', 'أصغر أو يساوي')];

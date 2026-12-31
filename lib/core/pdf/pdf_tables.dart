@@ -53,8 +53,8 @@ class _Seg {
 /// شبكات الخطوط في صورة الصفحة: (حدود الأعمدة، حدود الصفوف، الخطوط العمودية، الأفقية) بالنقاط.
 typedef PdfGrid = ({List<double> xs, List<double> ys, List<(double, double, double)> v, List<(double, double, double)> h});
 
-/// [rgb] ثلاثة بايتات لكل نقطة. الخط: لون مختلف عن جانبيه معاً (فلا تُحسب حافة التعبئة ولا الصورة)، طويل، ومتقاطع مع غيره.
-List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale}) a) {
+/// [rgb] ثلاثة بايتات لكل نقطة، و[text] مستطيلات الحروف (يسار، أعلى، يمين، أسفل متتالية) حتى لا تُحسب ضربات الحروف خطوطاً. الخط: لون مختلف عن جانبيه معاً (فلا تُحسب حافة التعبئة ولا الصورة)، طويل، ومتقاطع مع غيره.
+List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale, Float64List text}) a) {
   final w = a.w, h = a.h, s = a.scale;
   if (w < 40 || h < 40) return const [];
   final lum = Uint8List(w * h);
@@ -119,7 +119,21 @@ List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale}) a) {
     return out;
   }
 
-  final hs = scan(horizontal: true, minLen: 14), vs = scan(horizontal: false, minLen: 7);
+  final tx = a.text;
+  // قطعة أغلبها داخل حروف = ضربة حرف لا خط جدول
+  bool rule(_Seg g, bool horizontal) {
+    var c = 0.0;
+    for (var i = 0; i + 3 < tx.length; i += 4) {
+      if (horizontal) {
+        if (tx[i + 1] < g.at && g.at < tx[i + 3]) c += math.max(0, math.min(g.b, tx[i + 2]) - math.max(g.a, tx[i]));
+      } else if (tx[i] - 1.5 < g.at && g.at < tx[i + 2] + 1.5) {
+        c += math.max(0, math.min(g.b, tx[i + 3]) - math.max(g.a, tx[i + 1]));
+      }
+    }
+    return c < (g.b - g.a) * (horizontal ? 0.45 : 0.6);
+  }
+
+  final hs = [for (final g in scan(horizontal: true, minLen: 14)) if (rule(g, true)) g], vs = [for (final g in scan(horizontal: false, minLen: 7)) if (rule(g, false)) g];
   if (hs.length < 2 || vs.length < 2 || hs.length + vs.length > 4000) return const [];
   const tol = 3.0;
   // الخطوط المتلامسة شبكة واحدة
@@ -158,9 +172,19 @@ List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale}) a) {
   final out = <PdfGrid>[];
   for (final (gh, gv) in byRoot.values) {
     if (gh.length < 2 || gv.length < 2) continue;
-    final xs = cluster(gv.map((x) => x.at), 5), ys = cluster(gh.map((x) => x.at), 5);
+    var xs = cluster(gv.map((x) => x.at), 5), ys = cluster(gh.map((x) => x.at), 5);
+    final v = [for (final x in gv) (x.at, x.a, x.b)], h = [for (final x in gh) (x.at, x.a, x.b)];
+    // حدّ لا يفصل بين خليتين في أي صف (أو عمود) ليس حداً
+    while (xs.length > 1 && ys.length > 1) {
+      final bx = [for (final x in xs) if ([for (var r = 0; r + 1 < ys.length; r++) r].any((r) => _cover(v, x, ys[r], ys[r + 1]) >= 0.5)) x];
+      final by = [for (final y in ys) if ([for (var c = 0; c + 1 < bx.length; c++) c].any((c) => _cover(h, y, bx[c], bx[c + 1]) >= 0.5)) y];
+      final same = bx.length == xs.length && by.length == ys.length;
+      xs = bx;
+      ys = by;
+      if (same) break;
+    }
     if (xs.length < 2 || ys.length < 2 || (xs.length - 1) * (ys.length - 1) < 2) continue;
-    out.add((xs: xs, ys: ys, v: [for (final x in gv) (x.at, x.a, x.b)], h: [for (final x in gh) (x.at, x.a, x.b)]));
+    out.add((xs: xs, ys: ys, v: v, h: h));
   }
   out.sort((a, b) => a.ys.first.compareTo(b.ys.first));
   // جدول داخل خلية جدول: يبقى الخارجي
@@ -170,20 +194,21 @@ List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale}) a) {
   ];
 }
 
+/// نسبة ما تغطيه الخطوط عند [at] من المدى [a]–[b].
+double _cover(List<(double, double, double)> segs, double at, double a, double b) {
+  var sum = 0.0;
+  for (final (p, s, e) in segs) {
+    if ((p - at).abs() < 4) sum += math.max(0, math.min(e, b) - math.max(s, a));
+  }
+  return sum / (b - a);
+}
+
 /// خلايا الشبكة: خليتان بلا خط بينهما = خلية مدموجة.
 List<PdfCell> gridCells(PdfGrid g) {
   final nr = g.ys.length - 1, nc = g.xs.length - 1;
-  double cover(Iterable<(double, double, double)> segs, double at, double a, double b) {
-    var sum = 0.0;
-    for (final (p, s, e) in segs) {
-      if ((p - at).abs() < 4) sum += math.max(0, math.min(e, b) - math.max(s, a));
-    }
-    return sum / (b - a);
-  }
-
   // خط يمين الخلية، وخط أسفلها
-  final right = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) c == nc - 1 || cover(g.v, g.xs[c + 1], g.ys[r], g.ys[r + 1]) >= 0.5]];
-  final below = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) r == nr - 1 || cover(g.h, g.ys[r + 1], g.xs[c], g.xs[c + 1]) >= 0.5]];
+  final right = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) c == nc - 1 || _cover(g.v, g.xs[c + 1], g.ys[r], g.ys[r + 1]) >= 0.5]];
+  final below = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) r == nr - 1 || _cover(g.h, g.ys[r + 1], g.xs[c], g.xs[c + 1]) >= 0.5]];
   final used = [for (var r = 0; r < nr; r++) List.filled(nc, false)], out = <PdfCell>[];
   for (var r = 0; r < nr; r++) {
     for (var c = 0; c < nc; c++) {
@@ -262,8 +287,9 @@ bool _la(int c) => (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
   return (PageTable(box, rtl ? colW.reversed.toList() : colW, [for (var i = 0; i + 1 < g.ys.length; i++) g.ys[i + 1] - g.ys[i]], cells, rtl: rtl, ruled: true), paras);
 }
 
+/// [join] كل الأسطر جملة واحدة (جدول بلا خطوط: عرض العمود هو عرض كلامه، فلا يُعرف منه نهاية سطر مقصودة).
 /// نص الخلية من أسطرها: السطر الذي ملأ العرض يكمل في الذي بعده، والقصير نهاية سطر مقصودة.
-void fillCell(PdfCell e, List<LayoutLine> ls) {
+void fillCell(PdfCell e, List<LayoutLine> ls, {bool join = false}) {
   final b = StringBuffer();
   final lines = [...ls]..sort((a, b) {
       final d = a.rect.cy - b.rect.cy;
@@ -275,7 +301,7 @@ void fillCell(PdfCell e, List<LayoutLine> ls) {
       final sameRow = (p.rect.cy - lines[i].rect.cy).abs() < p.size * 0.6;
       // هل كان في السطر السابق متسع لأول كلمة من هذا؟
       final word = lines[i].text.split(' ').first.length / math.max(1, lines[i].text.length) * lines[i].rect.width;
-      b.write(sameRow || p.rect.width + word + p.size * 0.6 > e.rect.width - 8 ? ' ' : '\n');
+      b.write(join || sameRow || p.rect.width + word + p.size * 0.6 > e.rect.width - 8 ? ' ' : '\n');
     }
     b.write(lines[i].text);
   }
@@ -343,7 +369,7 @@ void fillCell(PdfCell e, List<LayoutLine> ls) {
       if (rows[k].length < 2 && (k + 1 >= rows.length || rows[k + 1].length < 2)) continue;
     }
     // أسطر مفردة في الآخر ليست تكملة إلا إن كانت ملاصقة لآخر صف
-    while (part.length > 1 && part.last.length < 2 && top(part.last) - bottom(part[part.length - 2]) > part.last.first.size * 0.45) {
+    while (part.length > 1 && part.last.length < 2 && top(part.last) - bottom(part[part.length - 2]) > part.last.first.size * 0.7) {
       part.removeLast();
     }
     end = i + part.length - 1;
@@ -384,7 +410,7 @@ void fillCell(PdfCell e, List<LayoutLine> ls) {
       for (var c = 0; c < cols.length; c++) {
         final e = PdfCell(r, rtl ? cols.length - 1 - c : c, 1, 1, DRect(xs[c], ys[r], xs[c + 1], ys[r + 1]));
         final ls = [for (final l in logical[r]) if (at(l) == c) l];
-        if (ls.isNotEmpty) fillCell(e, ls);
+        if (ls.isNotEmpty) fillCell(e, ls, join: true);
         cells.add(e);
       }
     }

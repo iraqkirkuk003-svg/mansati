@@ -108,7 +108,7 @@ class _BatchScreenState extends State<BatchScreen> {
             for (final e in prev.entries) ...[
               Text(e.key.name, style: const TextStyle(fontWeight: FontWeight.w700)),
               for (final h in e.value.take(50))
-                Text('• ${counted(h.sheet.name, 'صف')} ${h.row + 1}: ${h.before} ← ${h.after}'),
+                Text('• ${h.sheet.name} صف ${h.row + 1}: ${h.before} ← ${h.after}'),
               if (e.value.length > 50) Text('... و ${e.value.length - 50} غيرها'),
               const Divider(),
             ],

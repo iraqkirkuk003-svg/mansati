@@ -175,7 +175,7 @@ void main() {
       expect(find.text('تعديل (3)'), findsOneWidget);
       await t.tap(find.text('تعديل (3)'));
       await settle(t);
-      expect(find.text('ستتغير 3 خلية'), findsOneWidget);
+      expect(find.text('ستتغير 3 خلايا'), findsOneWidget);
       await t.tap(find.text('طبّق'));
       await until(t, () => find.text('اكتمل التعديل ✅').evaluate().isNotEmpty, 'انتهى');
       final out = newest('جماعي ١ (معدّل)');
@@ -201,7 +201,7 @@ void main() {
       await t.tap(find.text('تم'));
       await settle(t);
       expect(find.text('شخص 77 معدّل'), findsOneWidget);
-      expect(find.text('1 صف'), findsOneWidget, reason: 'البحث والمكان لم يرجعا للبداية');
+      expect(find.text('صف واحد'), findsOneWidget, reason: 'البحث والمكان لم يرجعا للبداية');
       await t.tap(find.byTooltip('تراجع'));
       await settle(t);
       expect(find.text('شخص 77 معدّل'), findsNothing);
@@ -297,7 +297,7 @@ void main() {
     await until(t, () => find.textContaining('الحقول: الاسم').evaluate().isNotEmpty, 'الحقول');
     await pick(t, find.text('٢. اختر ملف البيانات'), [data]);
     await until(t, () => k('fill_count').evaluate().isNotEmpty, 'العدد');
-    expect(t.widget<Text>(k('fill_count')).data, contains('سيُنشأ 2 ملف'));
+    expect(t.widget<Text>(k('fill_count')).data, contains('سيُنشأ ملفان'));
     await t.tap(find.text('املأ'));
     await until(t, () => find.text('اكتملت التعبئة ✅').evaluate().isNotEmpty, 'انتهت');
     expect(store.files.where((f) => f.name.startsWith('قالب تعبئة - ') && f.name.endsWith('.docx')).length, 2);

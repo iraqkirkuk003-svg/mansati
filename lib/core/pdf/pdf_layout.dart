@@ -367,7 +367,8 @@ Future<PageLayout> analyzePage(PdfDocument doc, int index, {img.Image? raster, d
       return r > 248 && g > 248 && b > 248 ? null : 0xFF000000 | r << 16 | g << 8 | b;
     }
 
-    for (final g in await compute(findGrids, (rgb: rgb, w: im.width, h: im.height, scale: s))) {
+    final boxes = <double>[for (final c in data.chars) if (c.r > c.l && c.code > 0x20) ...[c.l, c.t, c.r, c.b]];
+    for (final g in await compute(findGrids, (rgb: rgb, w: im.width, h: im.height, scale: s, text: Float64List.fromList(boxes)))) {
       final t = tableOfGrid(g, data.chars, fillAt);
       if (t == null) continue;
       tables.add(t.$1);
