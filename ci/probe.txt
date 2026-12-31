@@ -1,5 +1,1 @@
-test/ai_reader_test.dart
-test/archive_quick_add_test.dart
-test/text_predict_test.dart
-test/archive_real_work_test.dart
-test/archive_projects_test.dart
+test/page_contrast_test.dart

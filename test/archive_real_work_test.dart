@@ -549,31 +549,14 @@ void main() {
     await type(t, 'archive_ask_field', '2027');
     await tapKey(t, 'archive_ask_ok');
     await tapKey(t, 'refs_result_ok');
-    // اضبارة «السجلات» مو بالمرجع: يسأل ينسخها من ٢٠٢٦، والجواب: لا
-    await tapKey(t, 'copy_year_no');
+    // «السجلات» انكتبت باليد وانضافت للمرجع وحدها: السنة الجديدة تسويها بلا سؤال
     await until(t, () => has(k('archive_year_2027')) && idle(), 'سنة 2027');
     final y27 = st().years.firstWhere((x) => x.year == 2027);
     expect(st().sectionsOf(y27.id).map((x) => x.name).toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'أقسام السنة الجديدة من المرجع');
-    expect({for (final f in st().foldersOfYear(y27.id)) numberKey(f.number)}, {for (final n in ['45/9', '45/5', '45/7', '50/1']) numberKey(n)},
-        reason: 'أضابير المرجع بس (اليدوية ما بالمرجع)');
+    expect({for (final f in st().foldersOfYear(y27.id)) numberKey(f.number)}, {for (final n in ['45/9', '45/5', '45/7', '50/1', '50/2']) numberKey(n)},
+        reason: 'كل أضابير المرجع، والي انكتبت باليد وياها');
     expect(st().foldersOfYear(y27.id).every((f) => st().docs.every((d) => d.folderId != f.id)), isTrue, reason: 'السنة الجديدة فارغة');
     await until(t, () => st().folders.every((f) => Directory('${st().root.path}$sep${st().folderPath(f)}').existsSync()), 'مجلدات السنة الجديدة');
-    // الشاشة تعرض السنة المختارة بس: اضبارة «السجلات» (٢٠٢٦ بس) ما تبين
-    var seen27 = false;
-    for (var i = 0; i < 20; i++) {
-      if (has(k('archive_folder_${fol('50/2').number}'))) seen27 = true;
-      final l = mainList();
-      if (l == null) break;
-      await t.drag(l, const Offset(0, -250), warnIfMissed: false);
-      await frames(t, 1);
-    }
-    expect(seen27, isFalse, reason: 'أضابير ٢٠٢٦ ما تختلط بشاشة ٢٠٢٧');
-    for (var i = 0; i < 20; i++) {
-      final l = mainList();
-      if (l == null) break;
-      await t.drag(l, const Offset(0, 250), warnIfMissed: false);
-      await frames(t, 1);
-    }
     // كتاب بالسنة الجديدة بنفس رقم كتاب ٢٠٢٦ وبنفس رقم الاضبارة
     final f27 = fol('45/9', 2027);
     expect(st().folderPath(f27), isNot(st().folderPath(fol('45/9'))));

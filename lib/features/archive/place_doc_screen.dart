@@ -29,6 +29,7 @@ class PlaceDocScreen extends StatefulWidget {
 class _PlaceDocScreenState extends State<PlaceDocScreen> {
   late final _ref = TextEditingController(text: widget.read == null || widget.read!.fileRef.isEmpty ? '' : showNumber(widget.read!.fileRef));
   final _new = NewFolderInput();
+  bool _fromSender = false;
 
   ArchiveStore get s => widget.store;
   FolderTarget get _target => folderTargetFor(s, widget.yearId, westernDigits(_ref.text.trim()));
@@ -38,6 +39,15 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
   @override
   void initState() {
     super.initState();
+    // بلا رقم مكتوب باليد: رقم إضبارة الجهة المرسلة إذا كان معروفاً عندك (الترقيم موحّد)، وأنت تؤكد
+    final from = widget.read?.senderRef ?? '';
+    if (_ref.text.isEmpty && from.isNotEmpty) {
+      final t = folderTargetFor(s, widget.yearId, from);
+      if (t.folder != null || t.refSection != null) {
+        _ref.text = showNumber(from);
+        _fromSender = true;
+      }
+    }
     _new.suggest(s, widget.yearId, _target, _number);
   }
 
@@ -99,6 +109,7 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       const SizedBox(height: 10),
       SearchBox(fieldKey: const Key('place_ref'), controller: _ref, hint: 'اكتب رقم الإضبارة أو اسمها', onChanged: (_) => setState(() => _new.suggest(s, widget.yearId, _target, _number)), formatters: [FolderNumberFormatter()]),
       const SizedBox(height: 10),
+      if (_fromSender && numberKey(_number) == numberKey(widget.read!.senderRef)) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('من عدد الجهة المرسلة: تأكد أنها إضبارتك', key: const Key('place_from_sender'), style: TextStyle(color: cs.error, fontWeight: FontWeight.w700))),
       if (create) NewFolderFields(store: s, yearId: widget.yearId, input: _new, target: t, number: _number, onChanged: () => setState(() {})),
       const SizedBox(height: 8),
       if (near.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('المقترح من الموضوع ومما حفظته من قبل ✨ في الأعلى', style: TextStyle(color: cs.onSurfaceVariant))),
