@@ -102,7 +102,8 @@ XlsxSheet _sheet(XmlDocument doc, String name, bool hidden, List<String> shared,
         final ref = attr(c, 'r');
         colIdx = ref == null ? colIdx + 1 : colIndexOfRef(ref);
         final value = _cellValue(c, shared, styles, date1904);
-        if (value.isEmpty) continue;
+        // خارج حدود إكسل (ملف معطوب)
+        if (value.isEmpty || rowIdx < 0 || rowIdx > 1048575 || colIdx < 0 || colIdx > 16383) continue;
         (sparse[rowIdx] ??= {})[colIdx] = value;
         if (rowIdx > maxRow) maxRow = rowIdx;
         if (colIdx > maxCol) maxCol = colIdx;
@@ -110,8 +111,11 @@ XlsxSheet _sheet(XmlDocument doc, String name, bool hidden, List<String> shared,
     }
   }
   final cols = maxCol + 1;
+  // خلية شاردة في آخر الورقة تجعل الجدول مليارات الخلايا الفارغة: الصفوف الفارغة كلها صف واحد مشترك
+  final shared0 = (maxRow + 1) * cols > 8000000 ? List<String>.unmodifiable(List.filled(cols, '')) : null;
   final rows = List.generate(maxRow + 1, (r) {
     final m = sparse[r];
+    if (m == null && shared0 != null) return shared0;
     return List.generate(cols, (c) => m?[c] ?? '');
   });
   final merged = [

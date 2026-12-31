@@ -409,7 +409,7 @@ void main() {
     await range(t, 1, 0, 1, 1);
     await menu(t, 'xed_titles', 'تكرار الصفوف المحددة');
     expect(now().titleRows, (2, 2));
-    await menu(t, 'xed_fitw', '1 صفحة');
+    await menu(t, 'xed_fitw', 'صفحة واحدة');
     expect((now().fitWidth, now().fitHeight), (1, 0));
     await press(t, 'xed_pgrid');
     expect(now().gridLines, isTrue);

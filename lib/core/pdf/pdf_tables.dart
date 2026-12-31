@@ -176,8 +176,8 @@ List<PdfGrid> findGrids(({Uint8List rgb, int w, int h, double scale, Float64List
     final v = [for (final x in gv) (x.at, x.a, x.b)], h = [for (final x in gh) (x.at, x.a, x.b)];
     // حدّ لا يفصل بين خليتين في أي صف (أو عمود) ليس حداً
     while (xs.length > 1 && ys.length > 1) {
-      final bx = [for (final x in xs) if ([for (var r = 0; r + 1 < ys.length; r++) r].any((r) => _cover(v, x, ys[r], ys[r + 1]) >= 0.5)) x];
-      final by = [for (final y in ys) if ([for (var c = 0; c + 1 < bx.length; c++) c].any((c) => _cover(h, y, bx[c], bx[c + 1]) >= 0.5)) y];
+      final bx = [for (final x in xs) if ([for (var r = 0; r + 1 < ys.length; r++) r].any((r) => _cover(v, x, ys[r], ys[r + 1]) >= 0.8)) x];
+      final by = [for (final y in ys) if ([for (var c = 0; c + 1 < bx.length; c++) c].any((c) => _cover(h, y, bx[c], bx[c + 1]) >= 0.8)) y];
       final same = bx.length == xs.length && by.length == ys.length;
       xs = bx;
       ys = by;
@@ -207,8 +207,8 @@ double _cover(List<(double, double, double)> segs, double at, double a, double b
 List<PdfCell> gridCells(PdfGrid g) {
   final nr = g.ys.length - 1, nc = g.xs.length - 1;
   // خط يمين الخلية، وخط أسفلها
-  final right = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) c == nc - 1 || _cover(g.v, g.xs[c + 1], g.ys[r], g.ys[r + 1]) >= 0.5]];
-  final below = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) r == nr - 1 || _cover(g.h, g.ys[r + 1], g.xs[c], g.xs[c + 1]) >= 0.5]];
+  final right = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) c == nc - 1 || _cover(g.v, g.xs[c + 1], g.ys[r], g.ys[r + 1]) >= 0.8]];
+  final below = [for (var r = 0; r < nr; r++) [for (var c = 0; c < nc; c++) r == nr - 1 || _cover(g.h, g.ys[r + 1], g.xs[c], g.xs[c + 1]) >= 0.8]];
   final used = [for (var r = 0; r < nr; r++) List.filled(nc, false)], out = <PdfCell>[];
   for (var r = 0; r < nr; r++) {
     for (var c = 0; c < nc; c++) {

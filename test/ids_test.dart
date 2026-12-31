@@ -115,7 +115,15 @@ void main() {
       for (final n in ['coffee.jpg', 'cat.jpg', 'astronaut.jpg', 'rocket.jpg', 'camera.jpg']) {
         expect(detectDocument(img.decodeImage(File('test/fixtures/photos/$n').readAsBytesSync())!), isNull, reason: n);
       }
-      expect(detectDocument(img.decodeImage(File('test/fixtures/ai_letter_outgoing.jpg').readAsBytesSync())!), isNotNull);
+      // كتاب حقيقي موضوع على طاولة خشب
+      final desk = img.copyResize(img.decodeImage(File('test/fixtures/photos/coffee.jpg').readAsBytesSync())!, width: 900, height: 1200);
+      final page = img.copyResize(img.decodeImage(File('test/fixtures/ai_letter_outgoing.jpg').readAsBytesSync())!, width: 620, height: 877);
+      for (final p in desk) {
+        p.setRgb(p.r * 0.2 + 70, p.g * 0.2 + 40, p.b * 0.2 + 25);
+      }
+      img.compositeImage(desk, page, dstX: 130, dstY: 150);
+      final q = detectDocument(desk)!;
+      expect([q[0].x, q[0].y, q[2].x, q[2].y], [closeTo(130 / 900, 0.03), closeTo(150 / 1200, 0.03), closeTo(750 / 900, 0.03), closeTo(1027 / 1200, 0.03)]);
     });
 
     test('ما يخترع إطار لصورة فارغة', () {

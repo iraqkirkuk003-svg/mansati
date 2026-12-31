@@ -228,7 +228,7 @@ class _FillScreenState extends State<FillScreen> {
           if (data != null && _fields.isNotEmpty && (fr?.headerRow ?? -1) >= 0)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text('سيُنشأ ${_count ??= mergeRecords(_sheets(), _fields).length} ملف (كل جدول على حدة، ولا تُحتسب الصفوف الفارغة)',
+              child: Text('سيُنشأ ${counted(_count ??= mergeRecords(_sheets(), _fields).length, 'ملف')} (كل جدول على حدة، ولا تُحتسب الصفوف الفارغة)',
                   key: const Key('fill_count'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
           if (fr != null && fr.headerRow < 0)

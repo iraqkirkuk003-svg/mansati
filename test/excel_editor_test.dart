@@ -162,7 +162,8 @@ void main() {
     expect(shown(s), [5]);
     s.write();
     final again = XlsxPkg(p.save()).sheet(0), f = filtersOf(again)!;
-    expect((f.area, f.cols.keys.toList(), f.cols[0]!.values, f.cols[1]!.rules, f.cols[2]!.rules), ((0, 5, 0, 2), [0, 1, 2], {'المالية'}, [('greaterThan', '20')], [('equal', '*علي*')]));
+    expect(f.area, (0, 5, 0, 2));
+    expect([f.cols.keys.toList(), f.cols[0]!.values, f.cols[1]!.rules, f.cols[2]!.rules], [[0, 1, 2], {'المالية'}, [('greaterThan', '20')], [('equal', '*علي*')]]);
     expect(shown(again), [5]);
     setFilter(again, area, 0, null);
     expect(shown(again), [2, 5], reason: 'إزالة شرط عمود تُبقي شروط غيره');

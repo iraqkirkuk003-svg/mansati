@@ -154,6 +154,7 @@ class _SheetPlan {
     // حدود ما يُطبع: خلايا فيها نص أو تعبئة أو حدود، والصور والرسوم
     var lastR = -1, lastC = -1, firstR = 1 << 30, firstC = 1 << 30;
     void grow(int r, int c) {
+      if (r < 0 || c < 0 || r > 1048575 || c > 16383) return;
       lastR = math.max(lastR, r);
       lastC = math.max(lastC, c);
       firstR = math.min(firstR, r);
@@ -200,6 +201,7 @@ class _SheetPlan {
     final area = want ?? (setup.printArea == null ? null : parseRange(setup.printArea!.split(',').first));
     area0 = area == null ? (0, 0, lastR, lastC) : (area.$1, area.$2, math.min(area.$3, math.max(lastR, area.$1)), math.min(area.$4, math.max(lastC, area.$2)));
     if (area == null && !explicit) area0 = (firstR == 1 << 30 ? 0 : firstR, firstC == 1 << 30 ? 0 : firstC, lastR, lastC);
+    if (area0.$1 < 0 || area0.$2 < 0 || area0.$3 < area0.$1 || area0.$4 < area0.$2) area0 = (0, 0, lastR, lastC);
     final (r1, c1, r2, c2) = area0;
     for (var c = 0; c <= math.max(c2, lastC) + 1; c++) {
       colW.add(cw(c));
@@ -223,6 +225,9 @@ class _SheetPlan {
     right = mr * 72;
     top = mt * 72;
     bottom = mb * 72;
+    // هوامش تبتلع الصفحة (ملف معطوب): هامش عادي
+    if (left < 0 || right < 0 || left + right > pageW - 72) left = right = 28;
+    if (top < 0 || bottom < 0 || top + bottom > pageH - 72) top = bottom = 28;
     final cwid = pageW - left - right, chei = pageH - top - bottom;
     final titles = setup.titleRows;
     if (titles != null) {
@@ -239,7 +244,7 @@ class _SheetPlan {
       if (setup.fitHeight > 0 && totalH > 0) k = math.min(k, chei * setup.fitHeight / totalH);
       scale = math.max(0.1, k);
     } else {
-      scale = setup.scale / 100;
+      scale = (setup.scale / 100).clamp(0.1, 4.0);
     }
     Set<int> breaks(String n) => {
           for (final b in root.childElements.where((e) => e.localName == n).expand((e) => e.childElements)) int.tryParse(b.getAttribute('id') ?? '') ?? -1,

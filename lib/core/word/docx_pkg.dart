@@ -36,8 +36,8 @@ class OpcPkg {
   void forgetPart(String p) => _xml.remove(p);
 
   /// مسار الجزء الذي تشير إليه العلاقة [rid] من [part]، أو null (خارجي أو مفقود).
-  String? target(String part, String? rid) {
-    final r = rid == null ? null : relMap(part)[rid];
+  String? target(String part, String? rid, [Map<String, (String, String, bool)>? map]) {
+    final r = rid == null ? null : (map ?? relMap(part))[rid];
     if (r == null || r.$3) return null;
     if (r.$2.startsWith('/')) return r.$2.substring(1);
     final base = part.split('/')..removeLast();
@@ -53,8 +53,9 @@ class OpcPkg {
 
   /// أول جزء مرتبط بـ[part] من نوع [kind] (آخر كلمة في نوع العلاقة: slideLayout، theme، notesSlide…).
   String? related(String part, String kind) {
-    for (final e in relMap(part).entries) {
-      if (e.value.$1.endsWith('/$kind')) return target(part, e.key);
+    final map = relMap(part);
+    for (final e in map.entries) {
+      if (e.value.$1.endsWith('/$kind')) return target(part, e.key, map);
     }
     return null;
   }
@@ -66,8 +67,9 @@ class OpcPkg {
       final p = todo.removeLast(), rel = p.isEmpty ? '_rels/.rels' : relsOf(p);
       if (!has(rel)) continue;
       keep.add(rel);
-      for (final id in relMap(p).keys) {
-        final t = target(p, id);
+      final map = relMap(p);
+      for (final id in map.keys) {
+        final t = target(p, id, map);
         if (t != null && has(t) && keep.add(t)) todo.add(t);
       }
     }

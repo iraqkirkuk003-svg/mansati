@@ -35,14 +35,27 @@ class PptxPkg extends OpcPkg {
   List<SlideRef> get slides {
     final list = child(pres, 'sldIdLst');
     if (list == null) return const [];
-    final out = <SlideRef>[];
-    for (final e in list.childElements) {
+    // تُسأل عشرات المرات في كل ضغطة زر: النتيجة نفسها ما دامت العناصر والعلاقات والأجزاء لم تتغير
+    final els = list.childElements.toList(), rels = xml(OpcPkg.relsOf(main)), n = rels?.rootElement.children.length ?? 0, k = _slidesKey;
+    if (k != null && k.$2 == rels && k.$3 == n && k.$4 == parts.length && k.$1.length == els.length) {
+      var same = true;
+      for (var i = 0; i < els.length && same; i++) {
+        same = identical(els[i], k.$1[i]);
+      }
+      if (same) return _slides;
+    }
+    final map = relMap(main), out = <SlideRef>[];
+    for (final e in els) {
       final rid = e.attributes.where((a) => a.name.local == 'id' && a.name.prefix != null).firstOrNull?.value;
-      final path = target(main, rid);
+      final path = rid == null || !map.containsKey(rid) ? null : target(main, rid, map);
       if (rid != null && path != null && has(path)) out.add(SlideRef(path, rid, int.tryParse(e.getAttribute('id') ?? '') ?? 256));
     }
-    return out;
+    _slidesKey = (els, rels, n, parts.length);
+    return _slides = List.unmodifiable(out);
   }
+
+  (List<XmlElement>, XmlDocument?, int, int)? _slidesKey;
+  List<SlideRef> _slides = const [];
 
   /// مقاس الشريحة بالنقاط.
   (double, double) get size {

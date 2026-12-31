@@ -359,3 +359,18 @@ void crawlPages(List<String> pages, {bool phone = true}) {
     }, timeout: const Timeout(Duration(minutes: 12)));
   }
 }
+
+/// صفحات ليست أقساماً (الإعدادات، السجل، الحساب…).
+void crawlScreens(Map<String, Widget Function()> screens, {bool phone = true}) {
+  Crawler.setUp();
+  for (final MapEntry(key: name, value: build) in screens.entries) {
+    testWidgets('$name (${phone ? 'هاتف' : 'لابتوب'})', (t) async {
+      final c = Crawler(t, phone ? 'هاتف' : 'لابتوب');
+      await c.start(phone ? const Size(412, 915) : const Size(1366, 768));
+      await c.page(name, build);
+      c.report();
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 10));
+    }, timeout: const Timeout(Duration(minutes: 12)));
+  }
+}

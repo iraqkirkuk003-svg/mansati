@@ -361,7 +361,7 @@ void setColsHidden(XSheet s, int c1, int c2, bool hide) => _editCols(s, c1, c2, 
 Set<int> hiddenCols(XSheet s) => {
       for (final c in _kid(s.doc.rootElement, 'cols')?.childElements ?? const <XmlElement>[])
         if (c.getAttribute('hidden') == '1' || c.getAttribute('hidden') == 'true')
-          for (var i = int.parse(c.getAttribute('min')!); i <= int.parse(c.getAttribute('max')!) && i <= 16384; i++) i - 1,
+          for (var i = math.max(1, int.tryParse(c.getAttribute('min') ?? '') ?? 1), to = int.tryParse(c.getAttribute('max') ?? '') ?? 0; i <= to && i <= 16384; i++) i - 1,
     };
 
 /// ارتفاع الصفوف بالنقاط. null = تلقائي.

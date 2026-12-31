@@ -272,6 +272,7 @@ class XSheet {
     var nextRow = 0;
     for (final r in data.childElements.where((e) => e.localName == 'row')) {
       final rn = (int.tryParse(r.getAttribute('r') ?? '') ?? (nextRow + 1)) - 1;
+      if (rn < 0 || rn > 1048575) continue; // خارج حدود إكسل (ملف معطوب)
       nextRow = rn + 1;
       final cells = <int, XCell>{};
       var nextCol = 0;
@@ -279,6 +280,7 @@ class XSheet {
         final ref = c.getAttribute('r');
         final pos = ref == null ? (rn, nextCol) : parseA1(ref);
         final col = pos?.$2 ?? nextCol;
+        if (col < 0 || col > 16383) continue;
         nextCol = col + 1;
         final t = c.getAttribute('t') ?? 'n';
         final s = int.tryParse(c.getAttribute('s') ?? '');

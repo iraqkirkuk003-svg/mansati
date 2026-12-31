@@ -162,7 +162,7 @@ void main() {
       expect(find.byKey(Key('imgtool_${tool.id}')), findsOneWidget, reason: tool.title);
       expect(find.text(tool.help), findsOneWidget, reason: tool.title);
     }
-    expect(imageTools.length, 14);
+    expect(imageTools.length, 15);
     expect(t.takeException(), isNull);
   });
 }
