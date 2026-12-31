@@ -48,7 +48,8 @@ Future<List<String>> contrastProblems(WidgetTester t, GlobalKey boundary) async 
       });
     }
     if (c == null || c!.a < 0.05) continue;
-    final r = (ro.localToGlobal(Offset.zero) & ro.size).inflate(1);
+    // الأيقونة المقلوبة لاتجاه العربية: التحويل كله، لا نقطة الأصل وحدها
+    final r = MatrixUtils.transformRect(ro.getTransformTo(null), Offset.zero & ro.size).inflate(1);
     // ما خرج عن الشاشة أو قُصّ في قائمة لا يُقاس
     if (r.left < 0 || r.top < 0 || r.right >= w || r.bottom >= h || r.width < 4 || r.height < 4) continue;
     var clipped = false, off = c!.a < 0.62;
@@ -59,6 +60,7 @@ Future<List<String>> contrastProblems(WidgetTester t, GlobalKey boundary) async 
         if (!v.contains(r.topLeft) || !v.contains(r.bottomRight - const Offset(1, 1))) clipped = true;
       }
       if (x is ButtonStyleButton && x.onPressed == null || x is IconButton && x.onPressed == null || x is ListTile && !x.enabled || x is PopupMenuItem && !x.enabled || x is RawChip && !x.isEnabled || x is InputDecorator && !x.decoration.enabled) off = true;
+      if (x is Opacity && x.opacity < 0.05 || x is AnimatedOpacity && x.opacity < 0.05) clipped = true; // مخفية
       if (x is Opacity && x.opacity < 0.8 || x is AnimatedOpacity && x.opacity < 0.8) off = true;
       return !clipped;
     });
