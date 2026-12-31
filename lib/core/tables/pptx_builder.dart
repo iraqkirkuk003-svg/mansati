@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../output_style.dart';
 import '../pptx/new_deck.dart';
+import 'docx_builder.dart' show tableWidths;
 
 /// شريحة: عنوان + نقاط + جدول (الصف الأول عناوين).
 class PptSlide {
@@ -57,29 +59,30 @@ double _fit(List<String> lines) {
   return 0.3;
 }
 
+int _tableSize(int cols) => cols > 10 ? 900 : (cols > 6 ? 1100 : 1300);
+
 String _table(int id, int x, int y, int cx, List<List<String>> rows) {
   final cols = rows.fold<int>(0, (a, r) => r.length > a ? r.length : a);
   if (cols == 0) return '';
   final rtl = rows.any((r) => r.any((c) => c.trim().isNotEmpty && _rtl(c)));
-  final colW = cx ~/ cols;
-  final size = cols > 10 ? 900 : (cols > 6 ? 1100 : 1300);
+  final widths = tableWidths(rows, cols, total: cx ~/ 635).map((w) => w * 635).toList(), size = _tableSize(cols);
   const rowH = 330000;
   String border(String side) => '<a:$side w="9525"><a:solidFill><a:srgbClr val="7F7F7F"/></a:solidFill></a:$side>';
   final sb = StringBuffer()
     ..write('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="$id" name="Table $id"/>'
         '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
-        '<p:xfrm><a:off x="$x" y="$y"/><a:ext cx="${colW * cols}" cy="${rowH * rows.length}"/></p:xfrm>'
+        '<p:xfrm><a:off x="$x" y="$y"/><a:ext cx="${widths.fold(0, (a, b) => a + b)}" cy="${rowH * rows.length}"/></p:xfrm>'
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
         '<a:tbl><a:tblPr firstRow="1" bandRow="1"${rtl ? ' rtl="1"' : ''}/><a:tblGrid>');
   for (var c = 0; c < cols; c++) {
-    sb.write('<a:gridCol w="$colW"/>');
+    sb.write('<a:gridCol w="${widths[c]}"/>');
   }
   sb.write('</a:tblGrid>');
   for (var r = 0; r < rows.length; r++) {
     sb.write('<a:tr h="$rowH">');
     for (var c = 0; c < cols; c++) {
       final v = c < rows[r].length ? rows[r][c] : '';
-      sb.write('<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${_para(v, size: size, bold: r == 0, align: 'ctr')}</a:txBody>'
+      sb.write('<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${[for (final l in v.split('\n')) _para(l, size: size, bold: r == 0, align: 'ctr')].join()}</a:txBody>'
           '<a:tcPr marL="45720" marR="45720" marT="22860" marB="22860" anchor="ctr">'
           '${border('lnL')}${border('lnR')}${border('lnT')}${border('lnB')}'
           '<a:solidFill><a:srgbClr val="${r == 0 ? 'D9E2F3' : 'FFFFFF'}"/></a:solidFill></a:tcPr></a:tc>');
@@ -117,12 +120,31 @@ List<PptSlide> tableSlides(String title, List<List<String>> rows, {int perSlide 
   final head = nonEmpty.first;
   final body = nonEmpty.skip(1).toList();
   if (body.isEmpty) return [PptSlide(title: title, table: [head])];
-  final out = <PptSlide>[];
-  for (var i = 0; i < body.length; i += perSlide) {
-    final part = body.sublist(i, i + perSlide > body.length ? body.length : i + perSlide);
-    final pages = (body.length / perSlide).ceil();
-    out.add(PptSlide(title: pages > 1 ? '$title (${i ~/ perSlide + 1}/$pages)' : title, table: [head, ...part]));
+  // كل شريحة بقدر ما يسع ارتفاعها: الصف الذي يلتف نصه أطول من غيره
+  final cols = nonEmpty.fold(0, (a, r) => r.length > a ? r.length : a), size = _tableSize(cols) / 100;
+  final w = tableWidths(nonEmpty, cols, total: 16560);
+  double height(List<String> r) {
+    var lines = 1;
+    for (var c = 0; c < r.length; c++) {
+      final per = math.max(1, ((w[c] / 20 - 8) / (size * 0.52)).floor());
+      lines = math.max(lines, r[c].split('\n').fold(0, (a, l) => a + math.max(1, (l.length / per).ceil())));
+    }
+    return math.max(26, lines * size * 1.22 + 4);
   }
+
+  final parts = <List<List<String>>>[[]];
+  final top = height(head);
+  var used = top;
+  for (final r in body) {
+    final h = height(r);
+    if (parts.last.isNotEmpty && (used + h > 385 || parts.last.length >= perSlide)) {
+      parts.add([]);
+      used = top;
+    }
+    parts.last.add(r);
+    used += h;
+  }
+  final out = [for (final (i, p) in parts.indexed) PptSlide(title: parts.length > 1 ? '$title (${i + 1}/${parts.length})' : title, table: [head, ...p])];
   return out;
 }
 

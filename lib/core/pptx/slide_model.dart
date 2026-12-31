@@ -427,7 +427,10 @@ class SlideReader {
     return [for (final e in tree.childElements) if (_shape(e, lay, mas, fixed: fixed) case final s?) s];
   }
 
-  static double _n(XmlElement? e, String a, [double or = 0]) => double.tryParse(e?.getAttribute(a) ?? '') ?? or;
+  static double _n(XmlElement? e, String a, [double or = 0]) {
+    final v = double.tryParse(e?.getAttribute(a) ?? '');
+    return v == null || !v.isFinite ? or : v;
+  }
 
   static PBox? _box(XmlElement? x) {
     final off = x == null ? null : child(x, 'off'), ext = x == null ? null : child(x, 'ext');

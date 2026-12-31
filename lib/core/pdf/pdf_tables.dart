@@ -301,7 +301,7 @@ void fillCell(PdfCell e, List<LayoutLine> ls, {bool join = false}) {
       final sameRow = (p.rect.cy - lines[i].rect.cy).abs() < p.size * 0.6;
       // هل كان في السطر السابق متسع لأول كلمة من هذا؟
       final word = lines[i].text.split(' ').first.length / math.max(1, lines[i].text.length) * lines[i].rect.width;
-      b.write(join || sameRow || p.rect.width + word + p.size * 0.6 > e.rect.width - 8 ? ' ' : '\n');
+      b.write(join || sameRow || p.rect.width + word + p.size * 0.35 > e.rect.width - 16 ? ' ' : '\n');
     }
     b.write(lines[i].text);
   }

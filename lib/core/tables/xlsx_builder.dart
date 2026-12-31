@@ -26,15 +26,16 @@ bool _asNumber(String v) {
   return true;
 }
 
-/// شكل ورقة: الصفوف التي هي جدول (بحدود)، ومنها صفوف العناوين، والخلايا المدموجة (صف، عمود، آخر صف، آخر عمود).
+/// شكل ورقة: الصفوف التي هي جدول بحدود (الصف ← عدد أعمدته)، ومنها صفوف العناوين، والخلايا المدموجة (صف، عمود، آخر صف، آخر عمود).
 class SheetLook {
   const SheetLook({this.table = const {}, this.head = const {}, this.title = const {}, this.merges = const []});
-  final Set<int> table, head, title;
+  final Map<int, int> table;
+  final Set<int> head, title;
   final List<(int, int, int, int)> merges;
 }
 
 /// عرض العمود من محتواه: يسع 95% من خلاياه، والأطول يلتف.
-double _width(List<List<String>> rows, int c, {Set<int>? only}) {
+double _width(List<List<String>> rows, int c, {Iterable<int>? only}) {
   final l = <int>[];
   for (var r = 0; r < rows.length; r++) {
     if (only != null && !only.contains(r) || c >= rows[r].length) continue;
@@ -98,21 +99,21 @@ Uint8List buildXlsx(
 
   for (var i = 0; i < sheets.length; i++) {
     final rows = sheets[i].$2, nc = rows.fold(0, (a, r) => r.length > a ? r.length : a);
-    final look = looks[i] ?? (grid && nc > 1 ? SheetLook(table: {for (var r = 0; r < rows.length; r++) r}, head: {if (rows.isNotEmpty) 0}) : null);
-    final sb = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    final look = looks[i] ?? (grid && nc > 1 ? SheetLook(table: {for (var r = 0; r < rows.length; r++) r: nc}, head: {if (rows.isNotEmpty) 0}) : null);
+    final sb = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
         '<sheetViews><sheetView workbookViewId="0"${rtl ? ' rightToLeft="1"' : ''}>${look != null && look.head.contains(0) && rows.length > 2 ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>');
     if (nc > 0) {
       sb.write('<cols>');
       for (var c = 0; c < nc; c++) {
-        sb.write('<col min="${c + 1}" max="${c + 1}" width="${(nc == 1 ? _width(rows, c).clamp(30.0, 90.0) : _width(rows, c, only: look == null || look.table.isEmpty ? null : look.table)).toStringAsFixed(1)}" customWidth="1"/>');
+        sb.write('<col min="${c + 1}" max="${c + 1}" width="${(nc == 1 ? _width(rows, c).clamp(30.0, 90.0) : _width(rows, c, only: look == null || look.table.isEmpty ? null : look.table.keys)).toStringAsFixed(1)}" customWidth="1"/>');
       }
       sb.write('</cols>');
     }
     sb.write('<sheetData>');
     for (var r = 0; r < rows.length; r++) {
       sb.write('<row r="${r + 1}">');
-      final inTable = look?.table.contains(r) ?? false;
-      for (var c = 0; c < (inTable ? nc : rows[r].length); c++) {
+      final cols = look?.table[r] ?? 0, inTable = cols > 0;
+      for (var c = 0; c < (cols > rows[r].length ? cols : rows[r].length); c++) {
         final v = c < rows[r].length ? outDigits(rows[r][c]) : '', ref = '${colName(c)}${r + 1}';
         final marked = highlights[i]?.contains(r * 100000 + c) ?? false;
         final st = marked
@@ -135,7 +136,8 @@ Uint8List buildXlsx(
     if (look != null && look.merges.isNotEmpty) {
       sb.write('<mergeCells count="${look.merges.length}">${[for (final (r1, c1, r2, c2) in look.merges) '<mergeCell ref="${colName(c1)}${r1 + 1}:${colName(c2)}${r2 + 1}"/>'].join()}</mergeCells>');
     }
-    sb.write('</worksheet>');
+    // الطباعة: كل الأعمدة في عرض الصفحة، والعريض منها بالعرض
+    sb.write('<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${nc > 8 ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>');
     add('xl/worksheets/sheet${i + 1}.xml', sb.toString());
   }
   return ZipEncoder().encodeBytes(a);

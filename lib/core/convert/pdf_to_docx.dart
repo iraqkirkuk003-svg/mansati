@@ -112,7 +112,7 @@ RichTable _table(PageTable t, img.Image? raster, double pageW, double before) =>
         for (final c in t.cells)
           RichCell(c.r, c.c, c.rs, c.cs, c.text, size: c.size == 0 ? 11 : c.size, bold: c.bold, center: c.center, middle: c.middle, color: c.color, fill: c.fill, images: [
             if (raster != null)
-              for (final r in c.images) (cropPng(raster, raster.width / pageW, r), r.width, r.height),
+              for (final r in c.images.map((r) => DRect(math.max(c.rect.left + 1, r.left - 2), math.max(c.rect.top + 1, r.top - 2), math.min(c.rect.right - 1, r.right + 2), math.min(c.rect.bottom - 1, r.bottom + 2)))) (cropPng(raster, raster.width / pageW, r), r.width, r.height),
           ]),
       ],
       rtl: t.rtl,

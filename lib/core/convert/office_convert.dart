@@ -340,7 +340,7 @@ Uint8List tablesToXlsx(List<NamedTable> tables) => buildXlsx(
 /// صفحات PDF (نص وجداول) ← إكسل: ورقة لكل صفحة بترتيبها، والجدول الممتد على عدة صفحات بالأعمدة نفسها ورقة واحدة.
 Uint8List pdfPartsToXlsx(List<List<Object>> pages) {
   final sheets = <(String, List<List<String>>)>[], looks = <int, SheetLook>{};
-  final rows = <List<String>>[], table = <int>{}, head = <int>{}, title = <int>{}, merges = <(int, int, int, int)>[];
+  final rows = <List<String>>[], table = <int, int>{}, head = <int>{}, title = <int>{}, merges = <(int, int, int, int)>[];
   var from = 0;
   void close(int to) {
     if (rows.isEmpty) return;
@@ -349,9 +349,9 @@ Uint8List pdfPartsToXlsx(List<List<Object>> pages) {
     for (final x in [rows, merges]) {
       x.clear();
     }
-    for (final x in [table, head, title]) {
-      x.clear();
-    }
+    table.clear();
+    head.clear();
+    title.clear();
   }
 
   PageTable? lastTable;
@@ -371,7 +371,8 @@ Uint8List pdfPartsToXlsx(List<List<Object>> pages) {
         if (!more) {
           final n = x.cells.where((c) => c.r == 0).fold(1, (a, c) => c.rs > a ? c.rs : a);
           headRows = [for (final r in tr.take(n)) r.join('|')];
-          head.addAll([for (var r = 0; r < headRows.length; r++) rows.length + r]);
+          // صف واحد (ترويسة كتاب مثلاً) أو كلام بلا خطوط: ليس له صف عناوين
+          if (x.ruled && tr.length > n) head.addAll([for (var r = 0; r < headRows.length; r++) rows.length + r]);
         } else {
           // عناوين مكررة في رأس كل صفحة
           while (drop < headRows.length && drop < tr.length && tr[drop].join('|') == headRows[drop]) {
@@ -388,7 +389,7 @@ Uint8List pdfPartsToXlsx(List<List<Object>> pages) {
         final at = rows.length - drop;
         merges.addAll([for (final (r1, c1, r2, c2) in x.merges) if (r1 >= drop) (r1 + at, c1, r2 + at, c2)]);
         tr = tr.sublist(drop);
-        table.addAll([for (var r = 0; r < tr.length; r++) rows.length + r]);
+        if (x.ruled) table.addAll({for (var r = 0; r < tr.length; r++) rows.length + r: x.colW.length});
         rows.addAll(tr);
       } else if (x is LayoutPara) {
         if (x.heading) title.add(rows.length);
@@ -414,6 +415,11 @@ Uint8List pdfPartsToPptx(String title, List<List<Object>> pages) {
 
     for (final x in pages[i]) {
       if (x is PageTable) {
+        // ترويسة من صف واحد: أسطر لا جدول
+        if (x.rows.length < 2) {
+          buf.addAll([for (final c in x.rows.first) if (c.trim().isNotEmpty) c.replaceAll('\n', ' · ')]);
+          continue;
+        }
         flush();
         out.addAll(tableSlides(head, _trim(x.rows)));
       } else if (x is LayoutPara) {
