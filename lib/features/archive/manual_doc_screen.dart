@@ -7,6 +7,7 @@ import '../../core/archive/manual_doc.dart';
 import '../../core/errors.dart';
 import 'archive_ctx.dart';
 import 'forms_delete_screen.dart';
+import 'new_year.dart';
 
 /// وثيقة مكتوبة (بدون صورة): الرقم والتاريخ والوحدة والموضوع ورقم الاضبارة.
 /// الاضبارة تنلگه برقمها بالسنة؛ إذا ما موجودة تنعمل من مرجع قسمها، وإذا ما بالمرجع تسأل اسمها وقسمها.
@@ -99,6 +100,17 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           _snack(name.isEmpty ? 'الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسمها' : 'اختر قسم الإضبارة أو اكتب قسماً جديداً');
           return;
         }
+      }
+    }
+    final year = s.years.firstWhere((y) => y.id == _yearId).year, docYear = int.parse(normalizeDate(_date.text).split('/').first);
+    if (docYear > year) {
+      final right = s.years.where((y) => y.year == docYear).firstOrNull;
+      final a = await askLaterYear(context, docYear: docYear, folderYear: year, moveTo: right == null ? null : 'سنة $docYear، الإضبارة ${showNumber(fileRef)}');
+      if (!mounted || a == LaterYear.back) return;
+      if (a == LaterYear.move) {
+        // السنة الصحيحة تُختار ويُعاد الفحص عليها (الإضبارة قد لا تكون فيها بعد)
+        setState(() => _yearId = right!.id);
+        return _save();
       }
     }
     setState(() => _busy = true);

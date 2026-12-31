@@ -164,7 +164,7 @@ class _SearchBoxState extends State<SearchBox> {
         else
           const SizedBox(width: 10),
         if (widget.onGo != null)
-          IconButton(key: widget.goKey, tooltip: 'ابحث', icon: Icon(Icons.arrow_forward_rounded, color: accent), onPressed: widget.onGo),
+          IconButton(key: widget.goKey, tooltip: 'ابحث', icon: Icon(Icons.arrow_forward_rounded, color: cs.primary), onPressed: widget.onGo),
       ]),
     );
   }

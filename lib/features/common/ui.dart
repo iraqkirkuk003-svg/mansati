@@ -418,7 +418,8 @@ class OnBar extends StatelessWidget {
     if (bar.foregroundColor == null) return child;
     return Theme(
       data: t.copyWith(colorScheme: t.colorScheme.copyWith(onSurface: bar.foregroundColor, primary: bar.actionsIconTheme?.color)),
-      child: child,
+      // Theme يعيد لون الأيقونات إلى لون الصفحة: يبقى لون الشريط
+      child: IconTheme(data: IconTheme.of(context), child: child),
     );
   }
 }

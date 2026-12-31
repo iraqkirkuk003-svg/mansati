@@ -16,6 +16,8 @@ import 'archive_ctx.dart';
 import 'folder_screen.dart' show applyRead, fieldName;
 import 'zone_editor.dart';
 import '../../core/ar_text.dart';
+import 'new_year.dart';
+import '../../core/archive/folder_refs.dart' show laterYear;
 
 /// مراجعة وثيقة: الصورة، الحقول (المشكوك بيها مميزة وسبب الشك)، تنبيه التكرار، اسم الوحدة من المرجع،
 /// تعليم المواضع، والاعتماد الصريح (بعده السجل يتحدث والقارئ يتعلم).
@@ -153,6 +155,22 @@ class _DocScreenState extends State<DocScreen> {
       _snack('فيها تشابه مع وثيقة سابقة: اتخذ قرارك من التنبيه أولاً');
       if (mounted) setState(() {});
       return;
+    }
+    final later = laterYear(s, s.folderOf(d), d.date);
+    if (later != null) {
+      if (!mounted) return;
+      final from = s.folderOf(d), right = s.years.where((y) => y.year == later).firstOrNull;
+      final target = right == null ? null : s.folderByNumber(right.id, d.fileRef.isEmpty ? from.number : d.fileRef) ?? s.folderByNumber(right.id, from.number);
+      final a = await askLaterYear(context, docYear: later, folderYear: s.yearOf(s.sectionOf(from)).year, moveTo: target == null ? null : s.describe(target));
+      if (!mounted || a == LaterYear.back) return;
+      if (a == LaterYear.move) {
+        await s.updateDoc(d, folder: target);
+        await widget.ctx.commit(registers: [from, target!]);
+        if (!mounted) return;
+        setState(() {});
+        // قد يكون في السنة الجديدة كتاب بالرقم نفسه: يُفحص من جديد
+        return _approve();
+      }
     }
     try {
       s.approve(d);
@@ -461,15 +479,26 @@ class _DocScreenState extends State<DocScreen> {
 
   /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.
   Future<void> _moveTo() async {
-    final year = s.sectionOf(s.folderOf(d)).yearId;
-    if (s.foldersOfYear(year).every((f) => f.id == d.folderId)) return _snack('لا توجد إضبارة أخرى في هذه السنة');
+    if (s.folders.every((f) => f.id == d.folderId)) return _snack('لا توجد إضبارة أخرى');
+    // سنة تاريخ الكتاب أولاً، ثم سنة إضبارته، ثم باقي السنين من الأحدث
+    final mine = s.sectionOf(s.folderOf(d)).yearId, own = int.tryParse(normalizeDate(d.date).split('/').first);
+    int rank(ArchiveYear y) => y.year == own ? 0 : (y.id == mine ? 1 : 2);
+    final years = [...s.years]..sort((a, b) => rank(a) != rank(b) ? rank(a) - rank(b) : b.year.compareTo(a.year));
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('انقل إلى إضبارة'),
         children: [
-          for (final f in s.foldersOfYear(year).where((f) => f.id != d.folderId))
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
+          for (final y in years)
+            if (s.foldersOfYear(y.id).any((f) => f.id != d.folderId)) ...[
+              if (s.years.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                  child: Text('سنة ${y.year}', style: TextStyle(fontWeight: FontWeight.w800, color: Theme.of(ctx).colorScheme.primary)),
+                ),
+              for (final f in s.foldersOfYear(y.id).where((f) => f.id != d.folderId))
+                SimpleDialogOption(key: Key('move_to_${f.id}'), onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
+            ],
         ],
       ),
     );

@@ -51,9 +51,9 @@ void main() {
         home: ColoredBox(
           color: Color(0xFF18191D),
           child: Column(children: [
-            Text('الصفحة الرئيسية', style: TextStyle(color: Color(0xFF5C4100), fontSize: 16)),
-            Text('إدراج', style: TextStyle(color: Color(0xFF2E3138), fontSize: 16)),
-            Text('واضح', style: TextStyle(color: Colors.white, fontSize: 16)),
+            Padding(padding: EdgeInsets.all(14), child: Text('الصفحة الرئيسية', style: TextStyle(color: Color(0xFF5C4100), fontSize: 16))),
+            Padding(padding: EdgeInsets.all(14), child: Text('إدراج', style: TextStyle(color: Color(0xFF2E3138), fontSize: 16))),
+            Padding(padding: EdgeInsets.all(14), child: Text('واضح', style: TextStyle(color: Colors.white, fontSize: 16))),
           ]),
         ),
       ),

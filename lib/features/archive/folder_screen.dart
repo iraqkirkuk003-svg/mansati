@@ -29,6 +29,7 @@ import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../common/hint.dart';
+import '../../core/archive/folder_refs.dart' show laterYear;
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -1137,6 +1138,12 @@ Future<({Set<ArchiveFolder> touched, int approved, int routed, List<String> aler
         }
       }
       touched.add(s.folderOf(d));
+      final lateYear = laterYear(s, s.folderOf(d), d.date);
+      if (lateYear != null) {
+        // بداية سنة جديدة والإضبارة لسنة سابقة: يوقف للمراجعة، ولا يدخل سجل السنة الخطأ
+        d.doubts.add('date');
+        alerts.add('الكتاب ${showNumber(d.number)}: تاريخه في سنة $lateYear وهذه إضبارة سنة ${s.yearOf(s.sectionOf(s.folderOf(d))).year} ← أُوقف للمراجعة: انقله إلى سنته أو أكّد تاريخه');
+      }
       if (autoApprove && d.doubts.isEmpty && s.missingFields(d).isEmpty && s.blockingDuplicatesOf(d, ignore: later).isEmpty) {
         s.approve(d);
         approved++;

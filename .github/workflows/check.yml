@@ -87,6 +87,8 @@ jobs:
           pip install -q openpyxl python-docx python-pptx xlrd pypdf pdfplumber
           pip install -q -U cryptography pycryptodome
           python3 -c "import cryptography, Crypto; print('crypto', cryptography.__version__, Crypto.__version__)" || true
+          sudo apt-get install -y -qq poppler-utils >/dev/null || true
+          python3 ci/verify_archive.py
           python3 ci/verify_outputs.py
       - name: تحويل ملفات PDF الناتجة لصور (لفحص الخط بالعين)
         if: always()

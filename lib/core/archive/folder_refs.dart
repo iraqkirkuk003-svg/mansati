@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -251,4 +253,64 @@ bool renameFolderRef(ArchiveStore s, String section, String oldNumber, String na
     ..number = number;
   setFolderRefs(s, section, refs);
   return true;
+}
+
+/// آخر سنة قبل [year] فيها أضابير (لنسخ هيكلها إلى السنة الجديدة).
+ArchiveYear? yearToCopy(ArchiveStore s, int year) {
+  for (final y in s.years.toList()..sort((a, b) => b.year.compareTo(a.year))) {
+    if (y.year < year && s.foldersOfYear(y.id).isNotEmpty) return y;
+  }
+  return null;
+}
+
+/// أضابير [from] التي ليس لها رقم مماثل في السنة [toId].
+int missingFromYear(ArchiveStore s, String fromId, String toId) => s.foldersOfYear(fromId).where((f) => s.folderByNumber(toId, f.number) == null).length;
+
+/// ينسخ أقسام سنة وأضابيرها (الاسم والرقم والنموذج الخاص) إلى سنة أخرى، بلا كتبها.
+/// الموجود برقمه يبقى كما هو، والسنة الأصلية لا تتغير.
+Future<RefApplyResult> copyYearFolders(ArchiveStore s, String fromId, String toId) async {
+  final res = RefApplyResult(), custom = <(ArchiveFolder, ArchiveFolder)>[];
+  for (final sec in s.sectionsOf(fromId).toList()) {
+    var to = s.sectionsOf(toId).where((x) => arabicKey(x.name) == arabicKey(sec.name)).firstOrNull;
+    if (to == null) {
+      try {
+        to = s.addSection(toId, sec.name);
+      } on StateError catch (e) {
+        res.skipped.add('قسم «${sec.name}»: ${e.message}');
+        continue;
+      }
+      res.addedSections.add(to);
+    }
+    for (final f in s.foldersOf(sec.id).toList()) {
+      if (s.folderByNumber(toId, f.number) != null) {
+        res.existing++;
+        continue;
+      }
+      try {
+        final n = s.addFolder(to.id, f.name, f.number);
+        res.added.add(n);
+        if (f.template.file.isNotEmpty) custom.add((f, n));
+      } on StateError catch (e) {
+        res.skipped.add('«${f.name}» ${showNumber(f.number)}: ${e.message}');
+      }
+    }
+  }
+  // النموذج الخاص بإضبارة: نسخة مستقلة لإضبارة السنة الجديدة
+  final sep = Platform.pathSeparator;
+  for (final (f, n) in custom) {
+    final src = File('${s.root.path}$sep${f.template.file}');
+    if (!await src.exists()) continue;
+    final rel = '${s.folderTemplatesDir(n)}$sep${src.uri.pathSegments.last}';
+    final dst = File('${s.root.path}$sep$rel');
+    await dst.parent.create(recursive: true);
+    await src.copy(dst.path);
+    n.template = TemplateMap.fromJson(f.template.toJson())..file = rel;
+  }
+  return res;
+}
+
+/// سنة التاريخ إذا كانت بعد سنة الإضبارة (كتاب 2027 في إضبارة 2026: غالباً نسيَ تبديل السنة)، وإلا null.
+int? laterYear(ArchiveStore s, ArchiveFolder f, String date) {
+  final y = int.tryParse(normalizeDate(date).split('/').first);
+  return y != null && y > s.yearOf(s.sectionOf(f)).year ? y : null;
 }

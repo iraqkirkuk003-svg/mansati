@@ -33,6 +33,7 @@ import 'folder_rename_ui.dart';
 import 'folder_screen.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
+import 'new_year.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
@@ -543,17 +544,43 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   Future<void> _addYear() async {
-    final v = await _ask('سنة جديدة', label: 'السنة', initial: '${DateTime.now().year}', keyboard: TextInputType.number);
+    final v = await _ask('سنة جديدة', label: 'السنة', initial: '${archiveClock().year}', keyboard: TextInputType.number);
     final y = int.tryParse(westernDigits(v ?? ''));
     if (y == null) return;
-    await _run((s) => _yearId = s.addYear(y).id);
+    await _createYear(y);
+  }
+
+  /// [copy]: أضابير السنة السابقة تُنسخ مباشرة (زر «إنشاء سنة»)، وإلا يُسأل.
+  Future<void> _createYear(int y, {bool copy = false}) async {
+    if (y < 1900 || y > 2200) return _snack('اكتب السنة بأربعة أرقام، مثل ${archiveClock().year}');
     final c = _ctx!;
+    if (c.store.years.any((x) => x.year == y)) return _snack('السنة $y موجودة');
+    await _run((s) => _yearId = s.addYear(y).id);
+    if (!mounted) return;
     // مرجع الأضابير: أقسام السنة الجديدة وأضابيرها تنعمل وحدها
     if (mounted) {
       if (folderRefsOf(c.store).isNotEmpty && c.store.years.any((x) => x.id == _yearId && x.year == y)) {
         final res = applyFolderRefsToYear(c.store, _yearId!);
         await commitRefResult(context, c, res);
         if (mounted) setState(() {});
+      }
+    }
+    // أضابير السنة السابقة التي لم يضفها المرجع
+    final from = yearToCopy(c.store, y), id = _yearId;
+    if (mounted && from != null && id != null && c.store.years.any((x) => x.id == id && x.year == y)) {
+      final n = missingFromYear(c.store, from.id, id);
+      if (n > 0 && (copy || await _askCopyYear(from.year, y, n)) && mounted) {
+        final res = await runWithProgress(context, 'جارٍ نسخ أقسام ${from.year} وأضابيرها…', () async {
+          final res = await copyYearFolders(c.store, from.id, id);
+          await c.store.ensureFolders();
+          await c.commit(registers: res.added);
+          return res;
+        });
+        if (!mounted) return;
+        setState(() {});
+        if (res != null) {
+          _snack('أُنشئت سنة $y: ${counted(res.addedSections.length, 'قسم')} و${counted(res.added.length, 'إضبارة')}${res.skipped.isEmpty ? '' : '. لم تُنسخ ${res.skipped.length}: ${res.skipped.join('، ')}'}');
+        }
       }
     }
     // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
@@ -563,6 +590,21 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       } catch (_) {}
     }
   }
+
+  Future<bool> _askCopyYear(int from, int to, int n) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: const Key('copy_year_dialog'),
+          title: Text('نسخ أضابير سنة $from؟'),
+          content: Text('تُضاف إلى سنة $to أقسام $from وأضابيرها (${counted(n, 'إضبارة')}) بأسمائها وأرقامها ونماذجها، بلا كتب. سنة $from تبقى كما هي.', style: const TextStyle(height: 1.7)),
+          actions: [
+            TextButton(key: const Key('copy_year_no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('سنة فارغة')),
+            FilledButton(key: const Key('copy_year_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('انسخها')),
+          ],
+        ),
+      ) ==
+      true;
 
   /// تعديل رقم السنة: مجلدها وكل الي جوّاه ينتقل، والفهرس والسجلات وسجل أرقام الكتب ينكتبون من جديد
   /// بالرقم الجديد. تواريخ الكتب ثابتة ما تتغير (تاريخ الوثيقة هو المكتوب بيها).
@@ -976,6 +1018,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Widget _narrowBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {
     return ListView(padding: const EdgeInsets.all(12), children: [
         FormsIssueBanner(ctx: c),
+        NewYearBanner(store: s, onCreate: (y) => _createYear(y, copy: true)),
         _receivedCards(c),
         _yearPicker(s, year),
         const SizedBox(height: 12),
@@ -1094,6 +1137,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
     return Column(children: [
       FormsIssueBanner(ctx: c),
+      NewYearBanner(store: s, onCreate: (y) => _createYear(y, copy: true)),
       _receivedCards(c),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
