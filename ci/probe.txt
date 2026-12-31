@@ -1,1 +1,5 @@
-test/page_contrast_test.dart
+test/section_keys_test.dart
+test/archive_quick_add_test.dart
+test/manual_doc_screen_test.dart
+test/archive_new_year_test.dart
+test/archive_delivery_test.dart
