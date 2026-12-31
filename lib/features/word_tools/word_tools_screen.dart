@@ -26,6 +26,7 @@ import '../print/print_options_screen.dart' show printFile;
 import '../word_editor/word_editor_screen.dart' show openWordEditor;
 import '../converter/converter_screen.dart';
 import 'word_compose_screen.dart';
+import '../../core/ar_text.dart';
 
 /// قسم وورد: إنشاء، تحويل، تعديل وتنسيق، صفحات، مراجعة بالذكاء، ومقارنة.
 
@@ -129,7 +130,7 @@ Future<void> _each(BuildContext context, List<StoredFile> files, String title, S
     return res;
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, out, op: title, changes: ['${showNumber('${files.length}')} ملف', ...changes]);
+  await deliverOutputs(context, out, op: title, changes: ['${counted(files.length, 'ملف')}', ...changes]);
 }
 
 Widget _sheet(BuildContext context, String title, List<Widget> body, {required VoidCallback? onGo, String go = 'تطبيق', String? error}) {
@@ -196,7 +197,7 @@ Future<void> _imagesToWord(BuildContext context) async {
     ],
   ];
   final name = files.length == 1 ? baseName(files.first.name) : 'صور (${files.length})';
-  await deliverOutputs(context, [('$name - نص.docx', buildComposedDocx(WDocSpec(blocks: blocks)))], op: 'الصور إلى وورد', changes: ['${showNumber('${files.length}')} صورة']);
+  await deliverOutputs(context, [('$name - نص.docx', buildComposedDocx(WDocSpec(blocks: blocks)))], op: 'الصور إلى وورد', changes: ['${counted(files.length, 'صورة')}']);
 }
 
 // ---------------- البحث والاستبدال ----------------
@@ -217,7 +218,7 @@ Future<void> _findReplace(BuildContext context) async {
       task.update(i, files.length, prettyName(files[i].name));
       final b = await File(files[i].path).readAsBytes();
       final (bytes, n) = await _replaceIso(b, find, repl, matchCase, whole);
-      if (n > 0) res.add(('${baseName(files[i].name)} (معدّل).docx', bytes));
+      if (n > 0) res.add(('${editedName(files[i].name)}.docx', bytes));
       total += n;
     }
     return res;
@@ -500,7 +501,7 @@ Future<void> _merge(BuildContext context) async {
     return _mergeIso(bytes);
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [('مدموج (${showNumber('${ordered.length}')} ملفات).docx', out)], op: 'دمج ملفات وورد', changes: [for (final f in ordered) prettyName(f.name)]);
+  await deliverOutputs(context, [('مدموج (${counted(ordered.length, 'ملف')}).docx', out)], op: 'دمج ملفات وورد', changes: [for (final f in ordered) prettyName(f.name)]);
 }
 
 class _OrderScreen extends StatefulWidget {
@@ -519,7 +520,7 @@ class _OrderScreenState extends State<_OrderScreen> {
           key: const Key('merge_go'),
           onPressed: () => Navigator.pop(context, _f),
           icon: const Icon(Icons.merge_rounded),
-          label: Text('دمج ${showNumber('${_f.length}')} ملفات'),
+          label: Text('دمج ${counted(_f.length, 'ملف', gen: true)}'),
         ),
         body: Column(children: [
           const Padding(padding: EdgeInsets.all(12), child: Text('اسحب الملف من ☰ لتغيير ترتيبه. الملف الأول يحدد شكل الصفحات والهوامش.')),
@@ -577,7 +578,7 @@ Future<void> _split(BuildContext context) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setD) => AlertDialog(
-        title: Text(mode == PageMode.headings ? 'تقسيم (${showNumber('$n')} جزء)' : 'تقسيم (${showNumber('$n')} صفحة)'),
+        title: Text(mode == PageMode.headings ? 'تقسيم (${showNumber('$n')} جزء)' : 'تقسيم (${counted(n, 'صفحة', gen: true)})'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_modeNote(mode), style: const TextStyle(fontSize: 12.5)),
           if (mode != PageMode.headings && docxPageCount(b, PageMode.headings) >= 2)
@@ -601,7 +602,7 @@ Future<void> _split(BuildContext context) async {
   final m = mode;
   final out = await runTask<List<Uint8List>>(context, 'جارٍ التقسيم…', (_) => _splitIso(b, m, every));
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [for (var i = 0; i < out.length; i++) ('${baseName(f.name)} - جزء ${i + 1}.docx', out[i])], op: 'تقسيم ملف وورد', changes: ['${showNumber('${out.length}')} ملف']);
+  await deliverOutputs(context, [for (var i = 0; i < out.length; i++) ('${baseName(f.name)} - جزء ${i + 1}.docx', out[i])], op: 'تقسيم ملف وورد', changes: ['${counted(out.length, 'ملف')}']);
 }
 
 Future<void> _extractPages(BuildContext context) async {
@@ -645,7 +646,7 @@ Future<void> _extractPages(BuildContext context) async {
   if (pages == null || !context.mounted) return;
   final out = await runTask<Uint8List>(context, 'جارٍ الاستخراج…', (_) => _pickIso(b, pages, mode));
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [('${baseName(f.name)} - صفحات مختارة.docx', out)], op: 'استخراج صفحات', changes: ['${showNumber('${pages.length}')} صفحة']);
+  await deliverOutputs(context, [('${baseName(f.name)} - صفحات مختارة.docx', out)], op: 'استخراج صفحات', changes: ['${counted(pages.length, 'صفحة')}']);
 }
 
 /// «1، 3-5» ← [0، 2، 3، 4]. null إذا غير صالح.
@@ -698,7 +699,7 @@ Future<void> _compress(BuildContext context) async {
   });
   if (out == null || !context.mounted) return;
   if (imgs == 0) return _snack(context, 'لا توجد صور كبيرة يمكن تصغيرها في الملف');
-  await deliverOutputs(context, out, op: 'ضغط صور وورد', changes: ['${showNumber('$imgs')} صورة', '${formatSize(before)} ← ${formatSize(after)}']);
+  await deliverOutputs(context, out, op: 'ضغط صور وورد', changes: ['${counted(imgs, 'صورة')}', '${formatSize(before)} ← ${formatSize(after)}']);
 }
 
 // ---------------- التدقيق والتلخيص والمقارنة ----------------

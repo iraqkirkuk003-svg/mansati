@@ -148,6 +148,8 @@ extension _Commands on PptxEditorScreenState {
   /// اختيار تخطيط بصورته. [create] شريحة جديدة به، وإلا يتغير تخطيط الحالية.
   Future<void> layoutDialog({bool create = false}) async {
     final l = pkg.layouts, now = count == 0 ? null : pkg.layoutOf(_path);
+    // الهاتف: صورتان في السطر
+    final side = math.min(150.0, (MediaQuery.sizeOf(context).width - 144) / 2);
     final p = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -162,10 +164,10 @@ extension _Commands on PptxEditorScreenState {
                   onTap: () => Navigator.pop(ctx, path),
                   borderRadius: BorderRadius.circular(8),
                   child: SizedBox(
-                    width: 150,
+                    width: side,
                     child: Column(children: [
                       Container(
-                        height: 150 * page.height / page.width,
+                        height: side * page.height / page.width,
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(border: Border.all(color: !create && path == now ? Theme.of(ctx).colorScheme.primary : Theme.of(ctx).colorScheme.outlineVariant, width: !create && path == now ? 2.5 : 1), borderRadius: BorderRadius.circular(6)),
                         child: SlideView(slide: _rd.readPath(path, 1, layoutOnly: true), size: page, images: images, placeholders: true),

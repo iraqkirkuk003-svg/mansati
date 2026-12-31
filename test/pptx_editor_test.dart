@@ -703,13 +703,13 @@ void main() {
   testWidgets('السرعة: عرض من 150 شريحة يفتح ويُكتب فيه ويُحفظ بسرعة', (t) async {
     final big = PptxPkg(look);
     for (var i = 0; i < 144; i++) {
-      big.duplicate(i % 5 + i ~/ 5 * 5);
+      big.duplicate(i % 6 * (i ~/ 6 + 2)); // 25 نسخة من كل شريحة
     }
     final bytes = big.save(), sw = Stopwatch()..start();
     final s = await open(t, bytes);
     final opened = sw.elapsedMilliseconds;
     expect(s.count, 150);
-    s.go(1);
+    s.go(25);
     await t.pumpAndSettle();
     s.startEdit(s.shapes.firstWhere((x) => x.ph == 'body'));
     await t.pumpAndSettle();

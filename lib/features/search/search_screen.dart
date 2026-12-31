@@ -16,6 +16,7 @@ import '../../core/text_decode.dart';
 import '../reader/reader_screen.dart';
 import '../common/hint.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 String _extract((FileKind, Uint8List) a) {
   final (k, b) = a;
@@ -135,7 +136,7 @@ class _SearchScreenState extends State<SearchScreen> {
             goKey: const Key('search_go'),
           ),
         ),
-        if (_busy) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('فُحص $_scanned ملف…', style: Theme.of(context).textTheme.bodySmall)),
+        if (_busy) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('فُحص ${counted(_scanned, 'ملف')}…', style: Theme.of(context).textTheme.bodySmall)),
         if (_busy) LinearProgressIndicator(value: null, semanticsLabel: 'فُحص $_scanned'),
         Expanded(
           child: hits == null

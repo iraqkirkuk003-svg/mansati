@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/line_fit.dart';
 import '../../core/archive/reader.dart';
+import '../../core/ar_text.dart';
 
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
@@ -139,7 +140,7 @@ class _ZoneEditorState extends State<ZoneEditor> {
     }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('حُدّدت ${found.zones.length} مواضع من كلمات الكتاب: راجع «المقروء» لكل حقل، وصحّح ما يلزم، ثم احفظ')));
+          content: Text('حُدّدت ${counted(found.zones.length, 'موضع')} من كلمات الكتاب: راجع «المقروء» لكل حقل، وصحّح ما يلزم، ثم احفظ')));
     }
   }
 

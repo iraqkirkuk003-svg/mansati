@@ -18,6 +18,7 @@ import '../features/history/history_screen.dart';
 import '../features/account/avatar_ui.dart';
 import '../features/account/profile_screen.dart';
 import '../features/common/update_ui.dart';
+import '../core/ar_text.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -135,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             if (!ctx.mounted) return;
             if (good) return Navigator.pop(ctx, true);
             final wait = state.pinWait();
-            setD(() => error = wait > Duration.zero ? 'محاولات خاطئة كثيرة. حاول بعد ${(wait.inMilliseconds / 1000).ceil()} ثانية' : 'الرمز خاطئ');
+            setD(() => error = wait > Duration.zero ? 'محاولات خاطئة كثيرة. حاول بعد ${counted((wait.inMilliseconds / 1000).ceil(), 'ثانية', gen: true)}' : 'الرمز خاطئ');
           }
 
           return AlertDialog(

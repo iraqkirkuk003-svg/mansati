@@ -8,6 +8,7 @@ import 'archive_learn.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
+import '../ar_text.dart';
 
 /// استيراد سنين قديمة مشتغلة بالحاسبة (قبل نيكسا): مجلد لكل سنة («ترحيل ٢٠١٦») بيه ملف إكسل
 /// لكل اضبارة («اضبارة الاجازات للمراتب ١-١٩-٢.xlsx») وفهرس السنة (وورد).
@@ -42,9 +43,9 @@ class ImportYearsReport {
   final notes = <String>[];
   @override
   String toString() => [
-        '$years سنة',
-        '$folders إضبارة جديدة',
-        '$docs كتاب',
+        '${counted(years, 'سنة')}',
+        '${counted(folders, 'إضبارة', adj: 'جديد')}',
+        '${counted(docs, 'كتاب')}',
         if (dupes > 0) '$dupes موجود مسبقاً (لم يتكرر)',
         if (indexes > 0) '$indexes فهرس أصبح نموذج سنته',
         ...notes,
@@ -379,8 +380,8 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
         rep.docs++;
       }
     }
-    if (otherYear > 0) rep.notes.add('سنة ${oy.year}: $otherYear كتاب تاريخه في سنة أخرى لم يُضف');
-    if (inOtherFolder > 0) rep.notes.add('سنة ${oy.year}: $inOtherFolder كتاب مكرر في إضبارة أخرى أُضيف إلى أول إضبارة فقط');
+    if (otherYear > 0) rep.notes.add('سنة ${oy.year}: ${counted(otherYear, 'كتاب')} تاريخه في سنة أخرى لم يُضف');
+    if (inOtherFolder > 0) rep.notes.add('سنة ${oy.year}: ${counted(inOtherFolder, 'كتاب', adj: 'مكرر')} في إضبارة أخرى أُضيف إلى أول إضبارة فقط');
     // الكتب القديمة بنفس الرقم (سجلات معتمدة من قبل): مو تكرار بينها، فما تطلع تنبيهات عليها
     final byNum = <String, List<ArchiveDoc>>{};
     for (final d in imported) {

@@ -952,9 +952,15 @@ class RenderSheetGrid extends RenderBox {
             if (q.width <= room) fit = t;
           }
         }
-        final one = _tp('#', style, dir: dir, key: key).width;
-        text = fit ?? '#' * math.max(1, (room / one).floor());
-        p = _tp(text, style, dir: dir, key: key);
+        // خط العرض أعرض من خط الملف (كاليبري) بنحو الخمس: ما يسعه إكسل يُضغط قليلاً حتى يسع هنا أيضاً
+        final squeeze = room / p.width;
+        if (fit == null && squeeze > 0.76) {
+          p = _tp(text, style.copyWith(fontSize: size * squeeze), dir: dir, key: (key, (squeeze * 100).floor()));
+        } else {
+          final one = _tp('#', style, dir: dir, key: key).width;
+          text = fit ?? '#' * math.max(1, (room / one).floor());
+          p = _tp(text, style, dir: dir, key: key);
+        }
       } else if (k.shrink) {
         final f = room / p.width;
         p = _tp(text, style.copyWith(fontSize: size * f), dir: dir, key: (key, (f * 100).round()));

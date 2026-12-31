@@ -6,6 +6,7 @@ import 'package:local_auth/local_auth.dart';
 
 import '../app_state.dart';
 import '../core/archive/archive_text.dart' show westernDigits;
+import '../core/ar_text.dart';
 
 /// شاشة القفل: بصمة/وجه (إذا مفعّلة) + رمز سري.
 class LockScreen extends StatefulWidget {
@@ -94,7 +95,7 @@ class _LockScreenState extends State<LockScreen> {
 
   static String _left(Duration d) {
     final s = (d.inMilliseconds / 1000).ceil();
-    return s < 60 ? '$s ثانية' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} دقيقة';
+    return s < 60 ? '${counted(s, 'ثانية', gen: true)}' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')} دقيقة';
   }
 
   /// لوحة مفاتيح الحاسوب: الأرقام (عادية أو عربية)، المسح، وEnter.

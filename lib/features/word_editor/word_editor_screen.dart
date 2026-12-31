@@ -805,7 +805,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         _saved = await store.overwrite(had, b);
         if (mounted) _snack('حُفظ في «${prettyName(had.name)}»');
       } else {
-        final out = await deliverOutputs(context, [('${baseName(name)}${widget.name == name ? ' (معدّل)' : ''}.docx', b)], op: 'تحرير مستند وورد', changes: ['${showNumber('${blocks.length}')} عنصر']);
+        final out = await deliverOutputs(context, [('${widget.name == name ? editedName(name) : baseName(name)}.docx', b)], op: 'تحرير مستند وورد', changes: ['${counted(blocks.length, 'عنصر')}']);
         _saved = out.firstOrNull;
       }
       // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ
@@ -1027,7 +1027,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     for (final c in _ctrls.values) {
       c.sync();
     }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('استُبدل ${showNumber('$n')} موضع')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(n == 0 ? 'لا يوجد هذا النص في المستند' : 'استُبدل ${counted(n, 'موضع')}')));
     runFind();
   }
 
@@ -1264,14 +1264,14 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
       color: cs.surfaceContainerHigh,
       child: Scrollbar(
         controller: _scroll,
-        child: ListView.builder(
-          controller: _scroll,
-          padding: const EdgeInsets.symmetric(vertical: 10),
+        child: CustomScrollView(controller: _scroll, slivers: [
+          const SliverToBoxAdapter(child: SizedBox(height: 10)),
+          SliverList.builder(
           itemCount: items.length,
           itemBuilder: (context, n) {
             final it = items[n];
             final b = blocks[it.block];
-            final first = n == 0, last = n == items.length - 1;
+            final first = n == 0;
             return Center(
               key: _keys[it.key] ??= GlobalKey(),
               child: Container(
@@ -1281,9 +1281,9 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
                 foregroundDecoration: _multi != null && it.block >= _multi!.$1 && it.block <= _multi!.$2 ? BoxDecoration(color: cs.primary.withValues(alpha: 0.18)) : null,
                 padding: EdgeInsets.symmetric(horizontal: border == null ? 0 : 5),
                 child: Container(
-                  margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: border != null && last ? 5 : 0),
-                  foregroundDecoration: border == null ? null : _PageSides(side, top: first, bottom: last),
-                  padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), first ? 22 : 0, math.max(0, _pad - (border == null ? 0 : 5)), last ? 60 : 0),
+                  margin: EdgeInsets.only(top: border != null && first ? 5 : 0, bottom: 0),
+                  foregroundDecoration: border == null ? null : _PageSides(side, top: first, bottom: false),
+                  padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), first ? 22 : 0, math.max(0, _pad - (border == null ? 0 : 5)), 0),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     if (first && (!_head.isEmpty || _water != null)) _headFootStrip(true),
                     if (it.row <= 0)
@@ -1291,13 +1291,37 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
                     _tapToExtend(it.block, b is ETable ? _tableRow(it.block, b, it.row) : _blockView(it.block, b)),
                     if (b is EPara)
                       if (_sectionLine(b) case final w?) w,
-                    if (last && !_foot.isEmpty) _headFootStrip(false),
                   ]),
                 ),
               ),
             );
           },
-        ),
+          ),
+          // بقية الورقة بيضاء حتى آخر الشاشة، وفي أسفلها التذييل. لمسها يضع المؤشر في آخر المستند
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: GestureDetector(
+                key: const Key('page_rest'),
+                behavior: HitTestBehavior.opaque,
+                onTap: _toEnd,
+                child: Container(
+                  width: _paper,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  constraints: const BoxConstraints(minHeight: 60),
+                  decoration: BoxDecoration(color: paper, boxShadow: [BoxShadow(color: paper, spreadRadius: 0.7)]),
+                  padding: EdgeInsets.fromLTRB(border == null ? 0 : 5, 0, border == null ? 0 : 5, border == null ? 0 : 5),
+                  child: Container(
+                    foregroundDecoration: border == null ? null : _PageSides(side, top: false, bottom: true),
+                    alignment: Alignment.bottomCenter,
+                    padding: EdgeInsets.fromLTRB(math.max(0, _pad - (border == null ? 0 : 5)), 24, math.max(0, _pad - (border == null ? 0 : 5)), 14),
+                    child: _foot.isEmpty ? null : _headFootStrip(false),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
       ),
     );
     return Listener(
@@ -1318,6 +1342,14 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
         child: child,
       ),
     );
+  }
+
+  /// المؤشر في آخر فقرة من المستند.
+  void _toEnd() {
+    final i = blocks.lastIndexWhere((b) => b is EPara);
+    if (i < 0) return;
+    setState(() => _pos = EdPos(i));
+    _focusPara(blocks[i] as EPara, (blocks[i] as EPara).text.length);
   }
 
   void _selectBlock(int i) {

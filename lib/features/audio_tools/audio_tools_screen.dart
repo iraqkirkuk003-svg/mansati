@@ -17,6 +17,7 @@ import '../../core/media/media_runner.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/tools_page.dart';
+import '../../core/ar_text.dart';
 
 class AudioTool {
   const AudioTool(this.id, this.icon, this.title, this.help, {this.batch = true, this.online = false});
@@ -220,7 +221,7 @@ Future<void> runAudioTool(BuildContext context, AudioTool t) async {
     final after = outs.fold<int>(0, (s, o) => s + (File(o.$2).existsSync() ? File(o.$2).lengthSync() : 0));
     _snack(context, 'الحجم قبل الضغط ${formatSize(before)} ← بعده ${formatSize(after)}');
   }
-  await deliverOutputFiles(context, outs, op: t.title, changes: ['${files.length} ملف']);
+  await deliverOutputFiles(context, outs, op: t.title, changes: ['${counted(files.length, 'ملف')}']);
 }
 
 /// الصوت ← نص: يضغط الملف لصوت كلام أحادي (حتى يدخل بحد الخدمة) ويقسمه إذا طويل، ثم يكتبه.
@@ -614,7 +615,7 @@ class _AudioOptionsState extends State<_AudioOptions> {
     final body = <Widget>[
       Text(t.title, style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 4),
-      Text(widget.files.length > 1 ? '${widget.files.length} ملف • ستُطبَّق الخيارات على الكل' : '${widget.files.first.name}\n${clock(i0.duration)} • ${formatSize(widget.files.first.size)}',
+      Text(widget.files.length > 1 ? '${counted(widget.files.length, 'ملف')} • ستُطبَّق الخيارات على الكل' : '${widget.files.first.name}\n${clock(i0.duration)} • ${formatSize(widget.files.first.size)}',
           style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
       const SizedBox(height: 12),
       ...switch (t.id) {
@@ -699,7 +700,7 @@ class _AudioOptionsState extends State<_AudioOptions> {
           child: FilledButton.icon(
             key: const Key('audtool_go'),
             icon: const Icon(Icons.check_rounded),
-            label: Text(widget.files.length > 1 && t.id != 'merge' ? 'تطبيق على ${widget.files.length} ملف' : 'تطبيق'),
+            label: Text(widget.files.length > 1 && t.id != 'merge' ? 'تطبيق على ${counted(widget.files.length, 'ملف', gen: true)}' : 'تطبيق'),
             onPressed: () {
               final o = _collect();
               if (o != null) Navigator.pop(context, o);

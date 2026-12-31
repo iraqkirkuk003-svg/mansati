@@ -13,6 +13,7 @@ import '../reader/reader_screen.dart';
 import '../../core/history/op_log.dart';
 import '../../core/errors.dart';
 import 'task_hub.dart';
+import '../../core/ar_text.dart';
 
 /// يحفظ ناتج بنيكسا ويعرض خيارات: فتح، مشاركة، طباعة، حفظ بالجهاز. يرجع الملفات المحفوظة.
 Future<List<StoredFile>> deliverOutputs(BuildContext context, List<(String, Uint8List)> outputs,
@@ -44,7 +45,7 @@ Future<List<StoredFile>> deliverOutputs(BuildContext context, List<(String, Uint
   if (background) {
     appMessengerKey.currentState?.showSnackBar(SnackBar(
       duration: const Duration(seconds: 12),
-      content: Text('$title (${saved.length == 1 ? saved.first.name : '${saved.length} ملفات'}) — محفوظ بالقارئ'),
+      content: Text('$title (${saved.length == 1 ? saved.first.name : '${counted(saved.length, 'ملف')}'}) — محفوظ بالقارئ'),
       action: SnackBarAction(
         label: 'عرض',
         onPressed: () {
@@ -77,7 +78,7 @@ Future<void> deliverOutputFiles(BuildContext context, List<(String name, String 
   if (background || !context.mounted) {
     appMessengerKey.currentState?.showSnackBar(SnackBar(
       duration: const Duration(seconds: 12),
-      content: Text('$title (${saved.length == 1 ? saved.first.name : '${saved.length} ملفات'}) — محفوظ بالقارئ'),
+      content: Text('$title (${saved.length == 1 ? saved.first.name : '${counted(saved.length, 'ملف')}'}) — محفوظ بالقارئ'),
       action: SnackBarAction(
         label: 'عرض',
         onPressed: () {
@@ -92,12 +93,14 @@ Future<void> deliverOutputFiles(BuildContext context, List<(String name, String 
 }
 
 Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> saved, OpEntry? entry) async {
+  var undoing = false;
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setD) => SafeArea(
+        child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
         child: ListView(
           shrinkWrap: true,
@@ -105,7 +108,7 @@ Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> s
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('حُفظت ${saved.length == 1 ? 'النسخة' : '${saved.length} ملفات'} في نيكسا (في القارئ).'),
+            Text(saved.length == 1 ? 'حُفظت النسخة في نيكسا (في القارئ).' : 'حُفظ ${counted(saved.length, 'ملف')} في نيكسا (في القارئ).'),
             if (entry != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -113,15 +116,22 @@ Future<void> _showOutputs(BuildContext context, String title, List<StoredFile> s
                   key: const Key('undo_op'),
                   icon: const Icon(Icons.undo_rounded),
                   label: const Text('تراجع عن هذه العملية'),
-                  onPressed: () async {
-                    if (await undoEntry(ctx, entry) && ctx.mounted) Navigator.pop(ctx);
-                  },
+                  onPressed: undoing
+                      ? null
+                      : () async {
+                          // أثناء الحذف لا يُفتح ملف يوشك أن يزول
+                          setD(() => undoing = true);
+                          final done = await undoEntry(ctx, entry);
+                          if (!ctx.mounted) return;
+                          done ? Navigator.pop(ctx) : setD(() => undoing = false);
+                        },
                 ),
               ),
             const SizedBox(height: 4),
-            for (final f in saved) _OutputTile(file: f),
+            for (final f in saved) IgnorePointer(ignoring: undoing, child: _OutputTile(file: f)),
           ],
         ),
+      ),
       ),
     ),
   );
@@ -146,33 +156,29 @@ class _OutputTile extends StatelessWidget {
               title: Text(prettyName(file.name), maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(formatSize(file.size)),
             ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.visibility_rounded),
-                  label: const Text('فتح'),
-                  onPressed: () => openStoredFile(context, file),
-                ),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.share_rounded),
-                  label: const Text('مشاركة'),
-                  onPressed: () => shareStoredFile(context, file),
-                ),
-                if (canPrint)
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.print_rounded),
-                    label: const Text('طباعة'),
-                    onPressed: () => printStoredFile(context, file),
+            // أربعة أزرار بعرض واحد في سطر واحد: الأيقونة فوق الاسم
+            Row(children: [
+              for (final (icon, label, go) in [
+                (Icons.visibility_rounded, 'فتح', () => openStoredFile(context, file)),
+                (Icons.share_rounded, 'مشاركة', () => shareStoredFile(context, file)),
+                if (canPrint) (Icons.print_rounded, 'طباعة', () => printStoredFile(context, file)),
+                (Icons.save_alt_rounded, 'حفظ بالجهاز', () => saveToDevice(context, file.name, file.path)),
+              ])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: FilledButton.tonal(
+                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2), minimumSize: const Size(0, 58)),
+                      onPressed: go,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(icon, size: 21),
+                        const SizedBox(height: 3),
+                        FittedBox(child: Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5))),
+                      ]),
+                    ),
                   ),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.save_alt_rounded),
-                  label: const Text('حفظ في الجهاز'),
-                  onPressed: () => saveToDevice(context, file.name, file.path),
                 ),
-              ],
-            ),
+            ]),
           ],
         ),
       ),

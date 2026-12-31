@@ -28,6 +28,7 @@ import 'pdf_search_screen.dart';
 import 'signature_pad.dart';
 import 'package:pdf/pdf.dart' show PdfColor;
 import 'package:pdf/widgets.dart' as pw;
+import '../../core/ar_text.dart';
 
 /// أدوات PDF الإضافية: الحماية، العلامة المائية، الترقيم، الرأس والتذييل، التوقيع والختم، الملاحظات،
 /// استخراج الصور، الصور JPG/PNG، البحث، القراءة الصوتية، التلخيص، التعرف الضوئي، وتحسين الممسوح.
@@ -60,7 +61,7 @@ Future<void> _each(BuildContext context, List<StoredFile> files, String title, S
     return res;
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, out, op: title, changes: ['${showNumber('${files.length}')} ملف', ...changes]);
+  await deliverOutputs(context, out, op: title, changes: ['${counted(files.length, 'ملف')}', ...changes]);
 }
 
 Widget _sheet(BuildContext context, String title, List<Widget> body, {required VoidCallback? onGo, String go = 'تطبيق', String? error}) {
@@ -450,17 +451,20 @@ class _HeaderSheetState extends State<_HeaderSheet> {
     super.dispose();
   }
 
-  Widget _three(String title, String p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Row(children: [
-          Expanded(child: TextField(key: Key('hf_${p}r'), controller: _c['${p}r'], decoration: const InputDecoration(labelText: 'يمين'))),
-          const SizedBox(width: 6),
-          Expanded(child: TextField(key: Key('hf_${p}c'), controller: _c['${p}c'], decoration: const InputDecoration(labelText: 'وسط'))),
-          const SizedBox(width: 6),
-          Expanded(child: TextField(key: Key('hf_${p}l'), controller: _c['${p}l'], decoration: const InputDecoration(labelText: 'يسار'))),
-        ]),
-      ]);
+  Widget _three(String title, String p) => LayoutBuilder(builder: (context, box) {
+        final cells = [
+          for (final (k, label) in const [('r', 'يمين'), ('c', 'وسط'), ('l', 'يسار')]) TextField(key: Key('hf_$p$k'), controller: _c['$p$k'], decoration: InputDecoration(labelText: label, isDense: true)),
+        ];
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          // الهاتف: كل خانة بسطر حتى يظهر نصها كاملاً
+          if (box.maxWidth < 480)
+            for (final c in cells) Padding(padding: const EdgeInsets.only(bottom: 6), child: c)
+          else
+            Row(children: [for (final (i, c) in cells.indexed) ...[if (i > 0) const SizedBox(width: 6), Expanded(child: c)]]),
+        ]);
+      });
 
   @override
   Widget build(BuildContext context) => _sheet(
@@ -752,7 +756,7 @@ Future<void> extractPdfImages(BuildContext context) async {
   });
   if (out == null || !context.mounted) return;
   if (out.isEmpty) return _snack(context, 'لا توجد صور مضمّنة في الملف');
-  await deliverOutputs(context, out, op: 'استخراج الصور', changes: ['${showNumber('${out.length}')} صورة']);
+  await deliverOutputs(context, out, op: 'استخراج الصور', changes: ['${counted(out.length, 'صورة')}']);
 }
 
 Future<void> pdfToImages(BuildContext context) async {
@@ -780,7 +784,7 @@ Future<void> pdfToImages(BuildContext context) async {
   });
   if (out == null || !context.mounted) return;
   if (out.isEmpty) return _snack(context, 'لا توجد صفحات بهذه الأرقام');
-  await deliverOutputs(context, out, op: 'PDF إلى صور', changes: ['${showNumber('${out.length}')} صورة']);
+  await deliverOutputs(context, out, op: 'PDF إلى صور', changes: ['${counted(out.length, 'صورة')}']);
 }
 
 class _ImagesSheet extends StatefulWidget {
@@ -937,7 +941,7 @@ Future<void> ocrPdfOffline(BuildContext context) async {
   await deliverOutputs(context, [
     ('$name.docx', buildDocx(paragraphs: text.split('\n'))),
     ('$name.txt', Uint8List.fromList(utf8.encode(text))),
-  ], op: 'التعرف الضوئي', changes: ['${showNumber('${pages.length}')} صفحة']);
+  ], op: 'التعرف الضوئي', changes: ['${counted(pages.length, 'صفحة')}']);
 }
 
 Future<void> enhanceScannedPdf(BuildContext context) async {

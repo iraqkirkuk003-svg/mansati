@@ -5,6 +5,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/folder_refs.dart';
 import '../common/pick.dart';
 import 'archive_ctx.dart';
+import '../../core/ar_text.dart';
 
 /// تعديل اسم الإضبارة ورقمها بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
 /// فهرس الأضابير، ومرجع الأضابير. يرجع true إذا تعدّلت.
@@ -19,7 +20,7 @@ Future<bool> renameFolderEverywhere(BuildContext context, ArchiveCtx c, ArchiveF
       name: f.name,
       number: showNumber(f.number),
       what: 'يُعدَّل في كل مكان: سجل الترحيل، سجل أرقام الكتب، فهرس الأضابير'
-          '${docs > 0 ? '، ورقم الإضبارة في $docs وثيقة' : ''}'
+          '${docs > 0 ? '، ورقم الإضبارة في ${counted(docs, 'وثيقة', gen: true)}' : ''}'
           '${inRef ? '، ومرجع أضابير قسم «${sec.name}»' : ''}.',
     ),
   );

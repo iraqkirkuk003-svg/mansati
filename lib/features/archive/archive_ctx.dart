@@ -19,6 +19,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
@@ -267,7 +268,7 @@ class ArchiveCtx {
     }
     await s.purge(); // اللي مرت عليهن 30 يوم بالسلة
     if (s.extra['layoutV'] != 6 && s.docs.any((d) => d.pages.isNotEmpty)) {
-      openStatus.value = 'أول فتح بعد التحديث: تُنقل الكتب المصورة إلى مجلدات في أضابيرها (${s.docs.where((d) => d.pages.isNotEmpty).length} كتاب). لا تُغلق البرنامج… وإذا أُغلق فلن يضيع شيء وسيُكمل في الفتح القادم.';
+      openStatus.value = 'أول فتح بعد التحديث: تُنقل الكتب المصورة إلى مجلدات في أضابيرها (${counted(s.docs.where((d) => d.pages.isNotEmpty).length, 'كتاب')}). لا تُغلق البرنامج… وإذا أُغلق فلن يضيع شيء وسيُكمل في الفتح القادم.';
     }
     await s.relayoutAll(); // الكتب المصورة: مجلد لكل نوع وصنف بالاضبارة (zip القديم يتحول)
     // مجلدات الكتب المصورة لكل اضبارة (حتى الفارغة: بعد النقل أو الإرجاع من نسخة نيكسا ما تنفقد)

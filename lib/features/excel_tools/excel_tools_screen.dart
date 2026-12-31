@@ -25,6 +25,7 @@ import '../excel_editor/excel_editor_screen.dart' show openExcelEditor;
 import '../converter/converter_screen.dart';
 import 'excel_new_screen.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// قسم إكسل: إنشاء وتحويل، تعديل وتنسيق، تنظيف البيانات، الملفات والأوراق، والتحليل والمقارنة.
 
@@ -163,7 +164,7 @@ Future<void> _batch(BuildContext context, List<StoredFile> files, String title, 
     return res;
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, out, op: title, changes: ['${showNumber('${files.length}')} ملف', if (unit.isNotEmpty) '${showNumber('$total')} $unit']);
+  await deliverOutputs(context, out, op: title, changes: ['${counted(files.length, 'ملف')}', if (unit.isNotEmpty) '${showNumber('$total')} $unit']);
 }
 
 /// عناوين أعمدة ورقة (لاختيار الأعمدة).
@@ -303,7 +304,7 @@ Future<void> _batchSteps(BuildContext context) async {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(
-        title: Text('خطوات المعالجة (${showNumber('${files.length}')} ملف)'),
+        title: Text('خطوات المعالجة (${counted(files.length, 'ملف')})'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final e in batchStepLabels.entries)
             CheckboxListTile(
@@ -462,7 +463,7 @@ Future<void> _textToCols(BuildContext context) async {
   final out = await runTask<(Uint8List, int)>(context, 'جارٍ التقسيم…', (_) => _sheetsIso(b, [p.$1], _ttcOp(col, sp)));
   if (out == null || !context.mounted) return;
   if (out.$2 == 0) return _snack(context, 'لم يُعثر على الفاصل في العمود');
-  await deliverOutputs(context, [('${baseName(f.name)} (أعمدة).xlsx', out.$1)], op: 'النص إلى أعمدة', changes: ['${showNumber('${out.$2}')} عمود جديد']);
+  await deliverOutputs(context, [('${baseName(f.name)} (أعمدة).xlsx', out.$1)], op: 'النص إلى أعمدة', changes: ['${counted(out.$2, 'عمود', adj: 'جديد')}']);
 }
 
 // ---------------- التنظيف ----------------
@@ -518,7 +519,7 @@ Future<void> _extract(BuildContext context) async {
   final out = await runTask<(Uint8List, int)>(context, 'جارٍ الاستخراج…', (_) => _extractIso(b, sheet, conds, all, cols));
   if (out == null || !context.mounted) return;
   if (out.$2 == 0) return _snack(context, 'لا توجد صفوف تطابق الشروط');
-  await deliverOutputs(context, [('${baseName(f.name)} (مستخرج).xlsx', out.$1)], op: 'استخراج بيانات', changes: ['${showNumber('${out.$2}')} صف']);
+  await deliverOutputs(context, [('${baseName(f.name)} (مستخرج).xlsx', out.$1)], op: 'استخراج بيانات', changes: ['${counted(out.$2, 'صف')}']);
 }
 
 class _ExtractScreen extends StatefulWidget {
@@ -676,7 +677,7 @@ class _SearchScreenState extends State<_SearchScreen> {
           padding: const EdgeInsets.all(12),
           child: SearchBox(fieldKey: const Key('xsearch'), autofocus: true, onChanged: (v) => setState(() => _q = v), hint: 'اسم أو رقم أو أي نص'),
         ),
-        if (q.isNotEmpty) Text(hits.isEmpty ? 'لا توجد نتائج' : '${showNumber('${hits.length}')} صف', key: const Key('xsearch_count')),
+        if (q.isNotEmpty) Text(hits.isEmpty ? 'لا توجد نتائج' : '${counted(hits.length, 'صف')}', key: const Key('xsearch_count')),
         Expanded(
           child: ListView.builder(
             itemCount: hits.length,
@@ -713,8 +714,8 @@ Future<void> _mergeFiles(BuildContext context) async {
     return _mergeIso(list, stack);
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [('مدموج (${showNumber('${files.length}')} ملفات).xlsx', out.$1)],
-      op: 'دمج ملفات إكسل', changes: [stack ? '${showNumber('${out.$2}')} صف' : '${showNumber('${out.$2}')} ورقة']);
+  await deliverOutputs(context, [('مدموج (${counted(files.length, 'ملف')}).xlsx', out.$1)],
+      op: 'دمج ملفات إكسل', changes: [stack ? '${counted(out.$2, 'صف')}' : '${counted(out.$2, 'ورقة')}']);
 }
 
 Future<void> _stackSheets(BuildContext context) async {
@@ -748,7 +749,7 @@ Future<void> _stackSheets(BuildContext context) async {
   if (picked == null || picked.length < 2 || !context.mounted) return;
   final out = await runTask<(Uint8List, int)>(context, 'جارٍ الدمج…', (_) => _stackIso(b, picked));
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [('${baseName(f.name)} (أوراق مدموجة).xlsx', out.$1)], op: 'دمج أوراق العمل', changes: ['${showNumber('${out.$2}')} صف']);
+  await deliverOutputs(context, [('${baseName(f.name)} (أوراق مدموجة).xlsx', out.$1)], op: 'دمج أوراق العمل', changes: ['${counted(out.$2, 'صف')}']);
 }
 
 Future<void> _split(BuildContext context) async {
@@ -769,7 +770,7 @@ Future<void> _split(BuildContext context) async {
     final out = await runTask<List<(String, Uint8List)>>(context, 'جارٍ التقسيم…', (_) => _splitSheetsIso(b));
     if (out == null || !context.mounted) return;
     if (out.length < 2) return _snack(context, 'الملف فيه ورقة واحدة');
-    await deliverOutputs(context, [for (final (n, x) in out) ('${baseName(f.name)} - $n.xlsx', x)], op: 'تقسيم أوراق العمل', changes: ['${showNumber('${out.length}')} ملف']);
+    await deliverOutputs(context, [for (final (n, x) in out) ('${baseName(f.name)} - $n.xlsx', x)], op: 'تقسيم أوراق العمل', changes: ['${counted(out.length, 'ملف')}']);
     return;
   }
   final p = await _pickColumns(context, b, 'العمود الذي تُقسم حسب قيمه');

@@ -12,6 +12,7 @@ import 'folder_rename_ui.dart';
 import 'folder_refs_ui.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -109,7 +110,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         await writeIndex(s, y);
       } catch (_) {}
     }
-    _snack(n > 0 ? 'حُفظ • حُدّثت $n وثيقة صادرة وكل السجلات والفهارس' : 'حُفظ • أُعيدت كتابة السجلات والفهارس');
+    _snack(n > 0 ? 'حُفظ • حُدّثت ${counted(n, 'وثيقة', adj: 'صادر')} وكل السجلات والفهارس' : 'حُفظ • أُعيدت كتابة السجلات والفهارس');
   }
 
   /// أسماء وحدتي الثانية تنحفظ فوراً (إضافة، تعديل، حذف).
@@ -315,7 +316,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                       leading: const Icon(Icons.folder_rounded, size: 20),
                       title: Text(f.name),
                       subtitle: Text('رقم ${showNumber(f.number)}'),
-                      trailing: Text('${s.approvedOf(f).length} وثيقة'),
+                      trailing: Text('${counted(s.approvedOf(f).length, 'وثيقة')}'),
                       onTap: () => _editFolder(f),
                     ),
                 ]),
@@ -365,7 +366,7 @@ class _TrashScreenState extends State<TrashScreen> {
               for (final d in list)
                 ListTile(
                   title: Text('${d.kind.label} رقم ${d.number.isEmpty ? '؟' : showNumber(d.number)} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${s.describe(s.folderOf(d))}\nيُحذف نهائياً بعد ${ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays} يوم'),
+                  subtitle: Text('${s.describe(s.folderOf(d))}\nيُحذف نهائياً بعد ${counted(ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays, 'يوم', gen: true)}'),
                   isThreeLine: true,
                   trailing: Wrap(children: [
                     IconButton(

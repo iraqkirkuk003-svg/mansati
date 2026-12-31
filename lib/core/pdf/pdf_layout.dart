@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:image/image.dart' as img;
 import 'package:pdfrx/pdfrx.dart';
 
 import 'pdf_edit.dart' show LayoutCharData, lineText, loadLayoutChars;
 import 'pdf_geometry.dart';
+import 'pdf_tables.dart';
 
 /// تحليل شكل صفحة PDF: الأسطر تتجمع فقرات كاملة (مو سطر سطر)، العناوين تنعرف بحجمها وعرضها ولونها،
 /// والرسوم والصور تنعرف بمكانها. يستخدمه التحويل لوورد وترجمة PDF.
@@ -42,15 +44,22 @@ class LayoutPara {
   /// داخل صورة/رسم (مثل كتابة على رسمة): تبقى جزء من الصورة بالوورد.
   bool inImage = false;
 
+  /// خلية الجدول التي فيها الفقرة (جدول مسطّر).
+  DRect? cell;
+
   /// عنوان؟ (أكبر من نص الصفحة أو عريض كله وقصير)
   bool heading = false;
 }
 
 class PageLayout {
-  PageLayout(this.width, this.height, this.paras, this.images);
+  PageLayout(this.width, this.height, this.paras, this.images, {this.tables = const [], this.lines = const []});
   final double width, height;
   final List<LayoutPara> paras;
   final List<DRect> images;
+
+  /// الجداول المسطّرة (فقراتها ضمن [paras] ولها [LayoutPara.cell])، والأسطر خارجها.
+  final List<PageTable> tables;
+  final List<LayoutLine> lines;
 }
 
 const _lineBreak = 0x0A;
@@ -207,8 +216,7 @@ List<LayoutPara> buildParagraphs(List<LayoutLine> lines, double pageWidth) {
 
 /// أماكن الرسوم والصور بالصفحة: كل شي مرسوم (غير لون الخلفية) وما هو نص، يتجمع لمستطيلات.
 /// [raster] صورة الصفحة بتكبير [scale]؛ [text] أماكن الأسطر (تنستثنى).
-List<DRect> findImageRects(img.Image raster, double scale, List<DRect> text) {
-  const cell = 6;
+List<DRect> findImageRects(img.Image raster, double scale, List<DRect> text, {int cell = 6}) {
   final gw = raster.width ~/ cell, gh = raster.height ~/ cell;
   if (gw < 2 || gh < 2) return const [];
   final bg = _cornerColor(raster);
@@ -347,15 +355,47 @@ Future<img.Image?> renderPage(PdfPage page, double scale) async {
 /// تحليل صفحة كاملة: فقرات + أماكن الصور. الفقرات الي داخل صورة تنعلّم [LayoutPara.inImage].
 Future<PageLayout> analyzePage(PdfDocument doc, int index, {img.Image? raster, double scale = 1.5}) async {
   final data = await loadLayoutChars(doc, index);
-  final lines = buildLines(data.chars);
-  final paras = buildParagraphs(lines, data.width);
   var images = const <DRect>[];
   final im = raster ?? await renderPage(doc.pages[index], scale);
+  // الجداول المسطّرة أولاً: خطوطها ليست صورة، وكلام كل خلية يبقى وحده
+  final tables = <PageTable>[], cellParas = <LayoutPara>[], rules = <DRect>[];
+  if (im != null) {
+    final s = im.width / data.width, rgb = im.getBytes(order: img.ChannelOrder.rgb);
+    int? fillAt(double x, double y) {
+      final p = im.getPixel((x * s).round().clamp(0, im.width - 1), (y * s).round().clamp(0, im.height - 1));
+      final r = p.r.toInt(), g = p.g.toInt(), b = p.b.toInt();
+      return r > 248 && g > 248 && b > 248 ? null : 0xFF000000 | r << 16 | g << 8 | b;
+    }
+
+    for (final g in await compute(findGrids, (rgb: rgb, w: im.width, h: im.height, scale: s))) {
+      final t = tableOfGrid(g, data.chars, fillAt);
+      if (t == null) continue;
+      tables.add(t.$1);
+      cellParas.addAll(t.$2);
+      rules.addAll([
+        for (final (x, a, b) in g.v) DRect(x - 3.2, a - 1, x + 3.2, b + 1),
+        for (final (y, a, b) in g.h) DRect(a - 1, y - 3.2, b + 1, y + 3.2),
+        for (final c in t.$1.cells) if (c.fill != null) c.rect,
+      ]);
+    }
+  }
+  bool inTable(LayoutCharData c) => tables.any((t) => t.rect.containsPoint((c.l + c.r) / 2, (c.t + c.b) / 2));
+  final lines = buildLines(tables.isEmpty ? data.chars : [for (final c in data.chars) if (c.code == _lineBreak || !inTable(c)) c]);
+  final paras = [...buildParagraphs(lines, data.width), ...cellParas];
   if (im != null) {
     final s = im.width / data.width;
-    images = findImageRects(im, s, [for (final l in lines) l.rect]);
+    images = findImageRects(im, s, [for (final l in lines) l.rect, for (final p in cellParas) for (final l in p.lines) l.rect, ...rules]);
+    // شعار أو ختم داخل خلية: يبقى في خليته
+    images = [
+      for (final r in images)
+        if (tables.expand((t) => t.cells).where((c) => c.rect.containsRect(r, 3)).firstOrNull case final c?) ...(() {
+          c.images.add(r);
+          return const <DRect>[];
+        })() else r,
+    ];
     // كتابة داخل رسمة: الرسمة تتوسع لتشملها وتبقى جزء منها
     for (final p in paras) {
+      if (p.cell != null) continue;
       for (var i = 0; i < images.length; i++) {
         final b = images[i];
         final ov = math.max(0.0, math.min(b.right, p.rect.right) - math.max(b.left, p.rect.left)) *
@@ -368,7 +408,7 @@ Future<PageLayout> analyzePage(PdfDocument doc, int index, {img.Image? raster, d
       }
     }
   }
-  return PageLayout(data.width, data.height, paras, images);
+  return PageLayout(data.width, data.height, paras, images, tables: tables, lines: lines);
 }
 
 /// يقص جزء من صورة الصفحة (بإحداثيات النقاط) كـ PNG.

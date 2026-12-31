@@ -5,6 +5,7 @@ import '../../core/excel/excel_build.dart';
 import '../../core/excel/excel_ops.dart' show AggFn, AggText;
 import '../../core/excel/formula_refs.dart';
 import '../common/output.dart';
+import '../../core/ar_text.dart';
 
 /// جدول إكسل جديد: عناوين وصفوف تكتبها مباشرة، وصف إجمالي بمعادلات حقيقية اختيارياً.
 class ExcelNewScreen extends StatefulWidget {
@@ -79,7 +80,7 @@ class _ExcelNewScreenState extends State<ExcelNewScreen> {
     }
     final (rows, bold) = built;
     final bytes = buildStyledXlsx([XBuildSheet(_sheet.text.trim().isEmpty ? 'الورقة 1' : _sheet.text.trim(), rows, boldRows: bold)]);
-    await deliverOutputs(context, [('${_name.text.trim().isEmpty ? 'جدول جديد' : _name.text.trim()}.xlsx', bytes)], op: 'إنشاء جدول إكسل', changes: ['${showNumber('${rows.length}')} صف']);
+    await deliverOutputs(context, [('${_name.text.trim().isEmpty ? 'جدول جديد' : _name.text.trim()}.xlsx', bytes)], op: 'إنشاء جدول إكسل', changes: ['${counted(rows.length, 'صف')}']);
   }
 
   @override

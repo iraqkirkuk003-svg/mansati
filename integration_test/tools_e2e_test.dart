@@ -604,7 +604,7 @@ void main() {
       await tool(page, 'pdftool_to_pdf', 'وورد إلى PDF', options: () => convert([word], 'وورد ← PDF'), check: (o) => has(o[0], 0, 'نص الكتاب للتحويل'));
       await tool(page, 'pdftool_from_pdf', 'PDF إلى وورد', options: () => convert([a], 'PDF ← وورد (بنفس الشكل: فقرات وعناوين وصور)'),
           check: (o) async => must(docxParaTexts(await bytesOf(o[0])).join(' ').contains('كشف المخازن الثاني'), 'النص'));
-      await tool(page, 'pdftool_from_pdf', 'PDF إلى إكسل', options: () => convert([a], 'PDF ← إكسل (كل سطر صف)'), check: (o) async => must(o[0].name.endsWith('.xlsx'), o[0].name));
+      await tool(page, 'pdftool_from_pdf', 'PDF إلى إكسل', options: () => convert([a], 'PDF ← إكسل (الجداول بأعمدتها)'), check: (o) async => must(o[0].name.endsWith('.xlsx'), o[0].name));
       await tool(page, 'pdftool_text', 'استخراج النص', options: () => convert([a], 'PDF ← نص'),
           check: (o) async => must(utf8.decode(await bytesOf(o[0]), allowMalformed: true).contains('كشف المخازن الثالث'), 'النص'));
       await tool(page, 'pdftool_images', 'PDF إلى صور (صفحات بأرقام عربية)', use: [a], count: 2, options: () async {

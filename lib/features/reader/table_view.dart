@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/ooxml/package.dart' show startsRtl;
 import '../../core/ooxml/xlsx_parser.dart' show colName;
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// عرض جدول كبير بسرعة: رؤوس أعمدة (A، B...)، أرقام صفوف، بحث، ونسخ خلية بالضغط.
 class DataTableView extends StatefulWidget {
@@ -112,7 +113,7 @@ class _DataTableViewState extends State<DataTableView> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: SearchBox(
             hint: 'ابحث في الجدول',
-            count: _query.isEmpty ? null : '${_visible.length} صف',
+            count: _query.isEmpty ? null : '${counted(_visible.length, 'صف')}',
             onChanged: (v) => setState(() {
               _query = v;
               _applyFilter();

@@ -274,8 +274,8 @@ extension _Tabs on ExcelEditorScreenState {
         RibbonAction(key: const Key('xed_page'), Icons.settings_rounded, 'كل الإعدادات', pageSetupDialog),
       ]),
       RibbonGroup('تغيير الحجم لملاءمة الصفحة', [
-        RibbonMenu<int>(key: const Key('xed_fitw'), tip: 'العرض بعدد الصفحات', text: p.fitWidth == 0 ? 'العرض: تلقائي' : 'العرض: ${p.fitWidth}', onPick: (v) => set(with_(fitWidth: v)), items: [for (var i = 0; i <= 5; i++) (i, Text(i == 0 ? 'تلقائي' : '$i صفحة'))]),
-        RibbonMenu<int>(key: const Key('xed_fith'), tip: 'الارتفاع بعدد الصفحات', text: p.fitHeight == 0 ? 'الارتفاع: تلقائي' : 'الارتفاع: ${p.fitHeight}', onPick: (v) => set(with_(fitHeight: v)), items: [for (var i = 0; i <= 10; i++) (i, Text(i == 0 ? 'تلقائي' : '$i صفحة'))]),
+        RibbonMenu<int>(key: const Key('xed_fitw'), tip: 'العرض بعدد الصفحات', text: p.fitWidth == 0 ? 'العرض: تلقائي' : 'العرض: ${p.fitWidth}', onPick: (v) => set(with_(fitWidth: v)), items: [for (var i = 0; i <= 5; i++) (i, Text(i == 0 ? 'تلقائي' : '${counted(i, 'صفحة')}'))]),
+        RibbonMenu<int>(key: const Key('xed_fith'), tip: 'الارتفاع بعدد الصفحات', text: p.fitHeight == 0 ? 'الارتفاع: تلقائي' : 'الارتفاع: ${p.fitHeight}', onPick: (v) => set(with_(fitHeight: v)), items: [for (var i = 0; i <= 10; i++) (i, Text(i == 0 ? 'تلقائي' : '${counted(i, 'صفحة')}'))]),
         RibbonMenu<int>(key: const Key('xed_scale'), tip: 'مقياس الطباعة', text: '${p.scale}%', onPick: (v) => set(with_(scale: v, fitWidth: 0, fitHeight: 0)), items: [for (final v in const [50, 60, 70, 80, 90, 100, 120, 150, 200]) (v, Text('$v%'))]),
       ]),
       RibbonGroup('خيارات الورقة', [

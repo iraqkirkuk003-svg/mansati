@@ -830,7 +830,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         _clipFrom = (r1, c1, end, c2);
         _clipSheet = sheetIndex;
       });
-      _snack('نُسخت ${showNumber('${rows.length * (c2 - c1 + 1)}')} خلية');
+      _snack('نُسخت ${counted(rows.length * (c2 - c1 + 1), 'خلية')}');
     }
   }
 
@@ -987,7 +987,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
 
   void sortBy(bool asc) {
     final n = _op(() => sortRows(sheet, [(ac, asc)]));
-    if (n != null) _snack('رُتّب ${showNumber('$n')} صف حسب العمود ${colLetters(ac)}');
+    if (n != null) _snack('رُتّب ${counted(n, 'صف')} حسب العمود ${colLetters(ac)}');
   }
 
   Future<void> filter([int? column]) async {
@@ -1027,7 +1027,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
       if (one && data.isEmpty) throw const FormatException('لا توجد بيانات في العمود');
       return highlightDuplicates(sheet, st, one ? rangeRef(data.first, ac, data.last, ac) : selRef);
     });
-    if (n != null) _snack(n == 0 ? 'لا توجد قيم مكررة' : '${showNumber('$n')} خلية مكررة مميّزة');
+    if (n != null) _snack(n == 0 ? 'لا توجد قيم مكررة' : '${counted(n, 'خلية', adj: 'مكرر')} مميّزة');
   }
 
   void unmarkDuplicates() => _op(() => clearDuplicateRules(sheet));
@@ -1109,7 +1109,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
       }
       _after();
     });
-    _snack('استُبدل في ${showNumber('${hits.length}')} خلية');
+    _snack('استُبدل في ${counted(hits.length, 'خلية', gen: true)}');
     runFind();
   }
 
@@ -1309,7 +1309,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         _saved = await store.overwrite(had, b);
         if (mounted) _snack('حُفظ في «${prettyName(had.name)}»');
       } else {
-        final out = await deliverOutputs(context, [('${baseName(name)}${widget.name == name ? ' (معدّل)' : ''}.xlsx', b)], op: 'تحرير جدول إكسل');
+        final out = await deliverOutputs(context, [('${widget.name == name ? editedName(name) : baseName(name)}.xlsx', b)], op: 'تحرير جدول إكسل');
         _saved = out.firstOrNull;
       }
       // إعادة البناء ضرورية: وإلا يبقى سؤال «تغييرات غير محفوظة» عند الخروج بعد الحفظ

@@ -10,6 +10,7 @@ import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/temp_files.dart';
 import 'archive_ctx.dart';
+import '../../core/ar_text.dart';
 
 /// مزامنة الأرشيف بين الأجهزة عبر Google Drive (نفس الحساب بالجهازين):
 /// كل جهاز يرفع حزمته («sync-<الأرشيف>-<الجهاز>.zip») بمجلد «نيكسا - مزامنة»، ويدمج حزم الأجهزة الثانية
@@ -30,7 +31,7 @@ class SyncResult {
   String toString() => error != null
       ? 'تعذّرت المزامنة: $error'
       : [
-          if (merged > 0) 'دُمج من $merged جهاز' else 'لا جديد من الأجهزة الأخرى',
+          if (merged > 0) 'دُمج من ${counted(merged, 'جهاز', gen: true)}' else 'لا جديد من الأجهزة الأخرى',
           if (uploaded > 0) 'رُفع أرشيف هذا الجهاز',
           ...notes,
         ].join(' • ');

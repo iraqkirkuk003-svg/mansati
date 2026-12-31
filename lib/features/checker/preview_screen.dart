@@ -9,6 +9,7 @@ import '../../core/ooxml/xlsx_parser.dart' show colName;
 import '../../core/normalize.dart' show normalizeText;
 import '../../core/tables/table_source.dart' show SourceKind;
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// معاينة الملف المدقق قبل التطبيق: الجدول كامل (من ت 1 لآخر صف وكل الأعمدة)، والخلايا المختلفة مظللة.
 /// الضغط على خلية يعرض الملف والمرجع ويخليك تلغي أو تضيف تصحيحها هي بس؛
@@ -349,7 +350,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
                 leading: Icon(_colFilters.containsKey(c) ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
                     color: _colFilters.containsKey(c) ? Colors.green.shade700 : null),
                 title: Text(_fieldName(c)),
-                subtitle: Text(diffCount[c] == null ? 'لا يوجد اختلاف' : '${diffCount[c]} خلية مختلفة'),
+                subtitle: Text(diffCount[c] == null ? 'لا يوجد اختلاف' : '${counted(diffCount[c] ?? 0, 'خلية', adj: 'مختلف')}'),
                 onTap: () => Navigator.pop(ctx, c),
               ),
         ]),
@@ -851,7 +852,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: SearchBox(
             hint: 'ابحث باسم أو رقم',
-            count: _query.isEmpty ? null : '${visible.length - header - 1} صف',
+            count: _query.isEmpty ? null : '${counted(visible.length - header - 1, 'صف')}',
             onChanged: (v) => setState(() => _query = v),
           ),
         ),
@@ -901,7 +902,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
               TextButton(
                 key: const Key('preview_clear_fields'),
                 onPressed: () => setState(_colFilters.clear),
-                child: Text('امسح الفرز ($shownRows صف)'),
+                child: Text('امسح الفرز (${counted(shownRows, 'صف')})'),
               ),
             ]),
           ),
@@ -931,7 +932,7 @@ class _CheckPreviewScreenState extends State<CheckPreviewScreen> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(
-                'ستتغير $count خلية في كل الملفات'
+                'ستتغير ${counted(count, 'خلية')} في كل الملفات'
                 '${widget.excluded.isEmpty ? '' : ' • ألغيت ${widget.excluded.length}'}'
                 '${widget.forced.isEmpty ? '' : ' • أضفت ${widget.forced.length}'}'
                 '${missing == 0 ? '' : ' • $missing غير موجود في المرجع'}',

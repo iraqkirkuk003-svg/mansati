@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import '../ooxml/docx_parser.dart';
 import '../ooxml/pptx_parser.dart';
 import '../ooxml/spreadsheet.dart';
+import '../pdf/pdf_layout.dart' show LayoutPara;
+import '../pdf/pdf_tables.dart';
 import '../tables/docx_builder.dart';
 import '../tables/pptx_builder.dart';
 import '../tables/table_source.dart' show docxTables;
@@ -332,8 +334,101 @@ List<DocxSection> _slideSections(int i, PptxSlide s) {
 // ───────── إلى إكسل ─────────
 Uint8List tablesToXlsx(List<NamedTable> tables) => buildXlsx(
       [for (final t in tables) (_sheetName(t.$1), t.$2)],
-      boldHeader: true,
+      grid: true,
     );
+
+/// صفحات PDF (نص وجداول) ← إكسل: ورقة لكل صفحة بترتيبها، والجدول الممتد على عدة صفحات بالأعمدة نفسها ورقة واحدة.
+Uint8List pdfPartsToXlsx(List<List<Object>> pages) {
+  final sheets = <(String, List<List<String>>)>[], looks = <int, SheetLook>{};
+  final rows = <List<String>>[], table = <int>{}, head = <int>{}, title = <int>{}, merges = <(int, int, int, int)>[];
+  var from = 0;
+  void close(int to) {
+    if (rows.isEmpty) return;
+    looks[sheets.length] = SheetLook(table: {...table}, head: {...head}, title: {...title}, merges: [...merges]);
+    sheets.add((from == to ? 'صفحة ${from + 1}' : 'الصفحات ${from + 1}-${to + 1}', [...rows]));
+    for (final x in [rows, merges]) {
+      x.clear();
+    }
+    for (final x in [table, head, title]) {
+      x.clear();
+    }
+  }
+
+  PageTable? lastTable;
+  var headRows = const <String>[];
+  for (var i = 0; i < pages.length; i++) {
+    final parts = pages[i], first = parts.whereType<PageTable>().firstOrNull;
+    // تكملة جدول الصفحة السابقة: أول ما في الصفحة، وبعدد الأعمدة نفسه
+    final goes = lastTable != null && first != null && first.colW.length == lastTable.colW.length && parts.indexOf(first) == 0;
+    if (!goes) {
+      close(i - 1);
+      from = i;
+    }
+    for (final x in parts) {
+      if (x is PageTable) {
+        var tr = x.rows, drop = 0;
+        final more = goes && x == first;
+        if (!more) {
+          final n = x.cells.where((c) => c.r == 0).fold(1, (a, c) => c.rs > a ? c.rs : a);
+          headRows = [for (final r in tr.take(n)) r.join('|')];
+          head.addAll([for (var r = 0; r < headRows.length; r++) rows.length + r]);
+        } else {
+          // عناوين مكررة في رأس كل صفحة
+          while (drop < headRows.length && drop < tr.length && tr[drop].join('|') == headRows[drop]) {
+            drop++;
+          }
+          // صف انقسم بين الصفحتين: بقيته تلتحق به
+          if (drop < tr.length && rows.isNotEmpty && tr[drop].first.isEmpty && tr[drop].where((c) => c.isNotEmpty).length * 2 <= tr[drop].length) {
+            for (var c = 0; c < tr[drop].length && c < rows.last.length; c++) {
+              if (tr[drop][c].isNotEmpty) rows.last[c] = '${rows.last[c]} ${tr[drop][c]}'.trim();
+            }
+            drop++;
+          }
+        }
+        final at = rows.length - drop;
+        merges.addAll([for (final (r1, c1, r2, c2) in x.merges) if (r1 >= drop) (r1 + at, c1, r2 + at, c2)]);
+        tr = tr.sublist(drop);
+        table.addAll([for (var r = 0; r < tr.length; r++) rows.length + r]);
+        rows.addAll(tr);
+      } else if (x is LayoutPara) {
+        if (x.heading) title.add(rows.length);
+        rows.add([x.text]);
+      }
+    }
+    lastTable = parts.isNotEmpty && parts.last is PageTable ? parts.last as PageTable : null;
+  }
+  close(pages.length - 1);
+  return buildXlsx(sheets, looks: looks);
+}
+
+/// صفحات PDF ← شرائح: فقرات كل صفحة وجداولها بترتيبها.
+Uint8List pdfPartsToPptx(String title, List<List<Object>> pages) {
+  final out = <PptSlide>[PptSlide(title: title)];
+  for (var i = 0; i < pages.length; i++) {
+    var head = 'صفحة ${i + 1}';
+    final buf = <String>[];
+    void flush() {
+      out.addAll(textSlides(head, buf, perSlide: 8));
+      buf.clear();
+    }
+
+    for (final x in pages[i]) {
+      if (x is PageTable) {
+        flush();
+        out.addAll(tableSlides(head, _trim(x.rows)));
+      } else if (x is LayoutPara) {
+        if (x.heading && x.text.length <= 90) {
+          flush();
+          head = x.text;
+        } else {
+          buf.add(x.text);
+        }
+      }
+    }
+    flush();
+  }
+  return buildPptx(out);
+}
 
 String _sheetName(String n) {
   final s = n.replaceAll(RegExp(r'[\\/?*\[\]:]'), ' ').trim();

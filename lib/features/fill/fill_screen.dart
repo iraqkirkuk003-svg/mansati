@@ -16,6 +16,7 @@ import '../../core/word/word_pdf.dart';
 import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
+import '../../core/ar_text.dart';
 
 TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
 
@@ -100,7 +101,7 @@ class _FillScreenState extends State<FillScreen> {
       return;
     }
     final rows = records;
-    final out = await runTask(context, 'جارٍ تعبئة ${rows.length} ملف', (task) async {
+    final out = await runTask(context, 'جارٍ تعبئة ${counted(rows.length, 'ملف', gen: true)}', (task) async {
       final files = <(String, Uint8List)>[];
       final pdfPaths = <String>[];
       final tmp = Directory.systemTemp.createTempSync('fill');

@@ -1259,7 +1259,7 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
         _saved = await store.overwrite(had, b);
         if (mounted) _snack('حُفظ في «${prettyName(had.name)}»');
       } else {
-        final out = await deliverOutputs(context, [('${baseName(name)}${widget.name == name ? ' (معدّل)' : ''}.pptx', b)], op: 'تحرير عرض بوربوينت', changes: [showNumber(countAr(count, one: 'شريحة واحدة', two: 'شريحتان', few: 'شرائح', many: 'شريحة'))]);
+        final out = await deliverOutputs(context, [('${widget.name == name ? editedName(name) : baseName(name)}.pptx', b)], op: 'تحرير عرض بوربوينت', changes: [showNumber(countAr(count, one: 'شريحة واحدة', two: 'شريحتان', few: 'شرائح', many: 'شريحة'))]);
         _saved = out.firstOrNull;
       }
       if (mounted) setState(() => _changed = false);

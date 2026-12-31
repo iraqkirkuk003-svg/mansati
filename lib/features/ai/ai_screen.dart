@@ -23,6 +23,7 @@ import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/task_hub.dart';
 import '../reader/table_view.dart';
+import '../../core/ar_text.dart';
 
 /// أدوات الذكاء الاصطناعي (تحتاج نت).
 class AiScreen extends StatelessWidget {
@@ -168,7 +169,7 @@ Future<void> _confirmAndSave(BuildContext context, List<List<String>> rows, Stri
   );
   if (ok != true || !context.mounted) return;
   await deliverOutputs(context, [
-    ('$name.xlsx', buildXlsx([(name, rows)])),
+    ('$name.xlsx', buildXlsx([(name, rows)], grid: true)),
     ('$name.docx', buildDocx(title: title, table: rows)),
   ]);
 }
@@ -253,7 +254,7 @@ Future<void> _translate(BuildContext context) async {
   final font = await loadTranslateFont();
   if (!context.mounted) return;
   final notes = <String>[];
-  final out = await runTask(context, 'جارٍ ترجمة ${files.length} ملف', (task) async {
+  final out = await runTask(context, 'جارٍ ترجمة ${counted(files.length, 'ملف', gen: true)}', (task) async {
     final results = <(String, Uint8List)>[];
     for (var fi = 0; fi < files.length; fi++) {
       final f = files[fi];
@@ -305,7 +306,7 @@ Future<void> _translate(BuildContext context) async {
             }
             task.fraction(1, 'صفحة مصوّرة ${pages.length} من ${pages.length}');
             results.add(('$name - الصفحات المصورة.docx', buildDocx(paragraphs: paras)));
-            notes.add('${f.name}: ${r.scannedPages.length} صفحة مصوّرة تُرجمت في ملف وورد بجانب الـ PDF'
+            notes.add('${f.name}: ${counted(r.scannedPages.length, 'صفحة', adj: 'مصوّر')} تُرجمت في ملف وورد بجانب الـ PDF'
                 '${failed.isEmpty ? '' : ' (لم تُترجم: ${failed.join('، ')} — جرّبها مرة أخرى)'}');
           }
         case FileKind.image:

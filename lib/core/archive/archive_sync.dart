@@ -10,6 +10,7 @@ import 'zip_box.dart' show readArchiveJson;
 import '../safe_path.dart';
 import '../temp_files.dart';
 import '../zip_stream.dart';
+import '../ar_text.dart';
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -83,11 +84,11 @@ class MergeReport {
   @override
   String toString() {
     final p = [
-      if (years > 0) '$years سنة',
-      if (sections > 0) '$sections قسم',
+      if (years > 0) '${counted(years, 'سنة')}',
+      if (sections > 0) '${counted(sections, 'قسم')}',
       if (folders > 0) '$folders اضبارة',
-      if (docs > 0) '$docs وثيقة جديدة',
-      if (updated > 0) '$updated وثيقة حُدّثت',
+      if (docs > 0) '${counted(docs, 'وثيقة', adj: 'جديد')}',
+      if (updated > 0) '${counted(updated, 'وثيقة')} حُدّثت',
       if (units > 0) '$units وحدة للمرجع',
     ];
     return p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}';

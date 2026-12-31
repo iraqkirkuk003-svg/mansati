@@ -187,7 +187,7 @@ class _ImageEditScreenState extends State<ImageEditScreen> {
     try {
       final bytes = await compute(_encodeAs, (im, _jpg));
       if (!mounted) return;
-      await deliverOutputs(context, [('$_name (معدّلة).${_jpg ? 'jpg' : 'png'}', bytes)]);
+      await deliverOutputs(context, [('${editedName('$_name.x', word: 'معدّلة')}.${_jpg ? 'jpg' : 'png'}', bytes)]);
       if (mounted) setState(() => _dirty = false);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));

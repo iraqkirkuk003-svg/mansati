@@ -146,7 +146,7 @@ Future<void> _replace(BuildContext context) async {
   final out = await _each(context, files, 'جارٍ الاستبدال…', (x, bytes) async {
     final (o, n) = await _replaceIso(bytes, f, r, mc);
     total += n;
-    return [if (n > 0) ('${baseName(x.name)} (معدّل).pptx', o)];
+    return [if (n > 0) ('${editedName(x.name)}.pptx', o)];
   });
   if (out == null || !context.mounted) return;
   if (out.isEmpty) return _snack(context, 'لم يُعثر على «$f» في الشرائح');
@@ -161,7 +161,7 @@ Future<void> _merge(BuildContext context) async {
   var keep = true;
   final ok = await editorForm(
     context,
-    'دمج ${showNumber('${files.length}')} عروض',
+    'دمج ${counted(files.length, 'عرض', gen: true)}',
     okText: 'دمج',
     body: (set) => [
       const Text('الترتيب (الأول في الأعلى)', style: TextStyle(fontSize: 12.5)),
@@ -183,7 +183,7 @@ Future<void> _merge(BuildContext context) async {
   if (!ok || !context.mounted) return;
   final out = await runTask<Uint8List>(context, 'جارٍ الدمج…', (_) async => _mergeIso([for (final f in order) await File(f.path).readAsBytes()], keep));
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, [('مدموج (${files.length} عروض).pptx', out)], op: 'دمج عروض', changes: [for (final f in order) prettyName(f.name)]);
+  await deliverOutputs(context, [('مدموج (${counted(files.length, 'عرض')}).pptx', out)], op: 'دمج عروض', changes: [for (final f in order) prettyName(f.name)]);
 }
 
 Future<void> _split(BuildContext context) async {
@@ -208,7 +208,7 @@ Future<void> _split(BuildContext context) async {
     return res;
   });
   if (out == null || !context.mounted) return;
-  await deliverOutputs(context, out, op: 'تقسيم عرض', changes: ['${showNumber('${out.length}')} ملف']);
+  await deliverOutputs(context, out, op: 'تقسيم عرض', changes: ['${counted(out.length, 'ملف')}']);
 }
 
 Future<void> _extract(BuildContext context) async {
@@ -294,7 +294,7 @@ Future<void> _compress(BuildContext context) async {
   });
   if (out == null || !context.mounted) return;
   if (out.isEmpty) return _snack(context, 'لا توجد صور يمكن تصغيرها أكثر');
-  await deliverOutputs(context, out, op: 'ضغط صور العرض', changes: ['${showNumber('$imgs')} صورة', '${formatSize(before)} ← ${formatSize(after)}']);
+  await deliverOutputs(context, out, op: 'ضغط صور العرض', changes: ['${counted(imgs, 'صورة')}', '${formatSize(before)} ← ${formatSize(after)}']);
 }
 
 Future<void> _toPdf(BuildContext context) async {

@@ -212,7 +212,7 @@ class _TableEditorState extends State<_TableEditor> {
       final ext = outputExtension(t, out);
       // محفوظ من هنا: ما يُكتب أثناء نافذة الحفظ يُحسب تعديلاً جديداً
       _dirty = false;
-      await deliverOutputs(context, [('${baseName(widget.file.name)} (معدّل).$ext', out)], title: 'حُفظت النسخة ✅');
+      await deliverOutputs(context, [('${editedName(widget.file.name)}.$ext', out)], title: 'حُفظت النسخة ✅');
       if (mounted) setState(() {});
     } catch (e) {
       _dirty = true;
@@ -309,7 +309,7 @@ class _TextEditorState extends State<_TextEditor> {
     _check();
     await deliverOutputs(
       context,
-      [('${baseName(widget.file.name)} (معدّل).txt', Uint8List.fromList(utf8.encode(now)))],
+      [('${editedName(widget.file.name)}.txt', Uint8List.fromList(utf8.encode(now)))],
       title: 'حُفظت النسخة ✅',
     );
   }

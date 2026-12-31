@@ -193,6 +193,12 @@ String baseName(String name) {
   return i <= 0 ? name : name.substring(0, i);
 }
 
+/// اسم النسخة المعدّلة بلا امتداد: «كشف (معدّل)»، وتعديل المعدّل «كشف (معدّل 2)» لا «(معدّل) (معدّل)».
+String editedName(String name, {String word = 'معدّل'}) {
+  final base = baseName(name), m = RegExp('^(.*) \\($word(?: (\\d+))?\\)\$').firstMatch(base);
+  return m == null ? '$base ($word)' : '${m[1]} ($word ${(int.tryParse(m[2] ?? '') ?? 1) + 1})';
+}
+
 /// نافذة انتظار بسيطة أثناء شغل طويل.
 Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Function() job) async {
   showDialog<void>(

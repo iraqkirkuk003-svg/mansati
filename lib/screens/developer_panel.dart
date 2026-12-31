@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../core/license/license.dart';
+import '../core/ar_text.dart';
 
 /// دخول المطور (مخفي): إيميل وكلمة مرور حساب Firebase مالته. يرجع true إذا دخل.
 Future<bool> showAdminLogin(BuildContext context, License license) async {
@@ -182,9 +183,9 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     if (t == null) return '—';
     final d = DateTime.now().difference(t.toLocal());
     if (d.inMinutes < 2) return 'الآن';
-    if (d.inHours < 1) return 'قبل ${d.inMinutes} دقيقة';
-    if (d.inDays < 1) return 'قبل ${d.inHours} ساعة';
-    return 'قبل ${d.inDays} يوم';
+    if (d.inHours < 1) return 'قبل ${counted(d.inMinutes, 'دقيقة', gen: true)}';
+    if (d.inDays < 1) return 'قبل ${counted(d.inHours, 'ساعة', gen: true)}';
+    return 'قبل ${counted(d.inDays, 'يوم', gen: true)}';
   }
 
   Widget _tile(LicensedDevice d) {

@@ -23,6 +23,7 @@ import '../common/pick.dart';
 import '../reader/table_view.dart';
 import 'preview_screen.dart';
 import '../../core/history/op_log.dart';
+import '../../core/ar_text.dart';
 
 const _tableKinds = {FileKind.excel, FileKind.csv, FileKind.word};
 
@@ -140,21 +141,21 @@ class _CheckerScreenState extends State<CheckerScreen> {
       MaterialPageRoute(
         builder: (_) => _ConfirmTable(
           rows: merged,
-          name: '${results.where((r) => r.ok).length} صورة',
+          name: '${counted(results.where((r) => r.ok).length, 'صورة')}',
           note: [
             if (paperNote.isNotEmpty) paperNote,
-            'قُرئت ${results.where((r) => r.ok).length} صورة من ${images.length} • ${merged.length - 1} صف.',
+            'قُرئت ${counted(results.where((r) => r.ok).length, 'صورة')} من ${images.length} • ${counted(merged.length - 1, 'صف')}.',
             if (failed.isNotEmpty)
               '⚠️ لم تُقرأ ${failed.length}: ${failed.take(20).map((f) => prettyName(f.name)).join('، ')}${failed.length > 20 ? '...' : ''}\n'
                   'يمكنك اعتماد هذا وإضافة الصور الفاشلة لاحقاً (المقروءة لا تُعاد).',
-            if (images.length - results.length > 0) 'توقفت قبل ${images.length - results.length} صورة.',
+            if (images.length - results.length > 0) 'توقفت قبل ${counted(images.length - results.length, 'صورة', gen: true)}.',
           ].join('\n'),
         ),
       ),
     );
     if (ok == true) {
       setState(() => _refs.add(TableFile(
-            name: 'صور المرجع (${results.where((r) => r.ok).length} صورة)',
+            name: 'صور المرجع (${counted(results.where((r) => r.ok).length, 'صورة')})',
             kind: SourceKind.image,
             bytes: Uint8List(0),
             sheets: [
@@ -185,7 +186,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(count == 1 ? 'محتوى الورقة' : 'محتوى الورقة ($count صورة)'),
+          title: Text(count == 1 ? 'محتوى الورقة' : 'محتوى الورقة (${counted(count, 'صورة')})'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (paper != null && paper.title.isNotEmpty)
@@ -221,7 +222,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(count > 30 ? 'تقريباً ${(count * 12 / 60).ceil()} دقيقة (كل صورة تُقرأ مرتين للتأكد). أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
+              Text(count > 30 ? 'تقريباً ${counted((count * 12 / 60).ceil(), 'دقيقة')} (كل صورة تُقرأ مرتين للتأكد). أبقِ الشاشة مفتوحة والإنترنت متصلاً.' : '',
                   style: theme.textTheme.bodySmall),
             ]),
           ),
@@ -390,7 +391,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     final ok = f.sheets.where((s) => s.frame.headerRow >= 0).toList();
     if (ok.isEmpty) return 'لم نجد جدولاً بعناوين واضحة';
     final keys = {for (final s in ok) ...s.frame.fields.where(keyPriority.contains)}.map(fieldLabel);
-    return '${ok.length} جدول • ${keys.isEmpty ? 'بدون حقول مطابقة معروفة' : keys.join('، ')}';
+    return '${counted(ok.length, 'جدول')} • ${keys.isEmpty ? 'بدون حقول مطابقة معروفة' : keys.join('، ')}';
   }
 }
 
@@ -814,7 +815,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                   child: Text('⚠️ لم أفهم: ${ins.unclear}', style: const TextStyle(color: Colors.orange)),
                 ),
               const Divider(),
-              Text('ستتغيّر $withRules خلية (بدون التعليمات: $without).', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text('ستتغيّر ${counted(withRules, 'خلية')} (بدون التعليمات: $without).', style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
           ),
         ),
@@ -870,11 +871,11 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(_mode == 2 ? 'تأكيد التظليل' : 'تأكيد التصحيح'),
         content: Text(switch (_mode) {
-          2 => 'ستُظلَّل $total خلية مختلفة بالأصفر في ${edits.length} ملف، دون تغيير قيمها.\n'
+          2 => 'ستُظلَّل ${counted(total, 'خلية', adj: 'مختلف')} بالأصفر في ${counted(edits.length, 'ملف', gen: true)}، دون تغيير قيمها.\n'
               'تُنشأ نسخ جديدة، والأصلية لا تتغير.',
-          1 => 'ستتغير $total خلية في ${edits.length} ملف، دون تظليل.\n'
+          1 => 'ستتغير ${counted(total, 'خلية')} في ${counted(edits.length, 'ملف', gen: true)}، دون تظليل.\n'
               'تُنشأ نسخ جديدة، والأصلية لا تتغير.',
-          _ => 'ستتغير $total خلية في ${edits.length} ملف.\n'
+          _ => 'ستتغير ${counted(total, 'خلية')} في ${counted(edits.length, 'ملف', gen: true)}.\n'
               'تُنشأ نسخ جديدة مظللة بالأصفر، والأصلية لا تتغير.',
         }),
         actions: [
@@ -900,7 +901,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
         context,
         out,
         title: _mode == 2 ? 'اكتمل التظليل ✅' : 'اكتمل التصحيح ✅',
-        op: '${_mode == 2 ? 'تظليل' : 'تصحيح'} ${edits.length} ملف من المرجع ($total خلية)',
+        op: '${_mode == 2 ? 'تظليل' : 'تصحيح'} ${counted(edits.length, 'ملف')} من المرجع (${counted(total, 'خلية')})',
         changes: [
           for (final e in edits.entries)
             if (e.key.kind != SourceKind.image) ...describeEdits(e.key, e.value),
@@ -931,7 +932,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
       for (final r in widget.report.refNotFound)
         [r.source, r.values.entries.map((e) => '${fieldLabel(e.key)}: ${e.value}').join(' | ')],
     ];
-    final x = buildXlsx([('نتائج التدقيق', rows), ('في المرجع فقط', missing)]);
+    final x = buildXlsx([('نتائج التدقيق', rows), ('في المرجع فقط', missing)], grid: true);
     await deliverOutputs(context, [('تقرير التدقيق.xlsx', x)], title: 'التقرير جاهز ✅');
   }
 
@@ -1135,9 +1136,9 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                         child: Row(children: [
                           Expanded(
                             child: Text(
-                              'من المعاينة: ${_excluded.isEmpty ? '' : 'ألغيت ${_excluded.length} خلية'}'
+                              'من المعاينة: ${_excluded.isEmpty ? '' : 'ألغيت ${counted(_excluded.length, 'خلية')}'}'
                               '${_excluded.isNotEmpty && _forced.isNotEmpty ? ' • ' : ''}'
-                              '${_forced.isEmpty ? '' : 'أضفت ${_forced.length} خلية'}',
+                              '${_forced.isEmpty ? '' : 'أضفت ${counted(_forced.length, 'خلية')}'}',
                               style: const TextStyle(fontSize: 12),
                             ),
                           ),
@@ -1155,7 +1156,7 @@ class _CheckResultsScreenState extends State<CheckResultsScreen> {
                       child: OutlinedButton.icon(
                         key: const Key('preview_open'),
                         icon: const Icon(Icons.table_view_rounded),
-                        label: Text('اعرض الملف وراجع التصحيحات (${_appliedIds().length} خلية)'),
+                        label: Text('اعرض الملف وراجع التصحيحات (${counted(_appliedIds().length, 'خلية')})'),
                         onPressed: _preview,
                       ),
                     ),
@@ -1274,7 +1275,7 @@ void showFullTable(BuildContext context, String title, TableSheet s) {
             child: Text(
               fr.headerRow < 0
                   ? 'لم نجد صف عناوين في هذا الجدول'
-                  : '${dataRowCount(s)} صف • الحقول: ${known.join('، ')}',
+                  : '${counted(dataRowCount(s), 'صف')} • الحقول: ${known.join('، ')}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -1447,7 +1448,7 @@ class _CheckSetupScreenState extends State<CheckSetupScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(t.sheet.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(
-                  fr.headerRow < 0 ? 'لا يحتوي على جدول بعناوين' : '${t.count} صف • ${names.join('، ')}',
+                  fr.headerRow < 0 ? 'لا يحتوي على جدول بعناوين' : '${counted(t.count, 'صف')} • ${names.join('، ')}',
                   style: theme.textTheme.bodySmall,
                 ),
               ]),

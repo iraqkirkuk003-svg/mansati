@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_diff.dart';
+import '../../core/ar_text.dart';
 
 /// مقارنة الأرشيف الجاي ويه الموجود (قبل أي تغيير): كل سنة وقسم واضبارة ووثيقة وحالتها،
 /// وبالآخر تختار: دمج، تبديل (الموجود ينحفظ نسخة)، أو إلغاء. يرجع 'merge' أو 'replace' أو null.
@@ -130,7 +131,7 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
               key: const Key('diff_replace'),
               icon: const Icon(Icons.swap_horiz_rounded),
               label: Text(localOnlyDocs > 0
-                  ? 'استبدال بالوارد (يُحفظ الموجود نسخةً، و$localOnlyDocs وثيقة موجودة هنا فقط ستذهب معها)'
+                  ? 'استبدال بالوارد (يُحفظ الموجود نسخةً، و${counted(localOnlyDocs, 'وثيقة', adj: 'موجود')} هنا فقط ستذهب معها)'
                   : 'استبدال بالوارد (يُحفظ الموجود نسخةً قديمة)'),
               onPressed: () => Navigator.pop(context, 'replace'),
             ),

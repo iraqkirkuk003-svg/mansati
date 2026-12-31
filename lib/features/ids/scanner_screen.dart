@@ -11,6 +11,7 @@ import '../../core/file_store.dart';
 import '../common/output.dart';
 import 'scan_editor.dart';
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
 class ScannerScreen extends StatefulWidget {
@@ -77,7 +78,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     if (out != null && mounted) setState(() => _pages[i].bytes = out);
   }
 
-  String get _pdfName => 'مسح ضوئي (${_pages.length} صفحة).pdf';
+  String get _pdfName => 'مسح ضوئي (${counted(_pages.length, 'صفحة')}).pdf';
 
   Future<Uint8List> _pdf() => imagesToPdf([for (final p in _pages) p.bytes], fit: ImageFit.a4Contain);
 

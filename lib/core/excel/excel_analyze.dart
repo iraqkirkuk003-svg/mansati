@@ -6,6 +6,7 @@ import '../tables/table_writer.dart' show editXlsx;
 import 'excel_build.dart';
 import 'excel_ops.dart' show normCell;
 import 'formula_refs.dart';
+import '../ar_text.dart';
 
 /// تحليل الجداول (إحصاءات لكل عمود) ومقارنة ملفين.
 
@@ -110,7 +111,7 @@ Uint8List statsReportXlsx(List<SheetStats> stats) => buildStyledXlsx([
 String statsText(List<SheetStats> stats) {
   final b = StringBuffer();
   for (final s in stats) {
-    b.writeln('الورقة «${s.sheet}»: ${s.rows} صف.');
+    b.writeln('الورقة «${s.sheet}»: ${counted(s.rows, 'صف')}.');
     for (final c in s.columns) {
       if (c.numeric) {
         b.writeln('- ${c.name}: أرقام، المجموع ${_fmt(c.sum)}، المعدل ${_fmt(c.average)}، الأصغر ${_fmt(c.min ?? 0)}، الأكبر ${_fmt(c.max ?? 0)}.');

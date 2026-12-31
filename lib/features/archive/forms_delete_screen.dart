@@ -5,6 +5,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/manual_doc.dart';
 import 'archive_ctx.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// يحذف وثائق ويرجّع النماذج بدونها (سجل الترحيل، سجل أرقام الكتب، الفهرس)، ويه «تراجع».
 /// الوثائق تروح للسلة (ترجع خلال 30 يوم) والتسلسل يتعاد.
@@ -16,7 +17,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
     context: context,
     builder: (ctx) => AlertDialog(
       icon: const Icon(Icons.delete_sweep_rounded),
-      title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${showNumber(docs.first.number)}؟' : 'حذف ${docs.length} وثيقة؟')),
+      title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${showNumber(docs.first.number)}؟' : 'حذف ${counted(docs.length, 'وثيقة', gen: true)}؟')),
       content: Text([
         if (inForms > 0) '${docs.length == 1 ? 'ستُحذف' : 'ستُحذف $inForms مرحّلة'} من كل النماذج: سجل الترحيل وسجل أرقام الكتب والفهرس، ويُعاد التسلسل.',
         'تُنقل إلى سلة المحذوفات ويمكنك استرجاعها خلال 30 يوماً.',
@@ -42,7 +43,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),
-      content: Text(docs.length == 1 ? 'حُذفت ${showNumber(docs.first.number)} وأُزيلت من النماذج' : 'حُذفت ${docs.length} وثيقة وأُزيلت من النماذج'),
+      content: Text(docs.length == 1 ? 'حُذفت ${showNumber(docs.first.number)} وأُزيلت من النماذج' : 'حُذفت ${counted(docs.length, 'وثيقة')} وأُزيلت من النماذج'),
       action: SnackBarAction(
         label: 'تراجع',
         onPressed: () async {
@@ -250,14 +251,14 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
               ? 'اختر ${_scope == 'section' ? 'القسم' : 'الإضبارة'}'
               : scopeDocs.isEmpty
                   ? 'لا توجد وثائق'
-                  : 'إفراغ: ${scopeDocs.length} وثيقة ($inForms في النماذج)'),
+                  : 'إفراغ: ${counted(scopeDocs.length, 'وثيقة', gen: true)} ($inForms في النماذج)'),
           onPressed: !_scopeReady || scopeDocs.isEmpty
               ? null
               : () async {
                   // نحسبها وقت الضغط (مو من آخر رسم): وثيقة رجعت بـ«تراجع» تنحسب
                   final now = _scopeDocs;
                   await deleteDocsFromForms(context, widget.ctx, now,
-                      what: 'إفراغ النماذج: $_scopeName${_filters.isEmpty ? '' : ' (${_filters.join('، ')})'} — ${now.length} وثيقة؟', onUndo: _refresh);
+                      what: 'إفراغ النماذج: $_scopeName${_filters.isEmpty ? '' : ' (${_filters.join('، ')})'} — ${counted(now.length, 'وثيقة')}؟', onUndo: _refresh);
                   _refresh();
                 },
         ),

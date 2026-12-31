@@ -8,6 +8,7 @@ import '../normalize.dart';
 import '../output_style.dart' show westernDigits;
 import 'groq_client.dart';
 import '../errors.dart';
+import '../ar_text.dart';
 
 /// يقرأ جدول من صورة وحدة (بالذكاء الاصطناعي) ويرجع الصفوف (الصف الأول عناوين).
 typedef ImageTableReader = Future<List<List<String>>> Function(Uint8List image, List<String> fields);
@@ -100,7 +101,7 @@ class BatchOcr {
             final limited = e.status == 429 || e.status == 503 || e.status == 500;
             if (!limited) break;
             final wait = Duration(seconds: [10, 20, 40, 60, 60, 60][t.clamp(0, 5)]);
-            onProgress?.call(i, images.length, 'بلغنا حد الاستخدام، سننتظر ${wait.inSeconds} ثانية ثم نكمل ($label ${i + 1})');
+            onProgress?.call(i, images.length, 'بلغنا حد الاستخدام، سننتظر ${counted(wait.inSeconds, 'ثانية')} ثم نكمل ($label ${i + 1})');
             await _sleep(wait);
           } catch (e) {
             err = friendlyError(e);

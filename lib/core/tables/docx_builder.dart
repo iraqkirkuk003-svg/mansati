@@ -199,6 +199,28 @@ class RichImage extends RichBlock {
   final double width, height;
 }
 
+/// خلية جدول منسّق بترتيب القراءة، مع دمجها وتعبئتها.
+class RichCell {
+  const RichCell(this.r, this.c, this.rs, this.cs, this.text,
+      {this.size = 11, this.bold = false, this.center = false, this.middle = false, this.color = 0xFF000000, this.fill, this.images = const []});
+  final int r, c, rs, cs;
+  final String text;
+  final double size;
+  final bool bold, center, middle;
+  final int color;
+  final int? fill;
+  final List<(Uint8List, double, double)> images;
+}
+
+class RichTable extends RichBlock {
+  const RichTable(this.colW, this.rowH, this.cells, {this.rtl = true, this.borders = true, super.spaceBefore, super.center});
+
+  /// نقاط، بترتيب القراءة.
+  final List<double> colW, rowH;
+  final List<RichCell> cells;
+  final bool rtl, borders;
+}
+
 class RichPage {
   RichPage(this.blocks, {this.width = 595.3, this.height = 841.9, this.margin = 56.7, this.positioned = false});
   final List<RichBlock> blocks;
@@ -263,6 +285,45 @@ String _textBoxGraphic(double w, double h, String paras, {bool noWrap = false}) 
     '<wps:bodyPr rot="0" vert="horz" wrap="${noWrap ? 'none' : 'square'}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit/></wps:bodyPr>'
     '</wps:wsp></a:graphicData></a:graphic>';
 
+String _richTableXml(RichTable t, double textW, String Function(Uint8List png, double w, double h) picture) {
+  final sum = t.colW.fold(0.0, (a, b) => a + b), k = sum > textW ? textW / sum : 1.0;
+  final w = [for (final x in t.colW) (x * k * 20).round()];
+  final edge = t.borders ? 'w:val="single" w:sz="4" w:space="0" w:color="000000"' : 'w:val="nil"';
+  final sb = StringBuffer('<w:tbl><w:tblPr>${t.rtl ? '<w:bidiVisual/>' : ''}<w:tblW w:w="${w.fold(0, (a, b) => a + b)}" w:type="dxa"/>${t.center ? '<w:jc w:val="center"/>' : ''}'
+      '<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => '<w:$s $edge/>').join()}</w:tblBorders><w:tblLayout w:type="fixed"/>'
+      '<w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${w.map((x) => '<w:gridCol w:w="$x"/>').join()}</w:tblGrid>');
+  for (var r = 0; r < t.rowH.length; r++) {
+    // ارتفاع الأصل حد أدنى، ناقصاً هامشاً حتى لا تطول الصفحة
+    sb.write('<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${math.max(0, (t.rowH[r] * 20).round() - 20)}" w:hRule="atLeast"/></w:trPr>');
+    for (final c in t.cells) {
+      final top = c.r == r;
+      if (!top && !(c.r < r && r < c.r + c.rs)) continue;
+      final cw = w.skip(c.c).take(c.cs).fold(0, (a, b) => a + b);
+      sb.write('<w:tc><w:tcPr><w:tcW w:w="$cw" w:type="dxa"/>${c.cs > 1 ? '<w:gridSpan w:val="${c.cs}"/>' : ''}'
+          '${c.rs > 1 ? '<w:vMerge${top ? ' w:val="restart"' : ''}/>' : ''}${c.fill == null ? '' : '<w:shd w:val="clear" w:color="auto" w:fill="${_hex(c.fill!)}"/>'}'
+          '${c.middle ? '<w:vAlign w:val="center"/>' : ''}</w:tcPr>');
+      if (!top) {
+        sb.write('<w:p/></w:tc>');
+        continue;
+      }
+      const tight = '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>';
+      for (final (png, iw, ih) in c.images) {
+        final f = iw * 20 > cw - 120 ? (cw - 120) / (iw * 20) : 1.0;
+        sb.write('<w:p><w:pPr>$tight<w:jc w:val="center"/></w:pPr>${picture(png, iw * f, ih * f)}</w:p>');
+      }
+      final ls = c.text.split('\n');
+      if (c.text.isNotEmpty || c.images.isEmpty) {
+        for (final l in ls) {
+          sb.write(l.isEmpty ? '<w:p><w:pPr>$tight</w:pPr></w:p>' : _richParaXml(RichPara(l, size: c.size, bold: c.bold, color: c.color, center: c.center), pPrExtra: tight));
+        }
+      }
+      sb.write('</w:tc>');
+    }
+    sb.write('</w:tr>');
+  }
+  return '$sb</w:tbl>';
+}
+
 /// ملف وورد بنفس شكل الصفحات: فقرات كاملة بحجمها وعرضها ولونها ومحاذاتها، والصور بمكانها،
 /// وكل صفحة تبدي بصفحة جديدة.
 Uint8List buildRichDocx(List<RichPage> pages) {
@@ -284,6 +345,8 @@ Uint8List buildRichDocx(List<RichPage> pages) {
           case RichImage():
             media.add(('image${media.length + 1}.png', b.png));
             runs.write(_anchor(id, box, _picGraphic(id, media.length, box.$3, box.$4), behind: true, z: z));
+          case RichTable():
+            break; // صفحات الجداول لا تُرسم بالمواضع
           case RichPara():
             _isRtl(b.text) ? anyRtl++ : anyLtr++;
             final line = b.lineGap == null ? 'w:line="240" w:lineRule="auto"' : 'w:line="${(b.lineGap! * 20).round()}" w:lineRule="exact"';
@@ -296,11 +359,24 @@ Uint8List buildRichDocx(List<RichPage> pages) {
       continue;
     }
     var first = true;
+    String picture(Uint8List png, double w, double h) {
+      media.add(('image${media.length + 1}.png', png));
+      final id = media.length;
+      return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${_emu(w)}" cy="${_emu(h)}"/>'
+          '<wp:docPr id="$id" name="صورة $id"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>'
+          '${_picGraphic(id, id, w, h)}</wp:inline></w:drawing></w:r>';
+    }
+
     for (final b in pg.blocks) {
       final before = (b.spaceBefore.clamp(0, 36) * 20).round();
       final pageBreak = pi > 0 && first;
       first = false;
       switch (b) {
+        case RichTable():
+          // الفراغ قبل الجدول (وبداية الصفحة) فقرة بارتفاعه
+          body.write('<w:p><w:pPr>${pageBreak ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="0" w:after="0" w:line="${math.max(20, before)}" w:lineRule="exact"/></w:pPr></w:p>');
+          b.rtl ? anyRtl++ : anyLtr++;
+          body.write(_richTableXml(b, textW, picture));
         case RichPara():
           final text = outDigits(b.text);
           final rtl = _isRtl(text);

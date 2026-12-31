@@ -275,7 +275,7 @@ Future<void> runVideoTool(BuildContext context, VideoTool t) async {
     final after = outs.fold<int>(0, (s, o) => s + (File(o.$2).existsSync() ? File(o.$2).lengthSync() : 0));
     _snack(context, 'الحجم قبل الضغط ${formatSize(before)} ← بعده ${formatSize(after)}');
   }
-  await deliverOutputFiles(context, outs, op: t.title, changes: ['${files.length} مقطع']);
+  await deliverOutputFiles(context, outs, op: t.title, changes: ['${counted(files.length, 'مقطع')}']);
 }
 
 /// خيارات أداة الفيديو.
@@ -424,7 +424,7 @@ class _VideoOptionsState extends State<_VideoOptions> {
       const SizedBox(height: 4),
       Text(
           widget.files.length > 1
-              ? '${widget.files.length} مقطع • ستُطبَّق الخيارات على الكل'
+              ? '${counted(widget.files.length, 'مقطع')} • ستُطبَّق الخيارات على الكل'
               : '${widget.files.first.name}\n${clock(i0.duration)} • ${ltr('${i0.width}×${i0.height}')} • ${formatSize(widget.files.first.size)}${i0.hasAudio ? '' : ' • بلا صوت'}',
           style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
       const SizedBox(height: 12),
@@ -609,7 +609,7 @@ class _VideoOptionsState extends State<_VideoOptions> {
           child: FilledButton.icon(
             key: const Key('vidtool_go'),
             icon: const Icon(Icons.check_rounded),
-            label: Text(widget.files.length > 1 && t.id != 'merge' ? 'تطبيق على ${widget.files.length} مقطع' : 'تطبيق'),
+            label: Text(widget.files.length > 1 && t.id != 'merge' ? 'تطبيق على ${counted(widget.files.length, 'مقطع', gen: true)}' : 'تطبيق'),
             onPressed: () {
               final o = _collect();
               if (o != null) Navigator.pop(context, o);

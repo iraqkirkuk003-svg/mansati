@@ -5,7 +5,33 @@ String ltr(String s) => '\u2066$s\u2069';
 String countAr(int n, {required String one, required String two, required String few, required String many}) => switch (n) {
       1 => one,
       2 => two,
-      _ => n % 100 >= 3 && n % 100 <= 10 ? '$n $few' : '$n $many',
+      _ => n % 100 >= 3 && n % 100 <= 10
+          ? '$n $few'
+          // 0 و100 و101 و200…: المعدود مفرد بلا تنوين
+          : '$n ${n % 100 < 3 && many.endsWith('اً') ? many.substring(0, many.length - 2) : many}',
     };
+
+const _plurals = {
+  'ملف': 'ملفات', 'صورة': 'صور', 'صفحة': 'صفحات', 'نسخة': 'نسخ', 'صف': 'صفوف', 'خلية': 'خلايا', 'كتاب': 'كتب', 'وثيقة': 'وثائق', //
+  'إضبارة': 'أضابير', 'سنة': 'سنوات', 'قسم': 'أقسام', 'ورقة': 'أوراق', 'عنصر': 'عناصر', 'نتيجة': 'نتائج', 'موضع': 'مواضع', 'مرفق': 'مرفقات', //
+  'كلمة': 'كلمات', 'شريحة': 'شرائح', 'عرض': 'عروض', 'مقطع': 'مقاطع', 'ملاحظة': 'ملاحظات', 'فرق': 'فروق', 'تغيير': 'تغييرات', 'تعديل': 'تعديلات', //
+  'جهاز': 'أجهزة', 'يوم': 'أيام', 'دقيقة': 'دقائق', 'ثانية': 'ثوانٍ', 'ساعة': 'ساعات', 'مجلد': 'مجلدات', 'جدول': 'جداول', 'عمود': 'أعمدة', //
+  'سجل': 'سجلات', 'فقرة': 'فقرات', 'سطر': 'أسطر', 'تعليق': 'تعليقات',
+};
+
+/// العدد مع اسم معروف، ومعه صفة إن وُجدت: «ملفان»، «3 ملفات»، «11 ملفاً»، «خليتان مختلفتان».
+/// [gen] بعد حرف جر أو إضافة: «على ملفين». [adj] الصفة بصيغة المذكر المفرد.
+String counted(int n, String noun, {String adj = '', bool gen = false}) {
+  final f = noun.endsWith('ة'), dual = gen ? 'ين' : 'ان';
+  String two(String w) => w.endsWith('ة') ? '${w.substring(0, w.length - 1)}ت$dual' : '$w$dual';
+  final a = adj.isEmpty ? '' : ' $adj${f ? 'ة' : ''}';
+  return countAr(
+    n,
+    one: '$noun ${f ? 'واحدة' : 'واحد'}$a',
+    two: '${two(noun)}${adj.isEmpty ? '' : ' ${two(f ? '$adjة' : adj)}'}',
+    few: '${_plurals[noun]!}${adj.isEmpty ? '' : ' $adjة'}',
+    many: f ? '$noun$a' : '$noun${noun.endsWith('ء') ? '' : 'ا'}ً${adj.isEmpty ? '' : ' $adjاً'}',
+  );
+}
 
 String imagesCount(int n) => countAr(n, one: 'صورة واحدة', two: 'صورتان', few: 'صور', many: 'صورة');

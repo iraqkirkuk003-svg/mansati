@@ -110,6 +110,13 @@ void main() {
       expect(q[0].x, closeTo(150 / 600, 0.03));
     });
 
+    test('صورة عادية (وجه، كوب، قطة، سماء) ليست ورقة، والكتاب الممسوح ورقة', () {
+      for (final n in ['coffee.jpg', 'cat.jpg', 'astronaut.jpg', 'rocket.jpg', 'camera.jpg']) {
+        expect(detectDocument(img.decodeImage(File('test/fixtures/photos/$n').readAsBytesSync())!), isNull, reason: n);
+      }
+      expect(detectDocument(img.decodeImage(File('test/fixtures/ai_letter_outgoing.jpg').readAsBytesSync())!), isNotNull);
+    });
+
     test('ما يخترع إطار لصورة فارغة', () {
       final im = img.Image(width: 300, height: 200);
       img.fill(im, color: img.ColorRgb8(128, 128, 128));

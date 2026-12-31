@@ -15,6 +15,7 @@ import '../word_editor/word_editor_screen.dart' show openWordEditor;
 import 'viewers.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// قسم القارئ: فتح الملفات + قائمة الملفات الأخيرة.
 class ReaderScreen extends StatefulWidget {
@@ -53,7 +54,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
       }
       setState(_sel.clear);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'نُقلت $n ملفات إلى المجلد ✅' : 'حُفظت $n ملفات في المجلد ✅')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'نُقل ${counted(n, 'ملف')} إلى المجلد ✅' : 'حُفظ ${counted(n, 'ملف')} في المجلد ✅')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذّر الحفظ: ${friendlyError(e)}')));
     }
@@ -89,7 +90,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         if (mounted) setState(() {});
       } else if (added.length > 1) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('أُضيفت ${added.length} ملفات')));
+            .showSnackBar(SnackBar(content: Text('أُضيف ${counted(added.length, 'ملف')}')));
       }
     } catch (e) {
       if (mounted) {
@@ -227,7 +228,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     child: Icon(f.kind.icon, color: f.kind.color),
                                   ),
                             title: Text(prettyName(f.name), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text('${f.kind.label} • ${formatSize(f.size)} • ${_date(f.lastOpened ?? f.added)}'),
+                            subtitle: Text('\u200F${f.kind.label}\u200F • ${formatSize(f.size)} • ${ltr(_date(f.lastOpened ?? f.added))}'),
                             onTap: () async {
                               if (_sel.active) {
                                 setState(() => _sel.toggle(f.id));

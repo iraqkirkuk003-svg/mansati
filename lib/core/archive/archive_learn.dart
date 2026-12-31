@@ -8,6 +8,7 @@ import 'archive_excel.dart';
 import 'archive_index.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
+import '../ar_text.dart';
 
 /// التعلم من ملفات معبّاة: المستخدم يعطي سجل ترحيل أو فهرس مملي بإيده، والنظام ياخذ منه
 /// ربط الأعمدة، وأسماء الوحدات للمرجع، واسم وحدته، والاضابير وأرقامها، ويشتغل عليه كمرجع.
@@ -19,7 +20,7 @@ class LearnReport {
   final notes = <String>[];
   @override
   String toString() => [
-        'قرأ $rows صف',
+        'قرأ ${counted(rows, 'صف')}',
         if (newUnits > 0) 'ضاف $newUnits وحدة للمرجع',
         if (ownUnit.isNotEmpty) 'عرف اسم وحدتك: $ownUnit',
         if (newFolders > 0) 'ضاف $newFolders اضبارة${year == null ? '' : ' لسنة $year'}',

@@ -12,6 +12,7 @@ import '../../core/file_kind.dart';
 import '../../core/pdf/pdf_edit.dart';
 import '../common/output.dart';
 import '../common/pick.dart';
+import '../../core/ar_text.dart';
 
 enum _Mode { text, add, image, erase }
 
@@ -314,7 +315,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     final out = await _applied();
     if (out == null || !mounted) return;
     final base = baseName(widget.name);
-    await deliverOutputs(context, [('$base - معدّل.pdf', out)], op: 'تعديل PDF: $base', changes: ['$n تعديل']);
+    await deliverOutputs(context, [('$base - معدّل.pdf', out)], op: 'تعديل PDF: $base', changes: ['${counted(n, 'تعديل')}']);
     if (!mounted) return;
     setState(() {
       _bytes = out;

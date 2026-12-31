@@ -21,6 +21,7 @@ import '../transfer/transfer_screen.dart' show TransferScreen;
 import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
 import 'archive_sync_ui.dart' show archiveDriveFolder, markReceivedMerged, receivedArchives, sendArchiveLan, uploadArchiveDrive;
+import '../../core/ar_text.dart';
 
 // ─────────────────────────── الاستلام (الجهاز الجديد) ───────────────────────────
 
@@ -187,7 +188,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         icon: const Icon(Icons.move_down_rounded),
         title: const Text('نقل الأرشيف إلى هذا الجهاز'),
         content: Text('من: $source\n\n'
-            'سيُنقل: ${incoming.years} سنة، ${incoming.sections} قسم، ${incoming.folders} إضبارة، ${incoming.docs} وثيقة، مع النماذج والمرجع.\n\n'
+            'سيُنقل: ${counted(incoming.years, 'سنة')}، ${counted(incoming.sections, 'قسم')}، ${counted(incoming.folders, 'إضبارة')}، ${counted(incoming.docs, 'وثيقة')}، مع النماذج والمرجع.\n\n'
             'المكان هنا: ${target.path}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
@@ -244,7 +245,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   final ok = act == 'merge' || docs == incoming.docs;
   final lines = [
     if (act == 'merge') 'دُمج الأرشيف ✅' else 'نُقل الأرشيف إلى هذا الجهاز ✅',
-    'يحتوي الآن على: ${s.years.length} سنة، ${s.sections.length} قسم، ${s.folders.length} إضبارة، $docs وثيقة.',
+    'يحتوي الآن على: ${counted(s.years.length, 'سنة')}، ${counted(s.sections.length, 'قسم')}، ${counted(s.folders.length, 'إضبارة')}، ${counted(docs, 'وثيقة')}.',
     if (act != 'merge' && !ok) '⚠ الوثائق هنا $docs والواردة ${incoming.docs}: راجعها.',
     'المكان: ${s.root.path}',
     if (backup != null) 'حُفظ الأرشيف الذي كان هنا نسخةً باسم: ${backup!.split(RegExp(r'[\\/]')).last}',
@@ -431,7 +432,7 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
       builder: (ctx, set) => AlertDialog(
         title: const Text('الأرشيف هنا'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('بعد وصوله وفتحه في الجهاز الجديد والتأكد من اكتماله (${s.years.length} سنة، ${s.folders.length} إضبارة، $docs وثيقة)، '
+          Text('بعد وصوله وفتحه في الجهاز الجديد والتأكد من اكتماله (${counted(s.years.length, 'سنة')}، ${counted(s.folders.length, 'إضبارة')}، ${counted(docs, 'وثيقة')})، '
               'يمكنك حذفه من هذا الجهاز أو إبقاؤه.'),
           const SizedBox(height: 8),
           CheckboxListTile(

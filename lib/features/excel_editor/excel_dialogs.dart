@@ -546,7 +546,7 @@ extension _Dialogs on ExcelEditorScreenState {
     }
     // الأرقام حسب قيمتها ثم النصوص، والفارغ آخراً
     values.sort((a, b) => a.$1.isEmpty != b.$1.isEmpty ? (a.$1.isEmpty ? 1 : -1) : (a.$2 != null && b.$2 != null ? a.$2!.compareTo(b.$2!) : (a.$2 != null ? -1 : (b.$2 != null ? 1 : a.$1.compareTo(b.$1)))));
-    final keep = {for (final (v, n) in values) if (now?.values == null || now!.test(v, n)) v};
+    final keep = {for (final (v, n) in values) if (now?.values == null || now.test(v, n)) v};
     final find = TextEditingController(), a = TextEditingController(), b = TextEditingController();
     var byRule = now != null && now.values == null, opA = 'contains', opB = '', both = now?.both ?? true;
     const ops = [('equal', 'يساوي'), ('notEqual', 'لا يساوي'), ('contains', 'يحتوي'), ('notContains', 'لا يحتوي'), ('starts', 'يبدأ بـ'), ('ends', 'ينتهي بـ'), ('greaterThan', 'أكبر من'), ('greaterThanOrEqual', 'أكبر أو يساوي'), ('lessThan', 'أصغر من'), ('lessThanOrEqual', 'أصغر أو يساوي')];
@@ -562,7 +562,7 @@ extension _Dialogs on ExcelEditorScreenState {
 
     (String, String) raw(String op, String v) => switch (op) { 'contains' => ('equal', '*$v*'), 'notContains' => ('notEqual', '*$v*'), 'starts' => ('equal', '$v*'), 'ends' => ('equal', '*$v'), _ => (op, v) };
     if (byRule) {
-      final l = [for (final q in now!.rules) shown(q)];
+      final l = [for (final q in now.rules) shown(q)];
       if (l.isNotEmpty) {
         opA = l.first.$1;
         a.text = l.first.$2;
@@ -938,9 +938,9 @@ extension _Dialogs on ExcelEditorScreenState {
       body: (set) => [
         for (var i = 0; i < keys.length; i++)
           Row(children: [
-            Expanded(flex: 3, child: _pick(i == 0 ? 'فرز حسب' : 'ثم حسب', keys[i].$1, cols, (v) => set(() => keys[i] = (v, keys[i].$2)), key: 'xsort_c$i')),
+            Expanded(child: _pick(i == 0 ? 'فرز حسب' : 'ثم حسب', keys[i].$1, cols, (v) => set(() => keys[i] = (v, keys[i].$2)), key: 'xsort_c$i')),
             const SizedBox(width: 8),
-            Expanded(flex: 2, child: _pick('الترتيب', keys[i].$2, const [(true, 'تصاعدي'), (false, 'تنازلي')], (v) => set(() => keys[i] = (keys[i].$1, v)), key: 'xsort_d$i')),
+            Expanded(child: _pick('الترتيب', keys[i].$2, const [(true, 'تصاعدي'), (false, 'تنازلي')], (v) => set(() => keys[i] = (keys[i].$1, v)), key: 'xsort_d$i')),
             if (keys.length > 1) IconButton(tooltip: 'حذف المستوى', icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: () => set(() => keys.removeAt(i))),
           ]),
         if (keys.length < 5) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(key: const Key('xsort_add'), icon: const Icon(Icons.add_rounded), label: const Text('مستوى آخر'), onPressed: () => set(() => keys.add((cols.firstWhere((c) => keys.every((k) => k.$1 != c.$1), orElse: () => cols.first).$1, true))))),
@@ -949,7 +949,7 @@ extension _Dialogs on ExcelEditorScreenState {
     );
     if (!ok || !mounted) return;
     final n = _op(() => sortRows(sheet, keys));
-    if (n != null) _snack('رُتّب ${showNumber('$n')} صف');
+    if (n != null) _snack('رُتّب ${counted(n, 'صف')}');
   }
 
   Future<void> textColumnsDialog() async {
@@ -968,7 +968,7 @@ extension _Dialogs on ExcelEditorScreenState {
     _drop([other]);
     if (!ok || !mounted) return;
     final n = _op(() => textToColumns(sheet, ac, s));
-    if (n != null) _snack(n == 0 ? 'لا يوجد هذا الفاصل في العمود' : 'توزّع النص على ${showNumber('$n')} أعمدة جديدة في آخر الجدول');
+    if (n != null) _snack(n == 0 ? 'لا يوجد هذا الفاصل في العمود' : 'توزّع النص على ${counted(n, 'عمود', adj: 'جديد', gen: true)} في آخر الجدول');
   }
 
   Future<void> dedupeDialog() async {
@@ -987,7 +987,7 @@ extension _Dialogs on ExcelEditorScreenState {
     );
     if (!ok || !mounted) return;
     final n = _op(() => removeDuplicates(sheet, keys: keys.toList()..sort()));
-    if (n != null) _snack(n == 0 ? 'لا توجد صفوف مكررة' : 'حُذف ${showNumber('$n')} صف مكرر');
+    if (n != null) _snack(n == 0 ? 'لا توجد صفوف مكررة' : 'حُذف ${counted(n, 'صف', adj: 'مكرر')}');
   }
 
   Future<void> validationDialog() async {

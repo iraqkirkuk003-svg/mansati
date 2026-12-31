@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'archive_store.dart';
 import 'archive_sync.dart' show inArchivePackage;
 import '../zip_stream.dart';
+import '../ar_text.dart';
 
 /// اسم المجلد الرئيسي للأرشيف: ثابت بكل جهاز (هاتف أو لابتوب)، حتى البرنامج يلگاه وحده بعد النقل.
 const archiveFolderName = 'الأرشفة والترحيل';
@@ -87,9 +88,9 @@ Future<String?> verifyPackage(File zip, ArchiveStore s) async {
     return e.message;
   }
   final want = await archiveFileCount(s.root);
-  if (files != want) return 'في الحزمة $files ملف والأرشيف $want: غير مكتملة';
+  if (files != want) return 'في الحزمة ${counted(files, 'ملف')} والأرشيف $want: غير مكتملة';
   final docs = s.docs.where((d) => !d.isDeleted).length;
-  if (inc.docs != docs) return 'في الحزمة ${inc.docs} وثيقة والأرشيف $docs: غير مكتملة';
+  if (inc.docs != docs) return 'في الحزمة ${counted(inc.docs, 'وثيقة')} والأرشيف $docs: غير مكتملة';
   return null;
 }
 

@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/ids/scan.dart';
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// مصدر الصورة.
 enum ImageSourceKind { scanner, camera, gallery }
@@ -163,7 +164,7 @@ Future<List<Uint8List>> captureCameraPages(BuildContext context, {int limit = 30
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        content: Text('انصوّرت ${out.length} صفحة.'),
+        content: Text('انصوّرت ${counted(out.length, 'صفحة')}.'),
         actions: [
           TextButton(key: const Key('camera_more'), onPressed: () => Navigator.pop(ctx, true), child: const Text('صفحة ثانية')),
           FilledButton(key: const Key('camera_done'), onPressed: () => Navigator.pop(ctx, false), child: const Text('خلصت')),

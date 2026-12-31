@@ -4,6 +4,7 @@ import '../../core/file_store.dart';
 import '../../core/history/op_log.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
+import '../../core/ar_text.dart';
 
 /// التراجع عن عملية: تنحذف الملفات الي طلعت منها من نيكسا (الملفات الأصلية ما تتغير أصلاً).
 Future<bool> undoEntry(BuildContext context, OpEntry e) async {
@@ -13,7 +14,7 @@ Future<bool> undoEntry(BuildContext context, OpEntry e) async {
     builder: (ctx) => AlertDialog(
       title: const Text('التراجع عن العملية'),
       content: Text(
-        'ستُحذف ${e.outputs.length == 1 ? 'النسخة الناتجة' : '${e.outputs.length} نسخ ناتجة'} عن "${e.title}" من نيكسا.\n'
+        'ستُحذف ${e.outputs.length == 1 ? 'النسخة الناتجة' : '${counted(e.outputs.length, 'نسخة', adj: 'ناتج')}'} عن "${e.title}" من نيكسا.\n'
         'ملفاتك الأصلية لم تتغير أصلاً وتبقى كما هي.\n'
         'إذا كنتَ حفظتَ النسخة في مكان آخر بالجهاز أو شاركتها، فتلك لا تُحذف.',
       ),
@@ -142,7 +143,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         title: Text(e.title, style: TextStyle(decoration: e.undone ? TextDecoration.lineThrough : null)),
                         subtitle: Text([
                           _when(e.time),
-                          if (e.changes.isNotEmpty) '${e.changes.length} تغيير',
+                          if (e.changes.isNotEmpty) '${counted(e.changes.length, 'تغيير')}',
                           if (e.undone) 'تم التراجع',
                         ].join(' • ')),
                         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

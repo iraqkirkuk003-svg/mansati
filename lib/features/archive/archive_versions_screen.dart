@@ -13,6 +13,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/zip_box.dart';
 import '../../core/errors.dart';
 import 'archive_ctx.dart';
+import '../../core/ar_text.dart';
 
 /// ملف من الأرشيف الحالي، وإذا مو موجود من نسخة نيكسا (أو المحذوف بآخر 30 يوم).
 /// الصورة داخل zip: الـ zip من نفس المكانين.
@@ -98,9 +99,9 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
             ? 'لا يوجد شيء ناقص: كل ما في هذه النسخة موجود الآن في الأرشيف.'
             : 'موجود في هذه النسخة وغير موجود الآن:\n'
                 '${miss.units > 0 ? '• ${miss.units} وحدة في المرجع\n' : ''}'
-                '${miss.sections > 0 ? '• ${miss.sections} قسم\n' : ''}'
-                '${miss.folders > 0 ? '• ${miss.folders} إضبارة\n' : ''}'
-                '${miss.docs > 0 ? '• ${miss.docs} وثيقة (مع صورها إن وُجدت)\n' : ''}'
+                '${miss.sections > 0 ? '• ${counted(miss.sections, 'قسم')}\n' : ''}'
+                '${miss.folders > 0 ? '• ${counted(miss.folders, 'إضبارة')}\n' : ''}'
+                '${miss.docs > 0 ? '• ${counted(miss.docs, 'وثيقة')} (مع صورها إن وُجدت)\n' : ''}'
                 '\nالاسترجاع يعيد الناقص فقط، ولا يغيّر أو يحذف أي شيء موجود.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),

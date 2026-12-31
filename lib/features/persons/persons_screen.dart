@@ -12,6 +12,7 @@ import '../reader/reader_screen.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
 class Person {
@@ -194,7 +195,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                           ? const CircleAvatar(child: Icon(Icons.check_rounded))
                           : CircleAvatar(child: Text(p.name.isEmpty ? '؟' : p.name.characters.first)),
                       title: Text(p.name),
-                      subtitle: Text([if (p.stat.isNotEmpty) p.stat, '${p.files.length} ملف', if (p.note.isNotEmpty) p.note].join(' • ')),
+                      subtitle: Text([if (p.stat.isNotEmpty) p.stat, '${counted(p.files.length, 'ملف')}', if (p.note.isNotEmpty) p.note].join(' • ')),
                       trailing: _sel.active ? null : IconButton(tooltip: 'تعديل', icon: const Icon(Icons.edit_rounded), onPressed: () => _edit(p)),
                       onTap: () async {
                         if (_sel.active) {
@@ -266,7 +267,7 @@ class _PersonPageState extends State<_PersonPage> {
                     final n = await copyToDeviceFolder(context, [for (final f in _picked) (f.name, f.path)]);
                     if (n != null && context.mounted) {
                       setState(_sel.clear);
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حُفظت $n ملفات في المجلد ✅')));
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('حُفظ ${counted(n, 'ملف')} في المجلد ✅')));
                     }
                   },
                 ),

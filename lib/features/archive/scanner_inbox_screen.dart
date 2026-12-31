@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/scanner_inbox.dart';
+import '../../core/ar_text.dart';
 
 /// استقبال من جهاز السكنر: المستخدم يختار الاضبارة والنوع، يمسح الكتاب ومرفقاته بالسكنر،
 /// وكل ورقة توصل هنا وحدها. بعدين يضغط «كتاب واحد ويه مرفقاته» (أو كل ورقة كتاب، أو رتبها)،
@@ -189,10 +190,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                     TextButton.icon(
                       key: const Key('scanner_take_old'),
                       icon: const Icon(Icons.history_rounded),
-                      label: Text('في المجلد ${_w.oldCount} ورقة سابقة: أضفها أيضاً'),
+                      label: Text('في المجلد ${counted(_w.oldCount, 'ورقة', adj: 'سابق')}: أضفها أيضاً'),
                       onPressed: () => setState(_w.includeOld),
                     ),
-                  if (_added > 0) Text('أُضيفت $_added وثيقة', key: const Key('scanner_added'), style: TextStyle(color: theme.colorScheme.primary)),
+                  if (_added > 0) Text('أُضيفت ${counted(_added, 'وثيقة')}', key: const Key('scanner_added'), style: TextStyle(color: theme.colorScheme.primary)),
                 ]),
               ),
             ),
@@ -321,14 +322,14 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
               FilledButton.icon(
                 key: const Key('scanner_add_marked'),
                 icon: const Icon(Icons.library_add_check_rounded),
-                label: Text('إضافة المحدد (${_groups.length} كتاب)'),
+                label: Text('إضافة المحدد (${counted(_groups.length, 'كتاب')})'),
                 onPressed: _groups.isEmpty || _busy ? null : () => _add([for (final g in _groups) List<File>.of(g)], true),
               )
             else ...[
               FilledButton.icon(
                 key: const Key('scanner_one_doc'),
                 icon: const Icon(Icons.description_rounded),
-                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته ($n ورقة)'),
+                label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته (${counted(n, 'ورقة')})'),
                 onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),
               ),
               const SizedBox(height: 6),

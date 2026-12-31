@@ -26,6 +26,7 @@ import 'manual_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -267,7 +268,7 @@ class _FolderScreenState extends State<FolderScreen> {
   Future<int> _ingest(DocKind kind, List<List<File>> groups, {bool route = false, bool autoApprove = false, bool keepOriginal = false}) async {
     setState(() => _busy = true);
     // يكمل بالخلفية لو طلعت من البرنامج (إشعار بالعدد)
-    await BackgroundWork.start('إضافة ${groups.length} كتاب ${kind.label}');
+    await BackgroundWork.start('إضافة ${counted(groups.length, 'كتاب', gen: true)} ${kind.label}');
     try {
       return await _ingestAll(kind, groups, route: route, autoApprove: autoApprove, keepOriginal: keepOriginal);
     } catch (e) {
@@ -400,7 +401,7 @@ class _FolderScreenState extends State<FolderScreen> {
     final auto = route || autoApprove
         ? ' • رُحّلت تلقائياً $approved${routed > 0 ? ' • حُفظت $routed في أضابيرها' : ''} • تحتاج إلى مراجعة ${ok - approved}'
         : ' (جديدة: راجعها واعتمدها)';
-    _snack('أُضيفت $ok وثيقة ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
+    _snack('أُضيفت ${counted(ok, 'وثيقة')} ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}');
     if (alerts.isNotEmpty && mounted) {
       await showDialog<void>(
         context: context,
@@ -594,7 +595,7 @@ class _FolderScreenState extends State<FolderScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('حذف ${docs.length} وثيقة؟'),
+        title: Text('حذف ${counted(docs.length, 'وثيقة', gen: true)}؟'),
         content: const Text('تُنقل إلى السلة ويمكنك استرجاعها خلال 30 يوماً. يُحدَّث السجل والفهرس.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
@@ -610,7 +611,7 @@ class _FolderScreenState extends State<FolderScreen> {
     if (!mounted) return;
     setState(_sel.clear);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('حُذفت ${docs.length} وثيقة (في السلة)'),
+      content: Text('حُذفت ${counted(docs.length, 'وثيقة')} (في السلة)'),
       action: SnackBarAction(
           label: 'تراجع',
           onPressed: () async {
@@ -631,7 +632,7 @@ class _FolderScreenState extends State<FolderScreen> {
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text('انقل ${docs.length} وثيقة إلى إضبارة'),
+        title: Text('انقل ${counted(docs.length, 'وثيقة', gen: true)} إلى إضبارة'),
         children: [
           for (final f in s.foldersOfYear(year).where((f) => f.id != widget.folder.id))
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
@@ -643,7 +644,7 @@ class _FolderScreenState extends State<FolderScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تأكيد الوجهة'),
-        content: Text('${docs.length} وثيقة\nمن: ${s.describe(widget.folder)}\nإلى: ${s.describe(target)}'),
+        content: Text('${counted(docs.length, 'وثيقة')}\nمن: ${s.describe(widget.folder)}\nإلى: ${s.describe(target)}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('انقل')),
@@ -659,7 +660,7 @@ class _FolderScreenState extends State<FolderScreen> {
       await widget.ctx.commit(registers: [widget.folder, target]);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('نُقلت ${docs.length} وثيقة'),
+          content: Text('نُقلت ${counted(docs.length, 'وثيقة')}'),
           action: SnackBarAction(
               label: 'تراجع',
               onPressed: () async {
@@ -967,7 +968,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-          title: Text(one ? 'كتاب ${widget.kind.label} مع ${_pages.length - 1} مرفق' : '${groups.length} وثيقة ${widget.kind.label} من ${_pages.length} صفحة')),
+          title: Text(one ? 'كتاب ${widget.kind.label} مع ${counted(_pages.length - 1, 'مرفق', gen: true)}' : '${counted(groups.length, 'وثيقة')} ${widget.kind.label} من ${counted(_pages.length, 'صفحة', gen: true)}')),
       body: Column(children: [
         if (!one)
         Padding(
@@ -1076,7 +1077,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
             child: FilledButton.icon(
               key: const Key('group_ok'),
               icon: const Icon(Icons.check_rounded),
-              label: Text(one ? 'حفظ الكتاب ومرفقاته' : 'إضافة ${groups.length} وثيقة'),
+              label: Text(one ? 'حفظ الكتاب ومرفقاته' : 'إضافة ${counted(groups.length, 'وثيقة', gen: true)}'),
               onPressed: _reading ? null : () => Navigator.pop(context, groups),
             ),
           ),

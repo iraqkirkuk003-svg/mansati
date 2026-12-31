@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../core/license/license.dart';
 import '../core/owner_lock.dart';
 import 'developer_panel.dart';
+import '../core/ar_text.dart';
 
 /// تفعيل نيكسا على الجهاز: يشتغل بس بكلمة مرور صاحبه (مرة وحدة بكل جهاز، وبدون إنترنت).
 class ActivationScreen extends StatefulWidget {
@@ -30,7 +31,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
   Future<void> _check() async {
     final w = _waitUntil;
     if (w != null && DateTime.now().isBefore(w)) {
-      setState(() => _error = 'انتظر ${w.difference(DateTime.now()).inSeconds + 1} ثانية ثم حاول');
+      setState(() => _error = 'انتظر ${counted(w.difference(DateTime.now()).inSeconds + 1, 'ثانية', gen: true)} ثم حاول');
       return;
     }
     if (_ctl.text.trim().isEmpty) return;

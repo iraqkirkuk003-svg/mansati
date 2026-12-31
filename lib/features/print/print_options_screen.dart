@@ -171,7 +171,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
         _count = n;
         _busy = false;
         _picked.removeWhere((p) => p >= n);
-        if (_mode == PrintPages.current && (widget.current == null || _onlySelection || _isTable || _grouped)) _mode = PrintPages.all;
+        if (n < 2 || (_mode == PrintPages.current && (widget.current == null || _onlySelection || _isTable || _grouped))) _mode = PrintPages.all;
       });
     } catch (e) {
       if (!mounted || gen != _gen) return;
@@ -334,7 +334,7 @@ class _PrintOptionsScreenState extends State<PrintOptionsScreen> {
           Padding(padding: const EdgeInsets.all(16), child: Text(_err!, style: TextStyle(color: Theme.of(context).colorScheme.error)))
         else
           _card('الصفحات (${showNumber('$_count')})', [
-            if (canCurrent) _radio(PrintPages.current, 'الصفحة الحالية (${showNumber('${widget.current! + 1}')})', key: const Key('print_current')),
+            if (canCurrent && _count > 1) _radio(PrintPages.current, 'الصفحة الحالية (${showNumber('${widget.current! + 1}')})', key: const Key('print_current')),
             _radio(PrintPages.all, 'كل الصفحات', key: const Key('print_all')),
             if (_count > 1) _radio(PrintPages.pick, 'التحديد: اختر الصفحات من المصغّرات', key: const Key('print_pick')),
             if (_count > 1) _radio(PrintPages.range, 'صفحات محددة بالأرقام', key: const Key('print_range')),

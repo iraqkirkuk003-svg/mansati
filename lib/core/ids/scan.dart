@@ -92,11 +92,17 @@ Quad? detectDocument(img.Image src) {
     final quad = [for (final i in [tl, tr, br, bl]) NPoint((i % w + 0.5) / w, (i ~/ w + 0.5) / h)];
     final qa = _quadArea(quad);
     if (qa <= 0) continue;
-    // قد ايش المنطقة تشبه مستطيل (البطاقة لازم تملي الشكل الرباعي)
-    final rect = area / qa;
+    // الورقة تملأ الشكل الرباعي ولا تخرج عنه؛ والأشياء في الصور العادية (وجه، كوب) حوافها منحنية فتخرج
+    var inside = 0;
+    for (final i in comp) {
+      final x = (i % w + 0.5) / w, y = (i ~/ w + 0.5) / h;
+      if (_inQuad(quad, x, y, 1.6 / math.min(w, h))) inside++;
+    }
+    if (inside < comp.length * 0.96) continue;
+    final rect = inside / (w * h) / qa;
     final touchesBorder = quad.where((p) => p.x < 0.01 || p.x > 0.99 || p.y < 0.01 || p.y > 0.99).length;
     final score = rect * math.sqrt(area) * (touchesBorder >= 3 ? 0.3 : 1);
-    if (rect > 0.75 && score > bestScore) {
+    if (rect > 0.78 && score > bestScore) {
       bestScore = score;
       best = quad;
     }
@@ -161,6 +167,15 @@ List<int>? _largestComponent(Uint8List mask, int w, int h) {
     if (best == null || comp.length > best.length) best = comp;
   }
   return best;
+}
+
+/// داخل الشكل الرباعي (بترتيب عقارب الساعة) مع سماح [tol] عند الحافة.
+bool _inQuad(Quad q, double x, double y, double tol) {
+  for (var i = 0; i < 4; i++) {
+    final a = q[i], b = q[(i + 1) % 4], dx = b.x - a.x, dy = b.y - a.y, len = math.sqrt(dx * dx + dy * dy);
+    if (len > 0 && (dx * (y - a.y) - dy * (x - a.x)) / len < -tol) return false;
+  }
+  return true;
 }
 
 double _quadArea(Quad q) {

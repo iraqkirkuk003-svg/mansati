@@ -5,12 +5,17 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/convert/pdf_builder.dart' show PdfFonts;
+import 'package:nexa/core/convert/office_convert.dart';
 import 'package:nexa/core/convert/pdf_to_docx.dart';
 import 'package:nexa/core/pdf/pdf_layout.dart';
+import 'package:nexa/core/pdf/pdf_tables.dart';
+import 'package:nexa/core/tables/table_source.dart' show loadTableFile;
 import 'package:nexa/core/translate/pdf_translate.dart';
 import 'package:pdf/pdf.dart' show PdfColor, PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
+
+import 'ooxml_check.dart';
 
 /// تحليل شكل PDF (فقرات كاملة، عناوين، صور) ← تحويل لوورد بنفس الشكل، وترجمة فقرة فقرة.
 /// الملف مصنوع هنا بنفس شكل ملفات التجربة: عنوان كبير بالنص، رسمة بيها كتابة، عناوين ملونة عريضة،
@@ -298,5 +303,73 @@ void main() {
     } finally {
       await doc.dispose();
     }
+  });
+
+  group('الجداول في PDF', () {
+    late List<List<Object>> pages;
+    setUpAll(() async => pages = await pdfPageParts('test/fixtures/pdf_tables.pdf'));
+
+    test('خلايا مدموجة وتعبئة وشعار داخل خلية، وكلام كل خلية كامل في مكانه', () {
+      expect(pages.length, 3);
+      final t = pages[0].whereType<PageTable>().toList();
+      expect(t.length, 2, reason: '${pages[0]}');
+      expect((t[0].rowH.length, t[0].colW.length, t[0].rtl, t[0].ruled), (1, 3, true, true));
+      expect(t[0].rows.first, ['جمهورية العراق\nمديرية التجربة الوهمية', '', 'العدد: 145\nالتاريخ: 2026/12/31']);
+      expect(t[0].cells[1].images.length, 1, reason: 'الشعار في خليته');
+      final s = t[1];
+      expect(s.colW.length, 6);
+      expect(s.rows[0], ['ت', 'الاسم', 'القسم', 'المبالغ', '', 'الملاحظات']);
+      expect(s.rows[1], ['', '', '', 'الراتب', 'المخصصات', '']);
+      expect(s.merges.toSet(), {(0, 0, 1, 0), (0, 1, 1, 1), (0, 2, 1, 2), (0, 3, 0, 4), (0, 5, 1, 5)});
+      expect(s.cells.first.fill, isNotNull);
+      expect(s.rows[2], ['1', 'سعد حسن علي', 'الحسابات', '650000', '75000', '']);
+      expect(s.rows[5], ['4', 'زينب محمد رضا', 'الصيانة', '687500', '76500', 'مستمر بالخدمة لغاية نهاية السنة المالية']);
+      expect(s.cells.where((c) => c.r == 5 && c.c == 3).first.center, isTrue);
+      expect(pages[0].whereType<LayoutPara>().map((p) => p.text), containsAll(['كشف رواتب شهر كانون الأول']));
+    });
+
+    test('التواقيع بلا خطوط: جدول بثلاثة أعمدة وثلاثة صفوف', () {
+      final g = pages[2].whereType<PageTable>().last;
+      expect((g.ruled, g.colW.length), (false, 3));
+      expect(g.rows, [
+        ['سعد حسن', 'مريم كاظم', 'عمر خالد'],
+        ['المحاسب', 'المدقق', 'مدير القسم'],
+        ['2026/12/30', '2026/12/30', '2026/12/31'],
+      ]);
+    });
+
+    test('إلى إكسل: الجدول الممتد على ثلاث صفحات ورقة واحدة، بلا عناوين مكررة ولا صفوف مقطوعة', () {
+      final b = pdfPartsToXlsx(pages);
+      File('${out.path}/tables.xlsx').writeAsBytesSync(b);
+      expect(ooxmlProblems(b), isEmpty);
+      final sh = loadTableFile('a.xlsx', b).sheets;
+      expect(sh.length, 1);
+      final rows = sh.first.rows, people = [for (final r in rows) if (r.length > 3 && RegExp(r'^\d+$').hasMatch(r[0])) r];
+      expect([for (final r in people) r[0]], [for (var i = 1; i <= 45; i++) '$i']);
+      const names = ['سعد حسن علي', 'مريم كاظم جواد', 'عمر خالد إبراهيم', 'زينب محمد رضا', 'حيدر فاضل عبد الأمير الموسوي'];
+      expect([for (final r in people) r[1]], [for (var i = 0; i < 45; i++) names[i % 5]]);
+      expect([for (final r in people) num.parse(r[3])], [for (var i = 0; i < 45; i++) 650000 + i * 12500]);
+      expect(rows.where((r) => r.contains('المبالغ')).length, 1);
+    });
+
+    test('إلى وورد وبوربوينت: جداول حقيقية قابلة للتعديل', () async {
+      final d = (await pdfToRichDocx('test/fixtures/pdf_tables.pdf'))!;
+      File('${out.path}/tables.docx').writeAsBytesSync(d);
+      expect(ooxmlProblems(d), isEmpty);
+      final x = utf8.decode(ZipDecoder().decodeBytes(d).findFile('word/document.xml')!.readBytes()!);
+      expect('<w:tbl>'.allMatches(x).length, 5);
+      expect(x, contains('w:vMerge w:val="restart"'));
+      expect(x, contains('<w:gridSpan w:val="2"/>'));
+      expect('<w:drawing>'.allMatches(x).length, 1, reason: 'الشعار فقط صورة، لا الجداول');
+      final p = pdfPartsToPptx('كشف الرواتب', pages);
+      File('${out.path}/tables.pptx').writeAsBytesSync(p);
+      expect(ooxmlProblems(p), isEmpty);
+    });
+
+    test('جدول بلا خطوط من وورد: أسطر الخلية الملتفة تجتمع', () async {
+      final p = await pdfPageParts('test/fixtures/matrix_source.pdf'), t = p.first.whereType<PageTable>().single;
+      expect(t.rows.map((r) => r.join('|')), ['الراتب|المحافظة|الرتبة|الاسم|الرقم الإحصائي', '1250.5|ذي قار|ن ض/6|سامر عطيه نوري فالح الحسني|94512077', '980|البصرة|عريف|وليد كامل منصور إبراهيم|83664120', '1100|كركوك|رئيس عرفاء|عبدالامير ثامر راضي حمدان|71900345', '0|Baghdad|Sergeant|Quarterly Report|007']);
+      File('${out.path}/open.docx').writeAsBytesSync((await pdfToRichDocx('test/fixtures/matrix_source.pdf'))!);
+    });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -52,9 +53,11 @@ class Crawler {
         m.setMockMethodCallHandler(MethodChannel(c), (_) async => tmp.path);
       }
       // ما يفتح شيئاً خارج البرنامج (متصفح، مشاركة، طابعة، كاميرا): يعود بلا نتيجة كأن المستخدم ألغى
-      for (final c in ['plugins.flutter.io/url_launcher', 'plugins.flutter.io/share', 'dev.fluttercommunity.plus/share', 'net.nfet.printing', 'plugins.flutter.io/image_picker', 'miguelruivo.flutter.plugins.filepicker', 'nexa/storage', 'nexa/ocr', 'nexa/work', 'flutter_tts']) {
+      for (final c in ['plugins.flutter.io/url_launcher', 'plugins.flutter.io/share', 'dev.fluttercommunity.plus/share', 'plugins.flutter.io/image_picker', 'miguelruivo.flutter.plugins.filepicker', 'nexa/storage', 'nexa/ocr', 'nexa/work', 'flutter_tts']) {
         m.setMockMethodCallHandler(MethodChannel(c), (_) async => null);
       }
+      m.setMockMethodCallHandler(const MethodChannel('net.nfet.printing'), (c) async => c.method == 'printingInfo' ? {'canPrint': true, 'canShare': true, 'canRaster': false, 'canListPrinters': false, 'directPrint': false, 'dynamicLayout': true} : null);
+      FilePickerPlatform.instance = _NoPicker();
       await loadFonts();
       await pdfrxInitialize();
       store = await FileStore.instance();
@@ -132,7 +135,8 @@ class Crawler {
         FilterChip(:final onSelected) => onSelected != null,
         ActionChip(:final onPressed) => onPressed != null,
         PopupMenuItem(:final enabled) => enabled,
-        DropdownButton(:final onChanged) => onChanged != null,
+        // نوع الدالة عام (T?)، فلا تُقرأ إلا ديناميكياً
+        DropdownButton() => (w as dynamic).onChanged != null,
         GestureDetector(:final onTap, :final key) => onTap != null && key != null,
         Slider(:final onChanged) => onChanged != null,
         _ => false,
@@ -226,7 +230,7 @@ class Crawler {
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index});
+    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true});
     final prefs = await SharedPreferences.getInstance();
     await t.pumpWidget(RepaintBoundary(key: _shotKey, child: MansatiApp(state: AppState(prefs))));
     await calm();
@@ -328,6 +332,16 @@ class Crawler {
     }
     expect(bad, isEmpty, reason: bad.join('\n'));
   }
+}
+
+/// نافذة اختيار الملفات التي ألغاها المستخدم.
+class _NoPicker extends FilePickerPlatform {
+  @override
+  Future<List<PlatformFile>> pickFiles({String? dialogTitle, String? initialDirectory, FileType type = FileType.any, List<String>? allowedExtensions, dynamic Function(FilePickerStatus)? onFileLoading, int compressionQuality = 0, AndroidOptions androidOptions = const AndroidOptions(), DarwinOptions darwinOptions = const DarwinOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => const [];
+  @override
+  Future<Uri?> saveFile({required String fileName, required Uint8List bytes, required String mimeType, String? dialogTitle, String? initialDirectory, List<String>? allowedExtensions, dynamic Function(FilePickerStatus)? onFileSaving, DarwinOptions darwinOptions = const DarwinOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => null;
+  @override
+  Future<String?> getDirectoryPath({String? dialogTitle, String? initialDirectory, AndroidOptions androidOptions = const AndroidOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => null;
 }
 
 /// اختبار لكل صفحة بمقاس محدد.

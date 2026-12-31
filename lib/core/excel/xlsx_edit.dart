@@ -447,8 +447,10 @@ class ColFilter {
     bool one((String, String) q) {
       final (op, raw) = q;
       final n = double.tryParse(westernDigits(raw.trim()));
-      if (n != null && number != null) {
-        final d = number.compareTo(n);
+      // رقم مكتوب نصاً (بأرقام عربية مثلاً) يُقارن كرقم
+      final x = number ?? (n == null ? null : double.tryParse(westernDigits(shown.trim())));
+      if (n != null && x != null) {
+        final d = x.compareTo(n);
         return switch (op) { 'notEqual' => d != 0, 'greaterThan' => d > 0, 'greaterThanOrEqual' => d >= 0, 'lessThan' => d < 0, 'lessThanOrEqual' => d <= 0, _ => d == 0 };
       }
       final a = normCell(shown), b = normCell(raw);

@@ -14,6 +14,7 @@ import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'folder_screen.dart' show applyRead, fieldName;
 import 'zone_editor.dart';
+import '../../core/ar_text.dart';
 
 /// مراجعة وثيقة: الصورة، الحقول (المشكوك بيها مميزة وسبب الشك)، تنبيه التكرار، اسم الوحدة من المرجع،
 /// تعليم المواضع، والاعتماد الصريح (بعده السجل يتحدث والقارئ يتعلم).
@@ -218,7 +219,7 @@ class _DocScreenState extends State<DocScreen> {
         leading: const Icon(Icons.attach_file_rounded),
         title: Text(names.isEmpty
             ? 'مكتوب في الكتاب أنه بلا مرفقات، لكن أُضيف معه $have'
-            : 'الكتاب يذكر ${names.length} مرفق (${names.join('، ')}) والمضاف $have'),
+            : 'الكتاب يذكر ${counted(names.length, 'مرفق')} (${names.join('، ')}) والمضاف $have'),
         subtitle: const Text('أضف الناقص، أو تجاهل التنبيه إذا كانت القراءة خاطئة'),
         trailing: Wrap(spacing: 4, children: [
           if (names.length > have) TextButton(onPressed: _busy ? null : _attach, child: const Text('إضافة')),
@@ -268,7 +269,7 @@ class _DocScreenState extends State<DocScreen> {
     try {
       final n = await s.addAttachments(d, files);
       await widget.ctx.commit();
-      _snack('أُضيف $n مرفق إلى الكتاب');
+      _snack('أُضيف ${counted(n, 'مرفق')} إلى الكتاب');
     } catch (e) {
       _snack('تعذّر: ${friendlyError(e)}');
     } finally {

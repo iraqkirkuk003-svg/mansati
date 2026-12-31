@@ -15,6 +15,7 @@ import '../common/output.dart';
 import '../common/hint.dart';
 import '../common/pick.dart';
 import '../../core/history/op_log.dart';
+import '../../core/ar_text.dart';
 
 TableFile _loadIso((String, Uint8List) a) => loadTableFile(a.$1, a.$2);
 
@@ -99,7 +100,7 @@ class _BatchScreenState extends State<BatchScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('ستتغير $total خلية'),
+        title: Text('ستتغير ${counted(total, 'خلية')}'),
         content: SizedBox(
           width: 420,
           height: 360,
@@ -107,7 +108,7 @@ class _BatchScreenState extends State<BatchScreen> {
             for (final e in prev.entries) ...[
               Text(e.key.name, style: const TextStyle(fontWeight: FontWeight.w700)),
               for (final h in e.value.take(50))
-                Text('• ${h.sheet.name} صف ${h.row + 1}: ${h.before} ← ${h.after}'),
+                Text('• ${counted(h.sheet.name, 'صف')} ${h.row + 1}: ${h.before} ← ${h.after}'),
               if (e.value.length > 50) Text('... و ${e.value.length - 50} غيرها'),
               const Divider(),
             ],
@@ -129,7 +130,7 @@ class _BatchScreenState extends State<BatchScreen> {
         // نعطي الواجهة فرصة ترسم التقدّم بين الملفات
         await Future<void>.delayed(Duration.zero);
         final bytes = await applyInBackground(e.key, hitsToEdits(e.value), true); // بخيط منفصل
-        res.add(('${baseName(e.key.name)} (معدّل).${outputExtension(e.key, bytes)}', bytes));
+        res.add(('${editedName(e.key.name)}.${outputExtension(e.key, bytes)}', bytes));
       }
       return res;
     });
@@ -138,7 +139,7 @@ class _BatchScreenState extends State<BatchScreen> {
         context,
         out,
         title: 'اكتمل التعديل ✅',
-        op: 'تعديل جماعي على ${prev.length} ملف',
+        op: 'تعديل جماعي على ${counted(prev.length, 'ملف', gen: true)}',
         changes: [for (final e in prev.entries) ...describeEdits(e.key, hitsToEdits(e.value))],
       );
     }
@@ -244,7 +245,7 @@ class _BatchScreenState extends State<BatchScreen> {
           if (_files.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Text('الملفات (${_files.length}) • $total خلية تتغير', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+              child: Text('الملفات (${_files.length}) • ${counted(total, 'خلية')} تتغير', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
             ),
           if (_files.isNotEmpty)
             TileGrid(minWidth: 320, children: [

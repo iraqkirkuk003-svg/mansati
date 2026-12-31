@@ -16,7 +16,8 @@ class AppState extends ChangeNotifier {
   AppState(this._prefs) {
     _themeMode = ThemeMode.values[_prefs.getInt(_kTheme) ?? ThemeMode.system.index];
     _warm = _prefs.getBool(_kWarm) ?? false;
-    _gold = _prefs.getBool(_kGold) ?? false;
+    // من لم يختر شكلاً بعد: الفحمي والذهبي
+    _gold = _prefs.getBool(_kGold) ?? (!_prefs.containsKey(_kTheme) && !_prefs.containsKey(_kWarm));
     _glass = _prefs.getBool(_kGlass) ?? true;
     _glassLevel = (_prefs.getDouble(_kGlassLevel) ?? 0.55).clamp(0.0, 1.0);
     _pinHash = _prefs.getString(_kPin);

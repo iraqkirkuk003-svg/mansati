@@ -21,6 +21,7 @@ import '../pdf_tools/pdf_search_screen.dart';
 import '../pptx_editor/slide_canvas.dart';
 import '../pptx_editor/slide_show.dart';
 import 'table_view.dart';
+import '../../core/ar_text.dart';
 
 // ---------------- PDF ----------------
 class PdfFileView extends StatefulWidget {
@@ -278,7 +279,7 @@ class _ExcelFileViewState extends State<ExcelFileView> {
             if (s.merged.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('ملاحظة: في الورقة ${s.merged.length} خلايا مدموجة، تُعرض قيمتها في أول خلية.',
+                child: Text('ملاحظة: في الورقة ${counted(s.merged.length, 'خلية', adj: 'مدموج')}، تُعرض قيمتها في أول خلية.',
                     style: Theme.of(context).textTheme.bodySmall),
               ),
             Expanded(child: DataTableView(key: ValueKey(_sheet), rows: s.rows)),

@@ -200,18 +200,15 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
             if (docx == null) _needText(const ['']);
             return [('${_base(f.name)}.docx', docx!)];
           })));
-      out.add(Conversion('pdf_xlsx', 'PDF ← إكسل (كل سطر صف)', (files) => _each(files, (f) async {
+      out.add(Conversion('pdf_xlsx', 'PDF ← إكسل (الجداول بأعمدتها)', (files) => _each(files, (f) async {
             final pages = await pdfToText(f.path);
             _needText(pages);
-            return [
-              ('${_base(f.name)}.xlsx',
-                  tablesToXlsx([for (var i = 0; i < pages.length; i++) ('صفحة ${i + 1}', linesToRows(pages[i].split('\n')))]))
-            ];
+            return [('${_base(f.name)}.xlsx', pdfPartsToXlsx(await pdfPageParts(f.path)))];
           })));
       out.add(Conversion('pdf_pptx', 'PDF ← بوربوينت', (files) => _each(files, (f) async {
             final pages = await pdfToText(f.path);
             _needText(pages);
-            return [('${_base(f.name)}.pptx', pagesToPptx(_base(f.name), pages))];
+            return [('${_base(f.name)}.pptx', pdfPartsToPptx(_base(f.name), await pdfPageParts(f.path)))];
           })));
       // PDF مصوّر (سكانر) أو جداول معقدة: كل صفحة تنقرا بالذكاء (Gemini أولاً)
       out.add(Conversion('pdf_xlsx_ai', 'PDF مصوّر ← إكسل بالذكاء الاصطناعي (ورقة لكل صفحة، يحتاج إنترنت)',
@@ -269,7 +266,7 @@ List<Conversion> conversionsFor(Set<FileKind> kinds) {
     if (all(FileKind.csv)) {
       out.add(Conversion('csv_xlsx', 'CSV ← إكسل', (files) => _each(files, (f) async {
             final rows = parseCsv(decodeText(await _read(f)));
-            return [('${_base(f.name)}.xlsx', buildXlsx([(_base(f.name), rows)]))];
+            return [('${_base(f.name)}.xlsx', buildXlsx([(_base(f.name), rows)], grid: true))];
           })));
       out.add(Conversion('csv_pdf', 'CSV ← PDF', (files) => _each(files, (f) async {
             final rows = parseCsv(decodeText(await _read(f)));

@@ -11,6 +11,7 @@ import '../../core/errors.dart';
 import '../common/pick.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
+import '../../core/ar_text.dart';
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -49,7 +50,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.apartment_rounded),
             title: Text(e.key),
-            subtitle: Text('${e.value.length} إضبارة في المرجع'),
+            subtitle: Text('${counted(e.value.length, 'إضبارة')} في المرجع'),
             trailing: const Icon(Icons.edit_rounded),
             onTap: () async {
               await Navigator.push(
@@ -251,7 +252,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
         builder: (ctx, set) => AlertDialog(
           title: const Text('حُفظ المرجع ✅'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('هل أُضيف الأضابير الناقصة الآن إلى ${sections.length == 1 ? 'قسم «${sections.first}»' : '${sections.length} أقسام'} في سنة:'),
+            Text('هل أُضيف الأضابير الناقصة الآن إلى ${sections.length == 1 ? 'قسم «${sections.first}»' : '${counted(sections.length, 'قسم')}'} في سنة:'),
             const SizedBox(height: 8),
             Wrap(spacing: 6, children: [
               for (final y in s.years)
@@ -294,7 +295,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
           child: FilledButton.icon(
             key: const Key('refs_save'),
             icon: const Icon(Icons.save_rounded),
-            label: Text('حفظ المرجع ($total إضبارة)'),
+            label: Text('حفظ المرجع (${counted(total, 'إضبارة')})'),
             onPressed: _saving ? null : _save,
           ),
         ),
@@ -388,15 +389,15 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
 /// يحفظ الأضابير الي انضافت من المرجع (سجلاتها والفهرس) ويبين النتيجة.
 Future<void> commitRefResult(BuildContext context, ArchiveCtx c, RefApplyResult res) async {
   if (res.added.isNotEmpty || res.addedSections.isNotEmpty) {
-    await runWithProgress(context, 'جارٍ إضافة ${res.added.length} إضبارة…', () async {
+    await runWithProgress(context, 'جارٍ إضافة ${counted(res.added.length, 'إضبارة', gen: true)}…', () async {
       await c.store.ensureFolders();
       await c.commit(registers: res.added);
     });
   }
   if (!context.mounted) return;
   final lines = [
-    if (res.addedSections.isNotEmpty) 'أُضيف ${res.addedSections.length} قسم: ${res.addedSections.map((x) => x.name).join('، ')}',
-    'أُضيفت ${res.added.length} إضبارة',
+    if (res.addedSections.isNotEmpty) 'أُضيف ${counted(res.addedSections.length, 'قسم')}: ${res.addedSections.map((x) => x.name).join('، ')}',
+    'أُضيفت ${counted(res.added.length, 'إضبارة')}',
     if (res.existing > 0) '${res.existing} موجودة مسبقاً (لم تتغير)',
     if (res.skipped.isNotEmpty) 'لم تُضف ${res.skipped.length}:\n${res.skipped.join('\n')}',
   ];

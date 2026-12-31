@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import '../owner_lock.dart';
 import 'backend.dart';
+import '../ar_text.dart';
 
 /// حالة نيكسا على هالجهاز.
 enum LicenseStatus {
@@ -163,7 +164,7 @@ class License {
   Future<String?> activate(String password, {Future<bool> Function(String password, String hash)? verify}) async {
     if (password.trim().isEmpty) return 'اكتب كلمة السر';
     final lock = lockedFor();
-    if (lock != null) return 'محاولات خاطئة كثيرة: انتظر ${lock.inMinutes >= 1 ? '${lock.inMinutes + 1} دقيقة' : '${lock.inSeconds + 1} ثانية'} ثم حاول';
+    if (lock != null) return 'محاولات خاطئة كثيرة: انتظر ${lock.inMinutes >= 1 ? '${counted(lock.inMinutes + 1, 'دقيقة', gen: true)}' : '${counted(lock.inSeconds + 1, 'ثانية', gen: true)}'} ثم حاول';
     try {
       final s = await _deviceSession();
       final cfg = await backend.get(configPath, s.idToken);

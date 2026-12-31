@@ -89,7 +89,7 @@ FileKind sniffKind(Uint8List b) {
 }
 
 String formatSize(int bytes) {
-  if (bytes < 1024) return '$bytes بايت';
+  if (bytes < 1024) return '\u200F$bytes بايت\u200F';
   if (bytes < 1024 * 1024) return ltr('${(bytes / 1024).toStringAsFixed(1)} KB');
   return ltr('${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB');
 }

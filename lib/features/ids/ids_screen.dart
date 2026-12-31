@@ -12,6 +12,7 @@ import '../../core/output_style.dart' show westernDigits;
 import '../common/output.dart';
 import '../common/pick.dart' show disposeSoon;
 import 'scan_editor.dart';
+import '../../core/ar_text.dart';
 
 /// دقة الصور المجهزة للطباعة (300 نقطة بالإنج = جودة طباعة).
 int pxForMm(double mm) => (mm / 25.4 * 300).round();
@@ -144,7 +145,7 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
                         icon: const Icon(Icons.remove_circle_outline_rounded),
                         onPressed: e.copies > 1 ? () => setState(() => e.copies--) : null,
                       ),
-                      Text('${e.copies} نسخة'),
+                      Text('${counted(e.copies, 'نسخة')}'),
                       IconButton(tooltip: 'زيادة عدد النسخ', 
                         icon: const Icon(Icons.add_circle_outline_rounded),
                         onPressed: e.copies < 20 ? () => setState(() => e.copies++) : null,
@@ -307,7 +308,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             IconButton(tooltip: 'إنقاص عدد النسخ', icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: _copies > 1 ? () => setState(() => _copies--) : null),
-            Text('$_copies نسخة', style: const TextStyle(fontSize: 18)),
+            Text('${counted(_copies, 'نسخة')}', style: const TextStyle(fontSize: 18)),
             IconButton(tooltip: 'زيادة عدد النسخ', icon: const Icon(Icons.add_circle_outline_rounded), onPressed: _copies < 60 ? () => setState(() => _copies++) : null),
           ]),
           SegmentedButton<String>(
@@ -384,10 +385,12 @@ class _TemplatesTabState extends State<_TemplatesTab> {
     if (mounted) setState(() => _all = a);
   }
 
+  static String _mm(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+
   Future<void> _edit(IdTemplate? t) async {
     final name = TextEditingController(text: t?.name ?? '');
-    final w = TextEditingController(text: t == null ? '' : '${t.widthMm}');
-    final h = TextEditingController(text: t == null ? '' : '${t.heightMm}');
+    final w = TextEditingController(text: t == null ? '' : _mm(t.widthMm));
+    final h = TextEditingController(text: t == null ? '' : _mm(t.heightMm));
     String? eName, eW, eH;
     var two = t?.twoSided ?? false;
     var kind = t?.kind ?? TemplateKind.card;

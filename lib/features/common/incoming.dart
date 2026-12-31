@@ -7,6 +7,7 @@ import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import '../../app_state.dart';
 import '../../core/file_store.dart';
 import '../reader/reader_screen.dart';
+import '../../core/ar_text.dart';
 
 /// "مشاركة ← نيكسا" من أي تطبيق (واتساب، ماسنجر، إنستا، تلغرام، المعرض...) - بالأندرويد.
 class IncomingFiles {
@@ -63,7 +64,7 @@ class IncomingFiles {
       await openStoredFile(ctx, added.first);
     } else {
       ScaffoldMessenger.of(ctx).showSnackBar(
-        SnackBar(content: Text('وصلت ${added.length} ملفات، ستجدها في القارئ')),
+        SnackBar(content: Text('وصلت ${counted(added.length, 'ملف')}، ستجدها في القارئ')),
       );
     }
   }

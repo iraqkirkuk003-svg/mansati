@@ -20,6 +20,7 @@ import '../ai/ai_screen.dart';
 import '../converter/converter_screen.dart';
 import 'pdf_more_tools.dart';
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// أداة في قسم PDF.
 class PdfTool {
@@ -139,7 +140,7 @@ Future<void> _split(BuildContext context, StoredFile f) async {
   final mode = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('تقسيم ($n صفحة)'),
+      title: Text('تقسيم (${counted(n, 'صفحة', gen: true)})'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(
           key: const Key('pdf_split_ranges'),
@@ -173,7 +174,7 @@ Future<void> _split(BuildContext context, StoredFile f) async {
     }
     return out;
   });
-  if (res != null && context.mounted) await deliverOutputs(context, res, op: 'تقسيم PDF', changes: ['${res.length} ملف']);
+  if (res != null && context.mounted) await deliverOutputs(context, res, op: 'تقسيم PDF', changes: ['${counted(res.length, 'ملف')}']);
 }
 
 Future<Uint8List> _toJpgIso(img.Image im, int q) => Isolate.run(() => img.encodeJpg(im, quality: q));
@@ -234,10 +235,10 @@ class _MergeScreenState extends State<_MergeScreen> {
           : FloatingActionButton.extended(
               key: const Key('pdf_merge_go'),
               icon: const Icon(Icons.merge_rounded),
-              label: Text('دمج ${_files.length} ملفات'),
+              label: Text('دمج ${counted(_files.length, 'ملف', gen: true)}'),
               onPressed: () async {
                 final res = await runWithProgress(context, 'جارٍ الدمج...',
-                    () async => [('مدموج (${_files.length} ملفات).pdf', await mergePdfs([for (final f in _files) f.path]))]);
+                    () async => [('مدموج (${counted(_files.length, 'ملف')}).pdf', await mergePdfs([for (final f in _files) f.path]))]);
                 if (res != null && context.mounted) await deliverOutputs(context, res, op: 'دمج PDF', changes: [for (final f in _files) prettyName(f.name)]);
               },
             ),
@@ -342,7 +343,7 @@ class _PagesScreenState extends State<_PagesScreen> {
       final suffix = onlySelected ? 'صفحات مختارة' : 'معدّل';
       return [('${baseName(widget.file.name)} ($suffix).pdf', pdf)];
     });
-    if (res != null && mounted) await deliverOutputs(context, res, op: onlySelected ? 'استخراج صفحات PDF' : 'ترتيب صفحات PDF', changes: ['${pages.length} صفحة']);
+    if (res != null && mounted) await deliverOutputs(context, res, op: onlySelected ? 'استخراج صفحات PDF' : 'ترتيب صفحات PDF', changes: ['${counted(pages.length, 'صفحة')}']);
   }
 
   @override

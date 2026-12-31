@@ -552,7 +552,7 @@ extension _Tabs on WordEditorScreenState {
     final pr = p.basePr, s = pr == null ? null : child(pr, 'sectPr');
     if (s == null) return null;
     final ps = PageSetup.of(s);
-    final what = [if (ps.columns > 1) '${showNumber('${ps.columns}')} أعمدة', ps.landscape ? 'أفقي' : 'عمودي'].join('، ');
+    final what = [if (ps.columns > 1) '${counted(ps.columns, 'عمود')}', ps.landscape ? 'أفقي' : 'عمودي'].join('، ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(children: [

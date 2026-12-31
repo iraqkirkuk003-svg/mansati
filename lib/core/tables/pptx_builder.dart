@@ -42,7 +42,7 @@ String _slot(int id, String name, String ph, List<String> lines, {double scale =
   final sb = StringBuffer();
   for (final l in lines) {
     final t = outDigits(l), rtl = _rtl(t);
-    sb.write('<a:p>${rtl ? '' : '<a:pPr algn="l" rtl="0"/>'}${t.isEmpty ? '' : '<a:r><a:rPr lang="${rtl ? 'ar-IQ' : 'en-US'}" dirty="0"/><a:t>${_e(t)}</a:t></a:r>'}<a:endParaRPr lang="ar-IQ" dirty="0"/></a:p>');
+    sb.write('<a:p>${rtl ? '' : '<a:pPr${ph.contains('ctrTitle') ? '' : ' algn="l"'} rtl="0"/>'}${t.isEmpty ? '' : '<a:r><a:rPr lang="${rtl ? 'ar-IQ' : 'en-US'}" dirty="0"/><a:t>${_e(t)}</a:t></a:r>'}<a:endParaRPr lang="ar-IQ" dirty="0"/></a:p>');
   }
   final fit = scale >= 0.99 ? '<a:normAutofit/>' : '<a:normAutofit fontScale="${(scale * 100000).round()}" lnSpcReduction="10000"/>';
   return '<p:sp><p:nvSpPr><p:cNvPr id="$id" name="$name"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph $ph/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr>$fit</a:bodyPr><a:lstStyle/>$sb</p:txBody></p:sp>';
@@ -91,7 +91,9 @@ String _table(int id, int x, int y, int cx, List<List<String>> rows) {
 }
 
 /// محتوى الشريحة ورقم تخطيطها.
-(String, int) _slide(PptSlide s) {
+(String, int) _slide(PptSlide s, {bool cover = false}) {
+  // الشريحة الأولى بعنوان وحده: شريحة عنوان في وسط الصفحة
+  if (cover && s.title.trim().isNotEmpty && s.lines.isEmpty && s.table.isEmpty) return (_slot(2, 'العنوان', 'type="ctrTitle"', [s.title], scale: s.title.length > 60 ? 0.6 : (s.title.length > 30 ? 0.775 : 1)), layoutTitle);
   final sb = StringBuffer();
   var id = 2;
   if (s.title.isNotEmpty) sb.write(_slot(id++, 'العنوان', 'type="title"', [s.title], scale: s.title.length > 90 ? 0.6 : (s.title.length > 45 ? 0.775 : 1)));
@@ -136,5 +138,5 @@ List<PptSlide> textSlides(String title, List<String> lines, {int perSlide = 10})
 
 /// ينشئ ملف بوربوينت (16:9) بقالب كامل، يفتح بالبوربوينت وكوكل سلايدز ومحرر نيكسا.
 Uint8List buildPptx(List<PptSlide> slides) => buildDeck([
-      for (final s in slides.isEmpty ? [PptSlide(title: ' ')] : slides) _slide(s),
+      for (final (i, s) in (slides.isEmpty ? [PptSlide(title: ' ')] : slides).indexed) _slide(s, cover: i == 0),
     ]);

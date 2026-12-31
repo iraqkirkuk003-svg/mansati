@@ -5,6 +5,7 @@ import '../common/search_box.dart';
 import '../../core/convert/pdf_tools.dart' show pdfToText;
 import '../../core/errors.dart';
 import '../../core/pdf/pdf_pages.dart';
+import '../../core/ar_text.dart';
 
 /// البحث داخل PDF: يقرأ نص كل الصفحات مرة واحدة، ثم يعرض كل سطر فيه الكلمة.
 /// يتجاهل التشكيل والهمزات والتاء المربوطة، ويقبل الأرقام العربية والغربية.
@@ -58,7 +59,7 @@ class _PdfSearchScreenState extends State<PdfSearchScreen> {
     final pages = _pages;
     final noText = pages != null && pages.every((p) => p.trim().isEmpty);
     return Scaffold(
-      appBar: AppBar(title: Text('البحث في ${widget.name}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(title: Text('البحث في ${widget.name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{2,5}$'), '')}', maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
@@ -70,7 +71,7 @@ class _PdfSearchScreenState extends State<PdfSearchScreen> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(
-                _hits.isEmpty ? 'لا توجد نتائج' : '${showNumber('${_hits.length}')} نتيجة في ${showNumber('${_hits.map((h) => h.page).toSet().length}')} صفحة',
+                _hits.isEmpty ? 'لا توجد نتائج' : '${counted(_hits.length, 'نتيجة')} في ${counted(_hits.map((h) => h.page).toSet().length, 'صفحة', gen: true)}',
                 key: const Key('pdf_search_count'),
                 style: TextStyle(color: cs.onSurfaceVariant),
               ),

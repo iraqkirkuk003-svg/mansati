@@ -178,7 +178,7 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
     }
     task.update(files.length, files.length);
     if (lowBg > 0 && context.mounted) {
-      _snack(context, '$lowBg صورة لم يتضح فيها شخص أو شيء. افتحها وحدها لتصحيحها بالفرشاة');
+      _snack(context, '${counted(lowBg, 'صورة')} لم يتضح فيها شخص أو شيء. افتحها وحدها لتصحيحها بالفرشاة');
     }
     return res;
   });
@@ -193,7 +193,7 @@ Future<void> runImageTool(BuildContext context, ImageTool t) async {
     }
     _snack(context, 'الحجم قبل الضغط ${formatSize(before)} ← بعده ${formatSize(after)}');
   }
-  await deliverOutputs(context, outs, op: t.title, changes: ['${files.length} صورة']);
+  await deliverOutputs(context, outs, op: t.title, changes: ['${counted(files.length, 'صورة')}']);
 }
 
 Future<void> _showInfo(BuildContext context, StoredFile f) async {
@@ -374,7 +374,7 @@ class _OptionsState extends State<_Options> {
     final body = <Widget>[
       Text(t.title, style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 4),
-      Text('${t.help}${widget.count > 1 ? '\nستُطبَّق الخيارات على ${widget.count} صورة.' : ''}', style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
+      Text('${t.help}${widget.count > 1 ? '\nستُطبَّق الخيارات على ${counted(widget.count, 'صورة', gen: true)}.' : ''}', style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
       const SizedBox(height: 12),
       ...switch (t.id) {
         'convert' => [
@@ -546,7 +546,7 @@ class _OptionsState extends State<_Options> {
           child: FilledButton.icon(
             key: const Key('imgtool_go'),
             icon: const Icon(Icons.check_rounded),
-            label: Text(widget.count > 1 ? 'تطبيق على ${widget.count} صورة' : 'تطبيق'),
+            label: Text(widget.count > 1 ? 'تطبيق على ${counted(widget.count, 'صورة', gen: true)}' : 'تطبيق'),
             onPressed: () {
               final o = _collect();
               if (o != null) Navigator.pop(context, o);
@@ -573,7 +573,10 @@ class _OptionsState extends State<_Options> {
         clipBehavior: Clip.antiAlias,
         child: Stack(alignment: Alignment.center, children: [
           if (_preview != null) Image.memory(_preview!, fit: BoxFit.contain, gaplessPlayback: true),
-          if (_busy || _preview == null) const CircularProgressIndicator(),
+          if (_busy || (_preview == null && _err == null))
+            const CircularProgressIndicator()
+          else if (_preview == null)
+            Icon(Icons.broken_image_outlined, size: 44, color: Theme.of(context).colorScheme.outline),
         ]),
       );
 }

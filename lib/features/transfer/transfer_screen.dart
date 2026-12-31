@@ -13,6 +13,7 @@ import '../../core/file_store.dart';
 import '../../core/transfer/lan.dart';
 import '../common/pick.dart';
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 /// مجلد الاستلام بالجهاز: التنزيلات/نيكسا - المستلمة (وإذا ما يسمح الجهاز، مجلد نيكسا الخاص).
 Future<Directory> receiveFolder() async {
@@ -358,7 +359,7 @@ class _SendState extends State<_Send> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('إرسال مجلد "${files.first.$1.split('/').first}"'),
-        content: Text('${files.length} ملف • ${formatSize(total)}\nفي الجهاز الآخر يُحفظ بترتيب المجلدات نفسه.'),
+        content: Text('${counted(files.length, 'ملف')} • ${formatSize(total)}\nفي الجهاز الآخر يُحفظ بترتيب المجلدات نفسه.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('أرسل')),

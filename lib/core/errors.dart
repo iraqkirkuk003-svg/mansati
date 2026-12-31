@@ -45,7 +45,7 @@ String friendlyError(Object e) {
   final text = e is FormatException ? e.message : '$e';
   if (_arabic.hasMatch(text)) {
     // رسالة عربية من الكود: نشيل بادئة اسم الاستثناء إن وجدت
-    return text.replaceFirst(RegExp(r'^[A-Za-z]*(Exception|Error):\s*'), '');
+    return text.replaceFirst(RegExp(r'^([A-Za-z]*(Exception|Error)|Bad state|Invalid argument(\(s\))?|Unsupported operation):\s*'), '');
   }
   if (e is FormatException || text.contains('RangeError') || text.contains('Invalid')) {
     return 'تعذّرت قراءة الملف: صيغته غير مدعومة أو الملف تالف.';

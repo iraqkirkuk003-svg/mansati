@@ -15,6 +15,7 @@ import '../../core/file_store.dart' show RestoreResult;
 import '../../core/temp_files.dart';
 import '../common/selection.dart' show savePackage;
 import '../../core/errors.dart';
+import '../../core/ar_text.dart';
 
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
@@ -92,8 +93,8 @@ class _BackupScreenState extends State<BackupScreen> {
         }
       });
 
-  void _restored(RestoreResult r) => _msg('تمت الاستعادة ✅ أُضيف ${r.added} ملف'
-      '${r.damaged > 0 ? '، و${r.damaged} ملف تالف داخل النسخة لم يُضف' : ''}');
+  void _restored(RestoreResult r) => _msg('تمت الاستعادة ✅ أُضيف ${counted(r.added, 'ملف')}'
+      '${r.damaged > 0 ? '، و${counted(r.damaged, 'ملف', adj: 'تالف')} داخل النسخة لم يُضف' : ''}');
 
   Future<void> _signIn() => _run(() async {
         final mail = await GoogleAccount.instance.signIn();

@@ -35,6 +35,7 @@ import 'forms_issue_banner.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
+import '../../core/ar_text.dart';
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
 class ArchiveScreen extends StatefulWidget {
@@ -148,8 +149,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         title: const Text('استُعيدت ملفات من نسخة نيكسا'),
         content: SingleChildScrollView(
           child: Text(c.restoredAll > 0
-              ? 'لم يكن مجلد الأرشيف موجوداً في الجهاز، فاستُعيد كاملاً من النسخة داخل نيكسا (${c.restoredAll} ملف).'
-              : 'حُذفت هذه الملفات من مجلد الأرشيف في الجهاز، فاستُعيدت تلقائياً من النسخة داخل نيكسا:\n${names.join('\n')}${more > 0 ? '\n… و$more ملف ثاني' : ''}'),
+              ? 'لم يكن مجلد الأرشيف موجوداً في الجهاز، فاستُعيد كاملاً من النسخة داخل نيكسا (${counted(c.restoredAll, 'ملف')}).'
+              : 'حُذفت هذه الملفات من مجلد الأرشيف في الجهاز، فاستُعيدت تلقائياً من النسخة داخل نيكسا:\n${names.join('\n')}${more > 0 ? '\n… و${counted(more, 'ملف')} ثاني' : ''}'),
         ),
         actions: [FilledButton(key: const Key('archive_restored_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
       ),
@@ -487,9 +488,9 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         try {
           await cur.store.save();
           await cur.mirror.stop();
-          final n = await moveArchiveTree(cur.store.root, Directory(target), progress: (a, b) => done.value = 'نقل $a من $b ملف');
+          final n = await moveArchiveTree(cur.store.root, Directory(target), progress: (a, b) => done.value = 'نقل $a من ${counted(b, 'ملف', gen: true)}');
           if (mounted) Navigator.of(context).pop();
-          _snack('نُقل عملك ($n ملف) إلى: $target');
+          _snack('نُقل عملك (${counted(n, 'ملف')}) إلى: $target');
         } catch (e) {
           if (mounted) Navigator.of(context).pop();
           _snack('لم يُنقل شيء، وعملك باقٍ في مكانه: ${friendlyError(e)}');
@@ -589,7 +590,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (count > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text('تبقى تواريخ الكتب ($count كتاب) كما هي: تاريخ الوثيقة ثابت لا يتغير.',
+                  child: Text('تبقى تواريخ الكتب (${counted(count, 'كتاب')}) كما هي: تاريخ الوثيقة ثابت لا يتغير.',
                       style: Theme.of(ctx).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
                 ),
             ]),
@@ -669,13 +670,13 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 leading: CircleAvatar(child: Text('${y.year % 100}'.padLeft(2, '0'))),
                 title: Text('سنة ${y.year}'),
                 subtitle: Text([
-                  '${y.registers.length} إضبارة • ${y.rows} كتاب',
+                  '${counted(y.registers.length, 'إضبارة')} • ${counted(y.rows, 'كتاب')}',
                   if (y.registers.any((r) => r.section != null))
                     'القسم: ${{for (final r in y.registers) if (r.section != null) r.section!}.join('، ')}',
-                  if (y.otherYearRows > 0) '${y.otherYearRows} كتاب تاريخه في سنة أخرى',
+                  if (y.otherYearRows > 0) '${counted(y.otherYearRows, 'كتاب')} تاريخه في سنة أخرى',
                   y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
                   if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: يُضاف الناقص فقط',
-                  if (y.registers.any((r) => r.problem != null)) '${y.registers.where((r) => r.problem != null).length} ملف لم يُقرأ',
+                  if (y.registers.any((r) => r.problem != null)) '${counted(y.registers.where((r) => r.problem != null).length, 'ملف')} لم يُقرأ',
                   if (y.index == null && y.legacyIndex != null) 'الفهرس ${y.legacyIndex} بصيغة وورد قديمة (.doc): احفظه بصيغة .docx ليصبح نموذج السنة',
                   if (y.skipped.isNotEmpty) 'ملفات ليست أضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
                 ].join('\n')),
@@ -697,7 +698,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                   value: own.contains(e.key),
                   onChanged: (v) => setD(() => v == true ? own.add(e.key) : own.remove(e.key)),
                   title: Text(e.key, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${e.value} كتاب'),
+                  subtitle: Text('${counted(e.value, 'كتاب')}'),
                 ),
             ],
             CheckboxListTile(
@@ -706,7 +707,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               contentPadding: EdgeInsets.zero,
               value: onlyOwnYear,
               onChanged: (v) => setD(() => onlyOwnYear = v ?? true),
-              title: Text('الكتاب الذي تاريخه في سنة أخرى لا يُضاف${offYear > 0 ? ' ($offYear كتاب)' : ''}'),
+              title: Text('الكتاب الذي تاريخه في سنة أخرى لا يُضاف${offYear > 0 ? ' (${counted(offYear, 'كتاب')})' : ''}'),
             ),
             CheckboxListTile(
               key: const Key('import_years_first_folder'),
@@ -1124,7 +1125,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         child: _titleRow(
           icon: Icons.apartment_rounded,
           title: sec.name,
-          sub: '${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}',
+          sub: '${counted(all.length, 'إضبارة')} • ${counted(done, 'كتاب')}${wait > 0 ? ' • $wait تنتظر' : ''}',
           panel: selected,
         ),
       ),
@@ -1169,7 +1170,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(sec.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: sf.onPage)),
-          Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPage?.withValues(alpha: 0.8) ?? Theme.of(context).colorScheme.onSurfaceVariant)),
+          Text('${counted(all.length, 'إضبارة')} • ${counted(done, 'كتاب')}${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPage?.withValues(alpha: 0.8) ?? Theme.of(context).colorScheme.onSurfaceVariant)),
           if (header) ...[
             FilledButton.tonalIcon(
               key: Key('archive_add_folder_${sec.name}'),
@@ -1244,7 +1245,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(f.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35)),
-            Text('$done كتاب مرحّل${wait > 0 ? ' • $wait جديدة تنتظر' : ''}', style: TextStyle(fontSize: 12.5, color: sf.onRowSoft)),
+            Text('${counted(done, 'كتاب', adj: 'مرحّل')}${wait > 0 ? ' • $wait جديدة تنتظر' : ''}', style: TextStyle(fontSize: 12.5, color: sf.onRowSoft)),
           ]),
         ),
         SurfaceCircleButton(tooltip: 'تعديل الاسم والرقم', icon: Icons.edit_rounded, onPressed: () => _rename(f)),
@@ -1321,7 +1322,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 const SizedBox(width: 10),
                 Text('سنة ${y.year}', style: TextStyle(fontWeight: y.id == year?.id ? FontWeight.w800 : FontWeight.w500)),
                 const Spacer(),
-                Text('${s.sectionsOf(y.id).length} قسم', style: Theme.of(context).textTheme.bodySmall),
+                Text('${counted(s.sectionsOf(y.id).length, 'قسم')}', style: Theme.of(context).textTheme.bodySmall),
               ]),
             ),
           const PopupMenuDivider(),
@@ -1399,11 +1400,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(flex: 8, child: pill(Icons.apartment_rounded, '${s.sectionsOf(year.id).length} قسم')),
+          Expanded(flex: 8, child: pill(Icons.apartment_rounded, '${counted(s.sectionsOf(year.id).length, 'قسم')}')),
           const SizedBox(width: 6),
-          Expanded(flex: 9, child: pill(Icons.folder_rounded, '${fs.length} إضبارة')),
+          Expanded(flex: 9, child: pill(Icons.folder_rounded, '${counted(fs.length, 'إضبارة')}')),
           const SizedBox(width: 6),
-          Expanded(flex: 11, child: pill(Icons.verified_user_rounded, '$done كتاب مرحّل')),
+          Expanded(flex: 11, child: pill(Icons.verified_user_rounded, '${counted(done, 'كتاب', adj: 'مرحّل')}')),
         ]),
         if (wait > 0) ...[const SizedBox(height: 6), pill(Icons.pending_actions_rounded, '$wait تنتظر المراجعة')],
       ]),
@@ -1449,7 +1450,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-                  Text('${all.length} إضبارة • $done كتاب${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPanelSoft)),
+                  Text('${counted(all.length, 'إضبارة')} • ${counted(done, 'كتاب')}${wait > 0 ? ' • $wait تنتظر' : ''}', style: TextStyle(color: sf.onPanelSoft)),
                 ]),
               ),
               Container(width: 1.2, height: 34, margin: const EdgeInsetsDirectional.only(end: 10), color: sf.gold ? goldLine.withValues(alpha: 0.7) : sf.panelEdge),
