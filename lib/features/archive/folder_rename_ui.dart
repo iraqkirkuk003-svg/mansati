@@ -6,6 +6,7 @@ import '../../core/archive/folder_refs.dart';
 import '../common/pick.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
+import 'new_folder_fields.dart' show FolderNumberFormatter;
 
 /// تعديل اسم الإضبارة ورقمها بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
 /// فهرس الأضابير، ومرجع الأضابير. يرجع true إذا تعدّلت.
@@ -88,6 +89,7 @@ class _RenameDialogState extends State<_RenameDialog> {
               key: const Key('rename_number'),
               controller: _number,
               textAlign: TextAlign.center,
+              inputFormatters: [FolderNumberFormatter()],
               decoration: const InputDecoration(labelText: 'رقم الإضبارة', helperText: 'كما هو مكتوب في العدد'),
             ),
             const SizedBox(height: 12),

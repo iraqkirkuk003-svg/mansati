@@ -9,6 +9,7 @@ import '../../core/archive/manual_doc.dart';
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../common/search_box.dart';
+import 'new_folder_fields.dart';
 
 /// كتاب لم تُعرف إضبارته بيقين: صورته وما قُرئ منه، والمستخدم يكتب رقم الإضبارة أو يختارها. ترجع الإضبارة، أو null = تُخطّي.
 class PlaceDocScreen extends StatefulWidget {
@@ -25,16 +26,23 @@ class PlaceDocScreen extends StatefulWidget {
 
 class _PlaceDocScreenState extends State<PlaceDocScreen> {
   late final _ref = TextEditingController(text: widget.read == null || widget.read!.fileRef.isEmpty ? '' : showNumber(widget.read!.fileRef));
-  final _name = TextEditingController();
-  String? _section;
+  final _new = NewFolderInput();
 
   ArchiveStore get s => widget.store;
   FolderTarget get _target => folderTargetFor(s, widget.yearId, westernDigits(_ref.text.trim()));
 
+  String get _number => folderNumberOnly(plainNumber(westernDigits(_ref.text.trim())));
+
+  @override
+  void initState() {
+    super.initState();
+    _new.suggest(s, _target, _number);
+  }
+
   @override
   void dispose() {
     _ref.dispose();
-    _name.dispose();
+    _new.dispose();
     super.dispose();
   }
 
@@ -43,7 +51,8 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
   /// الإضبارة غير موجودة: تُنشأ من المرجع أو بالاسم والقسم المكتوبين.
   void _create(FolderTarget t) {
     try {
-      final f = ensureFolder(s, widget.yearId, folderNumberOnly(plainNumber(westernDigits(_ref.text.trim()))), section: t.refSection ?? _section ?? '', name: t.refName ?? _name.text);
+      if (_new.section.text.trim().isEmpty) throw StateError('اكتب اسم القسم');
+      final f = ensureFolder(s, widget.yearId, t.refNumber ?? _number, section: _new.section.text, name: _new.name.text);
       _done(f);
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is StateError ? e.message : friendlyError(e))));
@@ -68,7 +77,7 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
       Text(widget.kind == DocKind.incoming ? 'كتاب وارد' : 'كتاب صادر', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
       if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(facts.join(' • '), style: const TextStyle(height: 1.6))),
       const SizedBox(height: 10),
-      SearchBox(fieldKey: const Key('place_ref'), controller: _ref, hint: 'اكتب رقم الإضبارة أو اسمها', onChanged: (_) => setState(() {})),
+      SearchBox(fieldKey: const Key('place_ref'), controller: _ref, hint: 'اكتب رقم الإضبارة أو اسمها', onChanged: (_) => setState(() => _new.suggest(s, _target, _number)), formatters: [FolderNumberFormatter()]),
       const SizedBox(height: 10),
       if (typed && t.folder != null)
         FilledButton.icon(
@@ -77,23 +86,10 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
           label: Text('حفظ في «${t.folder!.name}» ${showNumber(t.folder!.number)} — ${s.sectionOf(t.folder!).name}'),
           onPressed: () => _done(t.folder!),
         )
-      else if (typed && t.refSection != null)
-        FilledButton.icon(
-          key: const Key('place_create_ref'),
-          icon: const Icon(Icons.create_new_folder_rounded),
-          label: Text('إنشاء «${t.refName}» في قسم «${t.refSection}» والحفظ فيها'),
-          onPressed: () => _create(t),
-        )
-      else if (typed && list.isEmpty) ...[
-        Text('لا توجد إضبارة بهذا الرقم. اكتب اسمها واختر قسمها لإنشائها:', style: TextStyle(color: cs.error, height: 1.6)),
-        const SizedBox(height: 8),
-        TextField(key: const Key('place_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم الإضبارة الجديدة')),
-        const SizedBox(height: 8),
-        Wrap(spacing: 6, runSpacing: 4, children: [
-          for (final x in s.sectionsOf(widget.yearId)) ChoiceChip(key: Key('place_sec_${x.name}'), label: Text(x.name), selected: _section == x.name, onSelected: (_) => setState(() => _section = x.name)),
-        ]),
-        const SizedBox(height: 8),
-        FilledButton.icon(key: const Key('place_create'), icon: const Icon(Icons.create_new_folder_rounded), label: const Text('إنشاء الإضبارة والحفظ فيها'), onPressed: () => _create(t)),
+      else if (RegExp(r'^\d+(/\d+)+$').hasMatch(numberKey(_number))) ...[
+        NewFolderFields(store: s, yearId: widget.yearId, input: _new, target: t, number: _number, onChanged: () => setState(() {})),
+        const SizedBox(height: 10),
+        FilledButton.icon(key: const Key('place_create'), icon: const Icon(Icons.create_new_folder_rounded), label: Text('إنشاء الإضبارة ${showNumber(_number)} والحفظ فيها'), onPressed: () => _create(t)),
       ],
       const SizedBox(height: 8),
       for (final f in list)

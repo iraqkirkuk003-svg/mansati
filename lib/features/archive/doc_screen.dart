@@ -18,6 +18,7 @@ import 'zone_editor.dart';
 import '../../core/ar_text.dart';
 import 'new_year.dart';
 import '../../core/archive/folder_refs.dart' show laterYear;
+import 'new_folder_fields.dart' show FolderNumberFormatter;
 
 /// مراجعة وثيقة: الصورة، الحقول (المشكوك بيها مميزة وسبب الشك)، تنبيه التكرار، اسم الوحدة من المرجع،
 /// تعليم المواضع، والاعتماد الصريح (بعده السجل يتحدث والقارئ يتعلم).
@@ -114,7 +115,8 @@ class _DocScreenState extends State<DocScreen> {
     final ref = d.fileRef;
     if (numberKey(ref) != numberKey(oldRef) && numberKey(ref).isNotEmpty && matchFolderNumber(ref, [from.number]) == null) {
       final yearId = s.sectionOf(from).yearId;
-      final target = s.foldersOfYear(yearId).where((f) => matchFolderNumber(ref, [f.number]) != null).firstOrNull;
+      final num = matchFolderNumber(ref, [for (final f in s.foldersOfYear(yearId)) f.number]);
+      final target = num == null ? null : s.folderByNumber(yearId, num);
       if (target == null) {
         _snack('لا توجد إضبارة بالرقم ${showNumber(ref)} في هذه السنة: بقيت الوثيقة في إضبارتها «${from.name}»');
       } else if (mounted) {
@@ -533,6 +535,7 @@ class _DocScreenState extends State<DocScreen> {
           minLines: 1,
           maxLines: lines,
           textDirection: TextDirection.rtl,
+          inputFormatters: key == 'fileRef' ? [FolderNumberFormatter()] : null,
           decoration: InputDecoration(
             labelText: label,
             hintText: hint,

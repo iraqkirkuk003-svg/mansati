@@ -12,6 +12,7 @@ import '../common/pick.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
+import 'new_folder_fields.dart' show FolderNumberFormatter;
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -371,6 +372,7 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
               controller: r.number,
               enabled: r.on,
               textAlign: TextAlign.center,
+              inputFormatters: [FolderNumberFormatter()],
               decoration: const InputDecoration(labelText: 'الرقم', isDense: true),
               onChanged: (_) => setState(() => r.note = ''),
             ),

@@ -763,13 +763,9 @@ Future<({Set<ArchiveFolder> touched, int approved, int routed, List<String> aler
     if (d.isDeleted) continue;
     try {
       if (route && d.fileRef.isNotEmpty && !d.doubts.contains('fileRef')) {
-        ArchiveFolder? target;
-        for (final f in yearFolders) {
-          if (matchFolderNumber(d.fileRef, [f.number]) != null) {
-            target = f;
-            break;
-          }
-        }
+        // المطابق بالضبط من كل الأضابير أولاً («1/2» لا تذهب إلى «2/1»)
+        final num = matchFolderNumber(d.fileRef, [for (final f in yearFolders) f.number]);
+        final target = num == null ? null : yearFolders.firstWhere((f) => f.number == num);
         if (target != null && target.id != d.folderId) {
           touched.add(s.folderOf(d));
           // الصنف: إذا ما انقرى من الكتاب نفسه ياخذ صنف اضبارته الصحيحة (مو الي انختارت)

@@ -41,7 +41,9 @@ void main() {
     expect(s3.fileRef, '1/2/2');
     expect(s3.docNumber, '٤٧٩٩');
     expect(splitIssueNumber('١/٤٧/٩٠', folders: ['1/2/2', '1/47']).fileRef, '1/47');
-    expect(matchFolderNumber('٢/٢/١', ['1/2/2']), '1/2/2', reason: 'المعكوس يطابق');
+    expect(matchFolderNumber('٢/٤٥', ['1/2', '45/2']), '45/2', reason: 'المعكوس يطابق إذا بلا لبس');
+    expect(matchFolderNumber('٢/٢/١', ['1/2/2']), isNull, reason: 'استخبارات (2) مو إدارة (1)');
+    expect(matchFolderNumber('1/2', ['2/1', '1/2']), '1/2', reason: 'المطابق بالضبط يغلب');
     expect(matchFolderNumber('٩/٩', ['1/2/2']), isNull);
   });
 

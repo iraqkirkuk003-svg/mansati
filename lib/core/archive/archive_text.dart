@@ -1,7 +1,12 @@
 /// أدوات نص الأرشفة: الأرقام بين الخطوط المائلة من اليمين لليسار، التاريخ الموحد، مقارنة الأسماء.
 library;
 
+import 'dart:math' as math;
+
 const _rlm = '\u200F';
+
+/// أكبر رقم يُحتمل أن يكون مفتاح قسم (أول رقم من يمين رقم الإضبارة).
+const maxSectionKey = 30;
 
 /// أرقام هندية ← إنجليزية (للمقارنة والحساب بس؛ العرض يبقى مثل ما تختاره الإعدادات).
 String westernDigits(String s) => s.replaceAllMapped(RegExp('[\u0660-\u0669\u06F0-\u06F9]'), (m) {
@@ -74,14 +79,20 @@ List<String> issueParts(String s) => plainNumber(s)
     .where((p) => p.isNotEmpty)
     .toList();
 
-/// رقم اضبارة موجود يطابق [ref] (بنفس الترتيب أو معكوس، لأن الأرقام تنكتب أحياناً من اليسار)، أو null.
+/// رقم اضبارة موجود يطابق [ref]، أو null. المطابق بالضبط يغلب دائماً.
+/// المعكوس (رقم انكتب من اليسار) يُقبل بس إذا طرف منه أكبر من مفاتيح الأقسام: «2/45» هي «45/2»، أما «1/2» و«2/1»
+/// فإضبارتان مختلفتان لقسمين مختلفين (أول رقم من اليمين مفتاح القسم) وما تنخلط وحدة بالثانية.
 String? matchFolderNumber(String ref, Iterable<String> folders) {
   final k = numberKey(ref);
   if (k.isEmpty) return null;
-  final rev = k.split('/').reversed.join('/');
   for (final f in folders) {
-    final fk = numberKey(f);
-    if (fk == k || fk == rev) return f;
+    if (numberKey(f) == k) return f;
+  }
+  final p = k.split('/');
+  if (p.length < 2 || math.max(int.tryParse(p.first) ?? 0, int.tryParse(p.last) ?? 0) <= maxSectionKey) return null;
+  final rev = p.reversed.join('/');
+  for (final f in folders) {
+    if (numberKey(f) == rev) return f;
   }
   return null;
 }

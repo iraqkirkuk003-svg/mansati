@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/ar_text.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
-import '../../core/archive/folder_refs.dart' show laterYear;
+import '../../core/archive/manual_doc.dart' show ensureFolder, folderTargetFor;
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../../core/work/background_work.dart';
@@ -34,12 +34,14 @@ class _Waiting {
 
 /// إضبارة رقمها [ref] بالضبط في السنة. كتاب تاريخه في سنة لاحقة موجودة في الأرشيف: إضبارة تلك السنة.
 ArchiveFolder? targetByRef(ArchiveStore s, String yearId, String ref, {String date = ''}) {
-  final here = s.folderByNumber(yearId, folderNumberOnly(plainNumber(ref)));
-  if (here == null) return null;
-  final later = date.isEmpty ? null : laterYear(s, here, date);
-  if (later == null) return here;
-  final y = s.years.where((y) => y.year == later).firstOrNull;
-  return y == null ? here : s.folderByNumber(y.id, here.number);
+  return s.folderByNumber(yearForDate(s, yearId, date), folderNumberOnly(plainNumber(ref)));
+}
+
+/// السنة التي يُحفظ فيها كتاب بتاريخ [date]: المختارة، إلا إذا كان لسنة بعدها موجودة في الأرشيف.
+String yearForDate(ArchiveStore s, String yearId, String date) {
+  final y = int.tryParse(normalizeDate(date).split('/').first), here = s.years.firstWhere((x) => x.id == yearId).year;
+  if (y == null || y <= here) return yearId;
+  return s.years.where((x) => x.year == y).firstOrNull?.id ?? yearId;
 }
 
 /// إضافة الكتب المصورة والمكتوبة: من داخل إضبارة، أو من شاشة الأرشفة بلا إضبارة ([intakeFolder] = null)
@@ -292,7 +294,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
     var layouts = layoutsOf(s).where((l) => l.kind == kind).toList()..sort((a, b) => b.uses.compareTo(a.uses));
     // بلا إضبارة مختارة: السنة وحدها معروفة (أرقام أضابيرها واسم وحدتي فيها)
     final chosen = intakeFolder, hint = chosen ?? s.foldersOfYear(intakeYearId).firstOrNull;
-    final waiting = <_Waiting>[];
+    final waiting = <_Waiting>[], created = <ArchiveFolder>[];
 
     /// يحفظ الكتاب في [folder] ويملأ حقوله. [asked]: المستخدم اختار الإضبارة بنفسه لهذا الكتاب.
     Future<void> store(int gi, List<File> pages, List<String>? texts, double conf0, ArchiveFolder folder, Future<ReadResult?>? aiEarly, {bool asked = false}) async {
@@ -410,7 +412,16 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
         aiEarly ??= hint == null ? null : c.aiRead(pages.first, kind, hint, picked: false);
         final read = await aiEarly;
         final sure = read != null && read.fileRef.isNotEmpty && !read.doubts.contains('fileRef');
-        final to = sure ? targetByRef(s, intakeYearId, read.fileRef, date: read.doubts.contains('date') ? '' : read.date) : null;
+        final date = read == null || read.doubts.contains('date') ? '' : read.date;
+        var to = sure ? targetByRef(s, intakeYearId, read.fileRef, date: date) : null;
+        if (sure && to == null) {
+          // غير موجودة في السنة، ورقمها بالضبط في مرجع أي قسم أو في سنة سابقة: تُنشأ بقسمها واسمها
+          final year = yearForDate(s, intakeYearId, date), t = folderTargetFor(s, year, read.fileRef);
+          if (t.folder == null && t.refSection != null && numberKey(t.refNumber!) == numberKey(read.fileRef)) {
+            to = ensureFolder(s, year, t.refNumber!, section: t.refSection!, name: t.refName!);
+            created.add(to);
+          }
+        }
         if (to != null) {
           await store(gi, pages, texts, conf, to, Future.value(read));
         } else {
@@ -465,7 +476,8 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
         : (touched: <ArchiveFolder>{for (final d in added) s.folderOf(d)}, approved: 0, routed: 0, alerts: <String>[]);
     final touched = rt.touched, approved = rt.approved, routed = rt.routed, alerts = rt.alerts;
     try {
-      await c.commit(registers: touched);
+      await s.ensureFolders();
+      await c.commit(registers: {...touched, ...created});
     } catch (e) {
       // الكتب انضافت (العدد يرجع صحيح حتى أوراق السكنر ما تنضاف مرتين)؛ الحفظ يتعاد بالعملية الجاية
       failed.add('الحفظ: ${friendlyError(e)}');
@@ -482,7 +494,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
     final auto = route || autoApprove
         ? ' • رُحّلت تلقائياً $approved${routed > 0 ? ' • حُفظت $routed في أضابيرها' : ''} • تحتاج إلى مراجعة ${ok - approved}'
         : ' (جديدة: راجعها واعتمدها)';
-    _say('أُضيفت ${counted(ok, 'وثيقة')} ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}${skipped > 0 ? ' • لم يُضف $skipped (بلا إضبارة)' : ''}');
+    _say('أُضيفت ${counted(ok, 'وثيقة')} ${kind.label}$auto$how${failed.isEmpty ? '' : ' • تعذّر ${failed.length}: ${failed.first}'}${created.isNotEmpty ? ' • أُنشئت ${counted(created.length, 'إضبارة')} من المرجع' : ''}${skipped > 0 ? ' • لم يُضف $skipped (بلا إضبارة)' : ''}');
     if (alerts.isNotEmpty && mounted) {
       await showDialog<void>(
         context: context,

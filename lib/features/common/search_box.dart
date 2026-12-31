@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 
 import '../../surfaces.dart';
 
@@ -18,6 +19,7 @@ class SearchBox extends StatefulWidget {
     this.count,
     this.compact = false,
     this.keyboardType,
+    this.formatters,
   });
 
   final String hint;
@@ -35,6 +37,7 @@ class SearchBox extends StatefulWidget {
   final String? count;
   final bool compact;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? formatters;
 
   @override
   State<SearchBox> createState() => _SearchBoxState();
@@ -137,6 +140,7 @@ class _SearchBoxState extends State<SearchBox> {
                 focusNode: _focus,
                 autofocus: widget.autofocus,
                 keyboardType: widget.keyboardType,
+                inputFormatters: widget.formatters,
                 textInputAction: TextInputAction.search,
                 style: TextStyle(color: sf.onRow, fontWeight: FontWeight.w600, fontSize: 15.5),
                 cursorColor: accent,

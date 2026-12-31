@@ -39,6 +39,7 @@ import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import 'new_folder_fields.dart' show FolderNumberFormatter;
 
 /// قسم الأرشفة والترحيل: السنة ← القسم ← الاضبارة، وكل اضبارة بيها وثائقها الصادرة والواردة.
 class ArchiveScreen extends StatefulWidget {
@@ -509,7 +510,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     });
   }
 
-  Future<String?> _ask(String title, {String label = '', String initial = '', TextInputType? keyboard}) async {
+  Future<String?> _ask(String title, {String label = '', String initial = '', TextInputType? keyboard, bool folderNumber = false}) async {
     final ctl = TextEditingController(text: initial);
     final r = await showDialog<String>(
       context: context,
@@ -520,6 +521,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           controller: ctl,
           autofocus: true,
           keyboardType: keyboard,
+          inputFormatters: folderNumber ? [FolderNumberFormatter()] : null,
           decoration: InputDecoration(labelText: label),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
@@ -822,7 +824,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _addFolder(ArchiveSection sec) async {
     final name = await _ask('إضبارة جديدة في قسم «${sec.name}»', label: 'اسم الإضبارة');
     if (name == null || name.isEmpty || !mounted) return;
-    final num = await _ask('رقم الإضبارة «$name»', label: 'الرقم كما هو مكتوب في العدد (من اليمين)');
+    final num = await _ask('رقم الإضبارة «$name»', label: 'الرقم كما هو مكتوب في العدد (من اليمين)', folderNumber: true);
     if (num == null || num.isEmpty) return;
     ArchiveFolder? made;
     await _run((s) => made = s.addFolder(sec.id, name, num));

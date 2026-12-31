@@ -7,6 +7,7 @@ import '../../core/archive/manual_doc.dart';
 import '../../core/errors.dart';
 import 'archive_ctx.dart';
 import 'forms_delete_screen.dart';
+import 'new_folder_fields.dart';
 import 'new_year.dart';
 
 /// وثيقة مكتوبة (بدون صورة): الرقم والتاريخ والوحدة والموضوع ورقم الاضبارة.
@@ -39,9 +40,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
   final _subject = TextEditingController();
   final _inRef = TextEditingController();
   late final _fileRef = TextEditingController(text: widget.folder == null ? '' : showNumber(widget.folder!.number));
-  final _folderName = TextEditingController();
-  final _newSection = TextEditingController();
-  String? _section; // القسم المختار للاضبارة الجديدة
+  final _new = NewFolderInput(); // قسم الإضبارة غير الموجودة واسمها
   bool _busy = false;
   String _done = '';
   bool _doneOk = true;
@@ -49,9 +48,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
 
   @override
   void dispose() {
-    for (final c in [_number, _date, _unit, _subject, _inRef, _fileRef, _folderName, _newSection]) {
+    for (final c in [_number, _date, _unit, _subject, _inRef, _fileRef]) {
       c.dispose();
     }
+    _new.dispose();
     super.dispose();
   }
 
@@ -88,18 +88,12 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       return;
     }
     final t = _target;
-    String section = '', name = '';
     if (t.folder == null) {
-      if (t.refSection != null) {
-        section = t.refSection!;
-        name = t.refName!;
-      } else {
-        section = (_section == _newKey ? _newSection.text : _section ?? '').trim();
-        name = _folderName.text.trim();
-        if (name.isEmpty || section.isEmpty) {
-          _snack(name.isEmpty ? 'الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسمها' : 'اختر قسم الإضبارة أو اكتب قسماً جديداً');
-          return;
-        }
+      _new.suggest(s, t, fileRef);
+      if (_new.section.text.trim().isEmpty) {
+        setState(() {});
+        _snack('الإضبارة ${showNumber(fileRef)} غير موجودة: اكتب اسم القسم لتُنشأ فيه');
+        return;
       }
     }
     final year = s.years.firstWhere((y) => y.id == _yearId).year, docYear = int.parse(normalizeDate(_date.text).split('/').first);
@@ -116,7 +110,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
     setState(() => _busy = true);
     try {
       final created = t.folder == null;
-      final folder = t.folder ?? ensureFolder(s, _yearId, fileRef, section: section, name: name);
+      final folder = t.folder ?? ensureFolder(s, _yearId, t.refNumber ?? fileRef, section: _new.section.text, name: _new.name.text);
       final r = await addManualDoc(s, folder, _kind,
           number: westernDigits(_number.text), date: _date.text, subject: _subject.text, unit: _unit.text, inRef: westernDigits(_inRef.text));
       await s.ensureFolders();
@@ -133,9 +127,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
         _number.clear();
         _subject.clear();
         _inRef.clear();
-        _folderName.clear();
-        _newSection.clear();
-        _section = null;
+        _new.clear();
       });
     } catch (e) {
       _snack(friendlyError(e));
@@ -143,8 +135,6 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  static const _newKey = '\u0000new';
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +202,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
         Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
           const Text('السنة:'),
           for (final y in s.years)
-            ChoiceChip(label: Text('${y.year}'), selected: y.id == _yearId, onSelected: (_) => setState(() => _yearId = y.id)),
+            ChoiceChip(label: Text('${y.year}'), selected: y.id == _yearId, onSelected: (_) => setState(() {
+              _yearId = y.id;
+              _new.suggest(s, _target, westernDigits(_fileRef.text));
+            })),
         ]),
         const SizedBox(height: 8),
         SegmentedButton<DocKind>(
@@ -286,8 +279,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
           key: const Key('manual_fileref'),
           controller: _fileRef,
           textAlign: TextAlign.center,
-          decoration: const InputDecoration(labelText: 'رقم الإضبارة', prefixIcon: Icon(Icons.folder_copy_rounded)),
-          onChanged: (_) => setState(() {}),
+          inputFormatters: [FolderNumberFormatter()],
+          decoration: const InputDecoration(labelText: 'رقم الإضبارة', helperText: 'ابدأ بالرقم الأيمن كما في الورقة: منه يُعرف القسم', prefixIcon: Icon(Icons.folder_copy_rounded)),
+          onChanged: (_) => setState(() => _new.suggest(s, _target, westernDigits(_fileRef.text))),
         ),
         const SizedBox(height: 6),
         if (fk.isNotEmpty) _targetInfo(t, cs),
@@ -300,41 +294,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
       return Text('✓ إضبارة «${t.folder!.name}» في قسم «${s.sectionOf(t.folder!).name}»',
           key: const Key('manual_target_found'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600));
     }
-    if (t.refSection != null) {
-      return Text('غير موجودة في هذه السنة: ستُنشأ من المرجع «${t.refName}» في قسم «${t.refSection}»',
-          key: const Key('manual_target_ref'), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600));
-    }
-    final secs = s.sectionsOf(_yearId).toList();
-    return Column(key: const Key('manual_target_new'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('⚠ لا توجد إضبارة بهذا الرقم في الأرشيف ولا في المرجع: اكتب اسمها واختر قسمها', style: TextStyle(color: cs.error)),
-      const SizedBox(height: 8),
-      TextField(
-        key: const Key('manual_folder_name'),
-        controller: _folderName,
-        decoration: const InputDecoration(labelText: 'اسم الإضبارة الجديدة'),
-      ),
-      const SizedBox(height: 8),
-      Wrap(spacing: 6, runSpacing: 4, children: [
-        for (final x in secs)
-          ChoiceChip(key: Key('manual_sec_${x.name}'), label: Text(x.name), selected: _section == x.name, onSelected: (_) => setState(() => _section = x.name)),
-        ChoiceChip(
-          key: const Key('manual_sec_new'),
-          avatar: const Icon(Icons.add_rounded, size: 18),
-          label: const Text('قسم جديد'),
-          selected: _section == _newKey,
-          onSelected: (_) => setState(() => _section = _newKey),
-        ),
-      ]),
-      if (_section == _newKey)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: TextField(
-            key: const Key('manual_new_section'),
-            controller: _newSection,
-            decoration: const InputDecoration(labelText: 'اسم القسم الجديد'),
-          ),
-        ),
-    ]);
+    return NewFolderFields(store: s, yearId: _yearId, input: _new, target: t, number: westernDigits(_fileRef.text), onChanged: () => setState(() {}));
   }
 }
 

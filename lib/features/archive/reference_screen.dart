@@ -15,6 +15,7 @@ import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../common/hint.dart';
+import '../../core/archive/section_keys.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -159,6 +160,44 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     if (mounted) setState(() {});
   }
 
+  /// مفتاح كل قسم (أول رقم من يمين رقم الإضبارة): متعلَّم أو مكتوب، ويُعدَّل بالضغط.
+  Widget _keysGroup() {
+    final keys = SectionKeys.of(s);
+    Future<void> edit(String name) async {
+      final v = await _ask('مفتاح قسم «$name»', 'أول رقم من يمين رقم الإضبارة (فارغ = يتعلمه البرنامج)', keys.keyOf(name) ?? '');
+      if (v == null || !mounted) return;
+      setSectionKey(s, name, v);
+      await s.save();
+      if (mounted) setState(() {});
+    }
+
+    return FormGroup(
+      title: 'مفاتيح الأقسام',
+      icon: Icons.vpn_key_rounded,
+      subtitle: 'أول رقم من يمين رقم الإضبارة يدل على قسمها، فتذهب الوثيقة إلى قسمها وحدها. يتعلمها البرنامج من أضابيرك، ويمكنك تعديلها.',
+      children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (n, k) in keys.all)
+            InputChip(
+              key: Key('section_key_$n'),
+              avatar: CircleAvatar(child: Text(k, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
+              label: Text(n),
+              onPressed: () => edit(n),
+            ),
+          ActionChip(
+            key: const Key('section_key_add'),
+            avatar: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('قسم آخر'),
+            onPressed: () async {
+              final n = await _ask('قسم آخر', 'اسم القسم', '');
+              if (n != null && n.isNotEmpty && mounted) await edit(n);
+            },
+          ),
+        ]),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
@@ -255,6 +294,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           ],
         ),
         TemplatesPanel(ctx: widget.ctx),
+        _keysGroup(),
         FormGroup(
           title: 'رقم الإضبارة في العدد',
           icon: Icons.pin_rounded,

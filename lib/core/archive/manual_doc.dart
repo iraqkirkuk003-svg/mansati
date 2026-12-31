@@ -4,31 +4,41 @@ import 'folder_refs.dart';
 
 /// وين تروح وثيقة حسب رقم اضبارتها بسنة:
 /// - [folder]: الاضبارة موجودة.
-/// - [refSection]/[refName]: مو موجودة بس رقمها بمرجع قسم (تنعمل بقسمها وباسمها من المرجع).
+/// - [refSection]/[refName]: مو موجودة بس رقمها بمرجع أي قسم، أو بسنة ثانية (تنعمل بقسمها وباسمها).
 /// - كلها null: لا بالأرشيف ولا بالمرجع (لازم اسم وقسم من المستخدم).
-typedef FolderTarget = ({ArchiveFolder? folder, String? refSection, String? refName});
+/// [refNumber]: رقمها كما هو مكتوب في المرجع.
+typedef FolderTarget = ({ArchiveFolder? folder, String? refSection, String? refName, String? refNumber});
 
 FolderTarget folderTargetFor(ArchiveStore s, String yearId, String number) {
   final n = folderNumberOnly(plainNumber(number));
-  if (numberKey(n).isEmpty) return (folder: null, refSection: null, refName: null);
-  final have = s.folderByNumber(yearId, n);
-  if (have != null) return (folder: have, refSection: null, refName: null);
+  if (numberKey(n).isEmpty) return (folder: null, refSection: null, refName: null, refNumber: null);
+  // رقم كُتب من اليسار بلا لبس («2/45»): نفس الإضبارة الموجودة، ولا تُنشأ ثانية بالعكس
+  final m = matchFolderNumber(n, [for (final f in s.foldersOfYear(yearId)) f.number]);
+  final have = m == null ? null : s.folderByNumber(yearId, m);
+  if (have != null) return (folder: have, refSection: null, refName: null, refNumber: null);
   for (final e in folderRefsOf(s).entries) {
     for (final r in e.value) {
-      if (matchFolderNumber(n, [r.number]) != null) return (folder: null, refSection: e.key, refName: r.name);
+      if (matchFolderNumber(n, [r.number]) != null) return (folder: null, refSection: e.key, refName: r.name, refNumber: r.number);
     }
   }
-  return (folder: null, refSection: null, refName: null);
+  // ليست في المرجع: اسمها وقسمها من أقرب سنة فيها إضبارة بهذا الرقم
+  for (final y in s.years.toList()..sort((a, b) => b.year.compareTo(a.year))) {
+    final f = s.folderByNumber(y.id, n);
+    if (f != null) return (folder: null, refSection: s.sectionOf(f).name, refName: f.name, refNumber: f.number);
+  }
+  return (folder: null, refSection: null, refName: null, refNumber: null);
 }
+
+/// اسم إضبارة أُنشئت برقمها فقط؛ يسمّيها المستخدم متى شاء فتتغير في كل النماذج.
+const unnamedFolder = 'غير مسماة';
 
 /// الاضبارة برقمها بالسنة: موجودة ترجع، وإلا تنعمل بالقسم (القسم ينعمل إذا ما موجود، يطابق حتى لو اختلف الهمز).
 ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {required String section, required String name}) {
   final have = s.folderByNumber(yearId, number);
   if (have != null) return have;
   if (section.trim().isEmpty) throw StateError('اختر قسم الإضبارة');
-  if (name.trim().isEmpty) throw StateError('اكتب اسم الإضبارة');
   final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(yearId, section.trim());
-  return s.addFolder(sec.id, name.trim(), number);
+  return s.addFolder(sec.id, name.trim().isEmpty ? unnamedFolder : name.trim(), number);
 }
 
 /// نتيجة الوثيقة اليدوية: انعتمدت (وترحّلت للنماذج) لو بقت جديدة وليش.
