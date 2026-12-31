@@ -1,3 +1,2 @@
-test/sweep_archive_test.dart
-test_deep/word_0_test.dart
-test_deep/word_1_test.dart
+test_deep/excel_0_test.dart
+test_deep/excel_1_test.dart
