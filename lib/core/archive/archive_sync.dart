@@ -86,10 +86,10 @@ class MergeReport {
     final p = [
       if (years > 0) '${counted(years, 'سنة')}',
       if (sections > 0) '${counted(sections, 'قسم')}',
-      if (folders > 0) '$folders اضبارة',
+      if (folders > 0) counted(folders, 'إضبارة'),
       if (docs > 0) '${counted(docs, 'وثيقة', adj: 'جديد')}',
       if (updated > 0) '${counted(updated, 'وثيقة')} حُدّثت',
-      if (units > 0) '$units وحدة للمرجع',
+      if (units > 0) '${counted(units, 'وحدة')} في المرجع',
     ];
     return p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}';
   }

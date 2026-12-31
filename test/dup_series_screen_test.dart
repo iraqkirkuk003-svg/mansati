@@ -76,9 +76,9 @@ void main() {
     // الوارد من نفس الجهة بنفس الرقم
     await t.pumpWidget(MaterialApp(home: DocScreen(ctx: c, doc: i2)));
     await frames(t, 8);
-    expect(find.textContaining('من نفس الجهة'), findsOneWidget);
+    expect(find.textContaining('من الجهة نفسها'), findsOneWidget);
     await tapKey(t, 'archive_dup_keep');
-    for (var i = 0; i < 100 && find.textContaining('من نفس الجهة').evaluate().isNotEmpty; i++) {
+    for (var i = 0; i < 100 && find.textContaining('من الجهة نفسها').evaluate().isNotEmpty; i++) {
       await frames(t, 1);
     }
     expect(find.byKey(const Key('archive_series_ask')), findsNothing, reason: 'الوارد ما يسأل سلسلة');

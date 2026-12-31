@@ -462,12 +462,13 @@ class _DocScreenState extends State<DocScreen> {
   /// نقل الوثيقة لاضبارة ثانية: اختيار صريح مع اسمها ورقمها وقسمها وسنتها.
   Future<void> _moveTo() async {
     final year = s.sectionOf(s.folderOf(d)).yearId;
+    if (s.foldersOfYear(year).every((f) => f.id == d.folderId)) return _snack('لا توجد إضبارة أخرى في هذه السنة');
     final target = await showDialog<ArchiveFolder>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('انقل إلى إضبارة'),
         children: [
-          for (final f in s.foldersOfYear(year))
+          for (final f in s.foldersOfYear(year).where((f) => f.id != d.folderId))
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx, f), child: Text(s.describe(f))),
         ],
       ),

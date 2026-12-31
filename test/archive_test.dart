@@ -178,14 +178,14 @@ void main() {
     final c = await s.addDoc(f, DocKind.incoming, [page1], number: '٨١٢');
     final d = await s.addDoc(f27, DocKind.outgoing, [page1], number: '٨١٢', date: '2026/12/22');
     expect(s.duplicatesOf(b).map((h) => h.doc), contains(a));
-    expect(s.duplicatesOf(b).first.reason, contains('نفس رقم الصادر'));
+    expect(s.duplicatesOf(b).first.reason, contains('رقم الصادر نفسه'));
     expect(s.duplicatesOf(c), isEmpty, reason: 'الوارد ترقيمه مستقل عن الصادر');
     expect(s.duplicatesOf(d), isEmpty);
     // الصادر ترقيمه واحد للسنة بكل الأقسام: نفس الرقم بقسم ثاني تكرار
     final g = s.addFolder(s.addSection(s.years.firstWhere((y) => y.year == 2026).id, 'الشؤون').id, 'أوامر', '٤٦/١');
     final e = await s.addDoc(g, DocKind.outgoing, [page1], number: '812', date: '2026/12/01', subject: 'أمر');
     expect(s.duplicatesOf(e).map((h) => h.doc), containsAll([a, b]));
-    expect(s.duplicatesOf(e).first.reason, contains('باضبارة ثانية'));
+    expect(s.duplicatesOf(e).first.reason, contains('في إضبارة أخرى'));
     // سلسلة ثانية (سري): مو تكرار، وتتعلّم من كلمة الصنف
     e.gradeText = 'سري';
     s.setSeries(e, 'سري');

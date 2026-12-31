@@ -26,7 +26,7 @@ ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {requir
   final have = s.folderByNumber(yearId, number);
   if (have != null) return have;
   if (section.trim().isEmpty) throw StateError('اختر قسم الإضبارة');
-  if (name.trim().isEmpty) throw StateError('اكتب اسم الاضبارة');
+  if (name.trim().isEmpty) throw StateError('اكتب اسم الإضبارة');
   final sec = s.sectionsOf(yearId).where((x) => arabicKey(x.name) == arabicKey(section)).firstOrNull ?? s.addSection(yearId, section.trim());
   return s.addFolder(sec.id, name.trim(), number);
 }
@@ -52,7 +52,7 @@ Future<ManualResult> addManualDoc(ArchiveStore s, ArchiveFolder folder, DocKind 
     return (
       doc: d,
       approved: false,
-      why: 'مكررة: نفس الوثيقة ${showNumber(o.number)} بتاريخ ${o.date} موجودة باضبارة «${s.folderOf(o).name}». بقت جديدة: راجعها',
+      why: 'مكررة: الوثيقة ${showNumber(o.number)} نفسها بتاريخ ${o.date} موجودة في إضبارة «${s.folderOf(o).name}». بقيت جديدة: راجعها',
     );
   }
   s.approve(d);

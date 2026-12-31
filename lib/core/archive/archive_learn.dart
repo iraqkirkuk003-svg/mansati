@@ -21,9 +21,9 @@ class LearnReport {
   @override
   String toString() => [
         'قرأ ${counted(rows, 'صف')}',
-        if (newUnits > 0) 'ضاف $newUnits وحدة للمرجع',
+        if (newUnits > 0) 'أضاف ${counted(newUnits, 'وحدة')} إلى المرجع',
         if (ownUnit.isNotEmpty) 'عرف اسم وحدتك: $ownUnit',
-        if (newFolders > 0) 'ضاف $newFolders اضبارة${year == null ? '' : ' لسنة $year'}',
+        if (newFolders > 0) 'أضاف ${counted(newFolders, 'إضبارة')}${year == null ? '' : ' لسنة $year'}',
         ...notes,
       ].join(' • ');
 }

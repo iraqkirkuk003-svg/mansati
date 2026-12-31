@@ -54,7 +54,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
           TextField(
             key: const Key('archive_unit_codes'),
             controller: codes,
-            decoration: const InputDecoration(labelText: 'الرموز والاختصارات (افصل بينها بفاصلة)'),
+            decoration: const InputDecoration(labelText: 'الرموز والاختصارات', helperText: 'افصل بينها بفاصلة'),
           ),
         ]),
         actions: [

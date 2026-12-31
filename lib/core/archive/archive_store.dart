@@ -522,11 +522,11 @@ class ArchiveStore {
     // الرقم بس (إذا انكتب ويا الاسم)، والاسم بدون الرقم
     number = folderNumberOnly(plainNumber(number));
     name = stripNumberFromName(name.trim(), number);
-    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
+    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الإضبارة ورقمها');
     final sec = sections.firstWhere((s) => s.id == sectionId);
     // رقم الاضبارة ما يتكرر بنفس السنة (حتى المطابقة بالرقم ما تلتبس)
     final clash = foldersOfYear(sec.yearId).where((f) => numberKey(f.number) == numberKey(number));
-    if (clash.isNotEmpty) throw StateError('رقم الاضبارة ${showNumber(number)} مستخدم لـ «${clash.first.name}» بنفس السنة');
+    if (clash.isNotEmpty) throw StateError('رقم الإضبارة ${showNumber(number)} مستخدم لـ «${clash.first.name}» في السنة نفسها');
     final dirName = safeName('$name - $number').toLowerCase();
     final twin = foldersOf(sectionId).where((o) => safeName('${o.name} - ${o.number}').toLowerCase() == dirName).firstOrNull;
     if (twin != null) throw StateError('الإضبارة «$name» ${showNumber(number)} يتطابق مجلدها مع «${twin.name}» ${showNumber(twin.number)}: غيّر الاسم أو الرقم');
@@ -1297,7 +1297,7 @@ class ArchiveStore {
   Future<void> _renameFolder(ArchiveFolder f, String name, String number) async {
     number = folderNumberOnly(plainNumber(number));
     name = stripNumberFromName(name.trim(), number);
-    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الاضبارة ورقمها');
+    if (name.isEmpty || number.isEmpty) throw StateError('اكتب اسم الإضبارة ورقمها');
     final clash = foldersOfYear(sectionOf(f).yearId).where((o) => o.id != f.id && numberKey(o.number) == numberKey(number));
     if (clash.isNotEmpty) throw StateError('الرقم مستخدم لـ «${clash.first.name}»');
     final dirName = safeName('$name - $number').toLowerCase();
@@ -1967,17 +1967,17 @@ class ArchiveStore {
       final sameNum = d.number.isNotEmpty && numberKey(o.number) == numberKey(d.number);
       final sameSubj = d.subject.isNotEmpty && arabicKey(o.subject) == arabicKey(d.subject);
       final sameDate = d.date.isNotEmpty && o.date == d.date;
-      final where = o.folderId == d.folderId ? 'بنفس الاضبارة' : 'باضبارة ثانية (${sectionOf(folderOf(o)).name} ← ${folderOf(o).name})';
+      final where = o.folderId == d.folderId ? 'في الإضبارة نفسها' : 'في إضبارة أخرى (${sectionOf(folderOf(o)).name} ← ${folderOf(o).name})';
       if (sameNum && o.kind == d.kind && d.kind == DocKind.outgoing && o.series == d.series) {
-        out.add(DuplicateHit(o, 'نفس رقم الصادر (${seriesLabel(d.series)}) بنفس السنة $where'));
+        out.add(DuplicateHit(o, 'رقم الصادر نفسه (${seriesLabel(d.series)}) في هذه السنة، $where'));
       } else if (sameNum && o.kind == d.kind && d.kind == DocKind.incoming && sameUnit(o.unit, d.unit)) {
         // الوارد: بس نفس الرقم من نفس الجهة (جهة ثانية ترقيمها إلها، ما يحتاج تنبيه)
-        out.add(DuplicateHit(o, 'نفس رقم الوارد من نفس الجهة $where'));
+        out.add(DuplicateHit(o, 'رقم الوارد نفسه من الجهة نفسها، $where'));
       } else if (sameSubj &&
           sameDate &&
           o.kind == d.kind &&
           !(d.kind == DocKind.incoming && o.unit.trim().isNotEmpty && d.unit.trim().isNotEmpty && !sameUnit(o.unit, d.unit))) {
-        out.add(DuplicateHit(o, 'نفس الموضوع والتاريخ $where'));
+        out.add(DuplicateHit(o, 'الموضوع والتاريخ أنفسهما، $where'));
       }
     }
     return out;

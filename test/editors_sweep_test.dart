@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -17,6 +18,7 @@ import 'package:nexa/theme.dart';
 
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'helpers/crawl.dart' show NoPicker;
 import 'helpers/fake_paths.dart';
 import 'ooxml_check.dart';
 import 'screens_test.dart' show loadFonts;
@@ -33,6 +35,7 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
   setUpAll(() async {
     final tmp = Directory.systemTemp.createTempSync('sweep');
     PathProviderPlatform.instance = FakePaths(tmp.path);
+    FilePickerPlatform.instance = NoPicker();
     await loadFonts();
     await loadDrawFonts();
   });
@@ -67,7 +70,7 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
 
     final bad = <String>[];
     var presses = 0, changes = 0, now = '';
-    final keys = <String>{};
+    final pressed = <String>{};
     // شيء يدور بلا نهاية (مؤشر انتظار مثلاً): ننتظر عمله الحقيقي، وإن لم ينتهِ فهو خطأ باسم أمره
     Future<void> calm() async {
       for (var i = 0; i < 30; i++) {
@@ -131,7 +134,7 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
     Future<void> change(int k, String what) async {
       final (w, v) = controls()[k];
       final f = find.byWidget(w);
-      if (w.key case ValueKey(:final value)) keys.add('$value');
+      if (w.key case ValueKey(:final value)) pressed.add('$value');
       await t.ensureVisible(f.first);
       await calm();
       if (w is TextField) {
@@ -194,7 +197,7 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
       expect(keys.toSet().length, keys.length, reason: '$app/$tab: مفاتيح مكررة');
       for (final (key, n) in counts) {
         if (skip.contains(key.substring(key.indexOf('_') + 1))) continue;
-        keys.add(key);
+        pressed.add(key);
         final what = now = '$tab/$key';
         if (n == 0) {
           for (final ok in [false, true]) {
@@ -264,7 +267,7 @@ void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}
       }
     }
     debugPrint('$app: $presses ضغطة، $changes تغييراً في النوافذ، ${bad.length} مشكلة');
-    File('${shots.path}/keys_محرر_${app}_$part.txt').writeAsStringSync(keys.join('\n'));
+    File('${shots.path}/keys_محرر_${app}_$part.txt').writeAsStringSync(pressed.join('\n'));
     if (bad.isNotEmpty) {
       await t.runAsync(() async {
         final im = await (shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();

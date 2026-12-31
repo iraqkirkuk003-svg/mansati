@@ -124,7 +124,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       final s = c.store;
       final lines = [
         for (final d in c.missingImages.take(20))
-          '• ${d.kind.label} ${showNumber(d.number)} — اضبارة «${s.folders.where((f) => f.id == d.folderId).firstOrNull?.name ?? ''}»',
+          '• ${d.kind.label} ${showNumber(d.number)} — إضبارة «${s.folders.where((f) => f.id == d.folderId).firstOrNull?.name ?? ''}»',
       ];
       await showDialog<void>(
         context: context,

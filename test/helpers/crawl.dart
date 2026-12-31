@@ -63,7 +63,7 @@ class Crawler {
         m.setMockMethodCallHandler(MethodChannel(c), (_) async => null);
       }
       m.setMockMethodCallHandler(const MethodChannel('net.nfet.printing'), (c) async => c.method == 'printingInfo' ? {'canPrint': true, 'canShare': true, 'canRaster': false, 'canListPrinters': false, 'directPrint': false, 'dynamicLayout': true} : null);
-      FilePickerPlatform.instance = _NoPicker();
+      FilePickerPlatform.instance = NoPicker();
       await loadFonts();
       await pdfrxInitialize();
       store = await FileStore.instance();
@@ -182,6 +182,18 @@ class Crawler {
     for (final e in find.byType(Text).hitTestable().evaluate()) {
       final w = e.widget as Text, s = w.data ?? w.textSpan?.toPlainText() ?? '';
       if (_raw.hasMatch(s) && !s.contains('MissingPlugin')) bad.add('$_last: نص برمجي ظاهر: «${s.split('\n').first}»');
+    }
+    // اسم خانة أو زر مقطوع بنقاط: المستخدم لا يعرف ما المطلوب
+    for (final e in find.byType(RichText).hitTestable().evaluate()) {
+      final p = e.renderObject;
+      if (p is! RenderParagraph || !p.hasSize || !p.didExceedMaxLines) continue;
+      Widget? holder;
+      e.visitAncestorElements((a) {
+        final w = a.widget;
+        if (w is InputDecorator || w is ButtonStyleButton || w is AlertDialog) holder = w;
+        return holder == null;
+      });
+      if (holder is InputDecorator || holder is ButtonStyleButton) bad.add('$_page: نص مقطوع: «${p.text.toPlainText()}»');
     }
     for (final e in find.byType(SnackBar).evaluate()) {
       said.add('$_last ⇐ ${_text(e)}');
@@ -352,7 +364,7 @@ class Crawler {
 }
 
 /// نافذة اختيار الملفات التي ألغاها المستخدم.
-class _NoPicker extends FilePickerPlatform {
+class NoPicker extends FilePickerPlatform {
   @override
   Future<List<PlatformFile>> pickFiles({String? dialogTitle, String? initialDirectory, FileType type = FileType.any, List<String>? allowedExtensions, dynamic Function(FilePickerStatus)? onFileLoading, int compressionQuality = 0, AndroidOptions androidOptions = const AndroidOptions(), DarwinOptions darwinOptions = const DarwinOptions(), WindowsOptions windowsOptions = const WindowsOptions(), LinuxOptions linuxOptions = const LinuxOptions(), WebOptions webOptions = const WebOptions()}) async => const [];
   @override

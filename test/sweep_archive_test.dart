@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
+import 'package:nexa/features/archive/doc_screen.dart';
+import 'package:nexa/features/archive/folder_screen.dart';
 
 import 'helpers/crawl.dart';
 
@@ -14,7 +16,7 @@ void main() {
   Crawler.setUp();
   tearDown(ArchiveCtx.close);
   final sep = Platform.pathSeparator;
-  for (final (tag, size) in const [('هاتف', Size(412, 915)), ('لابتوب', Size(1366, 768))]) {
+  for (final (tag, size, direct) in const [('هاتف', Size(412, 915), false), ('لابتوب', Size(1366, 768), false), ('هاتف2', Size(412, 915), true)]) {
     testWidgets('الأرشفة بعمل حقيقي ($tag)', timeout: const Timeout(Duration(minutes: 22)), (t) async {
       final root = [Directory.systemTemp.createTempSync('sweep_arch').path, 'الأرشفة والترحيل'].join(sep);
       final c = Crawler(t, tag);
@@ -41,7 +43,14 @@ void main() {
         }
         await s.save();
       });
-      await c.page('الأرشفة بعمل', () => const ArchiveScreen(), limit: 900);
+      if (direct) {
+        final x = ArchiveCtx.current!, f = x.store.folders.last;
+        await c.page('إضبارة بعمل', () => FolderScreen(ctx: x, folder: f), limit: 700);
+        final left = x.store.docs.where((d) => !d.isDeleted).toList();
+        await c.page('وثيقة بعمل', () => DocScreen(ctx: x, doc: left.first), limit: 400);
+      } else {
+        await c.page('الأرشفة بعمل', () => const ArchiveScreen(), limit: 900);
+      }
       c.report();
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 10));

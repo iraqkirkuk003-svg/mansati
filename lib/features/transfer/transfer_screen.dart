@@ -419,7 +419,7 @@ class _SendState extends State<_Send> {
           FilledButton.icon(
             key: const Key('send_initial'),
             icon: const Icon(Icons.send_rounded),
-            label: Text('إرسال: ${widget.initialFiles.map((f) => f.uri.pathSegments.last).join('، ')}'),
+            label: Text('إرسال: ${widget.initialFiles.map((f) => '\u2068${f.uri.pathSegments.last}\u2069').join('، ')}'),
             onPressed: _busy ? null : () => _sendAll([for (final f in widget.initialFiles) (f.uri.pathSegments.last, null, f.path, f.readAsBytes)]),
           ),
           const SizedBox(height: 16),
