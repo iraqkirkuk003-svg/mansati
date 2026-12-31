@@ -465,7 +465,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final width = MediaQuery.sizeOf(context).width, wide = width >= 1000;
     final list = [for (final d in _added) if (s.docs.contains(d) && !d.isDeleted) d];
     final photos = _photosCard(), fields = _fieldsCard(), place = _placeCard();
     return Scaffold(
@@ -490,7 +490,17 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             if (_done.isNotEmpty) _resultCard(),
             _topRow(),
             const SizedBox(height: 6),
-            if (wide)
+            // شاشة الحاسوب: الصورة والبيانات والوجهة أمامك معاً
+            if (width >= 1240) ...[
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(flex: 4, child: photos),
+                const SizedBox(width: 12),
+                Expanded(flex: 5, child: fields),
+                const SizedBox(width: 12),
+                Expanded(flex: 5, child: place),
+              ]),
+              if (list.isNotEmpty) _addedCard(list),
+            ] else if (wide)
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(flex: 4, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [photos, place])),
                 const SizedBox(width: 12),
@@ -593,7 +603,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                     ]),
                   ),
                   i == 0
-                      ? const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('⭐ الكتاب', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)))
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.star_rounded, size: 18, color: cs.primary), const SizedBox(width: 4), const Text('الكتاب', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5))]),
+                        )
                       : TextButton(
                           key: Key('page_first_$i'),
                           style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),

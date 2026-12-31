@@ -71,7 +71,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _init() async {
     // كل شخص بحسابه: بدون حساب ما ينفتح أرشيف
     final accounts = AppScope.maybeRead(context)?.accounts;
-    if (accounts != null && accounts.active == null) {
+    if (accounts != null && accounts.active == null && !await ArchiveCtx.guestAllowed()) {
+      if (!mounted) return;
       ArchiveCtx.close();
       setState(() {
         _needLogin = true;
@@ -327,6 +328,114 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       _yearId = _latestYear(c.store);
     });
     _checkReceived();
+  }
+
+  /// مشاريع هذا الجهاز: فتح أحدها، أو مشروع جديد، أو جلب مشروع. كل مشروع مجلد مستقل في المستندات ولا يختلط بغيره.
+  Future<void> _projects() async {
+    final bases = await _bases(ask: true), now = _ctx?.store.root.absolute.path;
+    final found = <(String, int, int)>[];
+    for (final f in await findExistingArchives(bases)) {
+      if (!await ArchiveCtx.mineOrFree(f)) continue;
+      final n = await archiveCounts(f);
+      found.add((f, n.$1, n.$2));
+    }
+    if (now != null && !found.any((x) => x.$1 == now)) found.insert(0, (now, _ctx!.store.folders.length, _ctx!.store.docs.length));
+    if (!mounted) return;
+    final act = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('مشاريع الأرشفة على هذا الجهاز', style: TextStyle(fontWeight: FontWeight.w700))),
+            for (final (f, folders, docs) in found)
+              ListTile(
+                key: Key('project_${f.split(RegExp(r'[\\/]')).last}'),
+                leading: Icon(f == now ? Icons.check_circle_rounded : Icons.inventory_2_rounded),
+                title: Text(f.split(RegExp(r'[\\/]')).last),
+                subtitle: Text('${counted(folders, 'إضبارة')} • ${counted(docs, 'وثيقة')}\n$f', maxLines: 3, overflow: TextOverflow.ellipsis),
+                selected: f == now,
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+            const Divider(),
+            ListTile(key: const Key('project_new'), leading: const Icon(Icons.create_new_folder_rounded), title: const Text('مشروع جديد'), subtitle: const Text('مجلد مستقل باسم تختاره'), onTap: () => Navigator.pop(ctx, '__new__')),
+            ListTile(key: const Key('project_bring'), leading: const Icon(Icons.move_down_rounded), title: const Text('جلب مشروع من أي مكان'), subtitle: const Text('مجلد، قرص، ملف حزمة، واي فاي، أو Google Drive'), onTap: () => Navigator.pop(ctx, '__bring__')),
+          ]),
+        ),
+      ),
+    );
+    if (act == null || act == now || !mounted) return;
+    if (act == '__bring__') return _bringProject();
+    if (act != '__new__') return _switchProject(act);
+    final at = await _newProjectFolder('مشروع جديد');
+    if (at != null) await _switchProject(at);
+  }
+
+  /// مجلد فارغ في المستندات باسم يكتبه المستخدم (null: ألغى أو الاسم مستخدم).
+  Future<String?> _newProjectFolder(String title) async {
+    final name = safeFolderName(await _ask(title, label: 'اسم المشروع (مثل: أرشيف 2027)') ?? '');
+    if (name.isEmpty || !mounted) return null;
+    final at = '${Directory(await _fixedRoot()).parent.path}${Platform.pathSeparator}$name';
+    if (await dirHasFiles(Directory(at))) {
+      _snack('يوجد مجلد «$name» فيه ملفات: اختر اسماً آخر');
+      return null;
+    }
+    return at;
+  }
+
+  /// يحفظ المشروع المفتوح ويفتح غيره. إن تعذّر الفتح يعود إلى الأول.
+  Future<void> _switchProject(String path) async {
+    final from = _ctx?.store.root.path;
+    await _ctx?.store.save();
+    await _ctx?.mirror.stop();
+    ArchiveCtx.close();
+    final c = await _tryOpen(path) ?? (from == null ? null : await _tryOpen(from));
+    if (!mounted) return;
+    setState(() {
+      _ctx = c;
+      _secId = null;
+      _query = '';
+      _yearId = c == null ? null : _latestYear(c.store);
+    });
+    if (c != null && c.store.root.path == path) _snack('المشروع المفتوح: ${path.split(RegExp(r'[\\/]')).last}');
+  }
+
+  /// جلب مشروع: يُدمج مع المفتوح (بعد المقارنة)، أو يبقى مشروعاً مستقلاً.
+  Future<void> _bringProject() async {
+    final cur = _ctx;
+    if (cur == null || cur.store.years.isEmpty) return _moveIn();
+    final merge = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('أين يوضع المشروع؟'),
+        content: const Text('مشروع مستقل: مجلد خاص به، ولا يتغير مشروعك المفتوح.\nدمج: تظهر مقارنة قبل أي تغيير، ثم يُضاف الناقص إلى المشروع المفتوح.', style: TextStyle(height: 1.7)),
+        actions: [
+          TextButton(key: const Key('bring_merge'), onPressed: () => Navigator.pop(ctx, true), child: const Text('دمج')),
+          FilledButton(key: const Key('bring_apart'), onPressed: () => Navigator.pop(ctx, false), child: const Text('مشروع مستقل')),
+        ],
+      ),
+    );
+    if (merge == null || !mounted) return;
+    if (merge) return _moveIn();
+    final at = await _newProjectFolder('اسم المشروع بعد جلبه');
+    if (at == null || !mounted) return;
+    final from = cur.store.root.path;
+    await cur.store.save();
+    if (!mounted) return;
+    final c = await receiveArchive(context, fixedRoot: at, ensureFilesAccess: _filesAccess);
+    if (!mounted) return;
+    if (c == null) {
+      // لم يُجلب: المفتوح كما هو (قد يكون فُتح غيره أثناء المحاولة)
+      if (ArchiveCtx.current?.store.root.path != from) await _switchProject(from);
+      return;
+    }
+    await cur.mirror.stop();
+    setState(() {
+      _ctx = c;
+      _secId = null;
+      _yearId = _latestYear(c.store);
+    });
   }
 
   /// نقل الأرشيف من هذا الجهاز لجهاز ثاني (وبعد التأكد: مسحه من هنا إذا تريد).
@@ -931,6 +1040,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       final acc = AppScope.read(context).accounts!;
       return Scaffold(
         appBar: AppBar(title: const Text('الأرشفة والترحيل')),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('بالحساب: مشروعك مربوط بك ويُستعاد على أي جهاز من نسختك السحابية. بدون حساب: يبقى على هذا الجهاز، ويمكنك ربطه بحسابك لاحقاً.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.6)),
+              const SizedBox(height: 6),
+              OutlinedButton.icon(
+                key: const Key('archive_no_account'),
+                icon: const Icon(Icons.person_off_rounded),
+                label: const Text('المتابعة بدون حساب'),
+                onPressed: () async {
+                  await ArchiveCtx.allowGuest();
+                  if (mounted) _reopen();
+                },
+              ),
+            ]),
+          ),
+        ),
         body: AccountForm(
           key: const Key('archive_login'),
           accounts: acc,
@@ -1001,6 +1128,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             onSelected: (v) async {
               if (v == 'trash') await Navigator.push(context, MaterialPageRoute(builder: (_) => TrashScreen(ctx: c)));
               if (v == 'log') await Navigator.push(context, MaterialPageRoute(builder: (_) => LogScreen(ctx: c)));
+              if (v == 'projects') await _projects();
               if (v == 'root') await _chooseRoot();
               if (v == 'unify') await _unifyName();
               if (v == 'import_years') await _importOldYears();
@@ -1020,6 +1148,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (mounted) setState(() {});
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(
+                  key: Key('archive_menu_projects'),
+                  value: 'projects',
+                  child: ListTile(leading: Icon(Icons.inventory_2_rounded), title: Text('المشاريع'), subtitle: Text('جديد، فتح، أو جلب من أي مكان'))),
               if (year != null)
                 PopupMenuItem(value: 'index', child: ListTile(leading: const Icon(Icons.format_list_numbered_rtl_rounded), title: Text('فهرس الأضابير ${year.year}'))),
               if (year != null)
@@ -1659,7 +1791,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             FilledButton.tonalIcon(
               key: const Key('archive_move_in'),
               icon: const Icon(Icons.move_down_rounded),
-              label: const Text('نقل أرشيفي من جهاز آخر'),
+              label: const Text('جلب مشروعي من أي مكان'),
               onPressed: _moveIn,
             ),
             OutlinedButton.icon(

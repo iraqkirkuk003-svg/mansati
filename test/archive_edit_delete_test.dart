@@ -66,7 +66,8 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: applyGlass(buildTheme(Brightness.light, gold: true), 0.55, glassColors(dark: false, gold: true)),
-          home: Directionality(textDirection: TextDirection.rtl, child: child),
+          builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!),
+          home: child,
         ),
       );
 

@@ -1,13 +1,1 @@
-test/section_keys_test.dart
-test/archive_edit_delete_test.dart
-test/archive_quick_add_test.dart
-test/archive_real_work_test.dart
-test/folder_rename_test.dart
-test/manual_doc_test.dart
-test/manual_doc_screen_test.dart
-test/archive_new_year_test.dart
-test/archive_cover_test.dart
-test/archive_delivery_test.dart
-test/archive_test.dart
-test/scanner_inbox_test.dart
-test/simulation_test.dart
+test/page_contrast_test.dart

@@ -173,6 +173,9 @@ void main() {
     await t.pump();
     expect(box('manual_section_key'), '9');
     await t.enterText(k('manual_fileref'), '19');
+    await t.pump(const Duration(seconds: 5));
+    await t.ensureVisible(k('manual_spec_2'));
+    await t.pump(const Duration(milliseconds: 400));
     await t.tap(k('manual_spec_2'));
     await t.pump();
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));

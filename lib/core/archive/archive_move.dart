@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// اسم مجلد عمل صالح (بدون رموز ممنوعة بأسماء الملفات).
@@ -61,6 +62,18 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   return files.length;
 }
 
+
+/// عدد أضابير مشروع ووثائقه (للعرض قبل فتحه). ما ينقرأ = صفر.
+Future<(int, int)> archiveCounts(String root) async {
+  final sep = Platform.pathSeparator;
+  for (final n in ['archive.json', 'archive.json.bak']) {
+    try {
+      final j = jsonDecode(await File('$root$sep.nexa_archive$sep$n').readAsString()) as Map;
+      return ((j['folders'] as List? ?? const []).length, (j['docs'] as List? ?? const []).length);
+    } catch (_) {}
+  }
+  return (0, 0);
+}
 
 /// أرشيفات نيكسا موجودة (بعد ما ينحذف البرنامج وينصب من جديد): أي مجلد بيه `.nexa_archive/archive.json`
 /// داخل [bases] نفسها أو مجلد واحد تحتها (مثل المستندات ← «الأرشفة والترحيل»). الأحدث تعديلاً أول.

@@ -67,6 +67,7 @@ class AppState extends ChangeNotifier {
   /// الحساب الشغّال ← مكان أرشيفه ودرايفه.
   void applyAccount() {
     final a = accounts?.active;
+    ArchiveCtx.accountsOn = accounts != null;
     ArchiveCtx.accountUid = a?.uid;
     ArchiveCtx.accountEmail = a?.email ?? '';
     GoogleAccount.instance.setScope(a?.uid);

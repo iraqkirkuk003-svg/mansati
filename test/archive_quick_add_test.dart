@@ -105,7 +105,8 @@ void main() {
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: applyGlass(buildTheme(Brightness.light, gold: true), 0.55, glassColors(dark: false, gold: true)),
-        home: const Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen()),
+        builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!),
+        home: const ArchiveScreen(),
       ),
     ));
     await until(t, () => has(k('archive_quick_add')), 'شاشة الأرشفة');
@@ -217,10 +218,15 @@ void main() {
     await t.enterText(k('manual_fileref'), '٤٦/١');
     await t.pump(const Duration(milliseconds: 300));
     // المرفق هو الكتاب: يُبدَّل
+    await t.ensureVisible(k('page_first_1'));
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(k('page_first_1'));
     await until(t, () => has(k('read_again')), 'بعد التبديل');
     await shot(t, 'one_laptop');
     await t.tap(k('manual_save'));
+    await t.pump(const Duration(milliseconds: 500));
+    // صورة لم يُقرأ تاريخها: يُسأل عنه قبل الحفظ
+    if (has(k('doubt_ok'))) await t.tap(k('doubt_ok'));
     await until(t, () => has(k('manual_result')) && !has(find.byType(LinearProgressIndicator)), 'الحفظ');
     final d = s.docs.single;
     expect((s.folderOf(d).number, d.number, d.subject, d.status), ('46/1', '77', 'كتاب بلا إنترنت', DocStatus.approved));
@@ -354,7 +360,8 @@ void main() {
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: applyGlass(buildTheme(Brightness.light, gold: true), 0.55, glassColors(dark: false, gold: true)),
-        home: const Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen()),
+        builder: (_, c) => Directionality(textDirection: TextDirection.rtl, child: c!),
+        home: const ArchiveScreen(),
       ),
     ));
     await until(t, () => has(k('setup_go')), 'بداية العمل');

@@ -20,6 +20,7 @@ import 'manual_doc_screen.dart';
 import 'place_doc_screen.dart';
 import 'scanner_inbox_screen.dart';
 import '../../core/archive/scanner_inbox.dart' show ScannerWatch;
+import 'files_access.dart';
 
 /// للفحص: مجلد جاهز بدل نافذة الاختيار.
 @visibleForTesting
@@ -266,6 +267,7 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
 
   /// وثائق من أي مجلد أو قرص: تُنسخ إلى الأرشيف، والملفات الأصلية لا تُنقل ولا تتغير، وما أُضيف لا يُعرض ثانية.
   Future<void> fromFolder(DocKind kind) async {
+    if (debugPickFolder == null && !await askFilesAccess(context)) return;
     final dir = await (debugPickFolder ?? () => FilePicker.getDirectoryPath(dialogTitle: 'اختر المجلد أو القرص الذي فيه الوثائق'))();
     if (dir == null || !mounted) return;
     final known = {for (final x in (_s.extra['importedFiles'] as List? ?? const [])) '$x'};

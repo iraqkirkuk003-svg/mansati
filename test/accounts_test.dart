@@ -212,6 +212,19 @@ void main() {
     expect(await ArchiveCtx.savedRoot(), root);
     ArchiveCtx.accountUid = 'uidB';
     expect(await ArchiveCtx.savedRoot(), rootB);
+    // العمل بدون حساب (البرنامج فيه حسابات): مشاريع الحسابات لا تُفتح إلا بالدخول، ومشروع بلا حساب يُفتح ثم يُربط بأول دخول
+    ArchiveCtx.accountsOn = true;
+    addTearDown(() => ArchiveCtx.accountsOn = false);
+    ArchiveCtx.accountUid = null;
+    expect((await ArchiveCtx.savedRoot(), await ArchiveCtx.mineOrFree(root)), (null, false));
+    await expectLater(ArchiveCtx.open(root), throwsA(isA<StateError>().having((e) => e.message, 'm', contains('مربوط بحساب'))));
+    final free = await ArchiveCtx.open('${tmp.path}${sep}بلا حساب');
+    expect(free.store.extra['ownerUid'], isNull);
+    expect(await ArchiveCtx.savedRoot(), endsWith('بلا حساب'));
+    await free.mirror.stop();
+    ArchiveCtx.close();
+    ArchiveCtx.accountUid = 'uidC';
+    expect(await ArchiveCtx.savedRoot(), endsWith('بلا حساب'), reason: 'أول دخول يأخذ المشروع الذي بلا حساب');
   });
 
   testWidgets('شاشة الحساب: غلط ← رسالة، نسيت كلمة السر ← رابط بالإيميل، حساب جديد ← يدخل', (t) async {

@@ -42,7 +42,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('نقل الأرشيف من جهاز آخر إلى هذا الجهاز', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: Text('جلب مشروع (أرشيف) إلى هذا الجهاز', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -73,8 +73,8 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
           ListTile(
             key: const Key('move_in_folder'),
             leading: const Icon(Icons.folder_copy_rounded),
-            title: Text('مجلد «$archiveFolderName» منسوخ بالكابل أو القرص الخارجي'),
-            subtitle: const Text('نسخت المجلد كاملاً إلى هذا الجهاز: سيعثر عليه البرنامج'),
+            title: const Text('مجلد مشروع من أي مكان (هذا الجهاز، قرص، بطاقة ذاكرة)'),
+            subtitle: const Text('يبحث البرنامج عن مشاريعك، أو تختار المجلد بنفسك. الأصل يبقى مكانه'),
             onTap: () => Navigator.pop(ctx, 'folder'),
           ),
         ]),
@@ -262,6 +262,10 @@ bool _same(String a, String b) {
   return n(Directory(a).absolute.path) == n(Directory(b).absolute.path);
 }
 
+/// للفحص: مجلد جاهز بدل نافذة الاختيار.
+@visibleForTesting
+Future<String?> Function()? debugPickProject;
+
 /// يدوّر على مجلد أرشيف منسوخ (المستندات، التنزيلات، الهارد/الفلاشة…) أو يخليك تختار (باللابتوب).
 Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async {
   String? home;
@@ -275,14 +279,14 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
   final list = [for (final f in found ?? const <String>[]) if (exclude == null || !_same(f, exclude)) f];
   if (!context.mounted) return null;
   final desktop = !Platform.isAndroid && !Platform.isIOS;
-  return showModalBottomSheet<String>(
+  final p = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: ListView(shrinkWrap: true, children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Text(list.isEmpty ? 'لم يُعثر على مجلد أرشيف منسوخ' : 'عُثر على ${list.length}: اختر المجلد الذي نسخته', style: const TextStyle(fontWeight: FontWeight.w700)),
+          child: Text(list.isEmpty ? 'لم يُعثر على مشروع تلقائياً: اختر مجلده' : 'عُثر على ${list.length}: اختر المجلد الذي نسخته', style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
         for (final f in list)
           ListTile(
@@ -292,24 +296,27 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
             subtitle: Text(f, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(ctx, f),
           ),
-        if (desktop)
-          ListTile(
-            leading: const Icon(Icons.drive_folder_upload_rounded),
-            title: const Text('اختيار المجلد يدوياً (قرص خارجي، ذاكرة فلاش، أي مكان)'),
-            onTap: () async {
-              final p = await FilePicker.getDirectoryPath(dialogTitle: 'مجلد «$archiveFolderName» المنسوخ');
-              if (ctx.mounted) Navigator.pop(ctx, p);
-            },
-          ),
+        ListTile(
+          key: const Key('move_in_pick'),
+          leading: const Icon(Icons.drive_folder_upload_rounded),
+          title: const Text('اختيار المجلد بنفسي (قرص خارجي، ذاكرة، أي مكان)'),
+          onTap: () async {
+            final p = await (debugPickProject ?? () => FilePicker.getDirectoryPath(dialogTitle: 'مجلد المشروع'))();
+            if (ctx.mounted) Navigator.pop(ctx, p);
+          },
+        ),
         if (!desktop && list.isEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Text('انسخ المجلد إلى الهاتف (المستندات أو التنزيلات) ثم عُد إلى هنا.\n'
-                'إذا كان على ذاكرة فلاش أو قرص خارجي: استخدم «ملف حزمة» (لا يستطيع الهاتف فتح مجلد كامل منها مباشرة).'),
+            child: Text('إذا لم يستطع الهاتف قراءة مجلد من ذاكرة فلاش: انسخه إلى المستندات أو التنزيلات، أو استخدم «ملف حزمة».'),
           ),
       ]),
     ),
   );
+  if (p == null || await ArchiveCtx.hasArchive(p)) return p;
+  // اختار المجلد الذي فوقه (المستندات، القرص): المشروع داخله
+  final inside = await findExistingArchives([Directory(p)]);
+  return inside.firstOrNull ?? p;
 }
 
 // ─────────────────────────── الإرسال (الجهاز القديم) ───────────────────────────

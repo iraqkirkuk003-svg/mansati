@@ -45,6 +45,14 @@ class ArchiveCtx {
   static String? accountUid;
   static String accountEmail = '';
 
+  /// البرنامج فيه حسابات، والعمل الآن بدون حساب: أرشيف مربوط بحساب لا يُفتح إلا بالدخول إليه.
+  static bool accountsOn = false;
+  static const _guestKey = 'archive_without_account';
+
+  /// اختار المستخدم العمل في الأرشفة بدون حساب على هذا الجهاز.
+  static Future<bool> guestAllowed() async => (await SharedPreferences.getInstance()).getBool(_guestKey) ?? false;
+  static Future<void> allowGuest() async => (await SharedPreferences.getInstance()).setBool(_guestKey, true);
+
   /// مكان أرشيف الحساب الشغّال محفوظ بمفتاح خاص بيه.
   static String get _key => accountUid == null ? _legacyKey : '${_legacyKey}_$accountUid';
 
@@ -156,7 +164,8 @@ class ArchiveCtx {
   static Future<String?> savedRoot() async {
     final p = await SharedPreferences.getInstance();
     final mine = p.getString(_key);
-    if (mine != null || accountUid == null) return mine;
+    if (accountUid == null) return mine != null && await mineOrFree(mine) ? mine : null;
+    if (mine != null) return mine;
     final legacy = p.getString(_legacyKey);
     if (legacy == null) return null;
     final owner = await archiveOwnerAt(legacy);
@@ -178,7 +187,7 @@ class ArchiveCtx {
 
   /// الأرشيف مسموح للحساب الشغّال؟ (إله، أو قبل الحسابات)
   static Future<bool> mineOrFree(String root) async {
-    if (accountUid == null) return true;
+    if (accountUid == null && !accountsOn) return true;
     final o = await archiveOwnerAt(root);
     return o == null || o == accountUid;
   }
@@ -244,6 +253,9 @@ class ArchiveCtx {
     screenIndic = s.extra['numerals'] == 'indic';
     // كل حساب أرشيفه: أرشيف حساب ثاني ما ينفتح أبداً، وأرشيف قبل الحسابات يصير لهذا الحساب
     final uid = accountUid;
+    if (uid == null && accountsOn && '${s.extra['ownerUid'] ?? ''}'.isNotEmpty) {
+      throw StateError('هذا المشروع مربوط بحساب (${s.extra['ownerEmail'] ?? ''}): سجّل الدخول به لفتحه');
+    }
     if (uid != null) {
       final owner = s.extra['ownerUid'];
       if (owner is String && owner.isNotEmpty && owner != uid) {
