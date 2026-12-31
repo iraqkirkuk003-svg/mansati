@@ -945,7 +945,7 @@ void main() {
       await tool(page, 'exceltool_search', 'بحث في عدة ملفات', use: [a, b], options: () async {
         await type('xsearch', 'زيد');
         await see(k('xsearch_count'));
-        must(t.widget<Text>(k('xsearch_count')).data!.contains('2'), t.widget<Text>(k('xsearch_count')).data!);
+        must(t.widget<Text>(k('xsearch_count')).data!.contains('صفان'), t.widget<Text>(k('xsearch_count')).data!);
       });
       await tool(page, 'exceltool_merge_files', 'دمج ملفات بترتيب الاختيار', use: [b, a], options: () => tap(k('mf_sheets')), check: (o) async {
         final x = xp.XlsxPkg(await bytesOf(o[0]));

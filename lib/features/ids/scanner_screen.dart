@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../glass.dart';
+import '../common/selection.dart';
 import '../common/ui.dart';
 import 'package:share_plus/share_plus.dart';
 
