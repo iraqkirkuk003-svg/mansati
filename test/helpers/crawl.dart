@@ -203,6 +203,10 @@ class Crawler {
       });
       if (holder is InputDecorator || holder is ButtonStyleButton) bad.add('$_page: نص مقطوع: «${p.text.toPlainText()}»');
     }
+    for (final e in find.byType(AlertDialog).hitTestable().evaluate()) {
+      final title = (e.widget as AlertDialog).title;
+      if (title is Text && RegExp('خطأ|تعذّر|لم يكتمل').hasMatch(title.data ?? '')) said.add('$_last ⇒ نافذة خطأ: ${[for (final x in find.descendant(of: find.byWidget(e.widget), matching: find.byType(Text)).evaluate()) (x.widget as Text).data ?? ''].join(' | ')}');
+    }
     for (final e in find.byType(SnackBar).evaluate()) {
       said.add('$_last ⇐ ${_text(e)}');
     }
