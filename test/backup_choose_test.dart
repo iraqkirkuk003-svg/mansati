@@ -357,6 +357,39 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('الأرشيف من نسخة: المحذوف هنا يُسأل عنه ثم يرجع، والمحذوف نهائياً يُضاف من جديد', (t) async {
+    final (d, _, a) = await open(t, size: const Size(412, 915));
+    late String id;
+    await t.runAsync(() async {
+      final pack = await exportArchiveFile(a), dir = await d.client.ensureFolder('نيكسا - الأرشيف');
+      id = (await d.client.uploadFile(dir, archiveZipName(), pack)).id;
+      a.trash(a.docs.firstWhere((x) => x.number == '601'));
+      await a.purge(only: a.docs.firstWhere((x) => x.number == '603'));
+      await a.save();
+    });
+    expect(a.docs.where((x) => !x.isDeleted).length, 2);
+    await tap(t, find.text('النسخ المرفوعة'));
+    await until(t, () => sees(k('copy_$id')), why: 'القائمة');
+    await tap(t, k('copy_$id'));
+    await until(t, () => sees(k('content_go')), why: 'محتوى الأرشيف');
+    for (final y in a.years) {
+      for (final s in a.sections.where((x) => x.yearId == y.id)) {
+        await tap(t, k('node_c:${s.id}'));
+      }
+    }
+    await _shot(t, 'manage_archive_restore');
+    await tap(t, k('content_go'));
+    await until(t, () => sees(k('bin_back')), why: 'السؤال عن المحذوف', max: 400);
+    await _shot(t, 'manage_archive_bin');
+    await tap(t, k('bin_back'));
+    await until(t, () => sees(k('content_head')), why: 'النتيجة', max: 400);
+    await _shot(t, 'manage_archive_done');
+    expect({for (final x in a.docs) if (!x.isDeleted) x.number}, {'601', '602', '603', '604'});
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('إلغاء الرفع لا يترك نسخة، وانقطاع الإنترنت رسالة واضحة', (t) async {
     final (d, _, _) = await open(t, size: const Size(412, 915));
     d.before = (r) async {

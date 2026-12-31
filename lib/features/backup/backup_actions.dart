@@ -273,7 +273,7 @@ Future<void> _restoreArchive(BuildContext context, File zip, String title) async
   });
   if (read == null || !context.mounted) return;
   final (c, content) = read;
-  final tree = archiveTree(content, haveDocs: {for (final d in c.store.docs) d.id}, haveFolders: {for (final f in c.store.folders) f.id});
+  final tree = archiveTree(content, haveDocs: {for (final d in c.store.docs) d.id}, haveFolders: {for (final f in c.store.folders) f.id}, binned: {for (final d in c.store.trashed) d.id});
   final keys = await Navigator.push<Set<String>>(
     context,
     MaterialPageRoute(
@@ -284,7 +284,7 @@ Future<void> _restoreArchive(BuildContext context, File zip, String title) async
         actionIcon: Icons.merge_rounded,
         selected: {for (final n in tree) for (final l in n.leaves) l.key},
         open: {for (final n in tree) n.key},
-        note: 'الدمج يضيف الناقص ويأخذ التعديل الأحدث، ولا يحذف شيئاً. السجلات والفهارس تُكتب من جديد.',
+        note: 'الدمج يضيف الناقص ويأخذ التعديل الأحدث، ولا يُحذف شيء نهائياً. السجلات والفهارس تُكتب من جديد.',
         empty: 'لا توجد أضابير في هذه النسخة',
       ),
     ),
@@ -297,7 +297,37 @@ Future<void> _restoreArchive(BuildContext context, File zip, String title) async
     return r;
   });
   if (r == null || !context.mounted) return;
-  await showReport(context, 'نتيجة الدمج', '$r', restoreReport(archive: r), open: const {'g1', 'g2'});
+  // وثائق في النسخة حذفها المستخدم هنا: الدمج يحترم الحذف، فيُسأل هل يريدها
+  final inCopy = {for (final f in content.folders) if (folders.contains(f.id)) ...f.docs};
+  final binned = [for (final d in c.store.trashed) if (inCopy.contains(d.id)) d];
+  var back = 0;
+  if (binned.isNotEmpty) {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${counted(binned.length, 'وثيقة')} في سلة المحذوفات'),
+        content: const Text('هذه الوثائق موجودة في النسخة، وقد حذفتها من الأرشيف هنا. هل تريد إرجاعها؟', style: TextStyle(height: 1.7)),
+        actions: [
+          TextButton(key: const Key('bin_keep'), onPressed: () => Navigator.pop(ctx, false), child: const Text('اتركها محذوفة')),
+          FilledButton(key: const Key('bin_back'), onPressed: () => Navigator.pop(ctx, true), child: const Text('أرجعها')),
+        ],
+      ),
+    );
+    if (yes == true && context.mounted) {
+      final done = await runWithProgress(context, 'جارٍ إرجاع الوثائق…', () async {
+        await c.store.exclusive(() async {
+          for (final d in binned) {
+            c.store.restore(d);
+          }
+          await c.commit(registers: {for (final d in binned) c.store.folderOf(d)});
+        });
+        return true;
+      });
+      if (done == true) back = binned.length;
+    }
+  }
+  if (!context.mounted) return;
+  await showReport(context, 'نتيجة الدمج', '$r${back > 0 ? '، ورجعت ${counted(back, 'وثيقة')} من سلة المحذوفات' : ''}', restoreReport(archive: r), open: const {'g1', 'g2'});
 }
 
 /// كل النسخ على Google Drive: الملفات والأرشيف، الأحدث أولاً.

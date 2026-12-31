@@ -128,8 +128,8 @@ List<PickNode> backupTree(BackupContent c, {BackupContent? have, String prefix =
   ];
 }
 
-/// محتوى الأرشيف: سنة ← قسم ← إضبارة. [haveDocs] و[haveFolders]: معرّفات الموجود هنا (عند الاستعادة).
-List<PickNode> archiveTree(ArchiveContents c, {Set<String>? haveDocs, Set<String> haveFolders = const {}}) => [
+/// محتوى الأرشيف: سنة ← قسم ← إضبارة. [haveDocs] و[haveFolders]: معرّفات الموجود هنا (عند الاستعادة)، و[binned]: وثائق في سلة المحذوفات هنا.
+List<PickNode> archiveTree(ArchiveContents c, {Set<String>? haveDocs, Set<String> haveFolders = const {}, Set<String> binned = const {}}) => [
       for (final y in c.years)
         if (y.sections.any((s) => s.folders.isNotEmpty))
           PickNode(key: 'y:${y.id}', title: 'أرشيف سنة ${y.year}', icon: Icons.calendar_month_rounded, children: [
@@ -138,7 +138,7 @@ List<PickNode> archiveTree(ArchiveContents c, {Set<String>? haveDocs, Set<String
                 PickNode(key: 'c:${s.id}', title: 'قسم ${s.name}', icon: Icons.apartment_rounded, children: [
                   for (final f in s.folders)
                     () {
-                      final fresh = haveDocs == null ? 0 : f.docs.where((d) => !haveDocs.contains(d)).length;
+                      final fresh = haveDocs == null ? 0 : f.docs.where((d) => !haveDocs.contains(d)).length, bin = f.docs.where(binned.contains).length;
                       return PickNode(
                         key: 'a:${f.id}',
                         title: '${f.name} — ${showNumber(f.number)}',
@@ -155,7 +155,7 @@ List<PickNode> archiveTree(ArchiveContents c, {Set<String>? haveDocs, Set<String
                         docs: f.docs.length,
                         images: f.images,
                         bytes: f.bytes,
-                        tag: haveDocs == null ? '' : (fresh > 0 ? 'جديد: $fresh' : (haveFolders.contains(f.id) || f.docs.isNotEmpty ? 'موجودة' : 'جديدة')),
+                        tag: haveDocs == null ? '' : (fresh > 0 ? 'ناقص عندك: $fresh' : bin > 0 ? 'في السلة: $bin' : (haveFolders.contains(f.id) || f.docs.isNotEmpty ? 'موجودة' : 'جديدة')),
                         tagGood: fresh > 0,
                       );
                     }(),
