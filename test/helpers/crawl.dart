@@ -40,6 +40,7 @@ class Crawler {
 
   final bad = <String>{}, said = <String>{}, made = <String>[];
   final _done = <String>{}, _routes = <String>{}, _seenFiles = <String>{};
+  final _keys = <String>{};
   var presses = 0, _last = '', _page = '';
 
   static const _names = {
@@ -230,14 +231,15 @@ class Crawler {
 
   NavigatorState get _nav => t.state<NavigatorState>(find.byType(Navigator).first);
 
-  Future<void> start(Size size) async {
+  Future<void> start(Size size, {Map<String, Object> prefs = const {}, Future<void> Function()? before}) async {
     t.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true});
-    final prefs = await SharedPreferences.getInstance();
-    await t.pumpWidget(RepaintBoundary(key: _shotKey, child: MansatiApp(state: AppState(prefs))));
+    SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': ThemeMode.dark.index, 'theme_gold': true, ...prefs});
+    if (before != null) await t.runAsync(before);
+    final p = await SharedPreferences.getInstance();
+    await t.pumpWidget(RepaintBoundary(key: _shotKey, child: MansatiApp(state: AppState(p))));
     await calm();
     _seenFiles.addAll([for (final f in store.files) f.id]);
   }
@@ -287,6 +289,7 @@ class Crawler {
       // الخانات الفارغة تُملأ أولاً بقيمة مقبولة لنوعها
       for (final e in find.byType(TextField).hitTestable().evaluate().toList()) {
         final w = e.widget as TextField, k = '$where › خانة ${w.key ?? w.decoration?.labelText ?? w.decoration?.hintText}';
+        if (w.key case ValueKey(:final value)) _keys.add('$value');
         if (!_done.add(k) || w.readOnly || w.enabled == false || (w.controller?.text.isNotEmpty ?? false)) continue;
         final num = w.keyboardType == TextInputType.number || w.keyboardType == TextInputType.datetime || '${w.keyboardType}'.contains('number');
         _last = k;
@@ -299,6 +302,7 @@ class Crawler {
         _done.add(next.$1);
         _last = next.$1;
         presses++;
+        if (next.$2.widget.key case ValueKey(:final value)) _keys.add('$value');
         final box = next.$2.renderObject! as RenderBox;
         await t.tapAt(box.localToGlobal(box.size.center(Offset.zero)));
         stuck = 0;
@@ -335,6 +339,8 @@ class Crawler {
 
   void report() {
     debugPrint('【$_page $tag】 $presses ضغطة، ${_routes.length} نافذة وصفحة، ${made.length} ملف ناتج، ${bad.length} مشكلة');
+    // ما ضُغط فعلاً: يقارنه ci/tools/coverage_keys.py بكل مفاتيح الواجهة
+    File('${_shots.path}/keys_${_page}_$tag.txt').writeAsStringSync(_keys.join('\n'));
     for (final x in made) {
       debugPrint('  ملف: $x');
     }

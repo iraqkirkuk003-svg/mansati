@@ -447,7 +447,7 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
           TextButton(key: const Key('move_out_keep'), onPressed: () => Navigator.pop(ctx, false), child: const Text('أبقِه هنا')),
           FilledButton(
             key: const Key('move_out_delete'),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError, iconColor: Theme.of(ctx).colorScheme.onError),
             onPressed: sure ? () => Navigator.pop(ctx, true) : null,
             child: const Text('احذفه من هذا الجهاز'),
           ),
@@ -467,7 +467,7 @@ Future<bool> _offerDeleteHere(BuildContext context, ArchiveCtx c) async {
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لا')),
         FilledButton(
           key: const Key('move_out_delete_final'),
-          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
+          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError, iconColor: Theme.of(ctx).colorScheme.onError),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('احذف'),
         ),

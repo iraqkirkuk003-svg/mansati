@@ -26,7 +26,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
         FilledButton(
           key: const Key('forms_delete_ok'),
-          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError),
+          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error, foregroundColor: Theme.of(ctx).colorScheme.onError, iconColor: Theme.of(ctx).colorScheme.onError),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('حذف'),
         ),
@@ -245,7 +245,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         const SizedBox(height: 4),
         FilledButton.icon(
           key: const Key('forms_clear'),
-          style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
+          style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError, iconColor: cs.onError),
           icon: const Icon(Icons.delete_sweep_rounded),
           label: Text(!_scopeReady
               ? 'اختر ${_scope == 'section' ? 'القسم' : 'الإضبارة'}'

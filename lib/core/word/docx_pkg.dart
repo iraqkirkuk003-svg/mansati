@@ -372,19 +372,22 @@ String paraText(XmlElement p) {
 
 /// نسخة تحمل معها تعريف كل بادئة تستعملها ومعرّفة في أصل ملفها (a14، p14…): بدونه يصير الملف تالفاً في الشريحة الأخرى.
 XmlElement detached(XmlElement el) {
-  final e = el.copy(), need = <String>{}, have = <String>{};
-  for (final x in [e, ...e.descendants.whereType<XmlElement>()]) {
-    for (final n in [x.name, for (final a in x.attributes) a.name]) {
-      final p = n.prefix;
-      if (p != null && p != 'xmlns' && p != 'xml') need.add(p);
+  final e = el.copy(), need = <String>{};
+  // تعريف داخل عنصر ابن لا يفيد إخوته: نتتبّع ما هو معرّف في كل مستوى
+  void walk(XmlElement x, Set<String> have) {
+    final own = {for (final a in x.attributes) if (a.name.prefix == 'xmlns') a.name.local};
+    final h = own.isEmpty ? have : {...have, ...own};
+    for (final p in [x.name.prefix, for (final a in x.attributes) a.name.prefix, ...(x.getAttribute('Requires') ?? '').split(' ')]) {
+      // بادئات مذكورة كنص (mc:Choice Requires="p14") تحتاج التعريف أيضاً
+      if (p != null && p.isNotEmpty && p != 'xmlns' && p != 'xml' && !h.contains(p)) need.add(p);
     }
-    for (final a in x.attributes) {
-      if (a.name.prefix == 'xmlns') have.add(a.name.local);
+    for (final c in x.childElements) {
+      walk(c, h);
     }
-    // بادئات مذكورة كنص (mc:Choice Requires="p14")
-    need.addAll((x.getAttribute('Requires') ?? '').split(' ').where((s) => s.isNotEmpty));
   }
-  for (final p in need.difference(have)) {
+
+  walk(e, const {});
+  for (final p in need) {
     for (XmlElement? up = el; up != null; up = up.parentElement) {
       final a = up.attributes.where((a) => a.name.prefix == 'xmlns' && a.name.local == p).firstOrNull;
       if (a != null) {

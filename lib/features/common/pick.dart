@@ -313,6 +313,14 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
     } catch (_) {}
   }
 
+  void toBackground() {
+    hub.background = true;
+    TaskHub.instance.changed();
+    close();
+    appMessengerKey.currentState?.showSnackBar(const SnackBar(
+        content: Text('تكتمل العملية في الخلفية: يمكنك العمل في أي قسم، وتظهر النسبة في الشريط السفلي. اضغط عليه لتعود البطاقة.')));
+  }
+
   void showCard(BuildContext ctx) {
     if (card != null || !ctx.mounted) return;
     dialogNav = Navigator.of(ctx, rootNavigator: true);
@@ -321,6 +329,10 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
       barrierDismissible: false,
       builder: (dctx) => PopScope(
         canPop: false,
+        // زر الرجوع مثل «بالخلفية»: لا يوقف الشغل ولا يبقى بلا أثر
+        onPopInvokedWithResult: (did, _) {
+          if (!did && allowBackground) toBackground();
+        },
         child: AlertDialog(
           title: Text(message),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -348,13 +360,7 @@ Future<T?> runTask<T>(BuildContext context, String message, Future<T> Function(P
                 key: const Key('task_background'),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
                 label: const Text('بالخلفية'),
-                onPressed: () {
-                  hub.background = true;
-                  TaskHub.instance.changed();
-                  close();
-                  appMessengerKey.currentState?.showSnackBar(const SnackBar(
-                      content: Text('تكتمل العملية في الخلفية: يمكنك العمل في أي قسم، وتظهر النسبة في الشريط السفلي. اضغط عليه لتعود البطاقة.')));
-                },
+                onPressed: toBackground,
               ),
             TextButton(
               key: const Key('task_cancel'),

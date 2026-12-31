@@ -271,12 +271,16 @@ ThemeData buildTheme(Brightness brightness, {bool warm = false, bool gold = fals
       showDragHandle: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     ),
+    // بالليل: رسالة داكنة بحافة واضحة (البيضاء الساطعة تخطف العين فوق شاشة سوداء)
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      backgroundColor: scheme.inverseSurface,
-      actionTextColor: scheme.inversePrimary,
-      contentTextStyle: TextStyle(fontFamily: uiFont, height: 1.5, fontSize: 14.5, color: scheme.onInverseSurface),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: dark ? BorderSide(color: gold ? goldAccent : scheme.primary.withValues(alpha: 0.6), width: 1.2) : BorderSide.none,
+      ),
+      backgroundColor: dark ? scheme.surfaceContainerHighest : scheme.inverseSurface,
+      actionTextColor: dark ? (gold ? goldAccent : scheme.primary) : scheme.inversePrimary,
+      contentTextStyle: TextStyle(fontFamily: uiFont, height: 1.5, fontSize: 14.5, color: dark ? scheme.onSurface : scheme.onInverseSurface),
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.4), space: 20),
     expansionTileTheme: ExpansionTileThemeData(

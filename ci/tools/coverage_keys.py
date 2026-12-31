@@ -6,6 +6,10 @@ rx = re.compile(r"(?:ValueKey|Key)(?:<String>)?\(\s*'([^']+)'\s*\)|\b\w*[kK]ey:\
 def seen(k, text):
     stem = re.split(r'\$', k)[0]
     return (k in text) if stem == k else (len(stem) > 2 and stem in text)
+# --pressed <مجلد>: ما ضغطه الزاحف فعلاً (keys_*.txt)
+if '--pressed' in sys.argv:
+    d = sys.argv[sys.argv.index('--pressed') + 1]
+    tests += '\n' + '\n'.join(open(f, encoding='utf-8').read() for f in glob.glob(d + '/keys_*.txt'))
 tot = collections.Counter(); miss = {}
 for f in sorted(glob.glob('lib/**/*.dart', recursive=True)):
     ks = {a or b for a, b in rx.findall(open(f, encoding='utf-8').read())}

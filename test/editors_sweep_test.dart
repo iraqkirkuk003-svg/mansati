@@ -62,7 +62,8 @@ void main() {
     }
 
     final bad = <String>[];
-    var presses = 0, now = '';
+    var presses = 0, changes = 0, now = '';
+    final keys = <String>{};
     // شيء يدور بلا نهاية (مؤشر انتظار مثلاً): ننتظر عمله الحقيقي، وإن لم ينتهِ فهو خطأ باسم أمره
     Future<void> calm() async {
       for (var i = 0; i < 4; i++) {
@@ -90,6 +91,58 @@ void main() {
         if (p.isNotEmpty) bad.add('$app/$what: ${p.take(3).join(' | ')}');
       } catch (e) {
         bad.add('$app/$what: تعذّر بناء الملف: ${'$e'.split('\n').first}');
+      }
+    }
+
+    /// كل ما يُغيَّر داخل النافذة العليا: مفاتيح، خيارات، قوائم، ألوان، خانات (مرة لكل قيمة مختبرة).
+    List<(Widget, String?)> controls() {
+      final top = find.byWidgetPredicate((w) => w is AlertDialog || w is SimpleDialog || w is BottomSheet).last;
+      final out = <(Widget, String?)>[], inside = <Element>{};
+      bool named(Widget w) => w.key is ValueKey<String>;
+      for (final e in find.descendant(of: top, matching: find.byWidgetPredicate((w) => true)).evaluate()) {
+        final w = e.widget;
+        if (w is TextField) {
+          if (w.readOnly || w.enabled == false) continue;
+          out.addAll([for (final v in const ['', '0', '-7', '99999', 'نص & <ب>']) (w, v)]);
+          continue;
+        }
+        final hit = w is SwitchListTile && w.onChanged != null || w is CheckboxListTile && w.onChanged != null || w is Switch && w.onChanged != null || w is Checkbox && w.onChanged != null || //
+            w is ChoiceChip || w is FilterChip || w is ActionChip || w is DropdownButton || w is SimpleDialogOption || w is IconButton && w.onPressed != null || w is RadioListTile || w is ListTile && w.onTap != null || //
+            w is OutlinedButton && w.onPressed != null || w is FilledButton && w.onPressed != null || w is TextButton && w.onPressed != null || w is InkWell && w.onTap != null && named(w) || w is GestureDetector && w.onTap != null && named(w);
+        if (!hit) continue;
+        // ما يحوي غيره مما يُضغط يُحسب مرة
+        var nested = false;
+        e.visitAncestorElements((a) {
+          nested = inside.contains(a);
+          return !nested && a.widget is! AlertDialog && a.widget is! SimpleDialog && a.widget is! BottomSheet;
+        });
+        if (nested) continue;
+        inside.add(e);
+        out.add((w, null));
+      }
+      return out;
+    }
+
+    /// يغيّر عنصراً واحداً (رقمه [k]) في النافذة المفتوحة.
+    Future<void> change(int k, String what) async {
+      final (w, v) = controls()[k];
+      final f = find.byWidget(w);
+      if (w.key case ValueKey(:final value)) keys.add('$value');
+      await t.ensureVisible(f.first);
+      await calm();
+      if (w is TextField) {
+        final num = w.keyboardType != TextInputType.text && w.keyboardType != TextInputType.multiline;
+        if (num && v!.startsWith('نص')) return;
+        await t.enterText(f.first, v!);
+        await calm();
+        return;
+      }
+      await t.tap(f.first, warnIfMissed: false);
+      await calm();
+      if (w is DropdownButton) {
+        final all = find.byWidgetPredicate((x) => x is DropdownMenuItem).hitTestable();
+        if (all.evaluate().isNotEmpty) await t.tap(all.last, warnIfMissed: false);
+        await calm();
       }
     }
 
@@ -136,6 +189,7 @@ void main() {
       expect(keys.toSet().length, keys.length, reason: '$app/$tab: مفاتيح مكررة');
       for (final (key, n) in counts) {
         if (skip.contains(key.substring(key.indexOf('_') + 1))) continue;
+        keys.add(key);
         final what = now = '$tab/$key';
         if (n == 0) {
           for (final ok in [false, true]) {
@@ -148,6 +202,27 @@ void main() {
             await settle(ok, what);
             await check(s, '$what${ok ? ' (موافق)' : ''}');
             if (!had) break;
+            if (!ok) continue;
+            // كل عنصر في النافذة وحده ثم موافق: الملف سليم مهما كانت القيمة
+            await open(tab);
+            await show(find.byKey(Key(key)));
+            await t.tap(find.byKey(Key(key)), warnIfMissed: false);
+            await calm();
+            final many = dialog() ? controls().length : 0, step = many <= 60 ? 1 : (many / 60).ceil();
+            for (var k = 0; k < many; k += step) {
+              final s = await open(tab);
+              await show(find.byKey(Key(key)));
+              await t.tap(find.byKey(Key(key)), warnIfMissed: false);
+              await calm();
+              if (k >= controls().length) break;
+              final (w, v) = controls()[k];
+              final name = now = '$what › ${w.key ?? w.runtimeType} $k${v == null ? '' : ' = «$v»'}';
+              await change(k, name);
+              changes++;
+              await settle(true, name);
+              await check(s, name);
+              await t.pump(const Duration(seconds: 5));
+            }
           }
         } else {
           // القوائم الطويلة: أولها ووسطها وآخرها، والقصيرة كلها
@@ -174,7 +249,8 @@ void main() {
         await t.pump(const Duration(seconds: 5));
       }
     }
-    debugPrint('$app: $presses ضغطة، ${bad.length} مشكلة');
+    debugPrint('$app: $presses ضغطة، $changes تغييراً في النوافذ، ${bad.length} مشكلة');
+    File('${shots.path}/keys_محرر_$app.txt').writeAsStringSync(keys.join('\n'));
     if (bad.isNotEmpty) {
       await t.runAsync(() async {
         final im = await (shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
@@ -217,7 +293,7 @@ void main() {
         'الخط': (s) => on(s as PptxEditorScreenState, 2, (x) => '${x.kind}' == 'PKind.line'),
       },
     );
-  }, timeout: const Timeout(Duration(minutes: 20)));
+  }, timeout: const Timeout(Duration(minutes: 40)));
 
   final doc = File('test/fixtures/word_look.docx').readAsBytesSync();
   testWidgets('وورد', (t) async {
@@ -257,7 +333,7 @@ void main() {
         'الصورة': (s) => block(s, 'EImage'),
       },
     );
-  }, timeout: const Timeout(Duration(minutes: 20)));
+  }, timeout: const Timeout(Duration(minutes: 40)));
 
   final book = File('test/fixtures/sheet_look.xlsx').readAsBytesSync();
   testWidgets('إكسل', (t) async {
@@ -271,5 +347,5 @@ void main() {
 
     const tabs = ['ملف', 'الصفحة الرئيسية', 'إدراج', 'تخطيط الصفحة', 'صيغ', 'بيانات', 'مراجعة', 'عرض'];
     await sweep(t, 'إكسل', () => ExcelEditorScreen(bytes: book, name: 'كشف.xlsx'), (s) => (s as ExcelEditorScreenState).currentBytes, tabs, state: st, prepare: {for (final n in tabs) n: cells});
-  }, timeout: const Timeout(Duration(minutes: 20)));
+  }, timeout: const Timeout(Duration(minutes: 40)));
 }

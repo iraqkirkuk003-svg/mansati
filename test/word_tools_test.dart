@@ -235,13 +235,14 @@ void main() {
     o.setAttribute('mc:Ignorable', 'w14');
     elems(o, 'p').first.setAttribute('w14:paraId', '12345678');
     // رسم بياني له ملف تابع
-    other.parts['word/charts/chart1.xml'] = Uint8List.fromList('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart/><c:externalData r:id="rId1"/></c:chartSpace>'.codeUnits);
+    final eid = other.addRel('word/charts/chart1.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package', '../embeddings/b.xlsx');
+    other.parts['word/charts/chart1.xml'] = Uint8List.fromList('<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:chart/><c:externalData r:id="$eid"/></c:chartSpace>'.codeUnits);
     other.ensureOverride('word/charts/chart1.xml', 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml');
     other.parts['word/embeddings/b.xlsx'] = Uint8List.fromList([1, 2, 3]);
     other.ensureDefault('xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    other.addRel('word/charts/chart1.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package', '../embeddings/b.xlsx');
     final rid = other.addRel('word/document.xml', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart', 'charts/chart1.xml');
     final frame = elems(o, 'drawing').first.copy();
+    elems(frame, 'docPr').first.setAttribute('id', '900');
     final data = elems(frame, 'graphicData').first;
     data.setAttribute('uri', 'http://schemas.openxmlformats.org/drawingml/2006/chart');
     data.children
