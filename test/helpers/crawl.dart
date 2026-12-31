@@ -374,7 +374,14 @@ class Crawler {
       }
       final from = where;
       _last = '$where › رجوع';
-      await _nav.maybePop();
+      // شاشة فُتحت للتو ولم تُبنَ بعد: ننتظر بناءها ثم نرجع
+      await _pump(400);
+      try {
+        await _nav.maybePop();
+      } on AssertionError {
+        await calm();
+        await _nav.maybePop();
+      }
       await calm();
       _look();
       if (_nav.canPop() && _where() == from && ++stuck > 2) {
