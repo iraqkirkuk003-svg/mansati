@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/archive/archive_index.dart' show compareFolderNumbers;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/manual_doc.dart';

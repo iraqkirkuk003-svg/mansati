@@ -1,11 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 
 import '../common/pick.dart' show messengerOf;
 import '../../glass.dart';
-import '../common/pick_files.dart';
 import '../common/ui.dart' show wideLayoutWidth;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,17 +13,13 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
-import '../../core/work/background_work.dart';
 import '../common/output.dart';
-import '../ids/scan_editor.dart' show scanPagesAuto;
 import 'archive_ctx.dart';
 import 'doc_intake.dart';
 import 'doc_screen.dart';
 import 'folder_rename_ui.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
-import 'manual_doc_screen.dart';
-import 'scanner_inbox_screen.dart';
 import 'templates_ui.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';

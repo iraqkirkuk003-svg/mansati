@@ -94,7 +94,7 @@ void main() {
   sweep('الإعدادات بحساب', () => const SettingsScreen(), account: true);
 
   sweep('تعليم المواضع', () => ZoneEditor(image: page, kind: DocKind.outgoing, preview: (_) async => '٨١٢/٤٥', autoDetect: () async => null));
-  sweep('أوراق الماسح', () => ScannerInboxScreen(dir: '${Crawler.tmp.path}${sep}scan', kind: DocKind.incoming, folderName: 'التعاميم', onAdd: (g, _) async => g.length, onChangeDir: () async => null, interval: const Duration(milliseconds: 60)),
+  sweep('أوراق الماسح', () => ScannerInboxScreen(dir: '${Crawler.tmp.path}${sep}scan', kind: DocKind.incoming, folderName: 'التعاميم', onAdd: (g, _) async => {for (var i = 0; i < g.length; i++) i}, onChangeDir: () async => null, interval: const Duration(milliseconds: 60)),
       before: () async {
     final d = Directory('${Crawler.tmp.path}${sep}scan')..createSync();
     for (var i = 0; i < 4; i++) {
