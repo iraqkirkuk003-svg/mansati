@@ -24,7 +24,11 @@ import 'screens_test.dart' show loadFonts;
 /// كنس شامل: كل زر وكل خيار في كل قائمة وكل نافذة في محررات وورد وإكسل وبوربوينت يُضغط على ملف حقيقي مفتوح من جديد،
 /// مرة «إلغاء» ومرة «موافق»، وبعد كل ضغطة: لا استثناء، والملف الناتج سليم بالفحص الصارم (ooxmlProblems).
 /// نتائج الأوامر نفسها مفحوصة أمراً أمراً في word_ribbon_test وexcel_ribbon_test وpptx_editor_test.
-void main() {
+void main() => editorsSweep();
+
+/// [deep]: ومع كل نافذة، كل عنصر فيها وحده بكل قيمة (test_deep/، طويل، لا يعمل مع الفحص العادي).
+/// [part] من [parts]: التبويبات موزعة على عدة تشغيلات.
+void editorsSweep({String? only, bool deep = false, int part = 0, int parts = 1}) {
   final shotKey = GlobalKey(), shots = Directory('build/test_out/responsive')..createSync(recursive: true);
   setUpAll(() async {
     final tmp = Directory.systemTemp.createTempSync('sweep');
@@ -66,7 +70,7 @@ void main() {
     final keys = <String>{};
     // شيء يدور بلا نهاية (مؤشر انتظار مثلاً): ننتظر عمله الحقيقي، وإن لم ينتهِ فهو خطأ باسم أمره
     Future<void> calm() async {
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 30; i++) {
         for (var k = 0; k < 40; k++) {
           await t.pump(const Duration(milliseconds: 100));
           if (!t.binding.hasScheduledFrame) return;
@@ -180,7 +184,8 @@ void main() {
       }
     }
 
-    for (final tab in tabs) {
+    for (final (n, tab) in tabs.indexed) {
+      if (n % parts != part) continue;
       await open(tab);
       final items = find.byWidgetPredicate((w) => (w is RibbonIcon || w is RibbonAction || w is RibbonMenu) && w.key is ValueKey<String>);
       final counts = [for (final e in items.evaluate()) (((e.widget.key!) as ValueKey<String>).value, switch (e.widget) { final RibbonMenu<dynamic> m => m.items.length, _ => 0 })];
@@ -202,7 +207,7 @@ void main() {
             await settle(ok, what);
             await check(s, '$what${ok ? ' (موافق)' : ''}');
             if (!had) break;
-            if (!ok) continue;
+            if (!ok || !deep) continue;
             // كل عنصر في النافذة وحده ثم موافق: الملف سليم مهما كانت القيمة
             await open(tab);
             await show(find.byKey(Key(key)));
@@ -218,7 +223,7 @@ void main() {
               final (w, v) = controls()[k];
               final name = now = '$what › ${w.key ?? w.runtimeType} $k${v == null ? '' : ' = «$v»'}';
               await change(k, name);
-              changes++;
+              if (++changes % 50 == 0) debugPrint('$app: $changes تغييراً، الذاكرة ${ProcessInfo.currentRss >> 20} ميغا، $name');
               await settle(true, name);
               await check(s, name);
               await t.pump(const Duration(seconds: 5));
@@ -250,7 +255,7 @@ void main() {
       }
     }
     debugPrint('$app: $presses ضغطة، $changes تغييراً في النوافذ، ${bad.length} مشكلة');
-    File('${shots.path}/keys_محرر_$app.txt').writeAsStringSync(keys.join('\n'));
+    File('${shots.path}/keys_محرر_${app}_$part.txt').writeAsStringSync(keys.join('\n'));
     if (bad.isNotEmpty) {
       await t.runAsync(() async {
         final im = await (shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
@@ -261,7 +266,7 @@ void main() {
   }
 
   final deck = File('test/fixtures/slides_look.pptx').readAsBytesSync();
-  testWidgets('بوربوينت', (t) async {
+  if (only == null || only == 'بوربوينت') testWidgets('بوربوينت', (t) async {
     PptxEditorScreenState st() => t.state(find.byType(PptxEditorScreen));
     Future<void> on(PptxEditorScreenState s, int slide, bool Function(dynamic x) f, {bool edit = false}) async {
       s.go(slide);
@@ -296,7 +301,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 40)));
 
   final doc = File('test/fixtures/word_look.docx').readAsBytesSync();
-  testWidgets('وورد', (t) async {
+  if (only == null || only == 'وورد') testWidgets('وورد', (t) async {
     WordEditorScreenState st() => t.state(find.byType(WordEditorScreen));
     Future<void> press(Finder f) async {
       await t.ensureVisible(f);
@@ -336,7 +341,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 40)));
 
   final book = File('test/fixtures/sheet_look.xlsx').readAsBytesSync();
-  testWidgets('إكسل', (t) async {
+  if (only == null || only == 'إكسل') testWidgets('إكسل', (t) async {
     ExcelEditorScreenState st() => t.state(find.byType(ExcelEditorScreen));
     Future<void> cells(State s) async {
       final e = s as ExcelEditorScreenState;

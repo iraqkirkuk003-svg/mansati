@@ -109,7 +109,7 @@ Future<Uint8List> _pickIso(Uint8List b, List<int> pages, PageMode m) => Isolate.
 Future<CompressReport> _compressIso(Uint8List b, int side, int q) => Isolate.run(() => docxCompressImages(b, maxSide: side, quality: q));
 Future<CompareResult> _compareIso(Uint8List a, Uint8List b) => Isolate.run(() => compareParagraphs(docxParaTexts(a), docxParaTexts(b)));
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 Future<List<StoredFile>> _pickWord(BuildContext context, {bool multiple = true, String? title}) =>
     pickStoredFiles(context, kinds: {FileKind.word}, multiple: multiple, title: title ?? (multiple ? 'اختر ملف وورد أو أكثر' : 'اختر ملف وورد'));

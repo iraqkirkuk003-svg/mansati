@@ -382,7 +382,7 @@ extension _Tabs on WordEditorScreenState {
             final h = await pickColor('لون الإطار', allowNone: false);
             if (h == null) return;
             snapshot();
-            setState(() => b
+            if (mounted) setState(() => b
               ..border = h
               ..dirty = true);
           }, color: hexColor(b.border)),
@@ -390,7 +390,7 @@ extension _Tabs on WordEditorScreenState {
             final h = await pickColor('لون التعبئة', allowNone: false);
             if (h == null) return;
             snapshot();
-            setState(() => b
+            if (mounted) setState(() => b
               ..fill = h
               ..dirty = true);
           }, color: hexColor(b.fill)),

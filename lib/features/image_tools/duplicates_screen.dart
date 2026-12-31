@@ -69,8 +69,8 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     if (mounted) setState(() => _trash = n);
   }
 
-  void _snack(String t, {SnackBarAction? action}) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String t, {SnackBarAction? action}) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), action: action, duration: Duration(seconds: action == null ? 4 : 10)));
 
   Future<void> _device() async {

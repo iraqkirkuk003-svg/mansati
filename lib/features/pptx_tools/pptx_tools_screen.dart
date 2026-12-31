@@ -33,7 +33,7 @@ import '../word_tools/word_tools_screen.dart' show parseRangesForWord;
 /// قسم بوربوينت: المحرر وعرض الشرائح، والدمج والتقسيم والاستخراج، والتحويل والضغط والترجمة.
 
 Future<void> _push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => w));
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 String _slides(int n) => showNumber(countAr(n, one: 'شريحة واحدة', two: 'شريحتان', few: 'شرائح', many: 'شريحة'));
 
 Future<List<StoredFile>> _pick(BuildContext context, {bool multiple = false, String title = 'اختر عرضاً تقديمياً'}) => pickStoredFiles(context, kinds: {FileKind.powerpoint}, multiple: multiple, title: title);

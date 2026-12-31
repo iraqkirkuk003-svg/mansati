@@ -178,8 +178,8 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
   }
 
   // تنبيه جديد يبدّل الي قبله فوراً (ما ينتظر دوره)
-  void _snack(String m) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String m) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _save() async {

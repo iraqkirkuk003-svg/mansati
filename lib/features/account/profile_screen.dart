@@ -48,8 +48,8 @@ Future<bool> openAccountForm(BuildContext context, AppState st, {bool register =
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  void _snack(String t, {SnackBarAction? action}) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String t, {SnackBarAction? action}) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t), action: action));
 
   void _refresh(AppState st) {

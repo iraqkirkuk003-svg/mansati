@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 
+import '../common/pick.dart' show messengerOf;
 import '../../glass.dart';
 import '../common/pick_files.dart';
 import '../common/ui.dart' show wideLayoutWidth;
@@ -56,7 +57,7 @@ class _FolderScreenState extends State<FolderScreen> {
   ArchiveStore get s => widget.ctx.store;
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// مصدر الوثيقة: ماسح الهاتف، صور أو PDF. كل ملف/مسح = وثيقة (الصفحة الأولى أساس والباقي مرفقات).
@@ -663,7 +664,7 @@ class _FolderScreenState extends State<FolderScreen> {
       ),
     );
     if (ok != true) return;
-    setState(() => _busy = true);
+    if (mounted) setState(() => _busy = true);
     try {
       for (final d in docs) {
         await s.updateDoc(d, folder: target);

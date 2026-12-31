@@ -17,6 +17,8 @@ import '../../core/work/background_work.dart';
 import 'search_box.dart';
 import 'task_hub.dart';
 
+export 'task_hub.dart' show messengerOf;
+
 /// اختيار ملفات: من الجهاز (تنضاف نسخة لنيكسا) أو من ملفات نيكسا نفسها.
 Future<List<StoredFile>> pickStoredFiles(
   BuildContext context, {

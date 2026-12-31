@@ -44,7 +44,7 @@ const audioTools = <AudioTool>[
   AudioTool('vocals', Icons.mic_external_on_rounded, 'فصل الصوت البشري', 'تقريبي للتسجيلات الستيريو: يُبقي الصوت في الوسط، أو يحذفه ليبقى اللحن.'),
 ];
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 /// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
 const audioToolGroups = <(String, List<String>)>[
@@ -354,7 +354,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
         if (mounted) setState(() => _level = ((a.current + 50) / 50).clamp(0.0, 1.0));
       });
       _tick();
-      setState(() => _state = RecordState.record);
+      if (mounted) setState(() => _state = RecordState.record);
     } catch (e) {
       if (mounted) _snack(context, 'تعذّر بدء التسجيل: ${friendlyError(e)}');
     }
@@ -370,10 +370,10 @@ class _RecorderScreenState extends State<RecorderScreen> {
   Future<void> _pause() async {
     if (_state == RecordState.record) {
       await _rec.pause();
-      setState(() => _state = RecordState.pause);
+      if (mounted) setState(() => _state = RecordState.pause);
     } else if (_state == RecordState.pause) {
       await _rec.resume();
-      setState(() => _state = RecordState.record);
+      if (mounted) setState(() => _state = RecordState.record);
     }
   }
 
@@ -381,7 +381,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
     final p = await _rec.stop();
     _timer?.cancel();
     await _amp?.cancel();
-    setState(() => _state = RecordState.stop);
+    if (mounted) setState(() => _state = RecordState.stop);
     if (p == null || !File(p).existsSync() || !mounted) return;
     final now = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
@@ -394,7 +394,7 @@ class _RecorderScreenState extends State<RecorderScreen> {
     await _rec.cancel();
     _timer?.cancel();
     await _amp?.cancel();
-    setState(() {
+    if (mounted) setState(() {
       _state = RecordState.stop;
       _t = Duration.zero;
     });

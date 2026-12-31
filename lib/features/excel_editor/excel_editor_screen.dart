@@ -321,8 +321,8 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
     if (_hScroll.hasClients) _hScroll.jumpTo(0);
   }
 
-  void _snack(String t) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String t) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t)));
 
   /// الورقة المحمية: يُسمح بالخلايا غير المقفلة فقط، كما في إكسل.

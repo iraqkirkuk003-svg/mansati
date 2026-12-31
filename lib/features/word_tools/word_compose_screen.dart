@@ -93,7 +93,7 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
                 )));
   }
 
-  void _snack(String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+  void _snack(String t) => messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(t)));
 
   Future<void> _add(String kind, {int? at, WBlock? edit}) async {
     final b = await _editBlock(context, kind, edit);

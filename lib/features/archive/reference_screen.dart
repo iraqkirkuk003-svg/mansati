@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_index.dart' show formationOf, writeIndex;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
@@ -97,7 +98,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   }
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// اسم وحدتي والتشكيل وأشكال الكتابة: ينحفظ، والصادرة بالاسم القديم تتحدّث، وكل السجلات والفهارس تنكتب من جديد.
@@ -267,7 +268,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 onChanged: (v) async {
                   s.fileRefParts = v ?? 2;
                   await s.save();
-                  setState(() {});
+                  if (mounted) setState(() {});
                 },
               ),
             ),

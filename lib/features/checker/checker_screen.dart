@@ -154,7 +154,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
       ),
     );
     if (ok == true) {
-      setState(() => _refs.add(TableFile(
+      if (mounted) setState(() => _refs.add(TableFile(
             name: 'صور المرجع (${counted(results.where((r) => r.ok).length, 'صورة')})',
             kind: SourceKind.image,
             bytes: Uint8List(0),
@@ -244,7 +244,7 @@ class _CheckerScreenState extends State<CheckerScreen> {
     );
   }
 
-  void _snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+  void _snack(String t) => messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(t)));
 
   Future<void> _run() async {
     final opt = await Navigator.push<CheckOptions>(

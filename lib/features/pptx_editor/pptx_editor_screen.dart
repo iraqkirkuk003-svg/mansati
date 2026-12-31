@@ -192,8 +192,8 @@ class PptxEditorScreenState extends State<PptxEditorScreen> with TickerProviderS
     super.dispose();
   }
 
-  void _snack(String t) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String t) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t)));
 
   // ───────────── التراجع والعمليات ─────────────

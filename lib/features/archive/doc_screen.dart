@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../common/pick.dart' show messengerOf;
 import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
 
@@ -51,7 +52,7 @@ class _DocScreenState extends State<DocScreen> {
   }
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// يحفظ الحقول بالوثيقة (والمعدّل ما يبقى مشكوك).
@@ -150,7 +151,7 @@ class _DocScreenState extends State<DocScreen> {
     final dups = s.duplicatesOf(d).where((h) => !_dismissedDup.contains(h.doc.id)).toList();
     if (dups.isNotEmpty) {
       _snack('فيها تشابه مع وثيقة سابقة: اتخذ قرارك من التنبيه أولاً');
-      setState(() {});
+      if (mounted) setState(() {});
       return;
     }
     try {
@@ -306,7 +307,7 @@ class _DocScreenState extends State<DocScreen> {
     if (page == null || !mounted) return;
     final f = await s.pageFile(d.pages.first);
     // المربعات تطلع بمكانها بهالكتاب (تمشي ويا «العدد/التاريخ/الموضوع») مو بمكان الكتاب القديم
-    setState(() => _busy = true);
+    if (mounted) setState(() => _busy = true);
     PageScan? scan;
     try {
       final engine = await widget.ctx.engine();
@@ -519,7 +520,7 @@ class _DocScreenState extends State<DocScreen> {
                       await _saveFields();
                       s.confirmField(d, key);
                       await s.save();
-                      setState(() {});
+                      if (mounted) setState(() {});
                     })
                 : null,
           ),
@@ -624,7 +625,7 @@ class _DocScreenState extends State<DocScreen> {
                   onPressed: () async {
                     s.addUnit(_unit.text.trim());
                     await s.save();
-                    setState(() {});
+                    if (mounted) setState(() {});
                   },
                 ),
               ]),
@@ -745,7 +746,7 @@ class _DocScreenState extends State<DocScreen> {
               onPressed: () async {
                 s.confirmField(d, 'folder');
                 await s.save();
-                setState(() {});
+                if (mounted) setState(() {});
               },
               child: const Text('أبقِها هنا'),
             ),
@@ -755,7 +756,7 @@ class _DocScreenState extends State<DocScreen> {
                   final from = s.folderOf(d);
                   await s.updateDoc(d, folder: match);
                   await widget.ctx.commit(registers: [from, match]);
-                  setState(() {});
+                  if (mounted) setState(() {});
                 },
                 child: Text('انقلها إلى ${match.name}'),
               ),

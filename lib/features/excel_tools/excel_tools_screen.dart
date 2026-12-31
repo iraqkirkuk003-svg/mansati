@@ -143,7 +143,7 @@ class XlsxWorkbookLite {
   static XlsxWorkbookLite of(Uint8List b) => XlsxWorkbookLite([for (final s in parseSpreadsheet(b).sheets) (s.name, s.rows)]);
 }
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 Future<List<StoredFile>> _pickExcel(BuildContext context, {bool multiple = true, String? title}) =>
     pickStoredFiles(context, kinds: {FileKind.excel}, multiple: multiple, title: title ?? (multiple ? 'اختر ملف إكسل أو أكثر' : 'اختر ملف إكسل'));

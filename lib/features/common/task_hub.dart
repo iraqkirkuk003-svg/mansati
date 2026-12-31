@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 final appNavigatorKey = GlobalKey<NavigatorState>();
 final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+/// رسائل الشاشة، وإن أُغلقت قبل انتهاء العمل (رجوع أثناء الحفظ) تظهر الرسالة فوق الشاشة الحالية بدل أن تضيع أو توقف البرنامج.
+ScaffoldMessengerState? messengerOf(BuildContext? context) =>
+    context != null && context.mounted ? ScaffoldMessenger.maybeOf(context) : appMessengerKey.currentState;
+
 /// سياق حي للعرض: سياق الشاشة إذا بعدها مفتوحة، وإلا سياق البرنامج.
 BuildContext? liveContext(BuildContext context) => context.mounted ? context : appNavigatorKey.currentContext;
 

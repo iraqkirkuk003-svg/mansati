@@ -40,7 +40,7 @@ class _ConverterScreenState extends State<ConverterScreen> {
 
   Future<void> _pick() async {
     final f = await pickStoredFiles(context, title: 'اختر ملفاً أو أكثر للتحويل');
-    if (f.isNotEmpty) setState(() => _files = f);
+    if (f.isNotEmpty && mounted) setState(() => _files = f);
   }
 
   // نفس التحويلات الي تنفحص بالاختبارات (lib/core/convert/conversions.dart)

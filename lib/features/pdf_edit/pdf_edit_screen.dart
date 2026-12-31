@@ -192,7 +192,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
       color: prev?.color ?? b.color,
     );
     if (res == null) return;
-    setState(() {
+    if (mounted) setState(() {
       _snap();
       _edits.removeWhere((e) => e is ReplaceTextEdit && identical(e.block, b));
       if (res.text != b.text || res.size != b.fontSize || res.color != b.color) {
@@ -204,7 +204,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
   Future<void> _addText(Offset p) async {
     final res = await _textDialog(title: 'نص جديد', text: '', size: 14, color: 0xFF000000);
     if (res == null || res.text.trim().isEmpty) return;
-    setState(() {
+    if (mounted) setState(() {
       _snap();
       _edits.add(AddTextEdit(_page, p.dx, p.dy, res.text, fontSize: res.size, color: res.color));
     });
@@ -246,7 +246,7 @@ class _PdfEditScreenState extends State<PdfEditScreen> {
     if (width == null) return;
     w = width;
     h = w * decoded.height / decoded.width;
-    setState(() {
+    if (mounted) setState(() {
       _snap();
       _edits.add(AddImageEdit(_page, DRect(p.dx - w / 2, p.dy - h / 2, p.dx + w / 2, p.dy + h / 2), png));
     });

@@ -291,7 +291,7 @@ class _PhotosTabState extends State<_PhotosTab> with AutomaticKeepAliveClientMix
         ),
       ),
     );
-    if (out != null) setState(() {
+    if (out != null && mounted) setState(() {
       _t = t;
       _photo = out;
     });

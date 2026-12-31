@@ -304,8 +304,8 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     }
   }
 
-  void _snack(String t) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String t) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t)));
 
   void _typingSnapshot() {
@@ -762,7 +762,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     final h = await pickColor('تظليل الخلية');
     if (h == null) return;
     snapshot();
-    setState(() {
+    if (mounted) setState(() {
       x.$1.rows[x.$2][x.$3].shade = h.isEmpty ? null : h;
       x.$1.dirty = true;
     });
@@ -922,7 +922,7 @@ class WordEditorScreenState extends State<WordEditorScreen> with SingleTickerPro
     );
     if (ok != true) return;
     snapshot();
-    setState(() {
+    if (mounted) setState(() {
       doc!.pageBorder = on ? PageBorder(style: style, widthPt: width, color: color) : null;
       doc!.pageBorderChanged = true;
     });

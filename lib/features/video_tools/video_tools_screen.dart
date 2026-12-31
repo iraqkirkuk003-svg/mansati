@@ -45,7 +45,7 @@ const videoTools = <VideoTool>[
   VideoTool('color', Icons.tune_rounded, 'السطوع والألوان', 'السطوع والتباين وتشبّع الألوان.'),
 ];
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 /// مجموعات الأدوات بالترتيب الظاهر في الشاشة.
 const videoToolGroups = <(String, List<String>)>[

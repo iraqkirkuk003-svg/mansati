@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/manual_doc.dart';
@@ -61,11 +62,11 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
     final init = parts.length == 3 ? DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2])) : DateTime.now();
     final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(1990), lastDate: DateTime(2100));
     if (d == null) return;
-    setState(() => _date.text = '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}');
+    if (mounted) setState(() => _date.text = '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}');
   }
 
-  void _snack(String m) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
+  void _snack(String m) => messengerOf(mounted ? context : null)
+    ?..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(m)));
 
   Future<void> _save() async {
@@ -184,7 +185,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> {
                                     }
                                   }) &&
                                   mounted) {
-                                setState(() {
+                                if (mounted) setState(() {
                                   _doneOk = false;
                                   _done = 'حُذفت الوثيقة ${showNumber(d.number)} وأُزيلت من النماذج (في السلة).';
                                 });

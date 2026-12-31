@@ -39,7 +39,7 @@ Future<Uint8List> _clearIso(Uint8List b) => Isolate.run(() => whiteToTransparent
 Future<Uint8List> _rawPngIso(EmbeddedImage r) => Isolate.run(() => img.encodePng(rawToImage(r)));
 Future<Uint8List> _encodeIso(img.Image im, bool jpg) => Isolate.run(() => jpg ? img.encodeJpg(im, quality: 90) : img.encodePng(im));
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 Future<List<StoredFile>> _pickPdfs(BuildContext context, {bool multiple = true, String? title}) =>
     pickStoredFiles(context, kinds: {FileKind.pdf}, multiple: multiple, title: title ?? (multiple ? 'اختر ملف PDF أو أكثر' : 'اختر ملف PDF'));

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_import_years.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart';
@@ -253,7 +254,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   }
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   /// يدوّر على أرشيف نيكسا سابق: المستندات (ومجلداتها)، ومجلد البرنامج. بالهاتف يحتاج إذن الملفات
@@ -887,7 +888,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             icon: const Icon(Icons.menu_book_rounded),
             onPressed: () async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => ReferenceScreen(ctx: c, yearId: _yearId)));
-              setState(() {});
+              if (mounted) setState(() {});
             },
           ),
           const _BarLine(),

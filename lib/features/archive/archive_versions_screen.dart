@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_diff.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
@@ -129,7 +130,7 @@ class _ArchiveVersionsScreenState extends State<ArchiveVersionsScreen> {
   }
 
   void _snack(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    messengerOf(mounted ? context : null)?.showSnackBar(SnackBar(content: Text(m)));
   }
 
   @override

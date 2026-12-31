@@ -387,7 +387,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               OutputStyle.arabicDigits = v;
               final prefs = await SharedPreferences.getInstance();
               await prefs.setBool(kArabicDigits, v);
-              setState(() {});
+              if (mounted) setState(() {});
             },
           ),
           const ListTile(

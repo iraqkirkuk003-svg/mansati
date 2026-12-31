@@ -76,7 +76,7 @@ class ImageToolsScreen extends StatelessWidget {
       );
 }
 
-void _snack(BuildContext context, String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+void _snack(BuildContext context, String t) => messengerOf(context)?.showSnackBar(SnackBar(content: Text(t)));
 
 /// يشغّل الأداة: يختار الصور، يسأل عن الخيارات، يعالج كل صورة بخيط منفصل، ويحفظ النتائج.
 Future<void> runImageTool(BuildContext context, ImageTool t) async {
@@ -507,7 +507,7 @@ class _OptionsState extends State<_Options> {
               onPressed: () async {
                 final f = await pickStoredFiles(context, kinds: {FileKind.image}, multiple: false, title: 'اختر الشعار');
                 if (f.isNotEmpty) {
-                  setState(() {
+                  if (mounted) setState(() {
                     _logo = f.first.path;
                     _logoName = f.first.name;
                   });
