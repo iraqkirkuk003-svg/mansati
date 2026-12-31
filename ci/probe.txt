@@ -3,7 +3,8 @@ test/archive_quick_add_test.dart
 test/section_keys_test.dart
 test/manual_doc_screen_test.dart
 test/archive_new_year_test.dart
-test/archive_wide_test.dart
-test/archive_screen_flow_test.dart
-test/archive_real_work_test.dart
-test_deep/sweep_archive_test.dart
+test/ai_reader_test.dart
+test/gemini_test.dart
+test/gemini_timeout_test.dart
+test/forms_frozen_test.dart
+test/archive_test.dart

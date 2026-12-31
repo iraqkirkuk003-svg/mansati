@@ -194,8 +194,13 @@ void main() {
       await t.pump(const Duration(milliseconds: 40));
     }
     await save('12', '٩/٢', name: 'الطرق'); // تعلّم مفتاح الهندسة
+    expect([for (final r in folderRefsFor(st, 'الهندسة')) (r.name, numberKey(r.number))], [('الأبنية', '9/1'), ('الطرق', '9/2')]);
+    // «غير مسماة»: اسمها يُكتب مع كتاب جديد فيها، فيتبدل مجلدها ويُضاف إلى المرجع
+    expect(folderRefsFor(st, 'الميرة'), isEmpty);
+    await save('13', '٤/١', name: 'العقود');
+    expect([for (final r in folderRefsFor(st, 'الميرة')) (r.name, numberKey(r.number))], [('العقود', '4/1')]);
     final where = {for (final d in st.docs) d.number: (st.sectionOf(st.folderOf(d)).name, st.folderOf(d).name, numberKey(st.folderOf(d).number))};
-    expect(where, {'10': ('الميرة', unnamedFolder, '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});
+    expect(where, {'10': ('الميرة', 'العقود', '4/1'), '13': ('الميرة', 'العقود', '4/1'), '11': ('الهندسة', 'الأبنية', '9/1'), '12': ('الهندسة', 'الطرق', '9/2')});
     expect(st.docs.every((d) => d.status == DocStatus.approved), isTrue);
     expect(c.unwritten, isEmpty);
     final sep = Platform.pathSeparator;

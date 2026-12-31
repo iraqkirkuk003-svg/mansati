@@ -242,6 +242,21 @@ RefApplyResult applyFolderRefsToYear(ArchiveStore s, String yearId) {
   return res;
 }
 
+/// إضبارة ماكو رقمها بالمرجع (بأي قسم): تنضاف لمرجع قسمها بالاسم والرقم. الي بلا اسم ما تنضاف، والموجودة باسمها ما تتغير.
+bool learnFolderRef(ArchiveStore s, String section, String name, String number) {
+  final n = name.trim(), k = numberKey(number);
+  if (n.isEmpty || n == unnamedFolder || k.isEmpty || section.trim().isEmpty) return false;
+  if (folderRefsOf(s).values.any((l) => l.any((r) => numberKey(r.number) == k))) return false;
+  setFolderRefs(s, section, [...folderRefsFor(s, section), FolderRef(n, indicDigits(number))]);
+  return true;
+}
+
+/// أضابير الأرشيف الي مو بالمرجع تنضاف إله (الأحدث سنة أول). يرجع كم وحدة انضافت.
+int learnAllFolderRefs(ArchiveStore s) {
+  final all = [...s.folders]..sort((a, b) => s.yearOf(s.sectionOf(b)).year.compareTo(s.yearOf(s.sectionOf(a)).year));
+  return all.where((f) => learnFolderRef(s, s.sectionOf(f).name, f.name, f.number)).length;
+}
+
 /// الاضبارة انعدل اسمها/رقمها: نفس الشي بمرجع قسمها (حتى «الناقصة» ما ترجّع القديمة).
 /// يرجع true إذا المرجع تغيّر.
 bool renameFolderRef(ArchiveStore s, String section, String oldNumber, String name, String number) {

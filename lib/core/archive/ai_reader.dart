@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import '../ai/gemini_client.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'reader.dart';
+import 'section_keys.dart';
 
 /// قراءة الكتاب بـ Gemini (اختيار المستخدم 24 ديسمبر 2026: «Gemini تلقائياً لكل كتاب»).
 /// - القيم الي يرجعها تتفحص بالكود (أرقام بس، تاريخ صحيح، اضبارة موجودة، جهة بالمرجع)
@@ -92,11 +94,13 @@ AiRead? parseAiRead(String text) {
 String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder? folder, {String? year}) {
   final b = StringBuffer()
     ..writeln('You read scanned Iraqi official letters (كتب رسمية عسكرية) in Arabic and return ONLY one JSON object.')
+    ..writeln('You may get two images of the SAME letter: first the top part enlarged (read header, number, date, margin notes and subject from it), then the whole page (use it for the attachments list).')
     ..writeln('Absolute rule: never guess. If a value is not printed/written clearly, return "" for it and put its key in "unclear".')
     ..writeln('Digits: always output western digits 0-9. Arabic-Indic digits map exactly: ٠=0 ١=1 ٢=2 ٣=3 ٤=4 ٥=5 ٦=6 ٧=7 ٨=8 ٩=9.')
+    ..writeln('Handwriting in Iraq: ٢ is often drawn like a small «c» or «ح» without dots, ٣ like ٢ with an extra tooth, ٠ is a dot, ٥ is a small circle or «o», ٦ looks like «7», ٧ is «V», ٨ is «Λ», ١ is a vertical stroke. A slanted stroke between numbers is a separator, not ١.')
     ..writeln('Ignore decorative dashes/tatweel (ـــ) around numbers: «ـ٥٠ـ» is 50.')
     ..writeln('Keys:')
-    ..writeln('- issue: everything written after «العدد/» (folder number and document number), parts joined with "/", in Arabic reading order (right to left).');
+    ..writeln('- issue: everything written after «العدد/» (folder number and document number), parts joined with "/", in Arabic reading order: start from the RIGHTMOST part next to «العدد». Example: the paper shows «العدد ٢٣/٧/ ١٣٥٢» where ٧ is the rightmost part, so issue is "7/23/1352".');
   if (kind == DocKind.outgoing) {
     b
       ..writeln('This letter is OUTGOING (صادرة): issued by our own unit.')
@@ -107,16 +111,17 @@ String aiInstructions(ArchiveStore s, DocKind kind, ArchiveFolder? folder, {Stri
     b
       ..writeln('This letter is INCOMING (واردة): issued by another unit and received by us.')
       ..writeln('- number: the sender\'s document number = the last part of العدد.')
-      ..writeln('- file_ref: OUR folder number written by hand by our clerk on the page (usually at the top, near the receipt stamp or the margin note), NOT the sender\'s folder part of العدد. "" if there is none.')
-      ..writeln('- in_ref: our handwritten incoming registration number (رقم الوارد) if written next to it, else "".');
+      ..writeln('- file_ref: OUR folder number written by hand in pen (often blue) by our clerk in the empty top corner or margin, NOT the printed sender\'s part of العدد. It has 2 or 3 parts separated by strokes; return them starting from the RIGHTMOST part. "" if there is none.')
+      ..writeln('- in_ref: our handwritten incoming registration number (رقم الوارد). The clerk usually writes it as a fraction beside the folder number: the registration number ABOVE a horizontal line and the receipt date (day/month) BELOW it. Return only the number above the line. "" if there is none.')
+      ..writeln('  Example: a pen note showing ٢٣/٧ at the right and ٧٦١٢ over a line with ١٠/٢٩ under it → file_ref "7/23", in_ref "7612". The date under the line is NOT the letter date.');
   }
   b
-    ..writeln('- date: the date next to «التاريخ» as YYYY/MM/DD. If day or month is missing or unreadable, return "".')
+    ..writeln('- date: the date next to «التاريخ» as YYYY/MM/DD. The day is often handwritten and the month may be an Iraqi abbreviation: ك٢=01 (كانون الثاني), شباط=02, آذار=03, نيسان=04, أيار/مايس=05, حزيران=06, تموز=07, آب=08, أيلول=09, ت١=10 (تشرين الأول), ت٢=11 (تشرين الثاني), ك١=12 (كانون الأول). Example: «٥ / ك١ / ٢٠٢٦» is 2026/12/05. If the day or month is missing or unreadable, return "".')
     ..writeln('- subject: the complete text after «الموضوع/», exactly as written, no summary, no added words.')
-    ..writeln('- sender: the FULL name of the issuing unit, built from the header block at the top right (above العدد/التاريخ): '
+    ..writeln('- sender: the FULL name of the issuing unit, built from the header block above العدد/التاريخ (at the top LEFT or top RIGHT of the page; ignore mottos and boxes on the other side): '
         'take the header lines from the LOWEST line upward to the division (فرقة) line inclusive, joined with single spaces; '
         'write the division line as «قيادة فرقة ...» (add «قيادة» if it is not written); do NOT include lines above the division '
-        '(such as «قيادة عمليات ...»), the bismillah, the stamp word, or a section in parentheses. '
+        '(such as «قيادة عمليات ...»), the bismillah, the stamp word, or a section/department in parentheses such as «(المشاور القانوني)» or «(الإدارة)». '
         'Example (fictional): header «قيادة عمليات س / الفرقة ص / لواء ع / فوج ل / السرية م» → «السرية م فوج ل لواء ع قيادة الفرقة ص». '
         'If there is no division line, join all header lines except «قيادة عمليات ...» from the lowest upward. Copy each line exactly as written.')
     ..writeln('- to: the text after «إلى/» or «الى/».')
@@ -170,6 +175,14 @@ String _ref(String s) {
   return w.every((x) => RegExp(r'^\d+$').hasMatch(x)) ? w.join('/') : '';
 }
 
+/// رقم انقرى من اليسار «23/7» وماكو إضبارة به: إذا ٧ مفتاح قسم معروف و٢٣ مو مفتاح، ينقلب «7/23» (المفتاح أول رقم من اليمين).
+String _upright(ArchiveStore s, String ref, List<String> folders) {
+  final p = ref.split('/');
+  if (p.length < 2 || matchFolderNumber(ref, folders) != null) return ref;
+  final keys = SectionKeys.of(s);
+  return keys.fromRight && keys.resolve(p.first) == null && keys.resolve(p.last) != null ? p.reversed.join('/') : ref;
+}
+
 /// يحوّل قراءة الذكاء لنتيجة قراءة البرنامج، ويفحص كل حقل. [folder] الاضبارة الي انضاف بيها الكتاب.
 /// [picked] = false: لم يختر المستخدم إضبارة، فالوارد بلا رقم إضبارة مكتوب عليه يبقى مجهولاً (يُسأل عنه).
 ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? folder, {bool picked = true}) {
@@ -213,7 +226,7 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? fol
         if (r.number.isEmpty) r.number = _digits(sp.docNumber);
       }
     }
-    r.fileRef = m ?? ref;
+    r.fileRef = m ?? _upright(s, ref, folders);
     if (r.fileRef.isEmpty) {
       doubt('fileRef', 'لم يُقرأ رقم الإضبارة من العدد: اكتبه');
     } else if (m == null) {
@@ -231,8 +244,17 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? fol
         doubt('fileRef', 'لا يوجد رقم إضبارة مكتوب على الكتاب: اختر إضبارته');
       }
     } else {
-      r.fileRef = matchFolderNumber(ref, folders) ?? ref;
+      r.fileRef = matchFolderNumber(ref, folders) ?? _upright(s, ref, folders);
       if (a.unclear.contains('fileRef')) doubt('fileRef', 'رقم الإضبارة المكتوب بخط اليد غير واضح: تأكد منه');
+    }
+    // عدد الجهة المرسلة بلا آخر جزء: الترقيم موحّد، فهو اقتراح لإضبارتي إذا ما كُتب رقمها باليد
+    final p = [for (final x in issueParts(a.issue)) westernDigits(x)];
+    if (p.length > 1 && p.every((x) => RegExp(r'^\d+$').hasMatch(x))) {
+      final n = _digits(a.number), own = p.last == n || p.length > 2 ? p.sublist(0, p.length - 1) : p;
+      if (own.length > 1) {
+        final v = _upright(s, own.join('/'), folders);
+        r.senderRef = matchFolderNumber(v, folders) ?? v;
+      }
     }
     final inRef = _ref(a.inRef);
     r.inRef = inRef;
@@ -343,7 +365,7 @@ class AiReaders {
 
   /// قارئ من نماذج [models]: إذا تأخر الأول (زحمة) يُسأل الذي بعده بالتوازي، فتبقى القراءتان ولا يصير الكتاب «مشكوكاً» بلا داعٍ.
   static GeminiClient reader(List<String> models, {String? thinking, String? apiKey}) =>
-      GeminiClient(apiKey: apiKey, models: models, thinkingLevel: thinking, hedge: Duration(seconds: thinking == null ? 10 : 20));
+      GeminiClient(apiKey: apiKey, models: models, thinkingLevel: thinking, hedge: Duration(seconds: thinking == null ? 8 : 12), direct: true);
 
   // بالقياس: 3.5-lite و flash-lite-latest نفس النموذج (نفس الأجوبة)، وقروا رقم خط يد «٨١٢» = 813،
   // و3.1-lite قراه صح؛ فالاثنين المختلفين يكشفون الغلط والحَكَم يحسم (والا يبقى «مشكوك»).
@@ -353,10 +375,10 @@ class AiReaders {
 }
 
 /// قراءة وحدة خام. null = خطأ (نت/مفتاح/زحمة) أو جواب مو مفهوم.
-Future<AiRead?> _raw(GeminiClient ai, Uint8List page, String system, DocKind kind, Duration timeout, void Function(Object)? onError) async {
+Future<AiRead?> _raw(GeminiClient ai, List<Uint8List> pages, String system, DocKind kind, Duration timeout, void Function(Object)? onError) async {
   if (!ai.hasKey) return null;
   try {
-    final text = await ai.ask('اقرأ هذا الكتاب (${kind.label}) وارجع JSON بس.', images: [page], system: system, json: true, temperature: 0).timeout(timeout);
+    final text = await ai.ask('اقرأ هذا الكتاب (${kind.label}) وارجع JSON بس.', images: pages, system: system, json: true, temperature: 0).timeout(timeout);
     return parseAiRead(text);
   } catch (e) {
     onError?.call(e);
@@ -402,21 +424,35 @@ void _take(AiRead to, AiRead from, String f) {
 /// - الحقل المختلف يحسمه نموذج ثالث أقوى: إذا اتفق ويه وحدة منهن تنكتب، والا تبقى «مشكوك».
 /// - قراءة وحدة بس (الثاني فشل) والحَكَم ما أكدها = الأرقام والتاريخ «مشكوك».
 /// يرجع null إذا ماكو نت/مفتاح أو كل القراءات فشلت (البرنامج يقرا بالقارئ الداخلي).
-Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List page, DocKind kind, ArchiveFolder? folder,
+Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, List<Uint8List> pages, DocKind kind, ArchiveFolder? folder,
     {bool picked = true,
     String? year,
     GeminiClient? second,
     GeminiClient? judge,
     Duration timeout = const Duration(seconds: 40),
     Duration? judgeTimeout,
+    Duration? after,
+    void Function(ReadResult first)? onFirst,
     void Function(Object error)? onError}) async {
   // الخدمة المجانية أحياناً مزحومة: القراءة الي تتأخر تنترك (والحقل يطلع «مشكوك» بدل الانتظار دقايق)
   final jt = judgeTimeout ?? timeout * 1.5;
   if (!first.hasKey) return null;
   final system = aiInstructions(s, kind, folder, year: year);
+  final firstIn = Completer<void>();
+  Future<AiRead?> reader(GeminiClient c) async {
+    final r = await _raw(c, pages, system, kind, timeout, onError);
+    // أول قراءة توصل تُعرض حالاً، والبقية تدقق
+    if (r != null && !firstIn.isCompleted) {
+      firstIn.complete();
+      onFirst?.call(aiToResult(s, r, kind, folder, picked: picked));
+    }
+    return r;
+  }
+
+  final jobs = [reader(first), if (second != null) reader(second)];
+  // المستخدم شاف القراءة الأولى: الثانية ما ننتظرها أكثر من [after] (زحمة)، والحقول تبقى «تأكد»
   final reads = await Future.wait([
-    _raw(first, page, system, kind, timeout, onError),
-    if (second != null) _raw(second, page, system, kind, timeout, onError),
+    for (final j in jobs) after == null ? j : Future.any([j, firstIn.future.then((_) => Future<AiRead?>.delayed(after, () => null))]),
   ]);
   final a = reads[0];
   final b = reads.length > 1 ? reads[1] : null;
@@ -433,10 +469,26 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     diff = {for (final f in ka.keys) if (ka[f] != kb[f]) f};
     // الصادرة: الجهة هي وحدتي المثبّتة (شكل الترويسة يتفحص بكل قراءة لحاله)
     if (kind == DocKind.outgoing && s.ownUnit.trim().isNotEmpty) diff.remove('unit');
+    // حسم بلا نموذج ثالث: رقم إضبارتي المكتوب باليد = رقمها بعدد الجهة المرسلة (الترقيم موحّد)، والجهة الي بلا اسم شعبتها
+    final rb = aiToResult(s, other, kind, folder, picked: picked);
+    if (kind == DocKind.incoming && diff.contains('fileRef')) {
+      final want = {ra.senderRef, rb.senderRef}..remove('');
+      if (want.length == 1 && (ra.fileRef == want.single || rb.fileRef == want.single)) {
+        if (rb.fileRef == want.single) _take(base, other, 'fileRef');
+        diff.remove('fileRef');
+      }
+    }
+    if (kind == DocKind.incoming && diff.contains('unit')) {
+      final x = arabicKey(ra.readUnit), y = arabicKey(rb.readUnit);
+      if (x.isNotEmpty && y.isNotEmpty && (x.endsWith(' $y') || y.endsWith(' $x'))) {
+        if (y.length < x.length) _take(base, other, 'unit');
+        diff.remove('unit');
+      }
+    }
     base.unclear.addAll(other.unclear);
     base.handwritten.addAll(other.handwritten);
     if (diff.isNotEmpty) {
-      final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
+      final c = judge == null ? null : await _raw(judge, pages, system, kind, jt, onError);
       final kc = c == null ? null : _compareKeys(aiToResult(s, c, kind, folder, picked: picked));
       for (final f in diff) {
         if (kc != null && kc[f] == ka[f]) continue; // الحَكَم ويه الأول
@@ -449,7 +501,7 @@ Future<ReadResult?> aiReadDocument(ArchiveStore s, GeminiClient first, Uint8List
     }
   } else {
     // قراءة وحدة: الحَكَم يأكدها
-    final c = judge == null ? null : await _raw(judge, page, system, kind, jt, onError);
+    final c = judge == null ? null : await _raw(judge, pages, system, kind, jt, onError);
     if (c == null) {
       unsure.addAll(['number', 'date', if (kind == DocKind.outgoing) 'fileRef']);
     } else {

@@ -45,9 +45,6 @@ String? siblingName(ArchiveStore s, String yearId, String number) {
   return null;
 }
 
-/// اسم إضبارة أُنشئت برقمها فقط؛ يسمّيها المستخدم متى شاء فتتغير في كل النماذج.
-const unnamedFolder = 'غير مسماة';
-
 /// الاضبارة برقمها بالسنة: موجودة ترجع، وإلا تنعمل بالقسم (القسم ينعمل إذا ما موجود، يطابق حتى لو اختلف الهمز).
 ArchiveFolder ensureFolder(ArchiveStore s, String yearId, String number, {required String section, required String name}) {
   final have = s.folderByNumber(yearId, number);

@@ -7,6 +7,7 @@ import '../../core/ar_text.dart';
 import '../../core/archive/archive_index.dart' show compareFolderNumbers;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
+import '../../core/archive/folder_refs.dart' show learnFolderRef;
 import '../../core/archive/manual_doc.dart';
 import '../../core/archive/reader.dart';
 import '../../core/archive/section_keys.dart';
@@ -73,6 +74,23 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
 
   /// الإضبارة كتبها البرنامج من شبه الموضوع بكتبك السابقة: تحتاج تأكيدك.
   bool _guessed = false;
+
+  /// الإضبارة من عدد الجهة المرسلة (لا رقم مكتوب باليد): تحتاج تأكيدك.
+  bool _fromSender = false;
+
+  /// الحقول مملوءة من القراءة الأولى، والثانية تدققها الآن.
+  bool _checking = false;
+
+  /// قُرئت بلا إنترنت (أقل دقة).
+  bool _offline = false;
+
+  /// ما أكده المستخدم أثناء التدقيق وقيمته: لا يُسأل عنه ثانية.
+  final _okd = <String, String>{};
+
+  void _confirm(String f) => setState(() {
+        _doubt.remove(f);
+        _okd[f] = _valueOf(f);
+      });
 
   String _done = '';
   bool _doneOk = true;
@@ -154,7 +172,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
   void _numberChanged() {
     final t = _target;
     if (t.folder != null) {
-      _new.show(s.sectionOf(t.folder!).name);
+      _new.show(s.sectionOf(t.folder!).name, t.folder!.name);
     } else {
       _new.suggest(s, _yearId, t, _fileRef.isEmpty && _key.text.isNotEmpty ? '${_key.text}/0' : _fileRef, withKey: false);
     }
@@ -226,11 +244,27 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
   Future<void> _readPage() async {
     if (_pages.isEmpty) return;
     final run = ++_readRun, page = _pages.first, kind = _kind;
-    setState(() => _reading = true);
+    setState(() {
+      _reading = true;
+      _checking = false;
+      _okd.clear();
+    });
     ReadResult? r;
     var offline = false;
     try {
-      r = await widget.ctx.aiRead(page, kind, s.foldersOfYear(_yearId).firstOrNull, picked: false, year: _yearId);
+      r = await widget.ctx.aiRead(page, kind, s.foldersOfYear(_yearId).firstOrNull, picked: false, year: _yearId, force: true, onFirst: (x) {
+        if (!mounted || run != _readRun) return;
+        // القراءة الأولى تملأ الحقول بثوانٍ، والتدقيق يكمل وأنت تراجع
+        setState(() {
+          _reading = false;
+          _checking = true;
+          _read = x;
+          _show(x, false);
+          for (final f in const ['number', 'date', 'fileRef']) {
+            if (_valueOf(f).trim().isNotEmpty && _okd[f] != _valueOf(f)) _doubt.add(f);
+          }
+        });
+      });
       if (r == null) {
         offline = true;
         final engine = await widget.ctx.engine();
@@ -247,14 +281,29 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     // تبدلت الصورة أو حُفظت أثناء القراءة
     if (!mounted || run != _readRun) return;
     setState(() {
-      _reading = false;
-      _read = r;
+      _reading = _checking = false;
+      _offline = offline && r != null;
+      // التدقيق حسم الحقول: ما شُكّ به مؤقتاً وثبت صحيحاً يُرفع، وما أكدته بنفسك يبقى
+      if (r != null) _doubt.removeAll(const ['number', 'date', 'fileRef']);
+      _read = r ?? _read;
+      _show(r, offline);
+    });
+    if (r == null) _snack('لم تُقرأ الصورة: اكتب البيانات');
+  }
+
+  void _show(ReadResult? r, bool offline) {
       final before = _fileRef;
       if (r != null) _fill(r, offline);
       _carried = widget.folder == null && before.isNotEmpty && before == _auto['fileRef'] && _fileRef == before && (r == null || r.fileRef.trim().isEmpty);
       if (_carried) _doubt.add('fileRef');
-      _guessed = false;
-      if (r != null && widget.folder == null && (_fileRef.isEmpty || _carried)) {
+      _guessed = _fromSender = false;
+      if (r != null && widget.folder == null && (_fileRef.isEmpty || _carried) && r.senderRef.isNotEmpty) {
+        _setNumber(r.senderRef);
+        _auto['fileRef'] = _fileRef;
+        _carried = false;
+        _fromSender = true;
+        _doubt.add('fileRef');
+      } else if (r != null && widget.folder == null && (_fileRef.isEmpty || _carried)) {
         final near = suggestFolders(s, _yearId, subject: _subject.text, unit: _unit.text, kind: _kind, max: 1).firstOrNull;
         if (near != null) {
           _setNumber(near.number);
@@ -264,8 +313,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           _doubt.add('fileRef');
         }
       }
-    });
-    if (r == null) _snack('لم تُقرأ الصورة: اكتب البيانات');
+      for (final e in _okd.entries) {
+        if (_valueOf(e.key) == e.value) _doubt.remove(e.key);
+      }
   }
 
   void _fill(ReadResult r, bool offline) {
@@ -313,9 +363,25 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       _pages.removeAt(i);
       if (_pages.isEmpty) {
         _readRun++;
-        _reading = false;
+        // ما ملأته الصورة المحذوفة يُمسح معها (والإضبارة المقترحة منها أولها)، وما كتبته بيدك يبقى
+        for (final (key, c) in [('number', _number), ('subject', _subject), ('unit', _unit), ('inRef', _inRef)]) {
+          if (_read != null && _auto[key] != null && c.text == _auto[key]) c.clear();
+        }
+        if (_read != null && _date.text == _auto['date']) _date.text = screenDigits(_today);
+        if (_guessed || _fromSender || (_read != null && _read!.fileRef.isNotEmpty && _fileRef == _auto['fileRef'])) {
+          _key.clear();
+          _folderNo.clear();
+          _spec.clear();
+          _numberChanged();
+        }
+        _auto
+          ..clear()
+          ..['date'] = _date.text;
+        _guessed = _fromSender = _carried = false;
+        _reading = _checking = _offline = false;
         _read = null;
         _doubt.clear();
+        _okd.clear();
       }
     });
     if (i == 0 && _pages.isNotEmpty) _readPage();
@@ -403,7 +469,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     try {
       final created = t.folder == null;
       if (created) _new.keepKey(s, keyIsNumber: true);
-      final folder = t.folder ?? ensureFolder(s, _yearId, t.refNumber ?? fileRef, section: _new.section.text, name: _new.name.text);
+      final typedName = _new.name.text.trim();
+      final folder = t.folder ?? ensureFolder(s, _yearId, t.refNumber ?? fileRef, section: _new.section.text, name: typedName);
+      if (folder.name == unnamedFolder && typedName.isNotEmpty) await s.renameFolder(folder, typedName, folder.number);
+      learnFolderRef(s, s.sectionOf(folder).name, folder.name, folder.number);
       final read = _read;
       final r = await addManualDoc(s, folder, _kind,
           number: westernDigits(plainNumber(_number.text)),
@@ -433,7 +502,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         _read = null;
         _readRun++;
         _doubt.clear();
-        _carried = _guessed = false;
+        _carried = _guessed = _fromSender = _checking = _offline = false;
+        _okd.clear();
         _auto
           ..clear()
           ..['date'] = _date.text
@@ -507,7 +577,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       prefixIcon: Icon(icon),
       helperText: d ? 'تأكد منه مع الصورة ثم اضغط ✓' : help,
       helperStyle: d ? TextStyle(color: cs.error, fontWeight: FontWeight.w700) : null,
-      suffixIcon: d ? IconButton(key: Key('doubt_$key'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => setState(() => _doubt.remove(key))) : suffix,
+      suffixIcon: d ? IconButton(key: Key('doubt_$key'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => _confirm(key)) : suffix,
     );
   }
 
@@ -687,6 +757,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(key: const Key('read_again'), icon: const Icon(Icons.auto_fix_high_rounded), label: const Text('اقرأ البيانات من جديد'), onPressed: _readPage),
             ),
+          if (_checking)
+            const Row(key: Key('read_checking'), children: [SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Expanded(child: Text('مُلئت الحقول، ويُدقَّق الآن: راجعها وأنت تنتظر'))]),
+          if (_offline)
+            Text('قُرئت بلا إنترنت، وهي أقل دقة: راجع كل الحقول، أو اضغط «اقرأ البيانات من جديد» عند عودة الإنترنت', key: const Key('read_offline'), style: TextStyle(color: cs.error, height: 1.6)),
           if (!_reading && names != null && names.length != have)
             Text('الكتاب يذكر ${names.isEmpty ? 'أنه بلا مرفقات' : counted(names.length, 'مرفق')}، والمضاف ${have == 0 ? 'لا شيء' : counted(have, 'مرفق')}', key: const Key('attach_note'), style: TextStyle(color: cs.error, height: 1.6)),
         ],
@@ -926,8 +1000,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
             if (_doubt.contains('fileRef')) ...[
               const SizedBox(height: 6),
               Row(children: [
-                Expanded(child: Text(_guessed ? 'مقترحة من كتبك السابقة لأن رقمها لم يُقرأ من الصورة: تأكد منها ثم اضغط ✓' : _carried ? 'هذه إضبارة الوثيقة السابقة ولم يُقرأ رقم من الصورة: تأكد أنها لهذا الكتاب ثم اضغط ✓' : 'قُرئ الرقم من الصورة بشك: تأكد منه ثم اضغط ✓', style: TextStyle(color: cs.error, fontWeight: FontWeight.w700, height: 1.6))),
-                IconButton(key: const Key('doubt_fileRef'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => setState(() => _doubt.remove('fileRef'))),
+                Expanded(child: Text(_fromSender ? 'كُتبت من عدد الجهة المرسلة لأن الكتاب بلا رقم إضبارة بخط اليد: تأكد منها ثم اضغط ✓' : _guessed ? 'مقترحة من كتبك السابقة لأن رقمها لم يُقرأ من الصورة: تأكد منها ثم اضغط ✓' : _carried ? 'هذه إضبارة الوثيقة السابقة ولم يُقرأ رقم من الصورة: تأكد أنها لهذا الكتاب ثم اضغط ✓' : 'قُرئ الرقم من الصورة بشك: تأكد منه ثم اضغط ✓', style: TextStyle(color: cs.error, fontWeight: FontWeight.w700, height: 1.6))),
+                IconButton(key: const Key('doubt_fileRef'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => _confirm('fileRef')),
               ]),
             ],
           ]),

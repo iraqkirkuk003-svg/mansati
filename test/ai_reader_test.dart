@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:nexa/core/ai/gemini_client.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/reader.dart';
 import 'package:nexa/features/archive/folder_screen.dart' show applyRead;
 
@@ -211,7 +212,7 @@ void main() {
       return _gem('{"number":"456","date":"2026/12/15","subject":"طلب","sender":"السرية الثانية","unclear":[]}');
     });
     final img = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 9, 9]);
-    final r = await aiReadDocument(s, GeminiClient(apiKey: 'k', client: ok), img, DocKind.incoming, f312);
+    final r = await aiReadDocument(s, GeminiClient(apiKey: 'k', client: ok), [img], DocKind.incoming, f312);
     expect(r, isNotNull);
     expect(r!.number, '456');
     expect(r.unit, 'السرية الثانية');
@@ -222,10 +223,10 @@ void main() {
     expect(((sent['contents'] as List).first['parts'] as List)[1]['inline_data']['data'], base64Encode(img));
 
     final offline = MockClient((r) async => throw const SocketException('no net'));
-    expect(await aiReadDocument(s, GeminiClient(apiKey: 'k', client: offline), img, DocKind.incoming, f312), isNull);
+    expect(await aiReadDocument(s, GeminiClient(apiKey: 'k', client: offline), [img], DocKind.incoming, f312), isNull);
     final junk = MockClient((r) async => r.method == 'GET' ? http.Response('{}', 200) : _gem('ما گدرت أقرا'));
-    expect(await aiReadDocument(s, GeminiClient(apiKey: 'k', client: junk), img, DocKind.incoming, f312), isNull);
-    expect(await aiReadDocument(s, GeminiClient(apiKey: '', client: ok), img, DocKind.incoming, f312), isNull, reason: 'بدون مفتاح');
+    expect(await aiReadDocument(s, GeminiClient(apiKey: 'k', client: junk), [img], DocKind.incoming, f312), isNull);
+    expect(await aiReadDocument(s, GeminiClient(apiKey: '', client: ok), [img], DocKind.incoming, f312), isNull, reason: 'بدون مفتاح');
   });
 
   group('قراءتين + حَكَم', () {
@@ -247,7 +248,7 @@ void main() {
 
     test('متطابقين: بدون حَكَم وبدون شك', () async {
       final calls = <String, int>{};
-      final r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      final r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', good, calls), judge: model('j', good, calls)))!;
       expect(r.number, '456');
       expect(r.doubts, isEmpty);
@@ -257,37 +258,37 @@ void main() {
 
     test('مختلفين بالرقم: الحَكَم ويه الأول ← رقمه؛ ويه الثاني ← رقم الثاني؛ ويه ولا وحدة ← شك', () async {
       var calls = <String, int>{};
-      var r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      var r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', good, calls)))!;
       expect(r.number, '456');
       expect(r.doubts, isEmpty);
       expect(calls['j'], 1);
       calls = {};
-      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', other, calls)))!;
       expect(r.number, '458');
       expect(r.doubts, isEmpty);
       expect(r.aiVals['number'], '458', reason: 'يتعلم من القيمة الي انكتبت');
-      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', third, calls)))!;
       expect(r.doubts, {'number'});
       expect(r.notes['number'], contains('قراءتان مختلفتان'));
-      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', other, calls), judge: model('j', null, calls)))!;
       expect(r.doubts, {'number'}, reason: 'الحَكَم ما رد');
     });
 
     test('الثاني فشل: الحَكَم يأكد؛ وإذا هم فشل = الأرقام والتاريخ شك؛ والكل فشل = null', () async {
       final calls = <String, int>{};
-      var r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      var r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', null, calls), judge: model('j', good, calls)))!;
       expect(r.doubts, isEmpty);
-      r = (await aiReadDocument(s, model('a', good, calls), img, DocKind.incoming, f312,
+      r = (await aiReadDocument(s, model('a', good, calls), [img], DocKind.incoming, f312,
           second: model('b', null, calls), judge: model('j', null, calls)))!;
       expect(r.doubts, {'number', 'date'});
       expect(r.number, '456', reason: 'القيمة تبقى بس تحتاج تأكيد');
       expect(
-          await aiReadDocument(s, model('a', null, calls), img, DocKind.incoming, f312,
+          await aiReadDocument(s, model('a', null, calls), [img], DocKind.incoming, f312,
               second: model('b', null, calls), judge: model('j', good, calls)),
           isNull);
     });
@@ -297,7 +298,7 @@ void main() {
       final r = (await aiReadDocument(
           s,
           model('a', '{"file_ref":"2/7","number":"812","date":"2026/12/20","subject":"تعميم","sender":"فوج المثال الأول"}', calls),
-          img,
+          [img],
           DocKind.outgoing,
           f27,
           second: model('b', '{"file_ref":"2/7","number":"812","date":"2026/12/20","subject":"تعميم","sender":"فوج المثال الاول"}', calls),
@@ -330,5 +331,72 @@ void main() {
     expect(r.number, '813');
     expect(r.doubts, {'number'});
     expect(r.notes['number'], contains('بخط اليد'));
+  });
+
+  test('شكل كتبنا: رقم من اليسار، وعدد الجهة المرسلة اقتراح، والتاريخ «ك١»', () {
+    final keys = s; // القانونية ٧ والميرة ٤ معروفة
+    ReadResult r(String j) => aiToResult(keys, parseAiRead(j)!, DocKind.incoming, null, picked: false);
+    final a = r('{"issue":"23/7/1352","number":"1352","file_ref":"23/7","in_ref":"7612","date":"٥ / ك١ / ٢٠٢٦","subject":"موقف","sender":"لواء آخر"}');
+    expect((a.fileRef, a.senderRef, a.inRef, a.number, a.date), ('7/23', '7/23', '7612', '1352', '2026/12/05'));
+    final b = r('{"issue":"7/23/1352","number":"1352","file_ref":"","date":"2026/12/05","subject":"موقف","sender":"لواء آخر"}');
+    expect((b.fileRef, b.senderRef, b.doubts.contains('fileRef')), ('', '7/23', true), reason: 'اقتراح لا أكثر');
+    expect({for (final x in ['5/ك2/2026', '9 تشرين الثاني 2026', '٣/ت١/٢٠٢٦', '2026/آب/7', '1/كانون الأول/2026', '12/أيلول/2026', '5/1/2026', 'كتاب 5']) x: normalizeDate(x)}, {
+      '5/ك2/2026': '2026/01/05', '9 تشرين الثاني 2026': '2026/11/09', '٣/ت١/٢٠٢٦': '2026/10/03', '2026/آب/7': '2026/08/07', //
+      '1/كانون الأول/2026': '2026/12/01', '12/أيلول/2026': '2026/09/12', '5/1/2026': '2026/01/05', 'كتاب 5': '',
+    });
+  });
+
+  test('السرعة: أول قراءة تُعرض حالاً، والثانية المتأخرة لا توقف، والاختلاف المعروف يُحسم بلا نموذج ثالث', () async {
+    GeminiClient model(String json, [Duration wait = Duration.zero]) => GeminiClient(
+        apiKey: 'k',
+        direct: true,
+        client: MockClient((r) async {
+          expect(r.method, 'POST', reason: 'بلا طلب قائمة النماذج');
+          await Future<void>.delayed(wait);
+          return _gem(json);
+        }));
+    String j(String ref, String sender) => '{"issue":"7/23/1352","number":"1352","file_ref":"$ref","in_ref":"7612","date":"2026/12/05","subject":"موقف","sender":"$sender"}';
+    final pages = [Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2])];
+    final sw = Stopwatch()..start();
+    var first = -1;
+    final slow = await aiReadDocument(s, model(j('7/23', 'لواء آخر')), pages, DocKind.incoming, null,
+        picked: false, year: s.years.single.id, second: model(j('7/23', 'لواء آخر'), const Duration(seconds: 6)), after: const Duration(milliseconds: 500), onFirst: (x) {
+      first = sw.elapsedMilliseconds;
+      expect((x.number, x.fileRef), ('1352', '7/23'));
+    });
+    expect(first, inInclusiveRange(0, 2000));
+    expect(sw.elapsedMilliseconds, lessThan(4000));
+    expect(slow!.doubts, containsAll(['number', 'date']), reason: 'قراءة واحدة: تحتاج نظرتك');
+
+    var judged = 0;
+    final judge = GeminiClient(
+        apiKey: 'k',
+        direct: true,
+        client: MockClient((r) async {
+          judged++;
+          return http.Response('{}', 429);
+        }));
+    final r = await aiReadDocument(s, model(j('7/3', '(المشاور القانوني) لواء آخر')), pages, DocKind.incoming, null,
+        picked: false, year: s.years.single.id, second: model(j('7/23', 'لواء آخر')), judge: judge);
+    expect((r!.fileRef, r.readUnit, judged), ('7/23', 'لواء آخر', 0));
+  });
+
+  test('نموذج خلص حده المجاني: البديل فوراً بلا إعادة، ولا يُسأل ثانية', () async {
+    GeminiClient.resetSlow();
+    addTearDown(GeminiClient.resetSlow);
+    final asked = <String>[];
+    final c = GeminiClient(
+        apiKey: 'k',
+        direct: true,
+        models: const ['a', 'b'],
+        client: MockClient((r) async {
+          asked.add(RegExp(r'models/(\w)').firstMatch(r.url.path)![1]!);
+          return asked.last == 'a' ? http.Response('{}', 429) : _gem('تمام');
+        }));
+    final sw = Stopwatch()..start();
+    expect(await c.ask('؟'), 'تمام');
+    expect(await c.ask('؟'), 'تمام');
+    expect(asked, ['a', 'b', 'b']);
+    expect(sw.elapsedMilliseconds, lessThan(1500));
   });
 }

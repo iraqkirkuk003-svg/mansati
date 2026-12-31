@@ -103,10 +103,24 @@ String? matchFolderNumber(String ref, Iterable<String> folders) {
   return null;
 }
 
+/// أسماء الأشهر ورموزها بالكتب الرسمية: «٥ / ك١ / ٢٠٢٦» = كانون الأول (جان ينفهم شهر ١).
+String _monthNumbers(String t) {
+  var x = t.replaceAll('ـ', '').replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ى', 'ي');
+  const names = {
+    'كانون الاول': 12, 'كانون الثاني': 1, 'تشرين الاول': 10, 'تشرين الثاني': 11, //
+    'شباط': 2, 'اذار': 3, 'نيسان': 4, 'مايس': 5, 'ايار': 5, 'حزيران': 6, 'تموز': 7, 'ايلول': 9,
+  };
+  for (final e in names.entries) {
+    x = x.replaceAll(e.key, ' ${e.value} ');
+  }
+  x = x.replaceAllMapped(RegExp(r'(?<![\u0621-\u064A])(ك|ت)\s*([12])(?!\d)'), (m) => ' ${m[1] == 'ك' ? (m[2] == '1' ? 12 : 1) : (m[2] == '1' ? 10 : 11)} ');
+  return x.replaceAll(RegExp(r'(?<![\u0621-\u064A])اب(?![\u0621-\u064A])'), ' 8 ');
+}
+
 /// تاريخ موحد «سنة/شهر/يوم» (2026/12/22) من أي شكل شائع:
 /// ٢٠٢٦/١٢/٢٢، 22/12/2026، 22-12-2026، 2026.12.22. يرجع '' إذا ما ينفهم.
 String normalizeDate(String s) {
-  final t = westernDigits(s.replaceAll(_rlm, ''));
+  final t = _monthNumbers(westernDigits(s.replaceAll(_rlm, '')));
   final nums = RegExp(r'\d+').allMatches(t).map((m) => int.parse(m[0]!)).toList();
   if (nums.length < 3) return '';
   int y, m, d;
@@ -131,6 +145,9 @@ String arabicKey(String s) => westernDigits(s)
     .replaceAll(RegExp(r'[()\[\]«»"،,.]'), ' ')
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+/// اسم إضبارة أُنشئت برقمها فقط؛ يسمّيها المستخدم متى شاء فتتغير في كل النماذج.
+const unnamedFolder = 'غير مسماة';
 
 /// اسم آمن لمجلد/ملف (الخط المائل يصير شرطة).
 String safeName(String s) {

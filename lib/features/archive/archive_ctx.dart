@@ -16,6 +16,8 @@ import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/archive_move.dart' show findExistingArchives;
 import '../../core/archive/archive_store.dart';
+import '../../core/archive/folder_refs.dart' show learnAllFolderRefs;
+import '../../core/archive/page_prep.dart';
 import '../../core/archive/reader.dart';
 import '../../core/convert/pdf_tools.dart';
 import '../../core/errors.dart';
@@ -330,6 +332,11 @@ class ArchiveCtx {
         await s.save();
       } catch (_) {}
     }
+    // أضابيري الموجودة تنضاف للمرجع إذا ماكو (مرة وحدة؛ وبعدها كل إضبارة جديدة من شاشة الإضافة)
+    if (s.extra['refsLearned'] != true) {
+      learnAllFolderRefs(s);
+      s.extra['refsLearned'] = true;
+    }
     // اضبارة رقمها انكتب ويا اسمها: يتصلّح لرقم بس، وسجلها ينكتب من جديد
     final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
@@ -420,15 +427,23 @@ class ArchiveCtx {
     await store.save();
   }
 
-  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder? folder, {bool force = false, bool picked = true, String? year}) async {
+  Future<ReadResult?> aiRead(File firstPage, DocKind kind, ArchiveFolder? folder, {bool force = false, bool picked = true, String? year, void Function(ReadResult first)? onFirst}) async {
     final c = ai;
     if (c == null || !c.first.hasKey) return null;
     // النت انقطع قبل شوية: باقي الكتب بالدفعة تنقرا بالقارئ الداخلي مباشرة (بدون انتظار كل مرة)
     if (!force && _aiDownUntil != null && DateTime.now().isBefore(_aiDownUntil!)) return null;
     try {
-      final bytes = await compute(shrinkForAi, await firstPage.readAsBytes());
+      final pages = await aiPages(await firstPage.readAsBytes());
       Object? err;
-      final r = await aiReadDocument(store, c.first, bytes, kind, folder, second: c.second, judge: c.judge, picked: picked, year: year, onError: (e) => err = e);
+      final r = await aiReadDocument(store, c.first, pages, kind, folder,
+          second: c.second,
+          judge: c.judge,
+          picked: picked,
+          year: year,
+          onFirst: onFirst,
+          after: onFirst == null ? null : const Duration(seconds: 12),
+          judgeTimeout: onFirst == null ? null : const Duration(seconds: 20),
+          onError: (e) => err = e);
       // كل القراءات فشلت بخطأ (نت/زحمة): الدفعة تكمل بالقارئ الداخلي دقيقتين بدون انتظار
       if (r == null && err != null) _aiDownUntil = DateTime.now().add(const Duration(minutes: 2));
       if (r != null) _aiDownUntil = null;
@@ -672,17 +687,4 @@ Future<img.Image?> loadPage(ArchiveStore s, ArchiveDoc d) async {
   if (bytes == null) return null;
   final im = img.decodeImage(bytes);
   return im == null ? null : img.bakeOrientation(im);
-}
-
-
-/// صورة أصغر للإرسال (أسرع على النت): أطول ضلع 2000 بكسل، JPEG. صورة ما تنفك = تنبعث مثل ما هي.
-Uint8List shrinkForAi(Uint8List bytes) {
-  final im = img.decodeImage(bytes);
-  if (im == null) return bytes;
-  var o = img.bakeOrientation(im);
-  final long = o.width > o.height ? o.width : o.height;
-  if (long > 2000) {
-    o = o.width >= o.height ? img.copyResize(o, width: 2000, interpolation: img.Interpolation.average) : img.copyResize(o, height: 2000, interpolation: img.Interpolation.average);
-  }
-  return Uint8List.fromList(img.encodeJpg(o, quality: 88));
 }

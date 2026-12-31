@@ -13,6 +13,7 @@ import 'package:nexa/core/ai/gemini_client.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
+import 'package:nexa/core/archive/folder_refs.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:nexa/features/archive/doc_intake.dart' show debugPickFolder, targetByRef;
@@ -281,6 +282,8 @@ void main() {
     await shot(t, 'one_3_saved');
     final d = s.docs.single, f = s.folderOf(d);
     expect((s.sectionOf(f).name, f.name, numberKey(f.number), d.status, d.doubts.isEmpty), ('الميرة', 'الأرزاق', '4/7', DocStatus.approved, true));
+    expect([for (final r in folderRefsFor(s, 'الميرة')) (r.name, numberKey(r.number))], [('الأرزاق', '4/7')], reason: 'الإضبارة الجديدة تُضاف إلى المرجع وحدها');
+    expect((box('manual_folder_name'), t.widget<TextField>(k('manual_folder_name')).readOnly), ('الأرزاق', true), reason: 'الموجودة يظهر اسمها');
     expect(d.pages.length, 3);
     final sep = Platform.pathSeparator;
     for (final (i, p) in d.pages.indexed) {
@@ -306,10 +309,13 @@ void main() {
     await tapOn('doubt_back');
     expect(s.docs.length, 2);
     await tapOn('page_remove_0');
+    // حذف الصورة يمسح ما ملأته، ولا تبقى الإضبارة المقترحة منها
+    expect((box('manual_number'), box('manual_subject'), box('manual_fileref')), ('', '', ''));
 
     // ٣) مكتوبة بلا صورة، إضبارتها من قائمة القسم
     await t.enterText(k('manual_number'), '913');
     await t.enterText(k('manual_subject'), 'مكتوبة بلا صورة');
+    await t.enterText(k('manual_unit'), 'اللواء التجريبي الثاني');
     await tapOn('manual_section_open');
     await tapOn('manual_sec_الإدارة');
     await tapOn('manual_pick_46/1');
@@ -318,6 +324,66 @@ void main() {
     final d3 = s.docs.firstWhere((x) => x.number == '913');
     expect((s.folderOf(d3).number, d3.pages.isEmpty, d3.status), ('46/1', true, DocStatus.approved));
     expect(c.unwritten, isEmpty);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('الملء من الصورة يتعلم: نفس الغلط يُملأ مصحَّحاً في الكتاب التالي، وصورة بلا رقم إضبارة تُقترح إضبارتها من الكتب المشابهة', (t) async {
+    final c = await open(t, const Size(412, 915)), s = c.store, year = '${DateTime.now().year}';
+    Future<void> tapOn(String key) async {
+      await until(t, () => has(k(key)), key);
+      await t.ensureVisible(k(key));
+      await t.pump(const Duration(milliseconds: 350));
+      await t.tap(k(key));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    String box(String key) => t.widget<TextField>(k(key)).controller!.text;
+    Future<void> read(int n, {required String subject, required String sender, String ref = '45/2'}) async {
+      picks.add([photo(n)]);
+      answers.add('{"file_ref":"$ref","number":"$n","date":"$year/04/05","subject":"$subject","sender":"$sender"}');
+      await tapOn('add_images');
+      await until(t, () => has(k('read_again')) && plainNumber(box('manual_number')) == '$n', 'قراءة $n');
+    }
+
+    Future<ArchiveDoc> save(int n) async {
+      await tapOn('manual_save');
+      if (has(k('doubt_ok'))) await tapOn('doubt_ok');
+      await until(t, () => s.docs.any((d) => d.number == '$n' && d.status == DocStatus.approved) && has(k('manual_result')) && !has(find.byType(LinearProgressIndicator)), 'حفظ $n');
+      return s.docs.firstWhere((d) => d.number == '$n');
+    }
+
+    // ١) قُرئ الموضوع والجهة بغلط: يصححهما المستخدم مرة واحدة
+    await read(21, subject: 'تعميم دوام المنتشبين', sender: 'مديرية التجربه الثانيه عشر');
+    expect(box('manual_section'), 'الإدارة', reason: 'القسم من الرقم المقروء');
+    await t.ensureVisible(k('manual_subject'));
+    await t.enterText(k('manual_subject'), 'تعميم دوام المنتسبين');
+    await t.enterText(k('manual_unit'), 'مديرية الاختبار');
+    await t.pump(const Duration(milliseconds: 200));
+    final d1 = await save(21);
+    expect((d1.subject, d1.unit, numberKey(s.folderOf(d1).number)), ('تعميم دوام المنتسبين', 'مديرية الاختبار', '45/2'));
+
+    // ٢) نفس الغلط: يُملأ صحيحاً وحده، والموضوع ينتظر نظرتك
+    await read(22, subject: 'تعميم دوام المنتشبين', sender: 'مديرية التجربه الثانيه عشر');
+    expect((box('manual_subject'), box('manual_unit')), ('تعميم دوام المنتسبين', 'مديرية الاختبار'));
+    expect(has(k('doubt_subject')), isTrue);
+    await save(22);
+
+    // ٣) كلمة الغلط نفسها في موضوع آخر، وبلا رقم إضبارة: الموضوع مصحَّح، والإضبارة مقترحة وتحتاج تأكيداً
+    await read(23, subject: 'تعميم دوام المنتشبين الجدد', sender: 'مديرية الاختبار', ref: '');
+    expect(box('manual_subject'), 'تعميم دوام المنتسبين الجدد');
+    expect((plainNumber(box('manual_section_key')), plainNumber(box('manual_fileref'))), ('45', '2'));
+    await tapOn('manual_save');
+    expect(has(k('doubt_ok')), isTrue, reason: 'المقترح لا يُحفظ بلا تأكيد');
+    await tapOn('doubt_ok');
+    await until(t, () => s.docs.length == 3 && !has(find.byType(LinearProgressIndicator)), 'الثالث');
+    expect(s.docs.every((d) => numberKey(s.folderOf(d).number) == '45/2'), isTrue);
+
+    // يبقى ما تعلمه بعد إغلاق البرنامج وفتحه
+    final again = (await t.runAsync(() => ArchiveStore.open(s.root)))!;
+    expect(again.correctSubject(DocKind.incoming, 'طلب المنتشبين'), 'طلب المنتسبين');
+    expect(again.matchUnit('مديرية التجربه الثانيه عشر').exact?.name, 'مديرية الاختبار');
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 6));

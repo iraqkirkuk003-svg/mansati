@@ -222,6 +222,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       await t.tap(k('manual_sec_other'));
       await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 200));
+      await t.pump(const Duration(milliseconds: 200));
       expect((box('manual_section'), t.testTextInput.setClientArgs!['inputType']['name']), ('', 'TextInputType.text'));
       await t.enterText(k('manual_section_key'), '');
       await t.pump(const Duration(milliseconds: 200));

@@ -44,19 +44,23 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: flutter test test/firebase_live_test.dart --reporter expanded
       - name: قراءة الكتب بـ Gemini (فحص حقيقي على كتب تجريبية)
+        if: contains(github.event.head_commit.message, '[حي]') # المفتاح المجاني نفسه بالبرنامج: كل فحص ياكل من حد عباس اليومي
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: flutter test test/gemini_archive_live_test.dart --reporter expanded
       - name: درجات الجداول المصوّرة بـ Gemini (فحص حقيقي على صفحة تجريبية)
+        if: contains(github.event.head_commit.message, '[حي]') # المفتاح المجاني نفسه بالبرنامج: كل فحص ياكل من حد عباس اليومي
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: flutter test test/ocr_grades_live_test.dart --reporter expanded
       - name: الترجمة (فحص حقيقي)
+        if: contains(github.event.head_commit.message, '[حي]') # المفتاح المجاني نفسه بالبرنامج: كل فحص ياكل من حد عباس اليومي
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: flutter test test/translate_live_test.dart --reporter expanded
       - name: الصوت والنص (فحص حقيقي Gemini ← Groq)
+        if: contains(github.event.head_commit.message, '[حي]') # المفتاح المجاني نفسه بالبرنامج: كل فحص ياكل من حد عباس اليومي
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}

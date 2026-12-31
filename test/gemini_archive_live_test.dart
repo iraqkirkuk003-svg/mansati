@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/ai_reader.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/page_prep.dart';
 import 'package:nexa/core/archive/reader.dart';
 
 /// فحص حقيقي على Gemini (يشتغل بـ CI بسر GEMINI_API_KEY) بنفس نماذج التطبيق: كتب تجريبية (أسماء وهمية)،
@@ -24,11 +25,14 @@ void main() {
     s.learnGrade('محدود', 'ج');
   });
 
-  Future<ReadResult> read(String file, DocKind kind, ArchiveFolder f) async {
+  Future<ReadResult> read(String file, DocKind kind, ArchiveFolder f, {bool picked = true}) async {
     final sw = Stopwatch()..start();
-    Future<ReadResult?> once() {
+    Future<ReadResult?> once() async {
       errors.clear();
-      return aiReadDocument(s, AiReaders.reader(AiReaders.firstModels, apiKey: key), File('test/fixtures/ai_letter_$file.jpg').readAsBytesSync(), kind, f,
+      final pages = await aiPages(File('test/fixtures/ai_letter_$file.jpg').readAsBytesSync());
+      return aiReadDocument(s, AiReaders.reader(AiReaders.firstModels, apiKey: key), pages, kind, f,
+          picked: picked,
+          onFirst: (x) => print('$file أول قراءة ${sw.elapsedMilliseconds}ms: ${x.number} | ${x.fileRef} | ${x.inRef} | ${x.date} | ${x.subject}'),
           second: AiReaders.reader(AiReaders.secondModels, apiKey: key),
           judge: AiReaders.reader(AiReaders.judgeModels, thinking: 'minimal', apiKey: key),
           timeout: const Duration(seconds: 90),
@@ -53,6 +57,18 @@ void main() {
     if (r.doubts.contains(field)) return; // مشكوك = المستخدم يتأكد (مقبول)
     expect(got, want, reason: '$field غلط بدون تنبيه');
   }
+
+  // نفس شكل الكتب الحقيقية: ترويسة يسار، «ك١»، وهامش الوارد كسر بخط اليد
+  test('واردة بهامش: الإضبارة ورقم الوارد والتاريخ بكانون الأول', () async {
+    final r = await read('margin', DocKind.incoming, inc, picked: false);
+    exact(r, 'number', r.number, '1352');
+    exact(r, 'fileRef', r.fileRef, '7/23');
+    exact(r, 'inRef', r.inRef, '7612');
+    exact(r, 'date', r.date, '2026/12/05');
+    exact(r, 'subject', r.subject, 'موقف حقوق المنتسبين');
+    exact(r, 'unit', r.unit, 'لواء المثال السابع والعشرون قيادة فرقة الاختبار العاشرة');
+    expect(r.doubts, contains('number'), reason: 'خط يد: يطلب تأكيداً');
+  }, skip: key.isEmpty ? 'بدون GEMINI_API_KEY' : null, timeout: const Timeout(Duration(minutes: 8)));
 
   final skip = key.isEmpty ? 'بدون GEMINI_API_KEY' : null;
   const t = Timeout(Duration(minutes: 8));

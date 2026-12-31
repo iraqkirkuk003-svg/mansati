@@ -14,7 +14,7 @@ const _builtInKey = String.fromEnvironment('GEMINI_API_KEY');
 /// اتصال بـ Gemini من Google. بتجربة بودرة الرواتب (18 ديسمبر 2026) قرا كل الخلايا صح،
 /// حتى الأسماء الملفوفة على 3 أسطر الي Groq غلط بيها، فصار هو الأساس لقراءة الصور.
 class GeminiClient {
-  GeminiClient({String? apiKey, http.Client? client, this.thinkingLevel = defaultThinking, List<String>? models, this.hedge})
+  GeminiClient({String? apiKey, http.Client? client, this.thinkingLevel = defaultThinking, List<String>? models, this.hedge, this.direct = false})
       : _key = (apiKey == null || apiKey.isEmpty) ? _builtInKey : apiKey,
         _http = client ?? NexaHttpClient(),
         order = models ?? GeminiClient.models;
@@ -25,6 +25,9 @@ class GeminiClient {
       GeminiClient(apiKey: apiKey, client: client, thinkingLevel: null, models: liteModels, hedge: const Duration(seconds: 20));
 
   final List<String> order;
+
+  /// يسأل الأول مباشرة بلا طلب قائمة النماذج قبله (رحلة نت كاملة قبل أول قراءة)؛ المشطوب يرجع 404 فينتقل للبديل.
+  final bool direct;
 
   /// متى نسأل البديل بالتوازي لهذا القارئ (النماذج الخفيفة ترد بثانيتين، فتأخرها زحمة). null = [hedgeAfter].
   final Duration? hedge;
@@ -52,6 +55,7 @@ class GeminiClient {
 
   Future<String> _pickModel() async {
     if (_model != null) return _model!;
+    if (direct) return _model = order.first;
     try {
       final r = await _http
           .get(Uri.parse('$_base/models?pageSize=200'), headers: _headers)
@@ -104,6 +108,7 @@ class GeminiClient {
   }) async {
     if (!hasKey) throw GroqException('لا يوجد مفتاح Gemini في التطبيق');
     var model = await _pickModel();
+    if (direct && order.every(_avoided)) throw GroqException('تجاوزت حد Gemini المجاني مؤقتاً، انتظر دقيقة وحاول مجدداً', status: 429);
     if (_avoided(model)) {
       model = order.where((m) => !_avoided(m) && (_available == null || _available!.contains(m))).firstOrNull ?? model;
     }
@@ -252,6 +257,11 @@ class GeminiClient {
         final r = await _http
             .post(uri, headers: _headers, body: jsonEncode(body))
             .timeout(requestTimeout);
+        // القراءة السريعة: نموذج خلص حده المجاني ما نعيد عليه (جان ينتظر ٨ ثواني لكل نموذج)، البديل فوراً وهو يتجنّبه شوية
+        if (direct && (r.statusCode == 429 || r.statusCode == 503)) {
+          _avoidUntil[model] = DateTime.now().add(r.statusCode == 429 ? avoidSlowFor : const Duration(minutes: 1));
+          return r;
+        }
         final retry = r.statusCode == 429 || (r.statusCode >= 500 && r.statusCode <= 504);
         if (!retry || i >= tries) return r;
         final after = double.tryParse(r.headers['retry-after'] ?? '');

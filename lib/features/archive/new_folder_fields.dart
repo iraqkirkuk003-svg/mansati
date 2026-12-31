@@ -48,9 +48,9 @@ class NewFolderInput {
   }
 
   /// إضبارة موجودة: يُعرض قسمها (ويُبدَّل إذا تغيّر الرقم).
-  void show(String sectionName) {
+  void show(String sectionName, [String folderName = '']) {
     section.text = _autoSection = sectionName;
-    name.text = _autoName = '';
+    name.text = _autoName = folderName == unnamedFolder ? '' : folderName;
   }
 
   /// مفتاح القسم المكتوب: المعروف، وإلا أول رقم من يمين رقم الإضبارة (يُحفظ للقسم الجديد). ما كتبه المستخدم لا يتغير.
@@ -128,6 +128,27 @@ class NewFolderFields extends StatelessWidget {
         );
 
     final sectionField = SectionMenu(controller: input.section, sections: [for (final n in names) (n, keys.keyOf(n))], onChanged: sectionChanged);
+    // اسم الإضبارة: الموجودة والمعروفة بالمرجع يظهر اسمها، والجديدة أو «غير مسماة» يُكتب ويُضاف إلى المرجع
+    final named = target.folder != null && target.folder!.name != unnamedFolder;
+    final nameField = TextField(
+      key: const Key('manual_folder_name'),
+      controller: input.name,
+      readOnly: named,
+      decoration: InputDecoration(
+        labelText: 'اسم الإضبارة',
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        hintText: named ? null : 'اكتب اسم الإضبارة',
+        helperText: named
+            ? 'موجودة في الأرشيف'
+            : target.folder != null
+                ? 'بلا اسم بعد: اكتبه ويُحفظ مع الكتاب'
+                : input.name.text.trim().isNotEmpty && input.name.text.trim() == target.refName
+                    ? 'من المرجع'
+                    : 'جديدة: تُضاف إلى المرجع باسمها ورقمها',
+        prefixIcon: Icon(named ? Icons.folder_special_rounded : Icons.create_new_folder_rounded),
+      ),
+      onChanged: (_) => onChanged(),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // القسم ثم رقم الإضبارة، وأول رقم فيه يكتب القسم وحده
       if (numberRow != null)
@@ -150,7 +171,11 @@ class NewFolderFields extends StatelessWidget {
           ),
         ]),
       if (byKey) note('manual_section_bykey', resolved == null ? 'لا يوجد قسم مفتاحه $raw: اكتب اسم القسم' : 'المفتاح $raw: قسم «$typed»', bad: resolved == null, bold: true),
-      if (numberRow != null) ...[const SizedBox(height: 14), numberRow!],
+      if (numberRow != null) ...[
+        const SizedBox(height: 14),
+        numberRow!,
+        if (numberKey(number).isNotEmpty) ...[const SizedBox(height: 12), nameField],
+      ],
       if (isNew) ...[
         if (target.refSection != null)
           note('manual_target_ref', 'غير موجودة في هذه السنة: ستُنشأ من المرجع «${target.refName}» في قسم «${typed.isEmpty ? target.refSection : typed}»', bold: true)
@@ -160,13 +185,7 @@ class NewFolderFields extends StatelessWidget {
           note('manual_number_read', 'قسم «$typed» • الإضبارة ${screenDigits(read.folder)}${specs[read.spec] == null ? '' : ' • ${specs[read.spec]}'}'),
         if (typed.isNotEmpty && !exists) note('manual_section_new', 'القسم «$typed» غير موجود في هذه السنة: سيُنشأ'),
         if (typed.isNotEmpty && want != null && sectionNameKey(want) != k) note('manual_section_warn', 'انتبه: الرقم ${showNumber(number)} يبدأ بمفتاح قسم «$want»', bad: true),
-        const SizedBox(height: 10),
-        TextField(
-          key: const Key('manual_folder_name'),
-          controller: input.name,
-          decoration: const InputDecoration(labelText: 'اسم الإضبارة (اختياري)', helperText: 'إن تركته فارغاً تُسمّى لاحقاً من زر التعديل', prefixIcon: Icon(Icons.folder_rounded)),
-          onChanged: (_) => onChanged(),
-        ),
+        if (numberRow == null) ...[const SizedBox(height: 10), nameField],
       ],
     ]);
   }
