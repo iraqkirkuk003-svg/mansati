@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import '../long_dir.dart';
 import '../ooxml/package.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
@@ -195,7 +196,7 @@ Future<File?> writeCover(ArchiveStore s, ArchiveFolder f) async {
   final keep = tf != null && await tf.exists();
   // القديمة: zip الإصدار القبله، وواجهات بغير اسم (الاضبارة تغيّر اسمها/رقمها)
   if (await dir.exists()) {
-    await for (final e in dir.list(followLinks: false)) {
+    await for (final e in dir.entries()) {
       if (e is! File) continue;
       final n = e.uri.pathSegments.last;
       final old = n == coverZipName || (n.startsWith(coverPrefix) && n.endsWith('.docx') && (!keep || e.path != file.path));

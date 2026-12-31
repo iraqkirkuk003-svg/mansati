@@ -239,6 +239,16 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? fol
     if (inRef.isNotEmpty && a.unclear.contains('inRef')) doubt('inRef', 'رقم الوارد المكتوب بخط اليد غير واضح: تأكد منه');
   }
 
+  // نفس الرقم الغلط صحّحته من قبل: يُكتب تصحيحك ويحتاج نظرتك
+  if (r.fileRef.isNotEmpty && matchFolderNumber(r.fileRef, folders) == null) {
+    final v = s.correctedRead(kind, 'fileRef', r.fileRef);
+    if (v != null && matchFolderNumber(v, folders) != null) {
+      final read = r.fileRef;
+      r.fileRef = matchFolderNumber(v, folders)!;
+      doubt('fileRef', 'قُرئ «${showNumber(read)}» وكُتب «${showNumber(r.fileRef)}» مثل تصحيحك السابق: تأكد منه');
+    }
+  }
+
   // التاريخ
   r.date = normalizeDate(a.date);
   if (r.date.isEmpty) {
@@ -250,8 +260,12 @@ ReadResult aiToResult(ArchiveStore s, AiRead a, DocKind kind, ArchiveFolder? fol
   // الموضوع
   r.subject = cleanSubject(a.subject);
   r.readSubject = r.subject;
+  final better = s.correctSubject(kind, r.subject);
   if (r.subject.isEmpty) {
     doubt('subject', 'لم يُقرأ الموضوع: اكتبه كاملاً');
+  } else if (better != r.subject) {
+    r.subject = better;
+    doubt('subject', 'صُحّح مثل تصحيحك السابق (قُرئ «${r.readSubject}»): تأكد منه');
   } else if (a.unclear.contains('subject')) {
     doubt('subject', 'بعض كلمات الموضوع غير واضحة: راجعه');
   }

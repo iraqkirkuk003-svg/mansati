@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'archive_text.dart';
 import 'zip_box.dart';
 import '../ar_text.dart';
+import '../long_dir.dart';
 
 /// قسم الأرشفة والترحيل: سنة ← قسم ← اضبارة (اسم + رقم + معرّف ثابت) ← وثائق صادرة وواردة.
 /// كل البيانات بملف واحد داخل مجلد الأرشيف الرئيسي (الي يختاره المستخدم: اللابتوب، هارد خارجي...)،
@@ -721,10 +722,10 @@ class ArchiveStore {
     try {
       final fd = dir(folderPath(f));
       final keep = {for (final z in want) dir(z).path};
-      await for (final e in fd.list(followLinks: false)) {
+      await for (final e in fd.entries()) {
         if (e is! Directory || keep.contains(e.path)) continue;
         if (!photosDirPattern.hasMatch(e.uri.pathSegments.where((x) => x.isNotEmpty).last)) continue;
-        if (await e.list(recursive: true).any((x) => x is File)) continue;
+        if (await e.entries(recursive: true).any((x) => x is File)) continue;
         await e.delete(recursive: true);
       }
     } catch (_) {}
@@ -1173,7 +1174,7 @@ class ArchiveStore {
       while (p.startsWith(root.path) && p.length > root.path.length && !keep.contains(p)) {
         final dd = Directory(p);
         try {
-          if (!await dd.exists() || !(await dd.list().isEmpty)) break;
+          if (!await dd.exists() || !(await dd.entries(followLinks: true).isEmpty)) break;
           final base = p.substring(root.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
           if (base == pendingDir || base == trashDir || base == '.nexa_archive') break;
           await dd.delete();
@@ -1217,13 +1218,13 @@ class ArchiveStore {
         continue;
       }
       if (!await fd.exists()) continue;
-      await for (final e in fd.list(followLinks: false)) {
+      await for (final e in fd.entries()) {
         final name = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
         // مجلد الكتب المصورة: صورة ما إلها كتاب تنحفظ جانباً
         if (e is Directory && photosDirPattern.hasMatch(name)) {
           final rel = _sep(folderPath(fo), name);
           try {
-            await for (final x in e.list(recursive: true, followLinks: false)) {
+            await for (final x in e.entries(recursive: true)) {
               if (x is! File) continue;
               final inner = x.path.substring(e.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
               if (inner.endsWith('.nexa_tmp')) {
@@ -1267,7 +1268,7 @@ class ArchiveStore {
     for (final sub in [pendingDir, trashDir, _sep('.nexa_archive', 'staging'), movingDir]) {
       final d = dir(sub);
       if (!await d.exists()) continue;
-      await for (final e in d.list(recursive: true, followLinks: false)) {
+      await for (final e in d.entries(recursive: true)) {
         if (e is! File) continue;
         final rel = e.path.substring(root.path.length).replaceFirst(RegExp(r'^[\\/]+'), '');
         if (used.contains(rel)) continue;
@@ -1281,7 +1282,7 @@ class ArchiveStore {
     final od = dir(orphansDir);
     if (await od.exists()) {
       final cut = t.subtract(const Duration(days: trashDays));
-      await for (final e in od.list(followLinks: false)) {
+      await for (final e in od.entries()) {
         final dd = DateTime.tryParse(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
         if (e is Directory && dd != null && dd.isBefore(DateTime(cut.year, cut.month, cut.day))) {
           try {
@@ -1351,10 +1352,10 @@ class ArchiveStore {
       // مجلد بنفس الاسم موجود: الوثائق تنتقل وحدة وحدة
       await _relocate(docs.where((d) => d.folderId == f.id).toList());
       try {
-        await for (final e in oldDir.list()) {
+        await for (final e in oldDir.entries(followLinks: true)) {
           if (e is File && RegExp(r'^اضبارة .*\.(xlsx|docx)$').hasMatch(e.uri.pathSegments.last)) await e.delete();
         }
-        if (await oldDir.list().isEmpty) await oldDir.delete();
+        if (await oldDir.entries(followLinks: true).isEmpty) await oldDir.delete();
       } catch (_) {}
     } else {
       await target.parent.create(recursive: true);
@@ -1390,7 +1391,7 @@ class ArchiveStore {
     try {
       if (await oldDir.exists()) {
         final target = dir(newPath);
-        if (await target.exists() && !(await target.list().isEmpty)) {
+        if (await target.exists() && !(await target.entries(followLinks: true).isEmpty)) {
           // مجلد بنفس الرقم موجود (مو سنة بالأرشيف): كل كتاب ينتقل لحاله
           await _relocate(mineDocs);
         } else {
@@ -1530,7 +1531,7 @@ class ArchiveStore {
         try {
           final fd = dir(folderPath(f));
           if (!await fd.exists()) continue;
-          await for (final e in fd.list(followLinks: false)) {
+          await for (final e in fd.entries()) {
             if (e is! File) continue;
             final name = e.uri.pathSegments.last;
             if (!photosZipPattern.hasMatch(name) || usedZips.contains(_sep(folderPath(f), name))) continue;
@@ -1550,7 +1551,7 @@ class ArchiveStore {
     if (!await old.exists()) return;
     final to = dir(folderTemplatesDir(f));
     await to.create(recursive: true);
-    await for (final e in old.list(followLinks: false)) {
+    await for (final e in old.entries()) {
       if (e is! File) continue;
       final name = e.uri.pathSegments.last;
       var dst = File(_sep(to.path, name));
@@ -1575,19 +1576,19 @@ class ArchiveStore {
       final fd = dir(folderPath(f));
       if (!await fd.exists()) continue;
       try {
-        await for (final e in fd.list(followLinks: false)) {
+        await for (final e in fd.entries()) {
           if (e is! Directory) continue;
           // مجلدات الكتب المصورة تبقى؛ بس مجلدات المرفقات الفارغة داخلها تنشال
           if (photosDirPattern.hasMatch(e.uri.pathSegments.where((x) => x.isNotEmpty).last)) {
-            await for (final x in e.list(followLinks: false)) {
-              if (x is Directory && await x.list().isEmpty) {
+            await for (final x in e.entries()) {
+              if (x is Directory && await x.entries(followLinks: true).isEmpty) {
                 await x.delete();
                 n++;
               }
             }
             continue;
           }
-          if (await e.list().isEmpty) {
+          if (await e.entries(followLinks: true).isEmpty) {
             await e.delete();
             n++;
           }
@@ -1752,6 +1753,28 @@ class ArchiveStore {
     final fx = wordFixes;
     if (fx.isEmpty) return s;
     return s.split(' ').map((w) => fx[arabicKey(w)] ?? w).join(' ');
+  }
+
+  /// قيمة حقل قرأه الذكاء بنفس الغلط الذي صححته سابقاً، أو null.
+  String? correctedRead(DocKind kind, String field, String read) {
+    final num = field != 'subject' && field != 'unit';
+    String key(String v) => num ? numberKey(v) : arabicKey(v);
+    final k = key(read);
+    if (k.isEmpty) return null;
+    return aiFixes.reversed.where((x) => x.kind == kind.name && x.field == field && key(x.read) == k).firstOrNull?.value;
+  }
+
+  /// موضوع قرأه الذكاء ← بتصحيحاتك السابقة: الموضوع كله إذا انقرأ بنفس الغلط، والا كلمة كلمة.
+  /// كلمة موجودة بمواضيعك المعتمدة صحيحة وما تتبدل، وموضوع معتمد مثله يبقى مثل ما هو.
+  String correctSubject(DocKind kind, String read) {
+    final k = arabicKey(read);
+    if (k.isEmpty || docs.any((d) => !d.isDeleted && d.status == DocStatus.approved && arabicKey(d.subject) == k)) return read;
+    final whole = correctedRead(kind, 'subject', read);
+    if (whole != null) return whole;
+    final fx = wordFixes;
+    if (fx.isEmpty) return read;
+    final known = vocab;
+    return read.split(' ').map((w) => known.contains(arabicKey(w)) ? w : fx[arabicKey(w)] ?? w).join(' ');
   }
 
   /// كل كلمات النص معروفة من مواضيع سابقة معتمدة.

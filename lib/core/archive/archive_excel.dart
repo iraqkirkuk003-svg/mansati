@@ -7,6 +7,7 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../checker/checker.dart' show CellEdit;
+import '../long_dir.dart';
 import '../ooxml/package.dart';
 import '../ooxml/xlsx_parser.dart' show colIndexOfRef, colName;
 import '../tables/table_source.dart';
@@ -729,7 +730,7 @@ Future<List<File>> writeRegisters(ArchiveStore s, ArchiveFolder f) async {
   final dir = Directory('${s.root.path}$sep${s.folderPath(f)}');
   if (await dir.exists()) {
     final keep = {for (final o in out) o.path};
-    await for (final e in dir.list()) {
+    await for (final e in dir.entries(followLinks: true)) {
       final n = e.uri.pathSegments.last;
       // سجلات هذي الاضبارة القديمة: بنفس الاسم، أو باسمها/رقمها القديم قبل التعديل (كلها تبدي «اضبارة »)
       if (e is File && !keep.contains(e.path) && (n.startsWith(prefix) || n.startsWith('اضبارة ')) && (n.endsWith('.xlsx') || n.endsWith('.docx'))) {
@@ -872,7 +873,7 @@ Future<List<File>> writeSectionBooks(ArchiveStore s, ArchiveSection sec) async {
   // سجلات بالاسم القديم (القسم تغيّر اسمه) تنشال
   final dir = out.first.parent;
   final keep = {for (final o in out) o.path};
-  await for (final e in dir.list()) {
+  await for (final e in dir.entries(followLinks: true)) {
     if (e is File && !keep.contains(e.path) && e.uri.pathSegments.last.startsWith('سجل أرقام الكتب ') && (e.path.endsWith('.xlsx') || e.path.endsWith('.docx'))) {
       try {
         await e.delete();

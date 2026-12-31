@@ -6,6 +6,7 @@ import 'archive_store.dart';
 import 'archive_sync.dart' show inArchivePackage;
 import '../zip_stream.dart';
 import '../ar_text.dart';
+import '../long_dir.dart';
 
 /// اسم المجلد الرئيسي للأرشيف: ثابت بكل جهاز (هاتف أو لابتوب)، حتى البرنامج يلگاه وحده بعد النقل.
 const archiveFolderName = 'الأرشفة والترحيل';
@@ -59,7 +60,7 @@ class IncomingArchive {
 Future<int> archiveFileCount(Directory root) async {
   var n = 0;
   if (!await root.exists()) return 0;
-  await for (final e in root.list(recursive: true, followLinks: false)) {
+  await for (final e in root.entries(recursive: true)) {
     if (e is! File) continue;
     final rel = e.path.substring(root.path.length).replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '');
     if (inArchivePackage(rel)) n++;
@@ -119,12 +120,12 @@ Future<int> copyArchiveTree(Directory from, Directory to, {void Function(int don
   final sep = Platform.pathSeparator;
   String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
-  if (src == dst) throw StateError('المجلد نفسه');
-  if (dst.startsWith('$src$sep')) throw StateError('المكان الجديد داخل المجلد المنسوخ');
-  if (await to.exists() && !(await to.list().isEmpty)) throw StateError('مكان الأرشيف في هذا الجهاز يحتوي على ملفات');
+  if (placeKey(src) == placeKey(dst)) throw StateError('المجلد نفسه');
+  if (insidePlace(dst, src)) throw StateError('المكان الجديد داخل المجلد المنسوخ');
+  if (await to.exists() && !(await to.entries(followLinks: true).isEmpty)) throw StateError('مكان الأرشيف في هذا الجهاز يحتوي على ملفات');
   final files = <File>[];
   final dirs = <Directory>[];
-  await for (final e in from.list(recursive: true, followLinks: false)) {
+  await for (final e in from.entries(recursive: true)) {
     if (e is File) files.add(e);
     if (e is Directory) dirs.add(e);
   }
@@ -170,7 +171,7 @@ List<Directory> copySearchBases({String? docs, String? home}) {
     ]);
     // كارت الذاكرة أو فلاشة/هارد موصول (OTG) إذا النظام يعطي مساره
     try {
-      for (final e in Directory('/storage').listSync(followLinks: false)) {
+      for (final e in Directory('/storage').entriesSync()) {
         final n = e.path.split('/').last;
         if (e is Directory && n != 'emulated' && n != 'self') out.add(e.path);
       }

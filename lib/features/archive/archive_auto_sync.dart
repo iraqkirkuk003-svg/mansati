@@ -11,6 +11,7 @@ import '../../core/errors.dart';
 import '../../core/temp_files.dart';
 import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
+import '../../core/long_dir.dart';
 
 /// مزامنة الأرشيف بين الأجهزة عبر Google Drive (نفس الحساب بالجهازين):
 /// كل جهاز يرفع حزمته («sync-<الأرشيف>-<الجهاز>.zip») بمجلد «نيكسا - مزامنة»، ويدمج حزم الأجهزة الثانية
@@ -88,7 +89,7 @@ class ArchiveAutoSync {
 
   static Future<int> _archiveBytes(Directory root) async {
     var n = 0;
-    await for (final e in root.list(recursive: true, followLinks: false)) {
+    await for (final e in root.entries(recursive: true)) {
       if (e is File) n += await e.length();
     }
     return n;

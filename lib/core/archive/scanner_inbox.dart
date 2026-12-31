@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../long_dir.dart';
+
 /// استقبال من جهاز السكنر (مربوط باللابتوب ويحفظ كل ورقة صورة بمجلد):
 /// نيكسا يراقب المجلد، وكل ورقة جديدة يخلص السكنر من كتابتها تطلع بالقائمة،
 /// وبعد ما تنضاف للأرشيف تنتقل لمجلد «تم نقلها لنيكسا» داخل مجلد السكنر (ما تنمسح).
@@ -48,7 +50,7 @@ class ScannerWatch {
       await _walk(dir, out, 0);
       return out;
     }
-    await for (final e in dir.list(followLinks: false)) {
+    await for (final e in dir.entries()) {
       if (e is File && isScan(e.path)) out.add(e);
     }
     return out;
@@ -57,7 +59,7 @@ class ScannerWatch {
   Future<void> _walk(Directory d, List<File> out, int depth) async {
     final subs = <Directory>[];
     try {
-      await for (final e in d.list(followLinks: false)) {
+      await for (final e in d.entries()) {
         final name = e.path.split(RegExp(r'[\\/]')).last;
         if (name.startsWith('.') || name.startsWith(r'$')) continue;
         if (e is Directory) {

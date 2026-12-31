@@ -12,6 +12,7 @@ import '../safe_path.dart';
 import '../temp_files.dart';
 import '../zip_stream.dart';
 import '../ar_text.dart';
+import '../long_dir.dart';
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -69,7 +70,7 @@ bool inArchivePackage(String rel) => !(rel.endsWith('.tmp') || rel.endsWith('.ne
 void _zipArchiveDir(String root, String out) {
   final w = ZipFileWriter(File(out));
   try {
-    for (final e in Directory(root).listSync(recursive: true, followLinks: false)) {
+    for (final e in Directory(root).entriesSync(recursive: true)) {
       if (e is! File) continue;
       final rel = e.path.substring(root.length).replaceFirst(RegExp(r'^[\\/]+'), '');
       if (inArchivePackage(rel)) w.addFile(zipPath(rel), e);

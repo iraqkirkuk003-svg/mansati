@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../long_dir.dart';
 import 'archive_store.dart';
 import 'archive_text.dart' show safeName;
 
@@ -30,7 +31,7 @@ Future<int> removeFromArchive(ArchiveStore s, {List<ArchiveFolder> folders = con
 Future<void> _clean(Directory d, List<String> prefixes) async {
   try {
     if (!await d.exists()) return;
-    for (final e in await d.list(followLinks: false).toList()) {
+    for (final e in await d.entries().toList()) {
       final name = e.path.split(Platform.pathSeparator).last;
       if (e is File && prefixes.any(name.startsWith) && RegExp(r'\.(xlsx|docx)$').hasMatch(name)) await e.delete();
     }
@@ -42,7 +43,7 @@ Future<void> _clean(Directory d, List<String> prefixes) async {
 
 Future<bool> _dropEmpty(Directory d) async {
   var empty = true;
-  for (final e in await d.list(followLinks: false).toList()) {
+  for (final e in await d.entries().toList()) {
     if (e is! Directory || !await _dropEmpty(e)) empty = false;
   }
   if (empty) await d.delete();

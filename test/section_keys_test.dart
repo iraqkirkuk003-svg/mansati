@@ -182,13 +182,13 @@ void main() {
     await t.pump();
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));
     // شكل الأرقام
-    await t.tap(k('numerals_indic'));
+    await t.tap(k('numerals_toggle'));
     for (var i = 0; i < 300 && box('manual_section_key') != '٩'; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await t.pump(const Duration(milliseconds: 40));
     }
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('٩', '١٩', '٢'));
-    await t.tap(k('numerals_west'));
+    await t.tap(k('numerals_toggle'));
     for (var i = 0; i < 300 && box('manual_section_key') != '9'; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await t.pump(const Duration(milliseconds: 40));

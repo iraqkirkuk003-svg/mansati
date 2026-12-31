@@ -22,6 +22,7 @@ import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
 import 'archive_sync_ui.dart' show archiveDriveFolder, markReceivedMerged, receivedArchives, sendArchiveLan, uploadArchiveDrive;
 import '../../core/ar_text.dart';
+import '../../core/long_dir.dart';
 
 // ─────────────────────────── الاستلام (الجهاز الجديد) ───────────────────────────
 
@@ -214,7 +215,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
     } else {
       // التزامن للأرشيف الحالي يوقف قبل ما ينحفظ جانباً (ما ينسخ ملف بنص الحركة)
       await current?.mirror.stop();
-      if (await target.exists() && !(await target.list().isEmpty)) backup = await backupExisting(target);
+      if (await target.exists() && !(await target.entries(followLinks: true).isEmpty)) backup = await backupExisting(target);
       if (incoming.folder != null) {
         await copyArchiveTree(incoming.folder!, target);
       } else {

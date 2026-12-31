@@ -21,6 +21,7 @@ import '../../core/convert/pdf_tools.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
 import '../../core/archive/archive_text.dart' show screenIndic;
+import '../../core/long_dir.dart';
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
@@ -115,7 +116,7 @@ class ArchiveCtx {
   static Future<void> _dropStaleMirrors(Directory base, Set<String> live) async {
     try {
       final cut = DateTime.now().subtract(const Duration(days: ArchiveMirror.keepDays));
-      await for (final e in base.list(followLinks: false)) {
+      await for (final e in base.entries()) {
         if (e is! Directory) continue;
         final id = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
         if (live.contains(id)) continue;
@@ -380,7 +381,7 @@ class ArchiveCtx {
     var n = 0;
     Future<void> sweep(Directory d, bool Function(String) pick) async {
       if (!await d.exists()) return;
-      await for (final e in d.list(followLinks: false)) {
+      await for (final e in d.entries()) {
         if (e is! File || !pick(e.uri.pathSegments.last)) continue;
         try {
           if ((await e.lastModified()).isBefore(cut)) {

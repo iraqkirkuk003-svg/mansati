@@ -40,9 +40,10 @@ void main() {
     final b = await ArchiveStore.open(Directory('${docs.path}/أرشيف ثاني'));
     await b.save();
     Directory('${docs.path}/مجلد عادي').createSync();
-    expect(await findExistingArchives([docs, Directory('${docs.path}/ماكو')]), [
-      Directory('${docs.path}/أرشيف ثاني').absolute.path,
-      Directory('${docs.path}/الأرشفة والترحيل').absolute.path,
+    String n(String p) => p.replaceAll('\\', '/');
+    expect([for (final x in await findExistingArchives([docs, Directory('${docs.path}/ماكو')])) n(x)], [
+      n(Directory('${docs.path}/أرشيف ثاني').absolute.path),
+      n(Directory('${docs.path}/الأرشفة والترحيل').absolute.path),
     ]);
     expect(Directory('${docs.path}/الأرشفة والترحيل').existsSync(), isTrue);
     expect(await findExistingArchives([Directory('${docs.path}/الأرشفة والترحيل')]), [Directory('${docs.path}/الأرشفة والترحيل').absolute.path],

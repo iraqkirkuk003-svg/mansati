@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import '../long_dir.dart';
 import '../ooxml/package.dart';
 import '../tables/table_source.dart' show docxRowCells, docxCellText;
 import '../tables/table_writer.dart' show setDocxCellText;
@@ -374,7 +375,7 @@ Future<List<File>> writeIndex(ArchiveStore s, ArchiveYear y) async {
   for (final sec in secs) {
     final d = Directory('${s.root.path}$sep${y.year}$sep${safeName(sec.name)}');
     if (!await d.exists()) continue;
-    await for (final e in d.list(followLinks: false)) {
+    await for (final e in d.entries()) {
       if (e is! File || keep.contains(e.path)) continue;
       final n = e.uri.pathSegments.last;
       if (n.startsWith(sectionIndexPrefix) && n.endsWith('.docx')) {

@@ -132,8 +132,9 @@ class NewFolderFields extends StatelessWidget {
       key: const Key('manual_section'),
       controller: input.section,
       decoration: InputDecoration(
-        labelText: 'القسم: اسمه أو مفتاحه',
-        hintText: 'مثل: الميرة، أو ${screenDigits('4')}',
+        labelText: 'اسم القسم',
+        hintText: 'مثل: الإدارة، أو مفتاحها ${screenDigits('1')}',
+        floatingLabelBehavior: FloatingLabelBehavior.always,
         prefixIcon: const Icon(Icons.apartment_rounded),
         suffixIcon: raw.isEmpty
             ? null

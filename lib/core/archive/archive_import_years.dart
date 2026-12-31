@@ -10,6 +10,7 @@ import 'archive_store.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
 import '../ar_text.dart';
+import '../long_dir.dart';
 
 /// استيراد سنين قديمة مشتغلة بالحاسبة (قبل نيكسا): مجلد لكل سنة («ترحيل ٢٠١٦») بيه ملف إكسل
 /// لكل اضبارة («اضبارة الاجازات للمراتب ١-١٩-٢.xlsx») وفهرس السنة (وورد).
@@ -88,7 +89,7 @@ Future<List<OldYear>> scanOldYears(Directory root, ArchiveStore s) async {
   final dirs = <(int, Directory)>[];
   final own = yearOfName(cleanName(root.uri.pathSegments.where((x) => x.isNotEmpty).last));
   final subs = [
-    for (final e in await root.list().toList())
+    for (final e in await root.entries(followLinks: true).toList())
       if (e is Directory) e,
   ];
   for (final d in subs) {
@@ -101,14 +102,14 @@ Future<List<OldYear>> scanOldYears(Directory root, ArchiveStore s) async {
   for (final (y, d) in dirs) {
     final oy = OldYear(y, d);
     final files = <(File, String?)>[];
-    for (final e in await d.list().toList()) {
+    for (final e in await d.entries(followLinks: true).toList()) {
       if (e is File) {
         files.add((e, null));
       } else if (e is Directory) {
         // مجلد قسم داخل السنة (مو مجلد سنة ثانية)
         final sec = cleanName(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
         if (sec.isEmpty || sec.startsWith('.') || yearOfName(sec) != null) continue;
-        for (final x in await e.list().toList()) {
+        for (final x in await e.entries(followLinks: true).toList()) {
           if (x is File) files.add((x, sec));
         }
       }

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../long_dir.dart';
+
 /// اسم مجلد عمل صالح (بدون رموز ممنوعة بأسماء الملفات).
 String safeFolderName(String name) {
   final n = name.replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -10,7 +12,7 @@ String safeFolderName(String name) {
 /// المجلد بيه ملفات؟ (غير موجود = فارغ)
 Future<bool> dirHasFiles(Directory d) async {
   if (!await d.exists()) return false;
-  await for (final e in d.list(recursive: true, followLinks: false)) {
+  await for (final e in d.entries(recursive: true)) {
     if (e is File) return true;
   }
   return false;
@@ -23,12 +25,12 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   final sep = Platform.pathSeparator;
   String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
-  if (src == dst) return 0;
-  if (dst.startsWith('$src$sep')) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختر مكاناً آخر');
+  if (placeKey(src) == placeKey(dst)) return 0;
+  if (insidePlace(dst, src)) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختر مكاناً آخر');
   if (await dirHasFiles(to)) throw StateError('المجلد الجديد يحتوي على ملفات: اختر مجلداً فارغاً أو اسماً آخر');
   final files = <File>[];
   if (await from.exists()) {
-    await for (final e in from.list(recursive: true, followLinks: false)) {
+    await for (final e in from.entries(recursive: true)) {
       if (e is File) files.add(e);
     }
   }
@@ -91,7 +93,7 @@ Future<List<String>> findExistingArchives(Iterable<Directory> bases) async {
     try {
       if (!await b.exists()) continue;
       await probe(b);
-      await for (final e in b.list(followLinks: false)) {
+      await for (final e in b.entries()) {
         if (e is Directory && !e.path.split(RegExp(r'[\\/]')).last.startsWith('.')) await probe(e);
       }
     } catch (_) {

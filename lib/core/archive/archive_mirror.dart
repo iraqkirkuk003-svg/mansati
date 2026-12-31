@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../long_dir.dart';
 import 'zip_box.dart';
 
 /// نسخة متزامنة للأرشيف داخل نيكسا (مكان البرنامج الخاص، مو مجلد الجهاز):
@@ -51,7 +52,7 @@ class ArchiveMirror {
   Future<Map<String, (int, int)>> _scan(Directory d) async {
     final out = <String, (int, int)>{};
     if (!await d.exists()) return out;
-    await for (final e in d.list(recursive: true, followLinks: false)) {
+    await for (final e in d.entries(recursive: true)) {
       if (e is! File) continue;
       final rel = _rel(e, d);
       if (skip(rel)) continue;
@@ -178,7 +179,7 @@ class ArchiveMirror {
     }
     await _atomicWrite(File('${versions.path}$_sep$day.json'), text);
     final cut = now.subtract(const Duration(days: keepDays));
-    await for (final e in versions.list()) {
+    await for (final e in versions.entries(followLinks: true)) {
       if (e is! File || !e.path.endsWith('.json')) continue;
       final d = DateTime.tryParse(e.uri.pathSegments.last.replaceAll('.json', ''));
       if (d != null && d.isBefore(DateTime(cut.year, cut.month, cut.day))) {
@@ -249,18 +250,18 @@ class ArchiveMirror {
   File? findDeletedByPrefix(String relDir, String prefix) {
     final r = relDir.replaceAll(RegExp(r'[\\/]+'), _sep);
     if (!deleted.existsSync()) return null;
-    final days = [for (final e in deleted.listSync()) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
+    final days = [for (final e in deleted.entriesSync(followLinks: true)) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
     for (final d in days) {
       final dir = Directory('$d$_sep$r');
       if (!dir.existsSync()) continue;
-      for (final e in dir.listSync()) {
+      for (final e in dir.entriesSync(followLinks: true)) {
         if (e is File && e.uri.pathSegments.last.startsWith(prefix)) return e;
       }
     }
     // لساته بالنسخة نفسها (ما انمسح بعد)
     final live = Directory('${files.path}$_sep$r');
     if (live.existsSync()) {
-      for (final e in live.listSync()) {
+      for (final e in live.entriesSync(followLinks: true)) {
         if (e is File && e.uri.pathSegments.last.startsWith(prefix)) return e;
       }
     }
@@ -271,7 +272,7 @@ class ArchiveMirror {
   File? findZipEntry(String zipRel, String entry) {
     final z = zipRel.replaceAll(RegExp(r'[\\/]+'), _sep);
     if (!deleted.existsSync()) return null;
-    final days = [for (final e in deleted.listSync()) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
+    final days = [for (final e in deleted.entriesSync(followLinks: true)) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
     for (final d in days) {
       final g = File('$d$_sep$z.entries$_sep${entry.replaceAll('/', _sep)}');
       if (g.existsSync()) return g;
@@ -282,7 +283,7 @@ class ArchiveMirror {
   Future<void> _purgeDeleted(DateTime now) async {
     if (!await deleted.exists()) return;
     final cut = now.subtract(const Duration(days: keepDays));
-    await for (final e in deleted.list()) {
+    await for (final e in deleted.entries(followLinks: true)) {
       final d = DateTime.tryParse(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
       if (e is Directory && d != null && d.isBefore(DateTime(cut.year, cut.month, cut.day))) {
         try {
@@ -298,7 +299,7 @@ class ArchiveMirror {
     final f = File('${files.path}$_sep$r');
     if (f.existsSync()) return f;
     if (!deleted.existsSync()) return null;
-    final days = [for (final e in deleted.listSync()) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
+    final days = [for (final e in deleted.entriesSync(followLinks: true)) if (e is Directory) e.path]..sort((a, b) => b.compareTo(a));
     for (final d in days) {
       final g = File('$d$_sep$r');
       if (g.existsSync()) return g;
@@ -388,7 +389,7 @@ class ArchiveMirror {
   Future<int> restoreAll(Directory to) async {
     var n = 0;
     if (!await files.exists()) return 0;
-    await for (final e in files.list(recursive: true, followLinks: false)) {
+    await for (final e in files.entries(recursive: true)) {
       if (e is! File) continue;
       final rel = _rel(e, files);
       if (skip(rel)) continue;
@@ -416,7 +417,7 @@ class ArchiveMirror {
   List<(DateTime, File)> listVersions() {
     if (!versions.existsSync()) return const [];
     final out = <(DateTime, File)>[];
-    for (final e in versions.listSync()) {
+    for (final e in versions.entriesSync(followLinks: true)) {
       if (e is! File || !e.path.endsWith('.json')) continue;
       final d = DateTime.tryParse(e.uri.pathSegments.last.replaceAll('.json', ''));
       if (d != null) out.add((d, e));

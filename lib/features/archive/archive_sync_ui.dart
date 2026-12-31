@@ -10,6 +10,7 @@ import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart';
+import '../../core/long_dir.dart';
 import '../../core/temp_files.dart';
 import '../common/pick.dart' show pickedToFile;
 import '../common/selection.dart' show savePackage;
@@ -68,7 +69,7 @@ Future<List<File>> receivedArchives() async {
     final prefs = await SharedPreferences.getInstance();
     final done = prefs.getStringList(_mergedKey) ?? const [];
     final out = <File>[];
-    await for (final e in dir.list()) {
+    await for (final e in dir.entries(followLinks: true)) {
       if (e is! File) continue;
       final n = e.uri.pathSegments.last;
       if (!n.startsWith(archiveZipPrefix) || !n.endsWith('.zip')) continue;
