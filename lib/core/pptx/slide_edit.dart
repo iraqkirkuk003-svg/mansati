@@ -375,6 +375,16 @@ void setOutline(XmlElement el, String? hex, {double? width, String? dash, String
   putOrdered(pr, pEl('<a:ln${w == null ? '' : ' w="$w"'}><a:solidFill><a:srgbClr val="$hex"/></a:solidFill>${d == null || d == 'solid' ? '' : '<a:prstDash val="$d"/>'}${end('headEnd', head)}${end('tailEnd', tail)}</a:ln>'), _spPrOrder);
 }
 
+/// تعبئة وإطار منسوخان من شكل آخر.
+void putLook(XmlElement el, XmlElement? fill, XmlElement? line) {
+  final pr = spPrOf(el);
+  if (fill != null) {
+    _dropNames(pr, _fills);
+    putOrdered(pr, fill.copy(), _spPrOrder);
+  }
+  if (line != null) putOrdered(pr, line.copy(), _spPrOrder);
+}
+
 void setGeom(XmlElement el, String prst) {
   final pr = spPrOf(el);
   _dropNames(pr, {'custGeom', 'prstGeom'});
@@ -781,14 +791,14 @@ const slideThemes = [
   ('بسيط رمادي', ['262626', 'FFFFFF', '404040', 'F2F2F2', '595959', '7F7F7F', 'A6A6A6', 'C00000', '2E75B6', 'BF9000'], 'Tahoma'),
 ];
 
-/// يبدّل ألوان القالب وخطوطه: كل ما يستعمل ألوان السمة في كل الشرائح يتغير.
+/// يبدّل ألوان القالب (إن كانت [c] غير فارغة) وخطوطه: كل ما يستعمل ألوان السمة في كل الشرائح يتغير.
 void applySlideTheme(PptxPkg pkg, List<String> c, String font) {
   const names = ['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
   for (final p in pkg.parts.keys.where((k) => RegExp(r'^ppt/slideMasters/slideMaster\d+\.xml$').hasMatch(k)).toList()) {
     final t = pkg.related(p, 'theme');
     if (t == null || !pkg.has(t)) continue;
     final root = pkg.xml(t)!.rootElement, s = elems(root, 'clrScheme').firstOrNull;
-    if (s != null) {
+    if (s != null && c.isNotEmpty) {
       for (final (i, n) in names.indexed) {
         final e = child(s, n);
         if (e == null) continue;
@@ -991,4 +1001,347 @@ String slidesOutline(PptxPkg pkg) {
     sb.writeln();
   }
   return '$sb';
+}
+
+// ───────────── أدوات المحرر ─────────────
+
+/// نسخة من خصائص الحرف قبل الموضع [at] (للكتابة القادمة ونسخ التنسيق).
+XmlElement runPropsAt(XmlElement body, int at) {
+  var pos = 0;
+  for (final p in _read(body)) {
+    final len = p.runs.fold(0, (a, r) => a + r.text.length);
+    if (at <= pos + len) {
+      var x = pos;
+      XmlElement? s;
+      for (final r in p.runs) {
+        if (x < at || s == null) s = r.rPr;
+        x += r.text.length;
+      }
+      s ??= p.end == null ? null : _named(p.end!, 'a:rPr');
+      return s?.copy() ?? pEl('<a:rPr lang="ar-IQ"/>');
+    }
+    pos += len + 1;
+  }
+  return pEl('<a:rPr lang="ar-IQ"/>');
+}
+
+/// قطع النص بين الموضعين بتنسيقها (للنسخ).
+List<(String, XmlElement?)> copyRuns(XmlElement body, int a, int b) {
+  final out = <(String, XmlElement?)>[], ps = _read(body);
+  var pos = 0;
+  for (final (i, p) in ps.indexed) {
+    if (i > 0 && pos > a && pos <= b) out.add(('\n', null));
+    for (final r in p.runs) {
+      final x = math.max(a, pos), y = math.min(b, pos + r.text.length);
+      if (y > x && r.fld == null) out.add((r.text.substring(x - pos, y - pos), r.rPr?.copy()));
+      pos += r.text.length;
+    }
+    pos++;
+  }
+  return out;
+}
+
+/// يضع خصائص حروف كاملة بين الموضعين (لصق بتنسيقه، ونسخ التنسيق).
+void setRunProps(XmlElement body, int a, int b, XmlElement? props) {
+  if (b <= a) return;
+  final ps = _read(body);
+  _each(ps, a, b, (p, r) => r.rPr = props?.copy());
+  _write(body, _merge(ps));
+}
+
+/// خصائص الفقرة عند الموضع.
+XmlElement? paraPropsAt(XmlElement body, int at) {
+  var pos = 0;
+  for (final p in _read(body)) {
+    final len = p.runs.fold(0, (a, r) => a + r.text.length);
+    if (at <= pos + len) return p.pPr?.copy();
+    pos += len + 1;
+  }
+  return null;
+}
+
+/// يضيف رابطاً (أو يزيله إذا [url] فارغ) لما بين الموضعين.
+void linkRuns(PptxPkg pkg, String slidePath, XmlElement body, int a, int b, String url) {
+  final rid = url.isEmpty ? null : pkg.addRel(slidePath, '$_rel/hyperlink', url, external: true);
+  styleBody(body, a, b, (r) {
+    _dropNames(r, {'hlinkClick'});
+    if (rid != null) putOrdered(r, pEl('<a:hlinkClick r:id="$rid"/>'), _rPrOrder);
+  });
+}
+
+void insertField(XmlElement body, int at, String type, String shown) {
+  final ps = _read(body);
+  var pos = 0;
+  for (final p in ps) {
+    final len = p.runs.fold(0, (a, r) => a + r.text.length);
+    if (at <= pos + len) {
+      final out = <_R>[], props = runPropsAt(body, at);
+      final f = _R(fieldChar, props, pEl('<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="$type"><a:t>${xmlEsc(shown)}</a:t></a:fld>'));
+      var x = pos, done = false;
+      for (final r in p.runs) {
+        final y = x + r.text.length;
+        if (!done && at <= y) {
+          if (at > x) out.add(_R(r.text.substring(0, at - x), r.rPr?.copy(), at == y ? r.fld : null));
+          out.add(f);
+          if (at < y) out.add(_R(r.text.substring(at - x), r.rPr?.copy(), at == x ? r.fld : null));
+          done = true;
+        } else {
+          out.add(r);
+        }
+        x = y;
+      }
+      if (!done) out.add(f);
+      p.runs = out;
+      break;
+    }
+    pos += len + 1;
+  }
+  _write(body, ps);
+}
+
+/// حدّ العمود [c] يتحرك [d] نقطة: يكبر ويصغر الذي بعده (والعمود الأخير يغيّر عرض الجدول).
+void tableColResize(XmlElement frame, int c, double d) {
+  final cols = elems(frame, 'gridCol').toList(), x = child(frame, 'xfrm'), e = x == null ? null : child(x, 'ext');
+  double w(XmlElement c) => double.tryParse(c.getAttribute('w') ?? '') ?? 0;
+  final total = double.tryParse(e?.getAttribute('cx') ?? '') ?? 0, sum = cols.fold(0.0, (a, c) => a + w(c));
+  if (total > 0 && sum > 0) {
+    for (final k in cols) {
+      k.setAttribute('w', '${(w(k) * total / sum).round()}');
+    }
+  }
+  const min = 12.0 * emu;
+  final last = c == cols.length - 1, by = (d * emu).clamp(min - w(cols[c]), last ? 1e12 : w(cols[c + 1]) - min).toDouble();
+  cols[c].setAttribute('w', '${(w(cols[c]) + by).round()}');
+  if (last) {
+    e?.setAttribute('cx', '${(total + by).round()}');
+  } else {
+    cols[c + 1].setAttribute('w', '${(w(cols[c + 1]) - by).round()}');
+  }
+}
+
+void tableRowResize(XmlElement frame, int r, double height) {
+  final tr = _trs(elems(frame, 'tbl').first)[r], was = double.tryParse(tr.getAttribute('h') ?? '') ?? 0, now = math.max(8, height) * emu;
+  tr.setAttribute('h', '${now.round()}');
+  _grow(frame, h: now - was);
+}
+
+/// صفوف أو أعمدة متساوية.
+void tableEven(XmlElement frame, {required bool rows}) {
+  final l = rows ? _trs(elems(frame, 'tbl').first) : elems(frame, 'gridCol').toList(), a = rows ? 'h' : 'w';
+  final sum = l.fold(0.0, (s, e) => s + (double.tryParse(e.getAttribute(a) ?? '') ?? 0));
+  for (final e in l) {
+    e.setAttribute(a, '${(sum / l.length).round()}');
+  }
+}
+
+// ───────────── من ملف إلى ملف ─────────────
+
+/// ينقل جزءاً وكل ما يتبعه من [src] إلى [to] بأسماء جديدة. [seen] ما نُقل. يرجع مساره الجديد.
+String _import(PptxPkg src, PptxPkg to, String part, Map<String, String> seen) {
+  final have = seen[part];
+  if (have != null) return have;
+  final slash = part.lastIndexOf('/'), dir = part.substring(0, slash), file = part.substring(slash + 1), dot = file.lastIndexOf('.'), ext = file.substring(dot + 1), stem = file.substring(0, dot).replaceAll(RegExp(r'\d+$'), '');
+  final path = to.freeName(dir, stem.isEmpty ? 'part' : stem, ext);
+  seen[part] = path;
+  to.parts[path] = Uint8List(0);
+  final x = ext == 'xml' ? src.xml(part) : null;
+  final type = src.typeOf(part);
+  if (type != null) to.ensureOverride(path, type);
+  if (type == null && ext != 'xml') to.ensureDefault(ext, src.defaultType(ext) ?? 'application/octet-stream');
+  final names = <String, String>{};
+  for (final r in src.relMap(part).entries) {
+    final (kind, target, external) = r.value;
+    if (external) {
+      names[r.key] = to.addRel(path, kind, target, external: true);
+      continue;
+    }
+    final t = src.target(part, r.key);
+    if (t == null || !src.has(t) || kind.endsWith('/comments') || kind.endsWith('/notesMaster')) continue;
+    names[r.key] = to.addRel(path, kind, '/${_import(src, to, t, seen)}');
+  }
+  if (x == null) {
+    to.parts[path] = src.parts[part]!;
+  } else {
+    final c = x.copy();
+    for (final e in c.descendants.whereType<XmlElement>()) {
+      for (final a in e.attributes) {
+        if (a.name.namespaceUri == _rel || a.name.prefix == 'r') a.value = names[a.value] ?? a.value;
+      }
+    }
+    to.setXml(path, c);
+  }
+  return path;
+}
+
+/// يضيف الشريحة [i] من ملف آخر في الموضع [at]. [keepLook] بقالبها الأصلي، وإلا بقالب الملف الحالي (أقرب تخطيط).
+void importSlide(PptxPkg to, PptxPkg src, int i, int at, {required bool keepLook, required Map<String, String> seen}) {
+  final part = src.slides[i].path, layout = src.layoutOf(part);
+  if (!keepLook && layout != null) {
+    final root = src.xml(layout)!.rootElement, type = root.getAttribute('type'), name = child(root, 'cSld')?.getAttribute('name');
+    final l = to.layouts;
+    seen[layout] = (l.where((x) => x.$3 == type && type != null).firstOrNull ?? l.where((x) => x.$2 == name).firstOrNull ?? l.where((x) => x.$3 == 'titleOnly' || x.$3 == 'blank').firstOrNull ?? l.first).$1;
+  }
+  final masters = {...seen.keys.where((k) => k.startsWith('ppt/slideMasters/'))};
+  final path = _import(src, to, part, seen);
+  seen.remove(part);
+  // الملاحظات تتبع شريحتها: لا تُعاد نفسها إذا أُضيفت الشريحة مرتين
+  seen.removeWhere((k, _) => k.startsWith('ppt/notesSlides/'));
+  to.linkSlide(path, at);
+  for (final m in seen.keys.where((k) => k.startsWith('ppt/slideMasters/') && !masters.contains(k)).toList()) {
+    to.linkMaster(seen[m]!);
+  }
+}
+
+/// ينسخ أشكالاً من ملف آخر (الصور والرسوم معها).
+XmlElement importShape(PptxPkg to, String toSlide, PptxPkg src, String srcSlide, XmlElement el) {
+  final e = el.copy(), slide = to.xml(toSlide)!.rootElement, seen = <String, String>{};
+  var id = _nextId(slide);
+  for (final c in elems(e, 'cNvPr')) {
+    c.setAttribute('id', '${id++}');
+  }
+  final rels = src.relMap(srcSlide), done = <String, String>{};
+  for (final x in [e, ...e.descendants.whereType<XmlElement>()]) {
+    for (final a in x.attributes.where((a) => a.name.prefix == 'r')) {
+      final r = rels[a.value];
+      if (r == null) continue;
+      final t = r.$3 ? null : src.target(srcSlide, a.value);
+      if (!r.$3 && (t == null || !src.has(t))) continue;
+      a.value = done[a.value] ??= to.addRel(toSlide, r.$1, r.$3 ? r.$2 : '/${_import(src, to, t!, seen)}', external: r.$3);
+    }
+  }
+  treeOf(slide).children.add(e);
+  return e;
+}
+
+/// ملف جديد فيه الشرائح [keep] فقط بترتيبها.
+Uint8List extractSlides(Uint8List bytes, List<int> keep) {
+  final pkg = PptxPkg(bytes), n = pkg.slides.length;
+  for (var i = n - 1; i >= 0; i--) {
+    if (!keep.contains(i)) pkg.removeSlide(i);
+  }
+  return pkg.save();
+}
+
+Uint8List mergeDecks(List<Uint8List> files, {bool keepLook = true}) {
+  final to = PptxPkg(files.first);
+  for (final f in files.skip(1)) {
+    final src = PptxPkg(f), seen = <String, String>{};
+    for (var i = 0; i < src.slides.length; i++) {
+      importSlide(to, src, i, to.slides.length, keepLook: keepLook, seen: seen);
+    }
+  }
+  return to.save();
+}
+
+/// نفس العرض كـ«عرض شرائح» (ppsx يفتح ملء الشاشة) أو قالب (potx).
+Uint8List saveDeckAs(PptxPkg pkg, String ext) {
+  const base = 'application/vnd.openxmlformats-officedocument.presentationml';
+  void type(String t) => pkg
+    ..removeOverride(pkg.main)
+    ..ensureOverride(pkg.main, '$base.$t.main+xml');
+  // وحدات الماكرو لا تُحفظ في ملف pptx
+  for (final p in pkg.parts.keys.where((k) => k.contains('vbaProject') || k.contains('vbaData')).toList()) {
+    pkg.parts.remove(p);
+    pkg.forgetPart(p);
+    pkg.removeOverride(p);
+    pkg.rels(pkg.main).rootElement.children.removeWhere((e) => e is XmlElement && (e.getAttribute('Target') ?? '').endsWith(p.split('/').last));
+  }
+  type(switch (ext) { 'ppsx' => 'slideshow', 'potx' => 'template', _ => 'presentation' });
+  final b = pkg.save();
+  type('presentation');
+  return b;
+}
+
+// ───────────── التعليقات ─────────────
+
+typedef SlideComment = ({String author, String text, DateTime? date, XmlElement el});
+
+List<SlideComment> slideComments(PptxPkg pkg, String slidePath) {
+  final p = pkg.related(slidePath, 'comments');
+  if (p == null || !pkg.has(p)) return const [];
+  final names = {for (final a in _authors(pkg)?.childElements ?? const <XmlElement>[]) a.getAttribute('id'): a.getAttribute('name') ?? ''};
+  return [
+    for (final c in elems(pkg.xml(p)!, 'cm')) (author: names[c.getAttribute('authorId')] ?? '', text: child(c, 'text')?.innerText ?? '', date: DateTime.tryParse(c.getAttribute('dt') ?? ''), el: c),
+  ];
+}
+
+XmlElement? _authors(PptxPkg pkg) {
+  final p = pkg.related(pkg.main, 'commentAuthors');
+  return p == null || !pkg.has(p) ? null : pkg.xml(p)!.rootElement;
+}
+
+void _part(PptxPkg pkg, String path, String xml, String type) {
+  pkg.parts[path] = Uint8List(0);
+  pkg.setXml(path, XmlDocument.parse('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>$xml'));
+  pkg.ensureOverride(path, 'application/vnd.openxmlformats-officedocument.presentationml.$type+xml');
+}
+
+void addSlideComment(PptxPkg pkg, String slidePath, String author, String text) {
+  var list = _authors(pkg);
+  if (list == null) {
+    _part(pkg, 'ppt/commentAuthors.xml', '<p:cmAuthorLst xmlns:a="$nsA" xmlns:r="$nsR" xmlns:p="$nsP"/>', 'commentAuthors');
+    pkg.addRel(pkg.main, '$_rel/commentAuthors', 'commentAuthors.xml');
+    list = _authors(pkg)!;
+  }
+  var a = list.childElements.where((e) => e.getAttribute('name') == author).firstOrNull;
+  if (a == null) {
+    final id = list.childElements.fold(-1, (m, e) => math.max(m, int.tryParse(e.getAttribute('id') ?? '') ?? 0)) + 1;
+    a = pEl('<p:cmAuthor id="$id" name="${xmlEsc(author)}" initials="${xmlEsc(author.isEmpty ? '' : author.substring(0, 1))}" lastIdx="0" clrIdx="$id"/>');
+    list.children.add(a);
+  }
+  var p = pkg.related(slidePath, 'comments');
+  if (p == null || !pkg.has(p)) {
+    p = pkg.freeName('ppt/comments', 'comment', 'xml');
+    _part(pkg, p, '<p:cmLst xmlns:a="$nsA" xmlns:r="$nsR" xmlns:p="$nsP"/>', 'comments');
+    pkg.addRel(slidePath, '$_rel/comments', '../comments/${p.split('/').last}');
+  }
+  final idx = (int.tryParse(a.getAttribute('lastIdx') ?? '') ?? 0) + 1;
+  a.setAttribute('lastIdx', '$idx');
+  final now = DateTime.now().toIso8601String().split('.').first;
+  pkg.xml(p)!.rootElement.children.add(pEl('<p:cm authorId="${a.getAttribute('id')}" dt="$now.000" idx="$idx"><p:pos x="10" y="10"/><p:text>${xmlEsc(text)}</p:text></p:cm>'));
+}
+
+/// (كلمات، حروف) كل نصوص الشرائح.
+(int, int) countSlideWords(PptxPkg pkg) {
+  final t = [for (final s in pkg.slides) for (final b in elems(pkg.xml(s.path)!, 'txBody')) bodyText(b)].join('\n');
+  return (RegExp(r'\S+').allMatches(t).length, t.replaceAll(RegExp(r'\s'), '').length);
+}
+
+/// يبدّل تخطيط الشريحة: كل خانة فيها نص تأخذ الخانة المقابلة ومكانها، والفارغة القديمة تُحذف، والناقصة تُضاف.
+void applyLayout(PptxPkg pkg, int i, String layout) {
+  final path = pkg.slides[i].path, slide = pkg.xml(path)!.rootElement, tree = treeOf(slide), now = SlideReader(pkg).read(i);
+  XmlElement ph(XmlElement e) => elems(e, 'ph').first;
+  String kind(XmlElement p) => switch (p.getAttribute('type')) { 'title' || 'ctrTitle' => 'title', 'dt' || 'ftr' || 'sldNum' => 'foot', 'pic' => 'pic', _ => 'body' };
+  final to = [for (final sp in elems(pkg.xml(layout)!.rootElement, 'sp')) if (elems(sp, 'ph').isNotEmpty && kind(ph(sp)) != 'foot') sp];
+  final free = [...to];
+  void take(XmlElement e, XmlElement l) {
+    final p = ph(e), q = ph(l);
+    for (final a in ['type', 'idx', 'sz', 'orient']) {
+      _attr(p, a, q.getAttribute(a));
+    }
+    final pr = child(e, 'spPr');
+    if (pr != null) _dropNames(pr, {'xfrm'});
+    free.remove(l);
+  }
+
+  final mine = [for (final s in now.shapes) if (!s.fixed && s.ph != null && kind(ph(s.el)) != 'foot') s];
+  final full = mine.where((s) => !(s.text?.isEmpty ?? true) || s.kind != PKind.shape).toList();
+  for (final s in mine.where((s) => !full.contains(s))) {
+    s.el.parent?.children.remove(s.el);
+  }
+  final rest = <PShape>[];
+  for (final s in full) {
+    final l = free.where((x) => kind(ph(x)) == kind(ph(s.el))).firstOrNull ?? (kind(ph(s.el)) == 'title' ? null : free.where((x) => kind(ph(x)) == 'body').firstOrNull);
+    l == null ? rest.add(s) : take(s.el, l);
+  }
+  // بلا مقابل: يبقى بمكانه وشكله
+  for (final s in rest) {
+    setBox(s.el, s.box);
+  }
+  pkg.setLayout(i, layout);
+  for (final l in free) {
+    final id = _nextId(slide), p = ph(l), n = elems(l, 'cNvPr').firstOrNull?.getAttribute('name') ?? 'خانة $id';
+    String a(String k) => p.getAttribute(k) == null ? '' : ' $k="${p.getAttribute(k)}"';
+    tree.children.add(pEl('<p:sp><p:nvSpPr><p:cNvPr id="$id" name="${xmlEsc(n)}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph${a('type')}${a('sz')}${a('idx')}/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ar-IQ"/></a:p></p:txBody></p:sp>'));
+  }
 }

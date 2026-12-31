@@ -194,12 +194,18 @@ abstract class SlideSink {
   DrawPad get pad;
 }
 
-void drawSlide(SlideSink c, PSlide s, double w, double h, {bool Function(PShape s)? skip, bool placeholders = false}) {
+void drawSlide(SlideSink c, PSlide s, double w, double h, {bool Function(PShape s)? skip, (double, double)? Function(PShape s)? shift, bool placeholders = false}) {
   final all = <GeoCmd>[('M', [0, 0]), ('L', [w, 0]), ('L', [w, h]), ('L', [0, h]), ('Z', const [])];
   c.fill(all, s.background, w, h);
   for (final x in s.shapes) {
     if (skip?.call(x) ?? false) continue;
+    final d = shift?.call(x);
+    if (d != null) {
+      c.save();
+      c.translate(d.$1, d.$2);
+    }
     drawShape(c, x, placeholders: placeholders);
+    if (d != null) c.restore();
   }
 }
 
@@ -258,18 +264,23 @@ void drawShape(SlideSink c, PShape s, {bool placeholders = false, bool text = tr
   c.restore();
   final t = s.text;
   if (text && t != null && !t.isEmpty) {
+    final f = textFrame(s);
     c.save();
-    if (b.flipV) c.rotate(180);
-    var w = b.w, h = b.h;
-    if (t.vert == 'vert' || t.vert == 'eaVert') c.rotate(90);
-    if (t.vert == 'vert270') c.rotate(-90);
-    if (t.vert != 'horz') (w, h) = (h, w);
-    final (l, top, r, bot) = _inside(s.geom, w, h);
-    c.translate(-w / 2 + l, -h / 2 + top);
-    c.text(t, w - l - r, h - top - bot);
+    if (f.angle != b.rot) c.rotate(f.angle - b.rot);
+    c.translate(f.x, f.y);
+    c.text(t, f.w, f.h);
     c.restore();
   }
   c.restore();
+}
+
+/// إطار نص الشكل: [angle] درجات حول مركز الشكل، ثم بداية الإطار من المركز، ومقاسه.
+({double angle, double x, double y, double w, double h}) textFrame(PShape s) {
+  final b = s.box, v = s.text?.vert ?? 'horz';
+  var w = b.w, h = b.h;
+  if (v != 'horz') (w, h) = (h, w);
+  final (l, top, r, bot) = _inside(s.geom, w, h);
+  return (angle: b.rot + (b.flipV ? 180 : 0) + (v == 'vert' || v == 'eaVert' ? 90 : (v == 'vert270' ? -90 : 0)), x: -w / 2 + l, y: -h / 2 + top, w: w - l - r, h: h - top - bot);
 }
 
 /// مستطيل النص داخل الشكل: البيضوي والمعيّن وغيرهما نصهما في الوسط.
@@ -321,39 +332,42 @@ List<double> tableHeights(SlideSink c, PTable t, double w) {
   ];
 }
 
-void _table(SlideSink c, PTable t, PBox b, bool text) {
-  final k = b.w / math.max(1, t.cols.fold(0.0, (a, x) => a + x)), hs = tableHeights(c, t, b.w);
+/// أماكن خلايا الجدول الظاهرة داخله (بلا المغطاة): (صف، عمود، يسار، أعلى، عرض، ارتفاع).
+List<(int, int, double, double, double, double)> tableRects(SlideSink c, PTable t, double w) {
+  final k = w / math.max(1, t.cols.fold(0.0, (a, x) => a + x)), hs = tableHeights(c, t, w);
   double sum(Iterable<double> l) => l.fold(0.0, (a, x) => a + x);
+  return [
+    for (final (r, row) in t.rows.indexed)
+      for (final (i, x) in row.indexed)
+        if (!x.covered && i < t.cols.length)
+          () {
+            final cw = sum(t.cols.skip(i).take(x.span)) * k, from = sum(t.cols.take(i)) * k;
+            return (r, i, t.rtl ? w - from - cw : from, sum(hs.take(r)), cw, sum(hs.skip(r).take(x.rows)));
+          }(),
+  ];
+}
+
+void _table(SlideSink c, PTable t, PBox b, bool text) {
+  final cells = tableRects(c, t, b.w);
   List<GeoCmd> rect(double x, double y, double w, double h) => [('M', [x, y]), ('L', [x + w, y]), ('L', [x + w, y + h]), ('L', [x, y + h]), ('Z', const [])];
-  (double, double, double, double) at(int r, int i, PCell x) {
-    final w = sum(t.cols.skip(i).take(x.span)) * k, from = sum(t.cols.take(i)) * k;
-    return (t.rtl ? b.w - from - w : from, sum(hs.take(r)), w, sum(hs.skip(r).take(x.rows)));
+  for (final (r, i, l, y, w, h) in cells) {
+    final f = t.rows[r][i].fill;
+    if (f != null) c.fill(rect(l, y, w, h), f, w, h);
   }
-
-  for (final (r, row) in t.rows.indexed) {
-    for (final (i, x) in row.indexed) {
-      if (x.covered || i >= t.cols.length) continue;
-      final (l, y, w, h) = at(r, i, x);
-      if (x.fill != null) c.fill(rect(l, y, w, h), x.fill!, w, h);
+  for (final (r, i, l, y, w, h) in cells) {
+    final x = t.rows[r][i];
+    void edge(PLine? p, double x1, double y1, double x2, double y2) {
+      if (p != null) c.stroke([('M', [x1, y1]), ('L', [x2, y2])], p);
     }
-  }
-  for (final (r, row) in t.rows.indexed) {
-    for (final (i, x) in row.indexed) {
-      if (x.covered || i >= t.cols.length) continue;
-      final (l, y, w, h) = at(r, i, x);
-      void edge(PLine? p, double x1, double y1, double x2, double y2) {
-        if (p != null) c.stroke([('M', [x1, y1]), ('L', [x2, y2])], p);
-      }
 
-      edge(x.top, l, y, l + w, y);
-      edge(x.bottom, l, y + h, l + w, y + h);
-      edge(x.left, t.rtl ? l + w : l, y, t.rtl ? l + w : l, y + h);
-      edge(x.right, t.rtl ? l : l + w, y, t.rtl ? l : l + w, y + h);
-      if (!text || x.text.isEmpty) continue;
-      c.save();
-      c.translate(l, y);
-      c.text(x.text, w, h);
-      c.restore();
-    }
+    edge(x.top, l, y, l + w, y);
+    edge(x.bottom, l, y + h, l + w, y + h);
+    edge(x.left, t.rtl ? l + w : l, y, t.rtl ? l + w : l, y + h);
+    edge(x.right, t.rtl ? l : l + w, y, t.rtl ? l : l + w, y + h);
+    if (!text || x.text.isEmpty) continue;
+    c.save();
+    c.translate(l, y);
+    c.text(x.text, w, h);
+    c.restore();
   }
 }

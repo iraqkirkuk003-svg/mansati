@@ -11,7 +11,7 @@ import 'package:nexa/core/pptx/pptx_pkg.dart';
 import 'package:nexa/core/pptx/slide_edit.dart';
 import 'package:nexa/core/pptx/slide_model.dart';
 import 'package:nexa/core/word/docx_pkg.dart' show child, elems;
-import 'package:xml/xml.dart' show XmlElement;
+import 'package:xml/xml.dart';
 
 /// التعديل على شرائح حقيقية، ثم الحفظ وإعادة القراءة. الملفات الناتجة تُفتح أيضاً بـ python-pptx وLibreOffice.
 void main() {
@@ -161,6 +161,47 @@ void main() {
     pkg = PptxPkg(b);
     expect(utf8.decode(pkg.parts[pkg.slides[2].path]!).indexOf('<p:transition'), lessThan(utf8.decode(pkg.parts[pkg.slides[2].path]!).indexOf('<p:timing')));
     expect(slide().localName, 'sld');
+  });
+
+  test('دمج العروض واستخراج شرائح، وبقالب كل ملف أو بقالب واحد', () {
+    final look = fx('slides_look.pptx'), mine = newDeck();
+    for (final keep in [true, false]) {
+      final b = mergeDecks([mine, look, look], keepLook: keep), pkg = PptxPkg(b), rd = SlideReader(pkg), src = SlideReader(PptxPkg(look));
+      File('${out.path}/ps_merge_$keep.pptx').writeAsBytesSync(b);
+      expect(pkg.slides.length, 13);
+      expect(elems(pkg.pres, 'sldMasterId').length, keep ? 3 : 1);
+      for (var i = 0; i < 6; i++) {
+        final a = rd.read(i + 1).shapes.where((s) => !s.fixed).toList(), c = src.read(i).shapes.where((s) => !s.fixed).toList();
+        expect([for (final s in a) s.kind], [for (final s in c) s.kind], reason: 'شريحة $i');
+        if (keep) expect([for (final s in a) s.box.x], [for (final s in c) s.box.x]);
+      }
+      expect(pkg.notesText(2), contains('ابدأ بالمحور الأول'));
+      final ids = [for (final m in elems(pkg.pres, 'sldMasterId')) m.getAttribute('id'), for (final p in pkg.parts.keys.where((k) => k.startsWith('ppt/slideMasters/slide'))) for (final l in elems(pkg.xml(p)!, 'sldLayoutId')) l.getAttribute('id')];
+      expect(ids.toSet().length, ids.length, reason: 'معرّفات القوالب والتخطيطات لا تتكرر');
+    }
+    final e = PptxPkg(extractSlides(look, [4, 1]));
+    expect(e.slides.length, 2);
+    expect(SlideReader(e).read(1).shapes.where((s) => s.chart != null).length, 2);
+  });
+
+  test('تعليقات، وروابط، وحقول، وحفظ كعرض أو قالب', () {
+    final pkg = PptxPkg(fx('slides_look.pptx')), p = pkg.slides[1].path;
+    addSlideComment(pkg, p, 'مراجع', 'راجع الأرقام');
+    addSlideComment(pkg, p, 'مراجع', 'والعنوان');
+    final b = elems(pkg.xml(p)!, 'txBody').first;
+    insertField(b, 5, 'slidenum', '2');
+    expect(bodyText(b), 'محاور$fieldChar العمل');
+    replaceBodyText(b, 'محاور$fieldChar العمل الجديد');
+    expect(elems(b, 'fld').length, 1);
+    linkRuns(pkg, p, b, 0, 5, 'https://example.com');
+    var again = PptxPkg(saveDeckAs(pkg, 'ppsx'));
+    expect(again.typeOf(again.main), contains('slideshow'));
+    again = PptxPkg(saveDeckAs(again, 'pptx'));
+    expect(again.typeOf(again.main), contains('presentation.main'));
+    expect([for (final c in slideComments(again, again.slides[1].path)) (c.author, c.text)], [('مراجع', 'راجع الأرقام'), ('مراجع', 'والعنوان')]);
+    final runs = SlideReader(again).read(1).shapes.first.text!.paras.first.runs;
+    expect((runs.first.link, runs.first.text, runs[1].text), ('https://example.com', 'محاور', '2'));
+    File('${out.path}/ps_notes.pptx').writeAsBytesSync(again.save());
   });
 
   test('ما يطلعه المحوّل: قالب كامل والعنوان خانة عنوان', () {

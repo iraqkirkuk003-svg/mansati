@@ -27,6 +27,7 @@ import '../../core/word/word_compose.dart' show WDocSpec, WPara, buildComposedDo
 import '../../core/word/word_export.dart';
 import '../../core/word/word_ops.dart';
 import '../../theme.dart' show uiFont;
+import '../common/editor_forms.dart' show pickSymbol;
 import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/ribbon.dart';

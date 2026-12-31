@@ -716,13 +716,18 @@ Future<void> _proofread(BuildContext context) async {
 
 /// تدقيق مستند: يعرض التصحيحات للمراجعة ويرجع المستند بعد تطبيق ما اختاره المستخدم وعددها، أو null.
 Future<(Uint8List, int)?> proofreadDocx(BuildContext context, Uint8List b) async {
+  final chosen = await proofreadTexts(context, docxParaTexts(b));
+  return chosen == null ? null : (docxReplaceParas(b, {for (final x in chosen) x.index: x.after}), chosen.length);
+}
+
+/// تدقيق فقرات: يقترح التصحيحات ويعيد ما وافق عليه المستخدم، أو null.
+Future<List<Proofread>?> proofreadTexts(BuildContext context, List<String> paras) async {
   final ai = GroqClient();
   if (!context.mounted) return null;
   if (!ai.hasKey) {
     _snack(context, 'التدقيق يحتاج مفتاح الذكاء الاصطناعي، وهو غير موجود في هذه النسخة');
     return null;
   }
-  final paras = docxParaTexts(b);
   final fixes = await runTask<List<Proofread>>(context, 'جارٍ التدقيق…', (task) => proofreadParagraphs(ai, paras, onProgress: (d, t) {
         task.check();
         task.update(d, t);
@@ -733,8 +738,7 @@ Future<(Uint8List, int)?> proofreadDocx(BuildContext context, Uint8List b) async
     return null;
   }
   final chosen = await Navigator.push<List<Proofread>>(context, MaterialPageRoute(builder: (_) => _ProofScreen(fixes: fixes)));
-  if (chosen == null || chosen.isEmpty) return null;
-  return (docxReplaceParas(b, {for (final x in chosen) x.index: x.after}), chosen.length);
+  return chosen == null || chosen.isEmpty ? null : chosen;
 }
 
 class _ProofScreen extends StatefulWidget {

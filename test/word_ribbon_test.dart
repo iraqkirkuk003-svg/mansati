@@ -410,6 +410,7 @@ void main() {
     q = d.blocks.first as EPara;
     expect(q.text, 'الفقرة الأولى للتجربة', reason: 'النص لم يتغير بعد كل العمليات');
     await shot(t, 'insert_all');
+    await t.pump(const Duration(seconds: 2));
   });
 
   testWidgets('تصميم وتخطيط: السمات، العلامة المائية، لون الصفحة، الهوامش، الاتجاه، الورق، الأعمدة، الفواصل', (t) async {

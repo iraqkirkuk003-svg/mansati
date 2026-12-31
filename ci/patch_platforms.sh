@@ -178,6 +178,11 @@ class MainActivity : FlutterFragmentActivity() {
         // مجلد عمل الأرشفة بذاكرة الجهاز: مكان «المستندات» وإذن الوصول للملفات
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexa/storage").setMethodCallHandler { call, result ->
             when (call.method) {
+                // عرض الشرائح: الشاشة لا تنطفئ
+                "keepOn" -> {
+                    if (call.arguments == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    result.success(true)
+                }
                 "info" -> {
                     val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).absolutePath
                     val ok = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()

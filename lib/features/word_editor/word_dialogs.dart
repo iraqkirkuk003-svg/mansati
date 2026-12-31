@@ -729,34 +729,7 @@ extension _Commands on WordEditorScreenState {
   }
 
   Future<void> symbolDialog() async {
-    const groups = [
-      ('شائعة', '✓✔✗✘☐☑☒•◦▪▫■□●○◆◇★☆►◄▲▼→←↑↓↔⇒⇐'),
-      ('عربية', '﷽ﷺ﷼ﷲ؛،؟«»٪٫٬۝۞ـ﴾﴿ٱﷻ'),
-      ('رياضيات', '±×÷=≠≈≤≥<>∞√∑∏∫∂∆πθαβγδεμσφω°′″½¼¾⅓⅔'),
-      ('عملات ووحدات', r'$€£¥¢₺₹₽℃℉№℗®©™§¶†‡‰'),
-      ('علامات', '☎✉✂✎✈☀☂☎⚠♻♥♦♣♠♪♫☺☹'),
-    ];
-    final s = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('رمز'),
-        content: SizedBox(
-          width: 420,
-          child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final (n, chars) in groups) ...[
-                Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: Text(n, style: const TextStyle(fontWeight: FontWeight.w700))),
-                Wrap(children: [
-                  for (final r in {...chars.runes})
-                    InkWell(key: Key('wsym_${String.fromCharCode(r)}'), onTap: () => Navigator.pop(ctx, String.fromCharCode(r)), child: SizedBox(width: 42, height: 40, child: Center(child: Text(String.fromCharCode(r), style: const TextStyle(fontSize: 20))))),
-                ]),
-              ],
-            ]),
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق'))],
-      ),
-    );
+    final s = await pickSymbol(context);
     if (s != null && mounted) insertSegs([RSeg(s, styleAt(current ?? EPara.empty(), currentCtrl?.range.$1 ?? 0))]);
   }
 

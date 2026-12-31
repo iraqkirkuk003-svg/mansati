@@ -1,8 +1,6 @@
+test/pptx_editor_test.dart
 test/slides_pdf_test.dart
 test/slide_edit_test.dart
-test/word_pdf_test.dart
-test/word_ops_test.dart
 test/word_ribbon_test.dart
 test/convert_test.dart
 test/office_convert_test.dart
-test/excel_ribbon_test.dart

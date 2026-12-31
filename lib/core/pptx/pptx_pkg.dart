@@ -92,6 +92,26 @@ class PptxPkg extends OpcPkg {
     at >= kids.length ? list.children.add(e) : list.children.insert(list.children.indexOf(kids[at]), e);
   }
 
+  /// يضيف شريحة موجودة كجزء إلى ترتيب العرض.
+  void linkSlide(String path, int at) => _link(path, at);
+
+  /// يسجّل قالباً مضافاً، بمعرّفات لا تتكرر مع تخطيطات القوالب الأخرى.
+  void linkMaster(String path) {
+    final list = child(pres, 'sldMasterIdLst')!;
+    var id = 2147483648;
+    for (final m in list.childElements) {
+      id = math.max(id, int.tryParse(m.getAttribute('id') ?? '') ?? 0);
+      final p = target(main, m.attributes.where((a) => a.name.local == 'id' && a.name.prefix != null).firstOrNull?.value);
+      for (final l in p == null || !has(p) ? const <XmlElement>[] : child(xml(p)!.rootElement, 'sldLayoutIdLst')?.childElements ?? const <XmlElement>[]) {
+        id = math.max(id, int.tryParse(l.getAttribute('id') ?? '') ?? 0);
+      }
+    }
+    list.children.add(pEl('<p:sldMasterId id="${++id}" r:id="${addRel(main, '$_rel/slideMaster', '/$path')}"/>'));
+    for (final l in child(xml(path)!.rootElement, 'sldLayoutIdLst')?.childElements ?? const <XmlElement>[]) {
+      l.setAttribute('id', '${++id}');
+    }
+  }
+
   String _newPart(String xmlText) {
     final path = freeName('ppt/slides', 'slide', 'xml');
     parts[path] = Uint8List(0);

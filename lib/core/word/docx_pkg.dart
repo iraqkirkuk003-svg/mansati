@@ -114,6 +114,10 @@ class OpcPkg {
     root.children.add(XmlElement(XmlName('Override'), [XmlAttribute(XmlName('PartName'), pn), XmlAttribute(XmlName('ContentType'), contentType)]));
   }
 
+  /// نوع محتوى الجزء المكتوب باسمه، ونوع الامتداد.
+  String? typeOf(String partName) => _types.rootElement.childElements.where((x) => x.localName == 'Override' && x.getAttribute('PartName') == '/$partName').firstOrNull?.getAttribute('ContentType');
+  String? defaultType(String ext) => _types.rootElement.childElements.where((x) => x.localName == 'Default' && (x.getAttribute('Extension') ?? '').toLowerCase() == ext.toLowerCase()).firstOrNull?.getAttribute('ContentType');
+
   void removeOverride(String partName) {
     final pn = partName.startsWith('/') ? partName : '/$partName';
     _types.rootElement.children.removeWhere((x) => x is XmlElement && x.localName == 'Override' && x.getAttribute('PartName') == pn);
