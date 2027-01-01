@@ -197,8 +197,8 @@ class License {
       await store.setInt(kPassVer, ver);
       await _set('active');
       return null;
-    } on OfflineError {
-      return 'يحتاج التفعيل إلى الإنترنت مرة واحدة: اتصل ثم حاول';
+    } on OfflineError catch (e) {
+      return 'لم يصل التفعيل إلى الخادم. ${e.message}';
     } on DeniedError catch (e) {
       return 'لم يُقبل: ${e.message}';
     }

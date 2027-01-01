@@ -35,14 +35,25 @@ class NexaHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (_useFallback) return (_fallback ??= await _fallbackFactory()).send(request);
-    final copy = _copy(request);
+    final first = request is http.MultipartRequest ? await _whole(request) : request, copy = _copy(first);
     try {
-      return await _primary.send(request);
+      return await _primary.send(first);
     } catch (e) {
       if (copy == null || !isCertificateError(e)) rethrow;
       _useFallback = true;
       return (_fallback ??= await _fallbackFactory()).send(copy);
     }
+  }
+
+  /// طلب برفع ملف: محتواه كاملاً، حتى يمكن إعادته.
+  static Future<http.Request> _whole(http.MultipartRequest r) async {
+    final body = await r.finalize().toBytes();
+    return http.Request(r.method, r.url)
+      ..headers.addAll(r.headers)
+      ..followRedirects = r.followRedirects
+      ..maxRedirects = r.maxRedirects
+      ..persistentConnection = r.persistentConnection
+      ..bodyBytes = body;
   }
 
   /// نسخة من الطلب (الطلب ينبعث مرة وحدة بس).

@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// جلسة دخول (Firebase Auth).
 class AuthSession {
   AuthSession(this.idToken, this.refreshToken, this.uid, {this.name = ''});
@@ -77,7 +79,8 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
       this.authBase = 'https://identitytoolkit.googleapis.com',
       this.tokenBase = 'https://securetoken.googleapis.com',
       this.firestoreBase = 'https://firestore.googleapis.com'})
-      : _http = client ?? http.Client();
+      // شهادات نيكسا المضمّنة إذا نقصت ويندوز شهادة: وإلا يُقال «لا إنترنت» والإنترنت يعمل
+      : _http = client ?? NexaHttpClient();
   final String apiKey, projectId, authBase, tokenBase, firestoreBase;
   final http.Client _http;
   static const _timeout = Duration(seconds: 20);
@@ -87,20 +90,33 @@ class FirebaseBackend implements LicenseBackend, AccountBackend {
   Future<http.Response> _send(Future<http.Response> Function() f) async {
     try {
       return await f().timeout(_timeout);
-    } on SocketException {
-      throw OfflineError();
     } on TimeoutException {
       throw OfflineError('الإنترنت بطيء أو مقطوع');
-    } on http.ClientException {
-      throw OfflineError();
-    } on HandshakeException {
-      throw OfflineError();
+    } on IOException catch (e) {
+      throw OfflineError(offlineReason(e));
+    } on http.ClientException catch (e) {
+      throw OfflineError(offlineReason(e));
     }
+  }
+
+  /// لماذا لم يصل الطلب: لا إنترنت، أو تاريخ الجهاز، أو برنامج حماية يعترض الاتصال، أو شبكة تمنعه.
+  static String offlineReason(Object e) {
+    final t = '$e'.toLowerCase();
+    if (t.contains('not yet valid') || t.contains('has expired')) return 'تاريخ هذا الجهاز أو ساعته غير صحيح: اضبطهما ثم أعد المحاولة';
+    if (isCertificateError(e) || t.contains('handshake')) return 'برنامج حماية أو شبكة يعترض الاتصال الآمن: أوقف فحص الاتصال في برنامج الحماية، أو جرّب شبكة أخرى';
+    if (t.contains('failed host lookup')) return 'لا يوجد اتصال بالإنترنت، أو الشبكة لا تصل إلى خوادم Google';
+    if (t.contains('refused') || t.contains('denied') || t.contains('10013')) return 'جدار الحماية يمنع نيكسا من الإنترنت: اسمح له به، أو جرّب شبكة أخرى';
+    return 'لا يوجد اتصال بالإنترنت';
   }
 
   Map<String, dynamic> _json(http.Response r) {
     if (r.statusCode >= 500) throw OfflineError('الخادم لا يستجيب الآن');
-    final body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
+    final Map<String, dynamic> body;
+    try {
+      body = r.body.isEmpty ? <String, dynamic>{} : jsonDecode(r.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw OfflineError('الشبكة أعادت صفحة أخرى بدل الخادم: سجّل الدخول إلى الشبكة أو جرّب غيرها');
+    }
     if (r.statusCode >= 400) {
       final msg = (body['error'] is Map ? (body['error'] as Map)['message'] : null)?.toString() ?? 'HTTP ${r.statusCode}';
       throw DeniedError(_friendly(msg));

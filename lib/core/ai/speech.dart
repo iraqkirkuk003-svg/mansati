@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../net/http_client.dart';
+
 /// الصوت ← نص (Groq Whisper) والنص ← صوت (Gemini). كلاهما يحتاج إنترنت ومفتاحاً مضمّناً بالنسخة.
 const _groqKey = String.fromEnvironment('GROQ_API_KEY');
 const _geminiKey = String.fromEnvironment('GEMINI_API_KEY');
@@ -45,7 +47,7 @@ Future<String> transcribe(String path, {String? language, bool timestamps = fals
     ..fields['temperature'] = '0';
   if (language != null && language.isNotEmpty) req.fields['language'] = language;
   req.files.add(await http.MultipartFile.fromPath('file', path, filename: 'audio${_dot(path)}'));
-  final c = client ?? http.Client();
+  final c = client ?? NexaHttpClient();
   try {
     final r = await http.Response.fromStream(await c.send(req).timeout(const Duration(minutes: 5)));
     if (r.statusCode != 200) throw SpeechError(_why(r.statusCode, r.body), status: r.statusCode);
@@ -142,7 +144,7 @@ Future<Uint8List> synthesize(String text, {String voice = 'Kore', http.Client? c
   if (k.isEmpty) throw const SpeechError('خدمة تحويل النص إلى صوت غير مفعّلة في هذه النسخة');
   final parts = splitForTts(text.trim());
   if (parts.isEmpty) throw const SpeechError('اكتب النص أولاً');
-  final c = client ?? http.Client();
+  final c = client ?? NexaHttpClient();
   final pcm = BytesBuilder();
   var model = 0; // النموذج الذي نجح يكمل باقي الأجزاء، فيبقى الصوت واحداً
   try {
