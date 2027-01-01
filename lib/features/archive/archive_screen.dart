@@ -1876,6 +1876,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     final sf = Surfaces.of(context);
     // أقسام هواية: مطوية (تفتح بضغطة)، حتى الشاشة تبقى مرتبة؛ والبحث يفتحها
     final many = s.sectionsOf(sec.yearId).length > 3;
+    final refsFirst = all.isEmpty || folderRefsFor(s, sec.name).any((r) => s.folderByNumber(sec.yearId, r.number) == null);
     final open = _query.isNotEmpty || (_open[sec.id] ?? !many);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1934,9 +1935,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                     const SizedBox(width: 6),
                     SurfaceCircleButton(key: Key('archive_edit_section_${sec.name}'), tooltip: 'تعديل القسم أو حذفه', icon: Icons.edit_rounded, onPressed: () => _editSection(sec)),
                   ]),
-                  const SizedBox(height: 6),
-                  _refsTile(s, sec),
+                  // المرجع فوق ما دام فيه ناقص يُضاف أو لا أضابير بعد، وإلا فالأضابير أولاً
+                  if (refsFirst) ...[const SizedBox(height: 6), _refsTile(s, sec)],
                   for (final f in folders) Padding(padding: const EdgeInsets.only(top: 6), child: _folderCard(s, f)),
+                  if (!refsFirst) ...[const SizedBox(height: 6), _refsTile(s, sec)],
                 ]),
         ),
       ]),

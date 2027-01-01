@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexa/app_state.dart';
 import 'package:nexa/core/file_kind.dart';
+import 'package:nexa/core/app_trash.dart';
 import 'package:nexa/core/file_store.dart';
 import 'package:nexa/core/history/op_log.dart';
 import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
@@ -94,7 +95,7 @@ class Crawler {
   /// المنتهي، فيُسقط كل ما بعده.
   Future<void> drain() async {
     final wait = Stopwatch()..start();
-    while (wait.elapsed.inSeconds < 90 && (store.saving || OpLog.saving)) {
+    while (wait.elapsed.inSeconds < 90 && (store.saving || OpLog.saving || AppTrash.busy)) {
       await _real(20);
       await _pump(20);
     }
@@ -278,6 +279,7 @@ class Crawler {
     addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': (const bool.fromEnvironment('dark') ? ThemeMode.dark : ThemeMode.light).index, 'theme_gold': true, ...prefs});
     OpLog.resetForTest();
+    AppTrash.resetForTest();
     if (before != null) await t.runAsync(before);
     final p = await SharedPreferences.getInstance();
     final state = AppState(p);
@@ -424,7 +426,7 @@ class Crawler {
     // (بالوقت لا بالعدد: قرص جهاز الفحص قد يكون بطيئاً، وتركه هنا يُسقط كل ما بعده)
     final wait = Stopwatch()..start();
     await drain();
-    expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}');
+    expect(store.saving || OpLog.saving || AppTrash.busy, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}، السلة ${AppTrash.busy}');
     if (wait.elapsed.inSeconds > 2) debugPrint('حفظ أخير: ${wait.elapsedMilliseconds} ms');
     t.takeException();
   }

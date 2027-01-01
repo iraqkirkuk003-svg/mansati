@@ -497,8 +497,11 @@ void main() {
     await ctx.commit();
     await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('تعاميم'), findsOneWidget);
     // بطاقة «سنة جديدة» قد تنزل بالإضبارة تحت الشاشة الصغيرة: ننزل إليها مثل المستخدم
+    if (find.byKey(const Key('archive_folder_٤٥/٢')).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.byKey(const Key('archive_folder_٤٥/٢')), 150, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).first);
+    }
+    expect(find.text('تعاميم'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('archive_folder_٤٥/٢')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));
@@ -509,11 +512,12 @@ void main() {
     await tester.pumpAndSettle();
     // بالهاتف الأزرار تحت القائمة: ننزل مثل المستخدم
     final list = find.descendant(of: find.byKey(const Key('archive_doc_form')), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.byKey(const Key('archive_approve')), 250, scrollable: list);
-    expect(find.byKey(const Key('archive_approve')), findsOneWidget);
+    expect(find.byKey(const Key('archive_approve')).hitTestable(), findsOneWidget, reason: 'الاعتماد ظاهر دائماً بلا نزول');
+    await tester.scrollUntilVisible(find.byKey(const Key('archive_attach')), 250, scrollable: list);
     expect(find.byKey(const Key('archive_attach')), findsOneWidget, reason: 'زر إضافة مرفق للكتاب');
     // تعليم المواضع ينفتح على صورة الوثيقة
-    await tester.scrollUntilVisible(find.byKey(const Key('archive_teach')), -250, scrollable: list);
+    await tester.ensureVisible(find.byKey(const Key('archive_teach')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_teach')));
     // قبل ما تنفتح يفحص الصفحة (وين «العدد/التاريخ/الموضوع») بالقارئ: ننتظره مثل المستخدم
     for (var i = 0; i < 120 && find.byKey(const Key('archive_zone_canvas')).evaluate().isEmpty; i++) {
@@ -587,6 +591,9 @@ void main() {
     step('archive: sync ok (${zip.length} bytes)');
     // خيارات الإضافة: كتاب واحد، كتاب ويه مرفقاته، عدة كتب ويه مرفقاتها، عدة كتب بدون مرفقات
     // بطاقة «سنة جديدة» قد تنزل بالإضبارة تحت الشاشة الصغيرة: ننزل إليها مثل المستخدم
+    if (find.byKey(const Key('archive_folder_٤٥/٢')).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.byKey(const Key('archive_folder_٤٥/٢')), 150, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).first);
+    }
     await tester.ensureVisible(find.byKey(const Key('archive_folder_٤٥/٢')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));

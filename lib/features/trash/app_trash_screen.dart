@@ -11,6 +11,7 @@ import '../../core/history/op_log.dart';
 import '../common/danger.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
+import '../common/ui.dart' show OnBar;
 import '../image_tools/duplicates_screen.dart' show dupTrash, restoreDup;
 import '../persons/persons_screen.dart' show personsFromTrash;
 
@@ -140,8 +141,8 @@ class _AppTrashScreenState extends State<AppTrashScreen> {
                 onCancel: () => setState(_sel.clear),
                 onSelectAll: () => setState(() => _sel.all(shown.map((r) => r.id))),
                 actions: [
-                  IconButton(key: const Key('sel_restore'), tooltip: 'استرجاع المحدد', icon: const Icon(Icons.restore_rounded), onPressed: _busy || picked.isEmpty ? null : () => _restore(picked)),
-                  IconButton(key: const Key('sel_delete'), tooltip: 'حذف المحدد نهائياً', icon: const DangerIcon(Icons.delete_forever_rounded), onPressed: _busy || picked.isEmpty ? null : () => _purge(picked)),
+                  OnBar(child: IconButton(key: const Key('sel_restore'), tooltip: 'استرجاع المحدد', icon: const Icon(Icons.restore_rounded), onPressed: _busy || picked.isEmpty ? null : () => _restore(picked))),
+                  OnBar(child: IconButton(key: const Key('sel_delete'), tooltip: 'حذف المحدد نهائياً', icon: const DangerIcon(Icons.delete_forever_rounded), onPressed: _busy || picked.isEmpty ? null : () => _purge(picked))),
                 ],
               )
             : AppBar(title: const Text('سلة المهملات'), actions: [if (all.isNotEmpty) selectButton(() => setState(_sel.start))], bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator()) : null),

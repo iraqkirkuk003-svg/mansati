@@ -48,10 +48,21 @@ class AppTrash {
 
   /// عملية واحدة في كل مرة على السلة نفسها: حذفان معاً لا يمسح أحدهما ما كتبه الآخر.
   static final _locks = <String, Future<void>>{};
+  static var _running = 0;
+
+  /// عملية على السلة شغالة الآن.
+  static bool get busy => _running > 0;
+
+  /// للاختبارات: كل اختبار يبدأ بلا عملية بقيت معلّقة من الذي قبله.
+  static void resetForTest() {
+    _locks.clear();
+    _running = 0;
+  }
   Future<T> _alone<T>(Future<T> Function() f) {
     final before = _locks[dir.path] ?? Future<void>.value();
     final now = before.then((_) => f());
-    _locks[dir.path] = now.then<void>((_) {}, onError: (_) {});
+    _running++;
+    _locks[dir.path] = now.then<void>((_) {}, onError: (_) {}).whenComplete(() => _running--);
     return now;
   }
 

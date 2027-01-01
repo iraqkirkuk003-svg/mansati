@@ -582,19 +582,28 @@ class ArchiveStore {
     // لم يتغير شيء منذ آخر كتابة، والملف كما تركناه: لا يُكتب مرة أخرى (الحفظ الواحد يمر من هنا مرتين)
     if (last != null && last.$1 == crc && last.$2 == data.length) {
       final st = await f.stat();
-      if (st.type == FileSystemEntityType.file && st.size == data.length && st.modified == last.$3) return;
+      if (st.type == FileSystemEntityType.file && st.size == data.length && st.modified == last.$3) {
+        // النسخة السابقة تصير مثل الحالية: لو تلف الملف لا يضيع حتى آخر تغيير
+        if (!_bakSame) {
+          await f.copy('${f.path}.bak');
+          _bakSame = true;
+        }
+        return;
+      }
     }
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsBytes(data, flush: true);
     if (await f.exists()) await f.copy('${f.path}.bak');
     await ZipBox.replace(tmp, f.path);
     _lastDb = (crc, data.length, (await f.stat()).modified);
+    _bakSame = false;
   }
 
   static Future<(Uint8List, int)> _encodeApart(Map<String, dynamic> json) => Isolate.run(() => archiveJsonBytes(json));
 
   /// ما كُتب آخر مرة: بصمته وحجمه ووقت ملفه.
   (int, int, DateTime)? _lastDb;
+  bool _bakSame = false;
 
   /// بيانات الأرشيف كما تُكتب. [docsToo] = false: الأسماء والنماذج والإعدادات فقط (بلا الوثائق والسجل).
   Map<String, dynamic> toJson({bool docsToo = true}) => {

@@ -10,6 +10,7 @@ import '../../common/output.dart';
 import '../../common/pick.dart' show disposeSoon;
 import '../../common/search_box.dart';
 import '../../common/selection.dart';
+import '../../common/ui.dart' show OnBar;
 import '../archive_ctx.dart';
 import 'other_fill_screen.dart';
 import 'other_setup_screen.dart';
@@ -236,8 +237,8 @@ class _OtherEntriesScreenState extends State<OtherEntriesScreen> {
                 onCancel: () => setState(_sel.clear),
                 onSelectAll: () => setState(() => _sel.all(l.map((x) => x.$2.id))),
                 actions: [
-                  if (!f.table) IconButton(tooltip: 'فتح أو مشاركة', icon: const Icon(Icons.share_rounded), onPressed: picked.isEmpty ? null : () => _share(picked)),
-                  IconButton(key: const Key('sel_delete'), tooltip: 'حذف المحدد', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: picked.isEmpty ? null : () => _delete(picked)),
+                  if (!f.table) OnBar(child: IconButton(tooltip: 'فتح أو مشاركة', icon: const Icon(Icons.share_rounded), onPressed: picked.isEmpty ? null : () => _share(picked))),
+                  OnBar(child: IconButton(key: const Key('sel_delete'), tooltip: 'حذف المحدد', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: picked.isEmpty ? null : () => _delete(picked))),
                 ],
               )
             : AppBar(title: Text(f.name), actions: [

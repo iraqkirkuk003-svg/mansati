@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/ar_text.dart';
 import '../../../core/archive/other/other_forms.dart';
 import '../../../core/errors.dart';
+import '../../common/ui.dart' show OnBar;
 import '../archive_ctx.dart';
 
 /// تشغيل أي تغيير في «نماذج أخرى»: بقفل المشروع (لا يتزاحم مع الحفظ والمزامنة)، ثم تُحدَّث نسخة نيكسا.
@@ -38,7 +39,8 @@ class OtherUndoButton extends StatelessWidget {
   final VoidCallback onDone;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => OnBar(
+          child: IconButton(
         key: const Key('other_undo'),
         tooltip: 'تراجع: آخر العمليات',
         icon: const Icon(Icons.undo_rounded),
@@ -76,7 +78,7 @@ class OtherUndoButton extends StatelessWidget {
                 if (x == null || !context.mounted) return;
                 if (await otherDo(context, ctx, () => store.undo(x), said: x.redo ? 'أُعيد: ${x.label}' : 'تم التراجع عن: ${x.label}')) onDone();
               },
-      );
+      ));
 }
 
 String _when(DateTime t) {

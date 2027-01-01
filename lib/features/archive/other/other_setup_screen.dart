@@ -196,11 +196,13 @@ class _OtherSetupScreenState extends State<OtherSetupScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(widget.form == null ? 'مراجعة النموذج' : 'خانات النموذج'), actions: [
-          IconButton(
-            key: const Key('other_setup_undo'),
-            tooltip: 'تراجع',
-            icon: const Icon(Icons.undo_rounded),
-            onPressed: _past.isEmpty ? null : () => setState(() => _f = _past.removeLast()),
+          OnBar(
+            child: IconButton(
+              key: const Key('other_setup_undo'),
+              tooltip: 'تراجع',
+              icon: const Icon(Icons.undo_rounded),
+              onPressed: _past.isEmpty ? null : () => setState(() => _f = _past.removeLast()),
+            ),
           ),
         ]),
         bottomNavigationBar: SaveBar(
