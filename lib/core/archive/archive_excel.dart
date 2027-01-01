@@ -131,23 +131,38 @@ String fieldValue(ArchiveStore s, ArchiveDoc d, String field, int seq) => switch
 /// [folder] و[grade]: تنكتب بمربعات النص بالنموذج («اسم ورقم الاضبارة … لسنة …» و«الصنف:»).
 Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, Uint8List templateBytes, {ArchiveFolder? folder, String grade = '', ArchiveSection? section, DocKind? kind}) {
   final word = isDocxTemplate(m.file);
-  final (skip, custom) = headPlan(m, templateBytes, all: folder == null);
+  final (chosen, custom) = headPlan(m, templateBytes, all: folder == null);
+  // سجل قديم يُكتب فيه نفسه: عنوانه كما كُتب ما دامت الإضبارة باسمها ورقمها وسنتها، وتواقيعه تبقى
+  final old = folder != null && m.keep.isNotEmpty && m.keep != pinnedForm;
+  final skip = !old
+      ? chosen
+      : {...chosen, 'h.grade', 'h.unit', 'h.formation', if (m.keep == keepMark(s, folder)) ...{'h.folder', 'h.year'}};
   // وورد: جدول النموذج يتوسع بنسخ صف بنفس تنسيقه لكل وثيقة
   if (word) templateBytes = ensureDocxRows(templateBytes, m.sheet, m.headerRow + 1 + docs.length);
   final t = loadTableFile(word ? 'نموذج.docx' : 'نموذج.xlsx', templateBytes);
   final edits = <CellEdit>[];
+  final sh = t.sheets.where((x) => x.index == m.sheet).firstOrNull;
+  final heads = sh != null && m.headerRow < sh.rows.length ? sh.rows[m.headerRow] : const <String>[];
+  final known = m.byColumn.keys.toSet(), extra = [for (var c = 0; c < heads.length; c++) if (heads[c].trim().isNotEmpty && !known.contains(c)) c];
   for (var i = 0; i < docs.length; i++) {
     for (final e in m.byColumn.entries) {
-      edits.add(CellEdit(sheetIndex: m.sheet, row: m.headerRow + 1 + i, col: e.key, value: joinFields([for (final f in e.value) (f, fieldValue(s, docs[i], f, i + 1))])));
+      var v = joinFields([for (final f in e.value) (f, fieldValue(s, docs[i], f, i + 1))]);
+      if (v.isEmpty && e.value.contains('kind')) v = docs[i].cells[cellKey(heads, e.key)] ?? '';
+      edits.add(CellEdit(sheetIndex: m.sheet, row: m.headerRow + 1 + i, col: e.key, value: v));
+    }
+    // أعمدة لا يملؤها البرنامج: ما كُتب فيها بالسجل القديم أو الممتلئ يبقى مع كتابه
+    for (final c in extra) {
+      final v = docs[i].cells[cellKey(heads, c)] ?? '', r = m.headerRow + 1 + i;
+      final had = sh != null && r < sh.rows.length && c < sh.rows[r].length ? sh.rows[r][c].trim() : '';
+      if (v.isNotEmpty || (old && had.isNotEmpty)) edits.add(CellEdit(sheetIndex: m.sheet, row: r, col: c, value: v));
     }
   }
   // نموذج فيه صفوف قديمة معبّاة: اللي بعد آخر وثيقة تنمسح (القيم بس، التنسيق يبقى)
-  final sh = t.sheets.where((x) => x.index == m.sheet).firstOrNull;
   if (sh != null) {
     for (var r = m.headerRow + 1 + docs.length; r < sh.rows.length; r++) {
       final row = sh.rows[r];
       if (row.any((v) => arabicKey(v) == 'المجموع')) break;
-      for (final c in m.cols.values) {
+      for (final c in {...m.cols.values, if (old) ...extra}) {
         if (c >= 0 && c < row.length && row[c].trim().isNotEmpty) {
           edits.add(CellEdit(sheetIndex: m.sheet, row: r, col: c, value: ''));
         }
@@ -169,7 +184,8 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
         grade: grade,
         unit: unitLine,
         formation: formation,
-        skip: skip);
+        skip: skip,
+        keepSigns: old);
   }
   // التاريخ نص بأرقام عربية (مثل الوورد)، مو رقم تاريخ إكسل الي يطلع بأرقام إنكليزية
   out = xlsxRightToLeft(finishXlsxRegister(out, m.sheet, m.headerRow + 1, docs.length, -1));
@@ -183,7 +199,8 @@ Uint8List renderRegister(ArchiveStore s, List<ArchiveDoc> docs, TemplateMap m, U
       formation: formation,
       firstDataRow: m.headerRow + 1,
       count: docs.length,
-      skip: skip);
+      skip: skip,
+      keepSigns: old);
 }
 
 /// ما يكتبه البرنامج في أعلى الورقة حسب اختيار المستخدم ([TemplateMap.lines]): الحقول التي لا يملؤها بطريقته
@@ -276,14 +293,14 @@ Uint8List xlsxRightToLeft(Uint8List bytes) {
 
 /// سجل وورد: نفس أسطر العنوان ومجموعة التواقيع.
 Uint8List finishDocxRegister(Uint8List bytes,
-    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = '', Set<String> skip = const {}}) {
+    {required String folderName, required String folderNumber, required int year, String grade = '', String unit = '', String formation = '', Set<String> skip = const {}, bool keepSigns = false}) {
   final pkg = OoxmlPackage(bytes);
   const path = 'word/document.xml';
   final doc = pkg.xml(path);
   if (doc == null) return bytes;
   final a = fillHeaderLines(descendantsNamed(doc, 'p'),
       folderName: folderName, folderNumber: folderNumber, year: year, grade: grade, unit: unit, formation: formation, skip: skip);
-  final b = blankSignatureBoxes(doc);
+  final b = keepSigns ? 0 : blankSignatureBoxes(doc);
   if (a + b == 0) return bytes;
   final archive = openZip(bytes);
   final out = Archive();
@@ -347,7 +364,8 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
     String formation = '',
     int firstDataRow = -1,
     int count = 0,
-    Set<String> skip = const {}}) {
+    Set<String> skip = const {},
+    bool keepSigns = false}) {
   final pkg = OoxmlPackage(bytes);
   final sp = sheetPathOf(pkg, sheet);
   final sx = sp == null ? null : pkg.xml(sp);
@@ -369,7 +387,7 @@ Uint8List finishXlsxDrawing(Uint8List bytes, int sheet,
       : doc.rootElement.childElements.map(rowOf).where((r) => r >= firstDataRow).fold<int>(-1, (a, b) => a < 0 || b < a ? b : a);
   final shift = shiftFrom < 0 ? 0 : math.max(0, count - (shiftFrom - firstDataRow));
   // ٠) مجموعة التواقيع (المربعات تحت الجدول): تبقى عناوين المناصب بس، والرتب والأسماء فارغة
-  if (shiftFrom >= 0) {
+  if (shiftFrom >= 0 && !keepSigns) {
     final below = [for (final anchor in doc.rootElement.childElements) if (rowOf(anchor) >= shiftFrom) anchor];
     if (blankSignatureLines(below) > 0) changed = true;
   }
@@ -444,11 +462,13 @@ void _saveGradeTemplates(ArchiveStore s, Map<String, TemplateMap> m) =>
 /// النموذج الي ينكتب بيه سجل وثيقة بهذا الصنف: نموذج الاضبارة الخاص إذا موجود،
 /// والا نموذج الصنف العام، والا النموذج الافتراضي (file فارغ).
 TemplateMap templateFor(ArchiveStore s, ArchiveFolder f, String grade) {
-  if (f.template.file.isNotEmpty) return f.template;
+  if (f.template.file.isNotEmpty && f.template.keep.isEmpty) return f.template;
   // نموذج خاص بسنة الاضبارة (لمن تغيّر النموذج للسنين الجاية بس، أو لسنة وحدة) يغلب على العام
   final y = '${s.yearOf(s.sectionOf(f)).year}';
   final mine = yearGradeTemplates(s)[y]?[grade];
-  if (mine != null) return mine.file == ArchiveStore.noGradeMark ? f.template : mine;
+  final old = f.template.file.isNotEmpty; // السجل القديم نفسه
+  if (mine != null && mine.file != ArchiveStore.noGradeMark && !(old && mine.keep == pinnedForm)) return mine;
+  if (mine != null || old) return f.template;
   return gradeTemplates(s)[grade] ?? f.template;
 }
 
@@ -497,6 +517,10 @@ Future<List<ArchiveFolder>> attachGradeTemplateFor(ArchiveStore s, String grade,
       }
       _saveYearGradeTemplates(s, per);
       _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
+      // «كل السنوات»: حتى السنوات القديمة التي كانت تُكتب في سجلاتها نفسها
+      for (final f in s.folders) {
+        if (f.template.keep.isNotEmpty) f.template = TemplateMap();
+      }
       return s.folders.toList();
     case TemplateReach.oneYear:
       final y = '${year ?? DateTime.now().year}';
@@ -510,7 +534,8 @@ Future<List<ArchiveFolder>> attachGradeTemplateFor(ArchiveStore s, String grade,
       for (final y in s.years) {
         final k = '${y.year}';
         if (per[k]?.containsKey(grade) ?? false) continue;
-        (per[k] ??= {})[grade] = old;
+        // تثبيت وليس اختياراً للسنة: السجل القديم نفسه يبقى يغلبه
+        (per[k] ??= {})[grade] = TemplateMap.fromJson(old.toJson())..keep = pinnedForm;
       }
       _saveYearGradeTemplates(s, per);
       _saveGradeTemplates(s, {...gradeTemplates(s), grade: m});
@@ -872,6 +897,15 @@ void setBookMap(ArchiveStore s, DocKind kind, TemplateMap m) =>
 
 /// نموذج الصنف يرجع للنموذج الافتراضي.
 void detachGradeTemplate(ArchiveStore s, String grade) => _saveGradeTemplates(s, {...gradeTemplates(s)}..remove(grade));
+
+/// نموذج ثُبّتت عليه سنة موجودة عند تغيير نموذج «السنوات القادمة».
+const pinnedForm = 'pin';
+
+/// علامة السجل القديم الذي يُكتب فيه نفسه ([TemplateMap.keep]).
+String keepMark(ArchiveStore s, ArchiveFolder f) => '${numberKey(f.number)}|${arabicKey(f.name)}|${s.yearOf(s.sectionOf(f)).year}';
+
+/// مفتاح العمود في [ArchiveDoc.cells]: عنوانه.
+String cellKey(List<String> heads, int c) => c < heads.length ? arabicKey(heads[c]) : '';
 
 /// يشيل نموذج الاضبارة الخاص (ترجع تستخدم نماذج الأصناف العامة).
 void detachFolderTemplate(ArchiveFolder f) => f.template = TemplateMap();

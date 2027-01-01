@@ -135,7 +135,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
               context: context,
               count: _sel.length,
               onCancel: () => setState(_sel.clear),
-              onSelectAll: () => setState(() => _sel.addAll(shown.map((p) => p.id))),
+              onSelectAll: () => setState(() => _sel.all(shown.map((p) => p.id))),
               actions: [
                 IconButton(
                   key: const Key('sel_delete'),
@@ -150,7 +150,7 @@ class _PersonsScreenState extends State<PersonsScreen> {
                 ),
               ],
             )
-          : AppBar(title: const Text('ملفات الأشخاص')),
+          : AppBar(title: const Text('ملفات الأشخاص'), actions: [if (_all.isNotEmpty) selectButton(() => setState(_sel.start))]),
       floatingActionButton: _all.isEmpty ? null : FloatingActionButton.extended(
         icon: const Icon(Icons.person_add_rounded),
         label: const Text('شخص جديد'),
@@ -252,7 +252,7 @@ class _PersonPageState extends State<_PersonPage> {
               context: context,
               count: _sel.length,
               onCancel: () => setState(_sel.clear),
-              onSelectAll: () => setState(() => _sel.addAll(_files.map((f) => f.id))),
+              onSelectAll: () => setState(() => _sel.all(_files.map((f) => f.id))),
               actions: [
                 IconButton(
                     key: const Key('sel_share'),
@@ -284,7 +284,7 @@ class _PersonPageState extends State<_PersonPage> {
                 ),
               ],
             )
-          : AppBar(title: Text(p.name)),
+          : AppBar(title: Text(p.name), actions: [if (_files.isNotEmpty) selectButton(() => setState(_sel.start))]),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.attach_file_rounded),
         label: const Text('إضافة ملفات'),

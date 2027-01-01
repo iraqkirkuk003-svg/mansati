@@ -35,6 +35,7 @@ Map<String, String> trackedOf(Map<String, dynamic> j) {
     if ((j['fileRefParts'] ?? 2) != 2) 'parts': '${j['fileRefParts']}',
     if ('${e['formation'] ?? ''}'.trim().isNotEmpty) 'formation': '${e['formation']}',
     for (final x in _m(e['yearUnits']).entries) 'yu:${x.key}': '${x.value}',
+    for (final x in _m(e['oldYears']).entries) 'oy:${x.key}': '${x.value}',
     for (final x in _m(e['sectionKeys']).entries) 'key:${x.key}': '${x.value}',
     for (final x in _m(e['folderRefs']).entries) 'ref:${x.key}': _norm(x.value),
     for (final x in _m(e['gradeTemplates']).entries) 'grade:${x.key}': _norm(x.value),

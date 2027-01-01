@@ -11,6 +11,7 @@ import 'package:nexa/core/archive/archive_excel.dart' show attachGradeTemplate, 
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/folder_refs.dart';
+import 'package:nexa/core/archive/year_plan.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,8 +93,8 @@ void main() {
     await c.commit(registers: {...folders, from});
 
     // ١/١/٢٠٢٧: السنة الجديدة بالأقسام والأضابير نفسها، والترقيم يبدأ من جديد
-    final y27 = s.addYear(2027);
-    final res = await copyYearFolders(s, y.id, y27.id);
+    final res = await applyYearPlan(s, buildYearPlan(s, 2027, from: y));
+    final y27 = s.years.firstWhere((x) => x.year == 2027);
     expect((res.addedSections.length, res.added.length, res.skipped.length), (3, 8, 0));
     await s.ensureFolders();
     await c.commit(registers: res.added);
@@ -114,7 +115,7 @@ void main() {
     await c.commit(registers: {...folders, ...res.added});
     expect(c.unwritten, isEmpty);
     // إعادة النسخ لا تكرر شيئاً
-    final again = await copyYearFolders(s, y.id, y27.id);
+    final again = await applyYearPlan(s, buildYearPlan(s, 2027, from: y));
     expect((again.added.length, again.addedSections.length, again.existing), (0, 0, 8));
 
     // الفتح من القرص من جديد يطابق

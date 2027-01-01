@@ -96,7 +96,12 @@ void main() {
       await until(t, () => has(k('new_year_banner')), 'تنبيه السنة الجديدة');
       await shot(t, '${tag}_banner');
       await t.tap(k('new_year_go'));
+      await until(t, () => has(k('plan_go')), 'المعاينة');
+      expect(s.years.length, 1, reason: 'لا شيء قبل الموافقة');
+      await shot(t, '${tag}_plan');
+      await t.tap(k('plan_go'));
       await until(t, () => s.years.any((y) => y.year == 2027) && s.foldersOfYear(s.years.first.id).length == 3 && !has(k('new_year_banner')) && !has(find.byType(CircularProgressIndicator)), 'إنشاء السنة');
+      await until(t, () => s.folders.every((f) => Directory('${s.root.path}${Platform.pathSeparator}${s.folderPath(f)}').existsSync()) && !has(k('plan_go')) && !s.busy && c.unwritten.isEmpty, 'المجلدات');
       await shot(t, '${tag}_created');
       final y27 = s.years.firstWhere((y) => y.year == 2027), y26 = s.years.firstWhere((y) => y.year == 2026);
       expect({for (final f in s.foldersOfYear(y27.id)) '${s.sectionOf(f).name}/${f.name}/${f.number}'}, {for (final f in s.foldersOfYear(y26.id)) '${s.sectionOf(f).name}/${f.name}/${f.number}'});

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +28,8 @@ import 'new_folder_fields.dart';
 import 'page_zoom.dart';
 import 'new_year.dart';
 import '../../core/archive/folder_suggest.dart';
+import 'new_project_screen.dart' show bringRefs;
+import 'undo_ui.dart';
 
 /// إضافة وثيقة من شاشة واحدة لكل الأقسام والأضابير: بصورة (مع مرفقات أو بدونها) أو مكتوبة.
 /// ١) صورة الكتاب: اختيارية، وتُقرأ منها الحقول. ٢) بيانات الكتاب. ٣) الوجهة: القسم، والرقم بثلاث خانات من اليمين
@@ -418,7 +422,19 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       if (_subject.text.trim().isEmpty) 'الموضوع',
       if (fileRef.isEmpty) 'رقم الإضبارة',
     ];
-    if (miss.isNotEmpty) return _snack('اكتب: ${miss.join('، ')}');
+    if (miss.isNotEmpty) {
+      setState(() => _miss
+        ..clear()
+        ..addAll([
+          if (_number.text.trim().isEmpty) 'number',
+          if (_date.text.trim().isEmpty) 'date',
+          if (_kind == DocKind.incoming && _unit.text.trim().isEmpty) 'unit',
+          if (_subject.text.trim().isEmpty) 'subject',
+          if (fileRef.isEmpty) 'fileRef',
+        ]));
+      _toMissing();
+      return _snack('اكتب: ${miss.join('، ')}');
+    }
     if (normalizeDate(_date.text).isEmpty) return _snack('التاريخ غير مفهوم: اكتبه سنة/شهر/يوم (مثل 2026/12/27) أو اختره من التقويم');
     if (!isRealDate(_date.text)) return _snack('التاريخ ${screenDigits(normalizeDate(_date.text))} غير موجود في التقويم: صحّح اليوم أو الشهر');
     // ما شكّ به القارئ ولم تؤكده: لا يدخل السجل قبل نظرتك
@@ -454,7 +470,13 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     // رقم الإضبارة لازم وياه اسمها (الجديدة، والموجودة بلا اسم)
     if (t.folder == null || isUnnamedFolder(t.folder!.name)) {
       final bad = folderNameProblem(_new.name.text);
-      if (bad != null) return _snack('$bad ${showNumber(fileRef)}');
+      if (bad != null) {
+        setState(() => _new.nameError = bad);
+        _new.nameFocus.requestFocus();
+        final at = _new.nameFocus.context;
+        if (at != null) unawaited(Scrollable.ensureVisible(at, alignment: 0.4, duration: const Duration(milliseconds: 200)));
+        return _snack('$bad ${showNumber(fileRef)}');
+      }
     }
     final year = s.years.firstWhere((y) => y.id == _yearId).year, docYear = int.parse(normalizeDate(_date.text).split('/').first);
     if (docYear > year) {
@@ -476,6 +498,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       if (isUnnamedFolder(folder.name) && typedName.isNotEmpty) await s.renameFolder(folder, typedName, folder.number);
       learnFolderRef(s, s.sectionOf(folder).name, folder.name, folder.number);
       final read = _read;
+      final r = await widget.ctx.undo.group('إضافة وثيقة ${_kind.label}', detail: '${folder.name} ${showNumber(folder.number)} — ${_number.text}', () async {
       final r = await addManualDoc(s, folder, _kind,
           number: westernDigits(plainNumber(_number.text)),
           date: _date.text,
@@ -486,6 +509,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           withRead: _pages.isEmpty || read == null ? null : (d) => applyRead(s, d, read));
       await s.ensureFolders();
       await widget.ctx.commit(registers: [folder]);
+      return r;
+      });
       if (!mounted) return;
       final where = '${created ? 'إضبارة جديدة ' : 'إضبارة '}«${folder.name}» ${showNumber(folder.number)} في قسم «${s.sectionOf(folder).name}»';
       final photos = _pages.isEmpty ? '' : ' مع صورتها${_pages.length > 1 ? ' و${counted(_pages.length - 1, 'مرفق')}' : ''}';
@@ -577,14 +602,24 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       labelText: label,
       hintText: hint,
       prefixIcon: Icon(icon),
+      errorText: _miss.contains(key) ? 'مطلوب' : null,
       helperText: d ? 'تأكد منه مع الصورة ثم اضغط ✓' : help,
       helperStyle: d ? TextStyle(color: cs.error, fontWeight: FontWeight.w700) : null,
       suffixIcon: d ? IconButton(key: Key('doubt_$key'), tooltip: 'صحيح', icon: Icon(Icons.check_circle_outline_rounded, color: cs.error), onPressed: () => _confirm(key)) : suffix,
     );
   }
 
+  /// خانات ناقصة عند الحفظ: تُؤشَّر بالأحمر حتى تُكتب.
+  final _miss = <String>{};
+
   void _touched(String key) {
-    if (_doubt.remove(key)) setState(() {});
+    final a = _doubt.remove(key), b = _miss.remove(key);
+    if (a || b) setState(() {});
+  }
+
+  void _toMissing() {
+    final f = _miss.contains('number') ? _numberFocus : _miss.contains('unit') ? _unitFocus : _miss.contains('subject') ? _subjectFocus : null;
+    f?.requestFocus();
   }
 
   @override
@@ -592,6 +627,12 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     final wide = MediaQuery.sizeOf(context).width >= 1000;
     final list = [for (final d in _added) if (s.docs.contains(d) && !d.isDeleted) d];
     final photos = _photosCard(), fields = _fieldsCard();
+    final save = FilledButton.icon(
+      key: const Key('manual_save'),
+      icon: const Icon(Icons.save_rounded),
+      label: const Text('حفظ وترحيل'),
+      onPressed: _busy ? null : _save,
+    );
     return PopScope(
       canPop: !_unsaved && !_busy,
       onPopInvokedWithResult: (done, _) {
@@ -611,16 +652,15 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _whereLine(),
-            const SizedBox(height: 5),
-            FilledButton.icon(
-              key: const Key('manual_save'),
-              icon: const Icon(Icons.save_rounded),
-              label: const Text('حفظ وترحيل'),
-              onPressed: _busy ? null : _save,
-            ),
-          ]),
+          child: wide
+              ? Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _wideMax),
+                    child: Row(children: [Expanded(child: _whereLine()), const SizedBox(width: 16), SizedBox(width: 340, child: save)]),
+                  ),
+                )
+              : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [_whereLine(), const SizedBox(height: 5), save]),
         ),
       ),
       body: AbsorbPointer(
@@ -629,7 +669,8 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           Expanded(child: SingleChildScrollView(
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // الحاسوب: عرض مريح في الوسط، لا خانات ممطوطة بعرض الشاشة كلها
+          child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: wide ? _wideMax : double.infinity), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_busy) const Padding(padding: EdgeInsets.only(bottom: 8), child: LinearProgressIndicator()),
             if (_done.isNotEmpty) _resultCard(),
             _topRow(),
@@ -639,7 +680,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(flex: 6, child: fields),
                 const SizedBox(width: 12),
-                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [photos, if (list.isNotEmpty) _addedCard(list), _batchCard()])),
+                Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [photos, _batchCard(), if (list.isNotEmpty) _addedCard(list) else _recentCard()])),
               ])
             else ...[
               photos,
@@ -647,13 +688,15 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
               if (list.isNotEmpty) _addedCard(list),
               _batchCard(),
             ],
-          ]),
+          ]))),
         )),
           if (!wide) _suggestBar(),
         ]),
       ),
     ));
   }
+
+  static const _wideMax = 1360.0;
 
   Widget _topRow() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SegmentedButton<DocKind>(
@@ -687,8 +730,30 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         ],
       ]);
 
+  /// آخر ما رُحّل في السنة (الحاسوب): متابعة بلا خروج من الشاشة.
+  Widget _recentCard() {
+    final ids = {for (final f in s.foldersOfYear(_yearId)) f.id};
+    final last = [for (final d in s.docs) if (!d.isDeleted && ids.contains(d.folderId)) d]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (last.isEmpty) return const SizedBox.shrink();
+    return FormGroup(title: 'آخر ما أُضيف في هذه السنة', icon: Icons.history_rounded, children: [
+      for (final d in last.take(6))
+        ListTile(
+          key: Key('recent_doc_${d.id}'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(d.kind == DocKind.outgoing ? Icons.call_made_rounded : Icons.call_received_rounded),
+          title: Text('${d.number.isEmpty ? 'بلا رقم' : showNumber(d.number)}${d.subject.isEmpty ? '' : ' — ${d.subject}'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${s.sectionOf(s.folderOf(d)).name} ← ${s.folderOf(d).name} ${showNumber(s.folderOf(d).number)}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DocScreen(ctx: widget.ctx, doc: d)));
+            if (mounted) setState(() {});
+          },
+        ),
+    ]);
+  }
+
   Widget _photosCard() {
-    final cs = Theme.of(context).colorScheme;
+    final cs = Theme.of(context).colorScheme, wide = MediaQuery.sizeOf(context).width >= 1000;
     final names = _read?.attachNames, have = _pages.length - 1;
     return FormGroup(
       title: 'صورة الكتاب',
@@ -701,6 +766,38 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           FilledButton.tonalIcon(key: const Key('add_images'), icon: const Icon(Icons.photo_library_rounded), label: Text(Platform.isAndroid ? 'الاستوديو' : 'صور'), onPressed: () => _addPages('images')),
           FilledButton.tonalIcon(key: const Key('add_files'), icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('ملف أو PDF'), onPressed: () => _addPages('files')),
         ]),
+        if (wide && _pages.isEmpty)
+          InkWell(
+            key: const Key('page_drop'),
+            onTap: () => _addPages('images'),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              height: 170,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), color: cs.surfaceContainerHighest.withValues(alpha: 0.35), border: Border.all(color: cs.outlineVariant)),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.image_search_rounded, size: 44, color: cs.primary),
+                const SizedBox(height: 8),
+                const Text('اضغط هنا لاختيار صورة الكتاب', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('تظهر كبيرة بجانب الخانات لتدقق منها', style: Theme.of(context).textTheme.bodySmall),
+              ]),
+            ),
+          ),
+        // الحاسوب: الكتاب كبير بجانب خاناته
+        if (wide && _pages.isNotEmpty)
+          InkWell(
+            key: const Key('page_big'),
+            onTap: () => _viewPage(0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                height: math.max(300, MediaQuery.sizeOf(context).height * 0.52),
+                child: ColoredBox(
+                  color: cs.surfaceContainerHighest,
+                  child: Image.file(_pages.first, fit: BoxFit.contain, cacheWidth: 1400, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_rounded, size: 48))),
+                ),
+              ),
+            ),
+          ),
         if (_pages.isNotEmpty) ...[
           SizedBox(
             height: 196,
@@ -804,7 +901,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         focusNode: _numberFocus,
         keyboardType: TextInputType.number,
         inputFormatters: [NumeralsFormatter()],
-        onChanged: (_) => setState(() => _doubt.remove('number')),
+        onChanged: (_) => setState(() {
+          _doubt.remove('number');
+          _miss.remove('number');
+        }),
         decoration: _deco('number', 'رقم الوثيقة (العدد)', Icons.tag_rounded),
       ),
       date = TextField(
@@ -824,7 +924,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         key: const Key('manual_unit'),
         controller: _unit,
         focusNode: _unitFocus,
-        onChanged: (_) => setState(() => _doubt.remove('unit')),
+        onChanged: (_) => setState(() {
+          _doubt.remove('unit');
+          _miss.remove('unit');
+        }),
         decoration: _deco('unit', out ? 'الوحدة الصادر منها (فارغ = وحدتك)' : 'الوحدة أو الجهة أو الدائرة الوارد منها', Icons.apartment_rounded),
       ),
       // مكانه ثابت: ظهور الكلمات لا يحرّك الخانات
@@ -835,7 +938,10 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         focusNode: _subjectFocus,
         minLines: 1,
         maxLines: 3,
-        onChanged: (_) => setState(() => _doubt.remove('subject')),
+        onChanged: (_) => setState(() {
+          _doubt.remove('subject');
+          _miss.remove('subject');
+        }),
         decoration: _deco('subject', 'الموضوع', Icons.subject_rounded),
       ),
       if (near.isNotEmpty)
@@ -966,6 +1072,12 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
           number: ref,
           onChanged: () => setState(() {}),
           onSection: _sectionChanged,
+          wide: MediaQuery.sizeOf(context).width >= 1000,
+          onBringRefs: () async {
+            await bringRefs(context, widget.ctx, yearId: _yearId);
+            if (!mounted) return;
+            setState(() => _new.suggest(s, _yearId, _target, _fileRef, withKey: false));
+          },
           numberRow: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // ثلاث خانات من اليمين مثل الورقة: القسم / الإضبارة / التخصيص (الشكل الذي اختاره عباس)
             Column(key: const Key('manual_ref_field'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1035,18 +1147,57 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_done, style: TextStyle(color: _doneOk ? cs.onSecondaryContainer : cs.onErrorContainer, height: 1.6)),
           if (_last != null && !_last!.isDeleted)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton.icon(
+            Wrap(spacing: 4, children: [
+              TextButton.icon(key: const Key('manual_undo_last'), icon: const Icon(Icons.undo_rounded, size: 20), label: const Text('تراجع'), onPressed: _busy ? null : _undoLast),
+              TextButton.icon(key: const Key('manual_edit_last'), icon: const Icon(Icons.edit_rounded, size: 20), label: const Text('تعديل'), onPressed: _busy ? null : _editLast),
+              TextButton.icon(
                 key: const Key('manual_delete_last'),
-                icon: Icon(Icons.delete_outline_rounded, color: cs.error),
-                label: Text('خطأ؟ احذفها من النماذج', style: TextStyle(color: cs.error)),
+                icon: Icon(Icons.delete_outline_rounded, size: 20, color: cs.error),
+                label: Text('حذف', style: TextStyle(color: cs.error)),
                 onPressed: _busy ? null : _deleteLast,
               ),
-            ),
+            ]),
         ]),
       ),
     );
+  }
+
+  /// التراجع عن آخر كتاب: يُزال من النماذج مع ما أُنشئ له (إضبارته إن كانت جديدة)، وتعود بياناته إلى الخانات لتصححها.
+  Future<void> _undoLast() async {
+    final d = _last!, c = widget.ctx, step = c.undo.steps.reversed.where((x) => !x.redo && x.before.containsKey('doc:${d.id}') && x.before['doc:${d.id}'] == null).firstOrNull;
+    if (step == null) return _deleteLast();
+    if (_unsaved) {
+      // بدأت كتاباً بعده: التراجع لا يمسح ما كتبته
+      if (await runUndo(context, c, step) && mounted) setState(() => _done = 'تم التراجع عن إضافة الوثيقة ${showNumber(d.number)}.');
+      return;
+    }
+    final f = s.folderOf(d), sec = s.sectionOf(f).name, back = (kind: d.kind, number: d.number, date: d.date, unit: d.unit, subject: d.subject, inRef: d.inRef, ref: f.number, name: f.name);
+    if (!await runUndo(context, c, step) || !mounted) return;
+    setState(() {
+      _kind = back.kind;
+      _setNumber(back.ref);
+      _number.text = showNumber(back.number);
+      _date.text = screenDigits(back.date);
+      _unit.text = back.unit;
+      _subject.text = back.subject;
+      _inRef.text = showNumber(back.inRef);
+      if (_target.folder == null) {
+        _new.section.text = sec;
+        _new.name.text = isUnnamedFolder(back.name) ? '' : back.name;
+      }
+      _doneOk = true;
+      _done = 'تم التراجع عن الوثيقة ${showNumber(back.number)}: بياناتها في الخانات، صحّحها واحفظ من جديد.${d.pages.isEmpty ? '' : ' صورتها في السلة: أعد إضافتها إن أردت.'}';
+      _last = null;
+    });
+  }
+
+  Future<void> _editLast() async {
+    final d = _last!;
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => DocScreen(ctx: widget.ctx, doc: d)));
+    if (!mounted) return;
+    setState(() {
+      if (!s.docs.contains(d)) _last = null;
+    });
   }
 
   Future<void> _deleteLast() async {

@@ -73,7 +73,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               context: context,
               count: _sel.length,
               onCancel: () => setState(_sel.clear),
-              onSelectAll: () => setState(() => _sel.addAll((list ?? const []).map((e) => e.id))),
+              onSelectAll: () => setState(() => _sel.all((list ?? const []).map((e) => e.id))),
               actions: [
                 IconButton(
                   key: const Key('sel_delete'),
@@ -91,6 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           : AppBar(
         title: const Text('سجل العمليات'),
         actions: [
+          if (list != null && list.isNotEmpty) selectButton(() => setState(_sel.start)),
           if (list != null && list.isNotEmpty)
             IconButton(
               tooltip: 'مسح السجل',
@@ -136,8 +137,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         onLongPress: () => setState(() => _sel.toggle(e.id)),
                         child: ExpansionTile(
                         key: ValueKey(e.id),
-                        leading: picked
-                            ? const Icon(Icons.check_box_rounded)
+                        leading: _sel.active
+                            ? Checkbox(value: picked, onChanged: (_) => setState(() => _sel.toggle(e.id)))
                             : Icon(e.undone ? Icons.undo_rounded : Icons.check_circle_rounded,
                                 color: e.undone ? Theme.of(context).colorScheme.outline : Theme.of(context).colorScheme.primary),
                         title: Text(e.title, style: TextStyle(decoration: e.undone ? TextDecoration.lineThrough : null)),

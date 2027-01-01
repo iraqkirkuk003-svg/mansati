@@ -17,6 +17,7 @@ import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/form_names.dart' show seedFormNames;
 import '../../core/archive/archive_move.dart' show findExistingArchives;
 import '../../core/archive/archive_store.dart';
+import '../../core/archive/archive_undo.dart';
 import '../../core/archive/folder_refs.dart' show learnAllFolderRefs;
 import '../../core/archive/page_prep.dart';
 import '../../core/archive/reader.dart';
@@ -28,8 +29,11 @@ import '../../core/long_dir.dart';
 
 /// الأرشيف المفتوح بالبرنامج (مجلده يختاره المستخدم: اللابتوب، هارد خارجي، أو مجلد البرنامج بالهاتف).
 class ArchiveCtx {
-  ArchiveCtx._(this.store, this.mirror);
+  ArchiveCtx._(this.store, this.mirror, this.undo);
   final ArchiveStore store;
+
+  /// التراجع عن آخر العمليات.
+  final ArchiveUndo undo;
 
   /// النسخة المتزامنة داخل نيكسا (تتحدث بعد كل حفظ).
   final ArchiveMirror mirror;
@@ -347,7 +351,7 @@ class ArchiveCtx {
     // اضبارة رقمها انكتب ويا اسمها: يتصلّح لرقم بس، وسجلها ينكتب من جديد
     final fixed = await s.fixFolderNumbers();
     await (await SharedPreferences.getInstance()).setString(_key, root);
-    final ctx = _current = ArchiveCtx._(s, mirror);
+    final ctx = _current = ArchiveCtx._(s, mirror, ArchiveUndo(s, Directory('${base.parent.path}${sep}archive_undo$sep$id')));
     ctx.restored.addAll(restored);
     ctx.restoredAll = restoredAll;
     ctx.missingImages.addAll(hurt);
@@ -378,6 +382,7 @@ class ArchiveCtx {
     } catch (_) {}
     // بعد كل حفظ النسخة داخل نيكسا تتحدث، وهسه أول تزامن (يبني النسخة إذا ناقصة)
     s.onSaved = mirror.schedule;
+    await ctx.undo.start();
     unawaited(mirror.now());
     return ctx;
   }
@@ -478,6 +483,17 @@ class ArchiveCtx {
   }
 
   void rewriteYear(String yearId) => _badYears.add(yearId);
+
+  /// يتراجع عن عملية (أو يعيدها) ويعيد كتابة نماذج ما تغيّر.
+  Future<UndoReport> undoStep(UndoStep step) => store.exclusive(() async {
+        final rep = await undo.undo(step);
+        rep.years.forEach(rewriteYear);
+        for (final x in store.sections) {
+          if (rep.years.contains(x.yearId)) _badSecs.add(x.id);
+        }
+        await _commit(rep.folders);
+        return rep;
+      });
 
   String _why(Object e) => e is FileSystemException ? 'الملف مفتوح في برنامج آخر (مثل إكسل) أو المكان لا يسمح بالكتابة: أغلقه واضغط «إعادة»' : friendlyError(e);
 

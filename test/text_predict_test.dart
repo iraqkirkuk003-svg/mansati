@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -193,6 +194,8 @@ void main() {
       final section = t.getRect(k('manual_section')), ref = t.getRect(k('manual_ref_field'));
       expect(section.bottom < size.height && ref.bottom < size.height, isTrue, reason: 'القسم ورقم الإضبارة ظاهران بلا تمرير: $section $ref');
       final order = [for (final x in ['manual_section', 'manual_ref_field', 'manual_number', 'manual_date', 'manual_unit', 'manual_subject', 'manual_inref']) t.getTopLeft(k(x)).dy];
+      // الحاسوب: القسم وخانات الرقم سطر واحد، ثم البقية
+      if (size.width >= 1000) order[0] = order[1] = math.min(order[0], order[1]);
       expect(order, [...order]..sort());
       // كلها في بطاقة واحدة: «بيانات الكتاب» (طلب عباس 31 ديسمبر 2026)
       final card = find.ancestor(of: k('manual_number'), matching: find.byType(FormGroup));

@@ -36,6 +36,10 @@ class NumeralsFormatter extends TextInputFormatter {
 class NewFolderInput {
   final section = TextEditingController(), name = TextEditingController(), sectionKey = TextEditingController();
   String _autoSection = '', _autoName = '', _autoKey = '';
+  final nameFocus = FocusNode();
+
+  /// سبب رفض الاسم عند الحفظ: يظهر بالأحمر تحت الخانة حتى يُكتب.
+  String? nameError;
 
   /// يملأ ما لم يكتبه المستخدم بنفسه.
   void suggest(ArchiveStore s, String yearId, FolderTarget t, String number, {bool withKey = true}) {
@@ -76,6 +80,7 @@ class NewFolderInput {
   }
 
   void dispose() {
+    nameFocus.dispose();
     section.dispose();
     name.dispose();
     sectionKey.dispose();
@@ -83,7 +88,7 @@ class NewFolderInput {
 }
 
 class NewFolderFields extends StatelessWidget {
-  const NewFolderFields({super.key, required this.store, required this.yearId, required this.input, required this.target, required this.number, required this.onChanged, this.onSection, this.numberRow});
+  const NewFolderFields({super.key, required this.store, required this.yearId, required this.input, required this.target, required this.number, required this.onChanged, this.onSection, this.numberRow, this.wide = false, this.onBringRefs});
   final ArchiveStore store;
   final String yearId, number;
   final NewFolderInput input;
@@ -95,6 +100,12 @@ class NewFolderFields extends StatelessWidget {
 
   /// خانات الرقم تحت القسم (فيها المفتاح). null: خانة المفتاح بجانب القسم.
   final Widget? numberRow;
+
+  /// الحاسوب: القسم وخانات الرقم جنب بعض.
+  final bool wide;
+
+  /// المرجع فارغ: يُجلب من مشروع أو جهاز آخر فتُكتب الأسماء وحدها.
+  final VoidCallback? onBringRefs;
 
   @override
   Widget build(BuildContext context) {
@@ -134,24 +145,48 @@ class NewFolderFields extends StatelessWidget {
       key: const Key('manual_folder_name'),
       controller: input.name,
       readOnly: named,
+      focusNode: input.nameFocus,
       decoration: InputDecoration(
+        errorText: named ? null : input.nameError,
         labelText: 'اسم الإضبارة',
         floatingLabelBehavior: FloatingLabelBehavior.always,
-        hintText: named ? null : 'اكتب اسم الإضبارة',
+        // مثال باهت: لا يُظن أنه اسم مكتوب
+        hintText: named ? null : 'مثال: التعاميم والأوامر',
+        hintStyle: TextStyle(color: cs.onSurfaceVariant.withValues(alpha: 0.45), fontStyle: FontStyle.italic),
         helperText: named
             ? 'موجودة في الأرشيف'
             : target.folder != null
                 ? 'بلا اسم بعد: اكتبه ويُحفظ مع الكتاب'
                 : input.name.text.trim().isNotEmpty && input.name.text.trim() == target.refName
                     ? 'من المرجع'
-                    : 'جديدة: تُضاف إلى المرجع باسمها ورقمها',
+                    : input.name.text.trim().isEmpty
+                        ? 'اكتب اسمها مرة واحدة: يُحفظ في المرجع ويُكتب وحده بعدها'
+                        : 'جديدة: تُضاف إلى المرجع باسمها ورقمها',
         prefixIcon: Icon(named ? Icons.folder_special_rounded : Icons.create_new_folder_rounded),
       ),
-      onChanged: (_) => onChanged(),
+      onChanged: (_) {
+        input.nameError = null;
+        onChanged();
+      },
     );
+    final bring = onBringRefs == null || named || target.refName != null || input.name.text.trim().isNotEmpty || folderRefsOf(store).isNotEmpty
+        ? null
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(key: const Key('manual_bring_refs'), icon: const Icon(Icons.move_down_rounded, size: 18), label: const Text('لا مرجع في هذا المشروع: جلب المراجع لتُكتب الأسماء وحدها'), onPressed: onBringRefs),
+          );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // القسم ثم رقم الإضبارة، وأول رقم فيه يكتب القسم وحده
-      if (numberRow != null)
+      if (numberRow != null && wide)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 2,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const Text('القسم', style: TextStyle(fontWeight: FontWeight.w700)), const SizedBox(height: 10), sectionField]),
+          ),
+          const SizedBox(width: 16),
+          Expanded(flex: 3, child: numberRow!),
+        ])
+      else if (numberRow != null)
         sectionField
       else
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -172,9 +207,8 @@ class NewFolderFields extends StatelessWidget {
         ]),
       if (byKey) note('manual_section_bykey', resolved == null ? 'لا يوجد قسم مفتاحه $raw: اكتب اسم القسم' : 'المفتاح $raw: قسم «$typed»', bad: resolved == null, bold: true),
       if (numberRow != null) ...[
-        const SizedBox(height: 14),
-        numberRow!,
-        if (numberKey(number).isNotEmpty) ...[const SizedBox(height: 12), nameField],
+        if (!wide) ...[const SizedBox(height: 14), numberRow!],
+        if (numberKey(number).isNotEmpty) ...[const SizedBox(height: 12), nameField, if (bring != null) bring],
       ],
       if (isNew) ...[
         if (target.refSection != null)

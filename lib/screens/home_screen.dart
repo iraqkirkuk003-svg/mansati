@@ -462,7 +462,7 @@ class _SectionShell extends StatelessWidget {
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: GlassLook.of(context) == null ? BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)) : (Theme.of(context).cardTheme.shape! as RoundedRectangleBorder).side),
+      shape: GlassLook.of(context) == null ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55))) : Theme.of(context).cardTheme.shape,
       child: InkWell(
         onTap: () => openSection(context, section),
         hoverColor: c.withValues(alpha: 0.07),

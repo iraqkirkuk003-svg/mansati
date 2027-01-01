@@ -16,6 +16,8 @@ import '../../core/ar_text.dart';
 import '../common/hint.dart';
 import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart';
+import '../common/selection.dart';
+import 'undo_ui.dart';
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
@@ -198,7 +200,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
     final digits = widget.ctx.digits;
     return Scaffold(
-      appBar: AppBar(title: const Text('المرجع')),
+      appBar: AppBar(title: const Text('المرجع'), actions: [UndoButton(ctx: widget.ctx, onDone: () => setState(() => _own.text = s.ownUnit))]),
       // بالحاسبة: المجموعات بعمودين
       body: WideColumns(children: [
         FormGroup(
@@ -394,6 +396,47 @@ class TrashScreen extends StatefulWidget {
 class _TrashScreenState extends State<TrashScreen> {
   ArchiveStore get s => widget.ctx.store;
   bool _busy = false;
+  final _sel = Selection<String>();
+  List<ArchiveDoc> get _picked => [for (final d in s.trashed) if (_sel.has(d.id)) d];
+
+  void _say(String m) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(m)));
+
+  /// رقمها أُعطي لكتاب آخر بعد حذفها: لا يدخل السجل رقمان، ترجع للمراجعة. يرجع الكتاب الآخر.
+  ArchiveDoc? _back(ArchiveDoc d) {
+    s.restore(d);
+    final twin = d.status == DocStatus.approved ? s.blockingDuplicatesOf(d).firstOrNull?.doc : null;
+    if (twin != null) s.unapprove(d);
+    return twin;
+  }
+
+  Future<void> _restoreSelected() => _do(() async {
+        final list = _picked;
+        var review = 0;
+        await widget.ctx.undo.group('استرجاع ${counted(list.length, 'وثيقة', gen: true)}', () async {
+          for (final d in list) {
+            if (_back(d) != null) review++;
+          }
+          await widget.ctx.commit(registers: {for (final d in list) s.folderOf(d)});
+        });
+        _sel.clear();
+        if (mounted) _say('رجعت ${counted(list.length, 'وثيقة')} إلى أضابيرها${review > 0 ? '، منها $review للمراجعة لأن رقمها مستخدم الآن' : ''}');
+      });
+
+  Future<void> _purgeSelected() async {
+    final list = _picked;
+    if (!await confirmDelete(context, list.length, what: 'نهائياً', note: 'تُحذف الوثائق وصورها من السلة. يمكنك التراجع خلال أسبوعين من زر «تراجع».')) return;
+    await _do(() async {
+      await widget.ctx.undo.group('حذف نهائي لـ${counted(list.length, 'وثيقة', gen: true)}', () async {
+        for (final d in list) {
+          await s.purge(only: d);
+        }
+      });
+      _sel.clear();
+      if (mounted) _say('حُذفت ${counted(list.length, 'وثيقة')} نهائياً');
+    });
+  }
 
   /// عملية وحدة بوقتها (الضغط مرتين ما يسترجع/يحذف مرتين)، والخطأ يبين.
   Future<void> _do(Future<void> Function() f) async {
@@ -412,8 +455,23 @@ class _TrashScreenState extends State<TrashScreen> {
   Widget build(BuildContext context) {
     final list = s.trashed;
     return Scaffold(
-      appBar: AppBar(
+      appBar: _sel.active
+          ? selectionBar(
+              context: context,
+              count: _picked.length,
+              onCancel: () => setState(_sel.clear),
+              onSelectAll: () => setState(() => _sel.all(list.map((d) => d.id))),
+              actions: [
+                IconButton(key: const Key('sel_restore'), tooltip: 'استرجاع المحدد', icon: const Icon(Icons.restore_rounded), onPressed: _busy ? null : _restoreSelected),
+                IconButton(key: const Key('sel_delete'), tooltip: 'حذف نهائي للمحدد', icon: const Icon(Icons.delete_forever_rounded), onPressed: _busy ? null : _purgeSelected),
+              ],
+            )
+          : AppBar(
         title: const Text('سلة المحذوفات'),
+        actions: [
+          UndoButton(ctx: widget.ctx, onDone: () => setState(() {})),
+          if (list.isNotEmpty) selectButton(() => setState(_sel.start)),
+        ],
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator()) : null,
       ),
       body: list.isEmpty
@@ -424,7 +482,11 @@ class _TrashScreenState extends State<TrashScreen> {
                   title: Text('${d.kind.label} رقم ${d.number.isEmpty ? '؟' : showNumber(d.number)} — ${d.subject}', maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text('${s.describe(s.folderOf(d))}\nيُحذف نهائياً بعد ${counted(ArchiveStore.trashDays - DateTime.now().difference(d.deletedAt!).inDays, 'يوم', gen: true)}'),
                   isThreeLine: true,
-                  trailing: Wrap(children: [
+                  selected: _sel.has(d.id),
+                  leading: _sel.active ? Checkbox(key: Key('trash_pick_${d.id}'), value: _sel.has(d.id), onChanged: (_) => setState(() => _sel.toggle(d.id))) : null,
+                  onLongPress: () => setState(() => _sel.toggle(d.id)),
+                  onTap: _sel.active ? () => setState(() => _sel.toggle(d.id)) : null,
+                  trailing: _sel.active ? null : Wrap(children: [
                     IconButton(
                       key: Key('trash_restore_${d.id}'),
                       tooltip: 'استرجاع',
@@ -433,10 +495,7 @@ class _TrashScreenState extends State<TrashScreen> {
                           ? null
                           : () => _do(() async {
                                 if (!d.isDeleted) return;
-                                s.restore(d);
-                                // رقمها أُعطي لكتاب آخر بعد حذفها: لا يدخل السجل رقمان، ترجع للمراجعة
-                                final twin = d.status == DocStatus.approved ? s.blockingDuplicatesOf(d).firstOrNull?.doc : null;
-                                if (twin != null) s.unapprove(d);
+                                final twin = _back(d);
                                 await widget.ctx.commit(registers: [s.folderOf(d)]);
                                 if (!context.mounted) return;
                                 (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
@@ -454,7 +513,7 @@ class _TrashScreenState extends State<TrashScreen> {
                           context: context,
                           builder: (ctx) => AlertDialog(
                             title: const Text('حذف نهائي؟'),
-                            content: const Text('ستُحذف الوثيقة وصورها ولا يمكن استرجاعها.'),
+                            content: const Text('ستُحذف الوثيقة وصورها من السلة. يمكنك التراجع خلال أسبوعين من زر «تراجع».'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                               FilledButton(key: const Key('trash_purge_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),

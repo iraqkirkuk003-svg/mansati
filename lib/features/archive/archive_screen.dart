@@ -12,6 +12,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/archive_transfer.dart' show archiveFolderName;
 import '../../core/archive/folder_refs.dart';
+import '../../core/archive/year_plan.dart';
 import '../../app_state.dart';
 import '../../core/errors.dart';
 import '../account/account_screen.dart';
@@ -34,13 +35,20 @@ import 'folder_rename_ui.dart';
 import 'folder_screen.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
+import 'new_project_screen.dart';
+import 'project_place.dart';
 import 'new_year.dart';
+import 'filled_forms_screen.dart';
+import 'old_years_screen.dart';
+import 'undo_ui.dart';
+import 'year_plan_screen.dart';
 import 'manual_doc_screen.dart';
 import 'reference_screen.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../../core/archive/section_keys.dart';
 import 'add_folder_dialog.dart';
+import 'bulk_folders_screen.dart';
 import 'archive_edit_ui.dart';
 import 'archive_setup.dart';
 
@@ -390,8 +398,33 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (act == null || act == now || !mounted) return;
     if (act == '__bring__') return _bringProject();
     if (act != '__new__') return _switchProject(act);
-    final at = await _newProjectFolder('مشروع جديد');
-    if (at != null) await _switchProject(at);
+    await _newProject();
+  }
+
+  /// مشروع جديد باسمه ومكانه، ومراجعه من مشروع آخر أو حزمة أو ملف؛ ثم بطاقة «بداية العمل» للسنة والأقسام.
+  Future<void> _newProject() async {
+    final cur = _ctx, base = Directory(await _fixedRoot()).parent.path;
+    final others = <(String, int)>[if (cur != null) (cur.store.root.path, cur.store.folders.length)];
+    for (final f in await findExistingArchives(await _bases(ask: false))) {
+      if (others.any((x) => Directory(x.$1).absolute.path == f) || !await ArchiveCtx.mineOrFree(f)) continue;
+      others.add((f, (await archiveCounts(f)).$1));
+    }
+    if (!mounted) return;
+    final p = await Navigator.push<NewProject>(
+      context,
+      MaterialPageRoute(builder: (_) => NewProjectScreen(base: base, others: others, current: cur?.store.root.path, name: others.isEmpty ? archiveFolderName : '')),
+    );
+    if (p == null || !mounted) return;
+    await _switchProject(p.path);
+    final c = _ctx;
+    if (c == null || c.store.root.path != p.path || !mounted) return;
+    final why = await runWithProgress(context, 'جارٍ إنشاء المشروع ومراجعه…', () async => await applyProjectRefs(c, p, from: cur?.store.root.path == p.source ? cur?.store : null) ?? '');
+    if (!mounted) return;
+    if (p.refs == RefsFrom.file) await importFolderRefs(context, c);
+    if (!mounted) return;
+    setState(() {});
+    final n = folderRefsOf(c.store).values.fold(0, (a, l) => a + l.length);
+    _snack((why ?? '').isNotEmpty ? why! : 'أُنشئ المشروع${n == 0 ? '' : ' ومعه مرجع ${counted(n, 'إضبارة')}'}. أكمل السنة والأقسام');
   }
 
   /// مجلد فارغ في المستندات باسم يكتبه المستخدم (null: ألغى أو الاسم مستخدم).
@@ -412,7 +445,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     await _ctx?.store.save();
     await _ctx?.mirror.stop();
     ArchiveCtx.close();
-    final c = await _tryOpen(path) ?? (from == null ? null : await _tryOpen(from));
+    Future<ArchiveCtx?> open() async => await _tryOpen(path) ?? (from == null ? null : await _tryOpen(from));
+    final c = mounted ? await runWithProgress(context, 'جارٍ فتح المشروع…', open) : await open();
     if (!mounted) return;
     setState(() {
       _ctx = c;
@@ -518,16 +552,16 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             subtitle: Text(def, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(ctx, def),
           ),
-          if (!Platform.isAndroid && !Platform.isIOS)
-            ListTile(
-              key: const Key('archive_root_pick'),
-              leading: const Icon(Icons.drive_folder_upload_rounded),
-              title: const Text('اختر أي مكان (مثل قرص خارجي)'),
-              onTap: () async {
-                final p = await FilePicker.getDirectoryPath(dialogTitle: 'اختر مجلد الأرشيف');
-                if (ctx.mounted) Navigator.pop(ctx, p);
-              },
-            ),
+          ListTile(
+            key: const Key('archive_root_pick'),
+            leading: const Icon(Icons.drive_folder_upload_rounded),
+            title: const Text('اختر أي مكان'),
+            subtitle: const Text('أي مجلد على هذا الجهاز، أو قرص خارجي، أو بطاقة ذاكرة'),
+            onTap: () async {
+              final p = await pickProjectPlace(ctx);
+              if (p != null && ctx.mounted) Navigator.pop(ctx, p);
+            },
+          ),
         ]),
       ),
     );
@@ -597,7 +631,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           title: const Text('عملك الحالي'),
           content: Text(targetHas
               ? 'المجلد الجديد يحتوي على أرشيف. هل تريد فتحه؟ (يبقى عملك الحالي في مكانه)'
-              : 'هل تريد نقل عملك الحالي (السنوات والأقسام والأضابير والوثائق والنماذج) إلى المجلد الجديد؟'),
+              : 'هل تريد نقل عملك الحالي (السنوات والأقسام والأضابير والوثائق والنماذج) إلى المجلد الجديد؟\n\nالمكان: $target${placeNote(target) == null ? '' : '\n\n${placeNote(target)}'}'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
             if (!targetHas) TextButton(key: const Key('archive_root_empty'), onPressed: () => Navigator.pop(ctx, 'open'), child: const Text('أرشيف جديد فارغ')),
@@ -636,7 +670,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
         }
       }
     }
-    final c = await _tryOpen(target);
+    // نافذة الانتظار تبقى حتى يُفتح: لا ضغطة على المكان القديم أثناء ذلك
+    final c = mounted ? await runWithProgress(context, 'جارٍ فتح الأرشيف…', () => _tryOpen(target)) : await _tryOpen(target);
     if (c == null || !mounted) return;
     setState(() {
       _ctx = c;
@@ -679,6 +714,11 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
   }
 
+  Future<void> _deleteYear(ArchiveYear y) async {
+    final done = await deleteFromArchive(context, _ctx!, year: y);
+    if (done && mounted) setState(() => _yearId = _latestYear(_ctx!.store));
+  }
+
   Future<void> _addYear() async {
     final v = await _ask('سنة جديدة', label: 'السنة', initial: '${archiveClock().year}', keyboard: TextInputType.number);
     final y = int.tryParse(westernDigits(v ?? ''));
@@ -686,53 +726,58 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     await _createYear(y);
   }
 
-  /// [copy]: أضابير السنة السابقة تُنسخ مباشرة (زر «إنشاء سنة»)، وإلا يُسأل.
-  Future<void> _createYear(int y, {bool copy = false}) async {
+  /// سنة جديدة: معاينة ما ينتقل إليها من السنة السابقة والمرجع، ولا تُنشأ قبل الموافقة. [ask] = false: كل شيء بلا سؤال.
+  Future<void> _createYear(int y, {bool ask = true}) async {
     if (y < 1900 || y > 2200) return _snack('اكتب السنة بأربعة أرقام، مثل ${archiveClock().year}');
-    final c = _ctx!;
-    if (c.store.years.any((x) => x.year == y)) return _snack('السنة $y موجودة');
+    final c = _ctx!, s = c.store;
+    if (s.years.any((x) => x.year == y)) return _snack('السنة $y موجودة');
+    if (ask && (planSources(s, y).isNotEmpty || folderRefsOf(s).isNotEmpty)) return _planYear(y);
     await _run((s) => _yearId = s.addYear(y).id);
-    if (!mounted) return;
-    // مرجع الأضابير: أقسام السنة الجديدة وأضابيرها تنعمل وحدها
-    if (mounted) {
-      if (folderRefsOf(c.store).isNotEmpty && c.store.years.any((x) => x.id == _yearId && x.year == y)) {
-        final res = applyFolderRefsToYear(c.store, _yearId!);
-        await commitRefResult(context, c, res);
-        if (mounted) setState(() {});
-      }
+    final made = s.years.where((x) => x.year == y).firstOrNull;
+    if (made == null || !mounted) return;
+    if (folderRefsOf(s).isEmpty) {
+      // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
+      await writeIndex(s, made);
+      return;
     }
-    // أضابير السنة السابقة التي لم يضفها المرجع
-    final from = yearToCopy(c.store, y), id = _yearId;
-    if (mounted && from != null && id != null && c.store.years.any((x) => x.id == id && x.year == y)) {
-      final n = missingFromYear(c.store, from.id, id);
-      if (n > 0 && (copy || await _askCopyYear(from.year, y, n)) && mounted) {
-        final res = await runWithProgress(context, 'جارٍ نسخ أقسام ${from.year} وأضابيرها…', () async {
-          final res = await copyYearFolders(c.store, from.id, id);
-          await c.store.ensureFolders();
-          await c.commit(registers: res.added);
-          return res;
-        });
-        if (!mounted) return;
-        setState(() {});
-        if (res != null) {
-          _snack('أُنشئت سنة $y: ${counted(res.addedSections.length, 'قسم')} و${counted(res.added.length, 'إضبارة')}${res.skipped.isEmpty ? '' : '. لم تُنسخ ${res.skipped.length}: ${res.skipped.join('، ')}'}');
-        }
-      }
-    }
-    // فهرس الأضابير ثابت لكل سنة: ينكتب من أول ما تنضاف السنة
-    for (final x in c.store.years.where((x) => x.id == _yearId).toList()) {
-      try {
-        await writeIndex(c.store, x);
-      } catch (_) {}
-    }
+    await runWithProgress(context, 'جارٍ إنشاء سنة $y…', () async {
+      final res = applyFolderRefsToYear(s, made.id);
+      await s.ensureFolders();
+      await c.commit(registers: res.added);
+      await writeIndex(s, made);
+    });
+    if (mounted) setState(() {});
   }
+
+  /// شاشة المعاينة لسنة جديدة، أو لإكمال سنة موجودة من سنة أخرى.
+  Future<void> _planYear(int y) async {
+    final msg = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => YearPlanScreen(ctx: _ctx!, year: y)));
+    if (!mounted) return;
+    setState(() => _yearId = _ctx!.store.years.where((x) => x.year == y).firstOrNull?.id ?? _yearId);
+    if (msg != null) _snack(msg);
+  }
+
+  Widget _yearMade(ArchiveCtx c, String? yearId) => yearId == null
+      ? const SizedBox.shrink()
+      : YearMadeCard(
+          ctx: c,
+          yearId: yearId,
+          onMore: () => _planYear(c.store.years.firstWhere((y) => y.id == yearId).year),
+          onDone: (m) {
+            if (!mounted) return;
+            setState(() {
+              if (!c.store.years.any((y) => y.id == _yearId)) _yearId = _latestYear(c.store);
+            });
+            if (m != null) _snack(m);
+          },
+        );
 
   /// بداية العمل على جهاز جديد: الوحدة والسنة والأقسام دفعة واحدة، ثم سجلات كل قسم.
   Future<void> _setup(ArchiveSetup v) async {
     final c = _ctx!, s = c.store;
     if (v.unit.isNotEmpty) s.changeOwnUnit(v.unit);
     if (v.formation.isNotEmpty) s.extra['formation'] = v.formation;
-    await _createYear(v.year);
+    await _createYear(v.year, ask: false);
     final y = s.years.where((x) => x.year == v.year).firstOrNull;
     if (y == null || !mounted) return;
     await _run((s) {
@@ -744,21 +789,6 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     });
     if (mounted) _snack('جاهز: سنة ${v.year} و${counted(s.sectionsOf(y.id).length, 'قسم')}. أضف وثيقة وستُنشأ إضبارتها وحدها، أو أضف أضابير كل قسم من مرجعه');
   }
-
-  Future<bool> _askCopyYear(int from, int to, int n) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const Key('copy_year_dialog'),
-          title: Text('نسخ أضابير سنة $from؟'),
-          content: Text('تُضاف إلى سنة $to أقسام $from وأضابيرها (${counted(n, 'إضبارة')}) بأسمائها وأرقامها ونماذجها، بلا كتب. سنة $from تبقى كما هي.', style: const TextStyle(height: 1.7)),
-          actions: [
-            TextButton(key: const Key('copy_year_no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('سنة فارغة')),
-            FilledButton(key: const Key('copy_year_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('انسخها')),
-          ],
-        ),
-      ) ==
-      true;
 
   /// تعديل رقم السنة: مجلدها وكل الي جوّاه ينتقل، والفهرس والسجلات وسجل أرقام الكتب ينكتبون من جديد
   /// بالرقم الجديد. تواريخ الكتب ثابتة ما تتغير (تاريخ الوثيقة هو المكتوب بيها).
@@ -810,9 +840,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       ),
     );
     if (gone && mounted) {
-      final done = await deleteFromArchive(context, c, year: y);
-      if (done && mounted) setState(() => _yearId = _latestYear(s));
-      return;
+      return _deleteYear(y);
     }
     final nv = int.tryParse(westernDigits(ctl.text.trim()));
     if (ok != true || nv == null || nv == y.year || !mounted) return;
@@ -834,144 +862,60 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     if (n == true) _snack('أصبحت سنة $old ← ${y.year}: نُقل مجلدها وأُعيدت كتابة الفهرس والسجلات (تواريخ الكتب ثابتة)');
   }
 
-  /// سنين مشتغلة بالحاسبة قبل نيكسا (مجلد لكل سنة بيه ملف إكسل لكل اضبارة وفهرس السنة):
-  /// يفحص، يبين الملخص، وبعد الموافقة يضيف الأضابير والكتب ويكتب السجلات والفهرس. الأصل ما يتغير.
-  Future<void> _importOldYears() async {
-    final c = _ctx!;
-    final s = c.store;
-    final path = await FilePicker.getDirectoryPath(dialogTitle: 'المجلد الذي يحتوي على سنوات الترحيل (مثل «ترحيل الوثائق من 2015 الى 2019»)');
-    if (path == null || !mounted) return;
-    final plan = await runWithProgress(context, 'جارٍ قراءة السنوات والأضابير…', () => scanOldYears(Directory(path), s));
-    if (plan == null || !mounted) return;
-    if (plan.every((y) => y.registers.isEmpty && y.index == null)) {
-      _snack('لم يُعثر في هذا المجلد على سنوات فيها ملفات أضابير («اضبارة … رقم») أو فهرس');
-      return;
-    }
-    // الأضابير الي مو بالمرجع: لقسم المرجع إذا قسم واحد (مثل «الإدارة»)، وإلا «الإدارة» إذا موجود
-    final refSecs = folderRefsOf(s).keys.toList();
-    final other = TextEditingController(
-        text: refSecs.length == 1
-            ? refSecs.single
-            : refSecs.firstWhere((k) => arabicKey(k) == arabicKey('الإدارة'), orElse: () => s.sections.any((x) => arabicKey(x.name) == arabicKey('الإدارة')) ? 'الإدارة' : 'أضابير أخرى'));
-    final units = unitsOf(plan);
-    final own = suggestOwn(s, units);
-    // نوع الكتب الي ما مكتوب نوعها بالملاحظات: صادرة (السجلات القديمة)، واردة، أو حسب اسم الدائرة
-    var kindPick = 'unit';
-    // كتاب تاريخه سنة ثانية (سجل منسوخ من سنة قبلها) ما ينضاف؛ والمكرر بأكثر من اضبارة بأول اضبارة بس
-    var onlyOwnYear = true, firstFolderOnly = true;
-    final offYear = plan.fold(0, (a, y) => a + y.otherYearRows);
-    final secNames = {for (final y in plan) for (final r in y.registers) if (r.section != null) r.section!};
-    final allHaveSection = plan.every((y) => y.registers.every((r) => r.section != null));
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-        key: const Key('import_years_preview'),
-        title: const Text('إضافة السنوات القديمة'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final y in plan)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(child: Text('${y.year % 100}'.padLeft(2, '0'))),
-                title: Text('سنة ${y.year}'),
-                subtitle: Text([
-                  '${counted(y.registers.length, 'إضبارة')} • ${counted(y.rows, 'كتاب')}',
-                  if (y.registers.any((r) => r.section != null))
-                    'القسم: ${{for (final r in y.registers) if (r.section != null) r.section!}.join('، ')}',
-                  if (y.otherYearRows > 0) '${counted(y.otherYearRows, 'كتاب')} تاريخه في سنة أخرى',
-                  y.index == null ? 'بدون فهرس' : 'الفهرس: ${y.index!.uri.pathSegments.last}',
-                  if (s.years.any((x) => x.year == y.year)) 'السنة موجودة: يُضاف الناقص فقط',
-                  if (y.registers.any((r) => r.problem != null)) '${counted(y.registers.where((r) => r.problem != null).length, 'ملف')} لم يُقرأ',
-                  if (y.index == null && y.legacyIndex != null) 'الفهرس ${y.legacyIndex} بصيغة وورد قديمة (.doc): احفظه بصيغة .docx ليصبح نموذج السنة',
-                  if (y.skipped.isNotEmpty) 'ملفات ليست أضابير: ${y.skipped.take(3).join('، ')}${y.skipped.length > 3 ? '…' : ''}',
-                ].join('\n')),
-              ),
-            const SizedBox(height: 8),
-            const Text('الكتب التي لم يُكتب نوعها في الملاحظات تُحسب:', style: TextStyle(fontWeight: FontWeight.w700)),
-            Wrap(spacing: 6, children: [
-              for (final (k, l) in [('out', 'كلها صادرة'), ('in', 'كلها واردة'), ('unit', 'حسب اسم الدائرة')])
-                ChoiceChip(key: Key('import_years_kind_$k'), label: Text(l), selected: kindPick == k, onSelected: (_) => setD(() => kindPick = k)),
-            ]),
-            if (units.isNotEmpty && kindPick == 'unit') ...[
-              const SizedBox(height: 8),
-              const Text('حدّد اسم وحدتك (الكتب الصادرة منها = صادرة، والباقي = واردة):', style: TextStyle(fontWeight: FontWeight.w700)),
-              for (final e in units.take(12))
-                CheckboxListTile(
-                  key: Key('import_years_own_${units.indexOf(e)}'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: own.contains(e.key),
-                  onChanged: (v) => setD(() => v == true ? own.add(e.key) : own.remove(e.key)),
-                  title: Text(e.key, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${counted(e.value, 'كتاب')}'),
-                ),
-            ],
-            CheckboxListTile(
-              key: const Key('import_years_only_year'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              value: onlyOwnYear,
-              onChanged: (v) => setD(() => onlyOwnYear = v ?? true),
-              title: Text('الكتاب الذي تاريخه في سنة أخرى لا يُضاف${offYear > 0 ? ' (${counted(offYear, 'كتاب')})' : ''}'),
-            ),
-            CheckboxListTile(
-              key: const Key('import_years_first_folder'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              value: firstFolderOnly,
-              onChanged: (v) => setD(() => firstFolderOnly = v ?? true),
-              title: const Text('الكتاب المكرر في أكثر من إضبارة في السنة نفسها يُضاف إلى أول إضبارة فقط'),
-            ),
-            const SizedBox(height: 8),
-            if (secNames.isNotEmpty) Text('الأضابير الموجودة في مجلد قسم تذهب إلى قسمها: ${secNames.join('، ')}'),
-            if (!allHaveSection) ...[
-              const Text('كل إضبارة تذهب إلى قسمها حسب مرجع الأضابير (برقمها). والتي ليست في المرجع تذهب إلى قسم:'),
-              TextField(key: const Key('import_years_other'), controller: other),
-            ],
-            const SizedBox(height: 8),
-            Text('كل صف يصبح كتاباً مرحّلاً (بدون صورة) بترتيبه نفسه، وفهرس كل سنة يصبح نموذج فهرسها. لا تتغير الملفات الأصلية، والإعادة لا تكرر شيئاً.',
-                style: Theme.of(ctx).textTheme.bodySmall),
-          ]),
+  /// قسم السنوات القديمة وحده (سجلات معمولة قبل نيكسا): إضافتها ومكانها وفتحها وتعديلها وحذفها.
+  Future<void> _oldYears() async {
+    final open = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OldYearsScreen(
+          ctx: () => _ctx!,
+          onAddFolder: _importOldYears,
+          onAddFiles: () async => _previewOld(await pickForms('سجلات ترحيل قديمة')),
+          onEdit: _editYear,
+          onFill: (y) => _planYear(y.year),
+          onDelete: _deleteYear,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('import_years_go'), onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
-        ],
-      )),
+      ),
     );
-    if (go != true || !mounted) return;
-    // بقفل الأرشيف: المزامنة التلقائية أو أي حفظ ثاني ما يتداخل ويّه الإضافة
-    final res = await runWithProgress(context, 'جارٍ إضافة الأضابير والكتب وكتابة السجلات والفهرس…', () => s.exclusive(() async {
-      final (rep, touched) = await importOldYears(s, plan, otherSection: other.text.trim().isEmpty ? 'أضابير أخرى' : other.text.trim(),
-          ownUnits: own,
-          onlyOwnYear: onlyOwnYear,
-          firstFolderOnly: firstFolderOnly,
-          kind: switch (kindPick) {
-            'out' => DocKind.outgoing,
-            'in' => DocKind.incoming,
-            _ => null,
-          });
-      await c.commit(registers: touched);
-      for (final y in s.years.where((y) => plan.any((p) => p.year == y.year)).toList()) {
-        await writeIndex(s, y);
-      }
-      return rep;
-    }));
-    if (!mounted) return;
-    final last = plan.isEmpty ? null : s.years.where((y) => y.year == plan.last.year).firstOrNull;
-    setState(() => _yearId = last?.id ?? _yearId);
-    if (res != null) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          key: const Key('import_years_done'),
-          icon: const Icon(Icons.check_circle_rounded),
-          title: const Text('أُضيفت السنوات'),
-          content: Text('$res'),
-          actions: [FilledButton(key: const Key('import_years_ok'), onPressed: () => Navigator.pop(ctx), child: const Text('حسناً'))],
-        ),
-      );
+    if (mounted) setState(() => _yearId = open ?? (_ctx!.store.years.any((y) => y.id == _yearId) ? _yearId : _latestYear(_ctx!.store)));
+  }
+
+  /// مجلد السنوات القديمة بأي ترتيب: يفحصه ويعرض ما فيه قبل أي إضافة. الأصل لا يتغير.
+  Future<String?> _importOldYears() async {
+    final path = await FilePicker.getDirectoryPath(dialogTitle: 'المجلد الذي يحتوي على سنوات الترحيل (مثل «ترحيل الوثائق من 2015 الى 2019»)');
+    if (path == null || !mounted) return null;
+    return _previewPlan(() => scanOldYears(Directory(path), _ctx!.store));
+  }
+
+  Future<String?> _previewOld(List<File> files) async => files.isEmpty || !mounted ? null : _previewPlan(() => scanFilledForms(files, _ctx!.store));
+
+  Future<String?> _previewPlan(Future<List<OldYear>> Function() scan) async {
+    final plan = await runWithProgress(context, 'جارٍ قراءة السنوات والأضابير…', scan);
+    if (plan == null || !mounted) return null;
+    if (plan.every((y) => y.registers.isEmpty && y.index == null)) {
+      _snack('لم يُعثر هنا على سنوات فيها ملفات أضابير («اضبارة … رقم») أو فهرس');
+      return null;
     }
+    final id = await Navigator.push<String>(
+        context, MaterialPageRoute(builder: (_) => FilledFormsScreen(ctx: _ctx!, plan: plan, oldYears: true, onNewProject: _projectForOld)));
+    if (mounted && (id ?? '').isNotEmpty) setState(() => _yearId = id);
+    return id;
+  }
+
+  /// مشروع مستقل للسنوات القديمة بجانب المشروع الحالي، بمرجعه ونماذجه وما تعلّمه.
+  Future<ArchiveCtx?> _projectForOld(String name) async {
+    final at = '${Directory(await _fixedRoot()).parent.path}${Platform.pathSeparator}$name';
+    if (await dirHasFiles(Directory(at))) {
+      _snack('يوجد مجلد «$name» فيه ملفات: اختر اسماً آخر');
+      return null;
+    }
+    final from = _ctx!.store;
+    await _switchProject(at);
+    final c = _ctx;
+    if (c == null || c.store.root.path != at) return null;
+    await carrySettings(from, c.store);
+    await c.commit();
+    return c;
   }
 
   Future<void> _addSection() async {
@@ -1140,6 +1084,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             },
           ),
           const _BarLine(),
+          UndoButton(ctx: c, onDone: () => setState(() => _yearId = s.years.any((y) => y.id == _yearId) ? _yearId : _latestYear(s))),
+          const _BarLine(),
           IconButton(key: const Key('archive_sync'), tooltip: 'النسخ والمزامنة', icon: const Icon(Icons.sync_rounded), onPressed: _sync),
           const _BarLine(),
           PopupMenuButton<String>(tooltip: 'المزيد: الفهرس، الحذف، السلة، السجل، النقل والنسخ', 
@@ -1150,7 +1096,15 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               if (v == 'projects') await _projects();
               if (v == 'root') await _chooseRoot();
               if (v == 'unify') await _unifyName();
-              if (v == 'import_years') await _importOldYears();
+              if (v == 'select' && year != null) {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BulkFoldersScreen(ctx: c, yearId: year.id)));
+                if (mounted && !s.years.any((y) => y.id == _yearId)) _yearId = _latestYear(s);
+              }
+              if (v == 'old_years') await _oldYears();
+              if (v == 'filled') {
+                final id = await addFilledForms(context, c);
+                if (mounted && (id ?? '').isNotEmpty) setState(() => _yearId = id);
+              }
               if (v == 'versions') await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => ArchiveVersionsScreen(ctx: c)));
               if (v == 'copies') await _sync();
               if (v == 'move_out') await _moveOut();
@@ -1176,14 +1130,23 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 PopupMenuItem(value: 'index', child: ListTile(leading: const Icon(Icons.format_list_numbered_rtl_rounded), title: Text('فهرس الأضابير ${year.year}'))),
               if (year != null)
                 const PopupMenuItem(
+                    key: Key('archive_menu_select'),
+                    value: 'select',
+                    child: ListTile(leading: Icon(Icons.checklist_rounded), title: Text('تحديد أضابير أو الكل'), subtitle: Text('نقل إلى قسم، أو حذف دفعة واحدة'))),
+              if (year != null)
+                const PopupMenuItem(
                     key: Key('archive_forms_delete'),
                     value: 'forms_delete',
                     child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('حذف من النماذج'), subtitle: Text('وثيقة برقمها، أو إفراغ النماذج'))),
               const PopupMenuItem(value: 'trash', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('سلة المحذوفات'))),
               const PopupMenuItem(
-                  key: Key('archive_menu_import_years'),
-                  value: 'import_years',
-                  child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('إضافة سنوات قديمة (نماذج ترحيل وفهرس)'))),
+                  key: Key('archive_menu_old_years'),
+                  value: 'old_years',
+                  child: ListTile(leading: Icon(Icons.history_edu_rounded), title: Text('السنوات القديمة'), subtitle: Text('إضافتها ومكانها، وفتحها وتعديلها'))),
+              const PopupMenuItem(
+                  key: Key('archive_menu_filled'),
+                  value: 'filled',
+                  child: ListTile(leading: Icon(Icons.playlist_add_check_rounded), title: Text('إضافة نماذج ممتلئة'), subtitle: Text('إكسل أو وورد جاهز: يقرأ كتبه ويضيفها'))),
               const PopupMenuItem(value: 'log', child: ListTile(leading: Icon(Icons.history_rounded), title: Text('سجل العمليات'))),
               const PopupMenuItem(
                   key: Key('archive_menu_copies'),
@@ -1206,7 +1169,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                     key: Key('archive_menu_unify'),
                     value: 'unify',
                     child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('توحيد اسم المجلد'), subtitle: Text('يصبح «$archiveFolderName»'))),
-              const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'))),
+              const PopupMenuItem(value: 'root', child: ListTile(leading: Icon(Icons.folder_open_rounded), title: Text('تغيير مكان الأرشيف'), subtitle: Text('نقل المشروع إلى أي مجلد أو قرص'))),
             ],
           ),
         ],
@@ -1234,7 +1197,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Widget _narrowBody(ArchiveCtx c, ArchiveStore s, ArchiveYear? year) {
     return ListView(padding: const EdgeInsets.all(12), children: [
         FormsIssueBanner(ctx: c),
-        NewYearBanner(store: s, onCreate: (y) => _createYear(y, copy: true)),
+        NewYearBanner(store: s, onCreate: _createYear),
+        _yearMade(c, year?.id),
         _receivedCards(c),
         _yearPicker(s, year),
         const SizedBox(height: 12),
@@ -1358,7 +1322,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
     }
     return Column(children: [
       FormsIssueBanner(ctx: c),
-      NewYearBanner(store: s, onCreate: (y) => _createYear(y, copy: true)),
+      NewYearBanner(store: s, onCreate: _createYear),
+        _yearMade(c, year?.id),
       _receivedCards(c),
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1568,6 +1533,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
       );
     }
     final years = s.years.toList()..sort((a, b) => b.year.compareTo(a.year));
+    final old = oldYearIds(s);
     final sf = Surfaces.of(context);
     return SurfaceRow(
       padding: EdgeInsets.zero,
@@ -1580,12 +1546,18 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             _addYear();
           } else if (v == '__edit__') {
             if (year != null) _editYear(year);
+          } else if (v == '__fill__') {
+            if (year != null) _planYear(year.year);
+          } else if (v == '__delete__') {
+            if (year != null) _deleteYear(year);
+          } else if (v == '__old__') {
+            _oldYears();
           } else {
             setState(() => _yearId = v);
           }
         },
         itemBuilder: (_) => [
-          for (final y in years)
+          for (final y in [...years.where((y) => !old.contains(y.id)), ...years.where((y) => old.contains(y.id))])
             PopupMenuItem<String>(
               key: Key('archive_year_item_${y.year}'),
               value: y.id,
@@ -1594,7 +1566,7 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 const SizedBox(width: 10),
                 Text('سنة ${y.year}', style: TextStyle(fontWeight: y.id == year?.id ? FontWeight.w800 : FontWeight.w500)),
                 const Spacer(),
-                Text('${counted(s.sectionsOf(y.id).length, 'قسم')}', style: Theme.of(context).textTheme.bodySmall),
+                Text('${old.contains(y.id) ? 'قديمة • ' : ''}${counted(s.sectionsOf(y.id).length, 'قسم')}', style: Theme.of(context).textTheme.bodySmall),
               ]),
             ),
           const PopupMenuDivider(),
@@ -1604,6 +1576,23 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               value: '__edit__',
               child: Row(children: [const Icon(Icons.edit_calendar_rounded, size: 20), const SizedBox(width: 10), Text('تعديل سنة ${year.year}')]),
             ),
+          if (year != null && planSources(s, year.year).isNotEmpty)
+            PopupMenuItem<String>(
+              key: const Key('archive_year_fill'),
+              value: '__fill__',
+              child: Row(children: [const Icon(Icons.playlist_add_rounded, size: 20), const SizedBox(width: 10), Flexible(child: Text('نقل أقسام وأضابير إلى ${year.year}'))]),
+            ),
+          if (year != null)
+            PopupMenuItem<String>(
+              key: const Key('archive_year_remove'),
+              value: '__delete__',
+              child: Row(children: [Icon(Icons.delete_outline_rounded, size: 20, color: cs.error), const SizedBox(width: 10), Text('حذف سنة ${year.year}')]),
+            ),
+          const PopupMenuItem<String>(
+            key: Key('archive_old_years'),
+            value: '__old__',
+            child: Row(children: [Icon(Icons.history_edu_rounded, size: 20), SizedBox(width: 10), Text('السنوات القديمة')]),
+          ),
           const PopupMenuItem<String>(
             key: Key('archive_add_year'),
             value: '__add__',
@@ -1812,6 +1801,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
           actionKey: const Key('archive_choose_root'),
           onAction: _chooseRoot,
           more: [
+            FilledButton.tonalIcon(
+              key: const Key('archive_new_project'),
+              icon: const Icon(Icons.create_new_folder_rounded),
+              label: const Text('إنشاء مشروع جديد'),
+              onPressed: _newProject,
+            ),
             FilledButton.tonalIcon(
               key: const Key('archive_move_in'),
               icon: const Icon(Icons.move_down_rounded),

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_excel.dart';
+import '../../core/archive/archive_import_years.dart' show originalsOf;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
@@ -16,6 +17,8 @@ import '../common/output.dart';
 import 'archive_ctx.dart';
 import 'doc_intake.dart';
 import 'doc_screen.dart';
+import 'filled_forms_screen.dart';
+import 'undo_ui.dart';
 import 'folder_rename_ui.dart';
 import 'forms_delete_screen.dart';
 import 'forms_issue_banner.dart';
@@ -68,6 +71,14 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
   @override
   void intakeBusy(bool on) {
     if (mounted) setState(() => _busy = on);
+  }
+
+  /// سجل ممتلئ جاهز (إكسل أو وورد) تُقرأ كتبه وتُضاف إلى هذه الإضبارة بعد المعاينة.
+  Future<void> _addFilled() async {
+    await addFilledForms(context, widget.ctx, into: widget.folder);
+    if (!mounted) return;
+    if (!s.folders.contains(widget.folder)) return Navigator.pop(context);
+    setState(() {});
   }
 
   Future<void> _template() async {
@@ -144,25 +155,33 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
           .where((d) => numberKey(d.number).contains(numberKey(_query)) || arabicKey(d.subject).contains(_query) || arabicKey(d.unit).contains(_query))
           .toList();
     }
-    final selecting = _sel.isNotEmpty;
+    final selecting = _selOn || _sel.isNotEmpty;
     return Scaffold(
       appBar: selecting
           ? AppBar(
-              leading: IconButton(key: const Key('archive_sel_cancel'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_sel.clear)),
-              title: Text('محدد ${_sel.length}'),
+              leading: IconButton(key: const Key('archive_sel_cancel'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: () => setState(_selClear)),
+              title: Text(_sel.isEmpty ? 'اختر الوثائق' : 'محدد ${_sel.length}'),
               actions: [
                 IconButton(
                     key: const Key('archive_sel_all'),
                     tooltip: 'تحديد الكل',
                     icon: const Icon(Icons.select_all_rounded),
-                    onPressed: () => setState(() => _sel.addAll(list.map((d) => d.id)))),
-                IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _moveSelected),
-                IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
+                    onPressed: () => setState(() => list.every((d) => _sel.contains(d.id)) ? _sel.clear() : _sel.addAll(list.map((d) => d.id)))),
+                IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _sel.isEmpty ? null : _moveSelected),
+                IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _sel.isEmpty ? null : _deleteSelected),
               ],
             )
           : AppBar(
         title: Text('${f.name} — ${showNumber(f.number)}'),
         actions: [
+          UndoButton(
+              ctx: widget.ctx,
+              onDone: () {
+                if (!mounted) return;
+                // الإضبارة نفسها أُزيلت بالتراجع: لا شاشة لها
+                if (!s.folders.contains(widget.folder)) return Navigator.pop(context);
+                setState(() {});
+              }),
           IconButton(key: const Key('archive_template'), tooltip: 'نموذج الترحيل', icon: const Icon(Icons.table_chart_rounded), onPressed: _template),
           IconButton(key: const Key('archive_export'), tooltip: 'سجل الترحيل', icon: const Icon(Icons.ios_share_rounded), onPressed: _exportRegister),
           IconButton(
@@ -204,7 +223,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
           Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
           Text(
               f.template.file.isNotEmpty
-                  ? 'النموذج: ${f.template.file.split(Platform.pathSeparator).last} (خاص بهذه الإضبارة)'
+                  ? 'النموذج: ${f.template.file.split(Platform.pathSeparator).last} (${f.template.keep.isEmpty ? 'خاص بهذه الإضبارة' : 'السجل القديم بشكله'})'
                   : gt.isEmpty
                       ? 'النموذج: مؤقت (التسلسل، القسم/الوحدة، رقم الوثيقة، التاريخ، الموضوع، النوع) — استبدله بالنموذج الرسمي من زر الجدول'
                       : 'النموذج حسب الصنف: ${[for (final g in ArchiveStore.grades) if (gt[g] != null) 'صنف $g: ${gt[g]!.file.split(Platform.pathSeparator).last}'].join(' • ')}',
@@ -230,6 +249,19 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
             return Row(children: [Expanded(child: out), const SizedBox(width: 8), Expanded(child: inc)]);
           }),
           if (_busy) const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
+          Wrap(spacing: 4, children: [
+            TextButton.icon(key: const Key('archive_add_filled'), icon: const Icon(Icons.playlist_add_check_rounded, size: 18), label: const Text('إضافة نموذج ممتلئ'), onPressed: _addFilled),
+            if (originalsOf(s, f) case final files when files.isNotEmpty)
+              TextButton.icon(
+                key: const Key('archive_originals'),
+                icon: const Icon(Icons.history_edu_rounded, size: 18),
+                label: const Text('السجل الأصلي'),
+                onPressed: () async {
+                  final out = [for (final x in files) (x.uri.pathSegments.last, await x.readAsBytes())];
+                  if (context.mounted) await deliverOutputs(context, out, title: 'السجل الأصلي كما أُضيف');
+                },
+              ),
+          ]),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final (v, l) in [(_Filter.all, 'الكل'), (_Filter.outgoing, 'صادرة'), (_Filter.incoming, 'واردة'), (_Filter.pending, 'تنتظر المراجعة')])
@@ -245,7 +277,10 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
           if (list.isEmpty && MediaQuery.sizeOf(context).width < wideLayoutWidth)
             Padding(padding: const EdgeInsets.only(top: 40), child: _noDocs()),
           if (list.isNotEmpty && !selecting)
-            Text('اضغط مطوّلاً على وثيقة حتى تحددها (حذف، نقل…)', style: Theme.of(context).textTheme.bodySmall),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(key: const Key('archive_sel_start'), icon: const Icon(Icons.checklist_rounded, size: 18), label: const Text('تحديد وثائق أو الكل (نقل، حذف)'), onPressed: () => setState(() => _selOn = true)),
+            ),
           ];
           return LayoutBuilder(builder: (context, box) {
             if (box.maxWidth < wideLayoutWidth) {
@@ -284,6 +319,12 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
 
   /// الوثائق المحددة (ضغط مطوّل).
   final _sel = <String>{};
+  bool _selOn = false; // بدأ التحديد من الزر
+  void _selClear() {
+    _sel.clear();
+    _selOn = false;
+  }
+
   List<ArchiveDoc> get _selected => [for (final d in s.docs) if (_sel.contains(d.id) && !d.isDeleted) d];
 
   /// حذف المحدد للسلة (يرجع خلال 30 يوم).
@@ -308,7 +349,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
     }
     await widget.ctx.commit(registers: [widget.folder]);
     if (!mounted) return;
-    setState(_sel.clear);
+    setState(_selClear);
     (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(SnackBar(
       content: Text('حُذفت ${counted(docs.length, 'وثيقة')} (في السلة)'),
       action: SnackBarAction(
@@ -378,7 +419,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
       if (mounted) {
         setState(() {
           _busy = false;
-          _sel.clear();
+          _selClear();
         });
       }
     }
@@ -394,8 +435,8 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
         key: Key('archive_doc_${d.id}'),
         selected: selected,
         onLongPress: () => setState(() => selected ? _sel.remove(d.id) : _sel.add(d.id)),
-        leading: selected
-            ? const CircleAvatar(child: Icon(Icons.check_rounded))
+        leading: _selOn || _sel.isNotEmpty
+            ? CircleAvatar(backgroundColor: selected ? null : Colors.transparent, child: Icon(selected ? Icons.check_rounded : Icons.radio_button_unchecked_rounded))
             : CircleAvatar(child: Text(pending ? 'جديدة' : '${_seq[d.id] ?? s.seqOf(d)}', style: const TextStyle(fontSize: 11))),
         title: Text(d.subject.isEmpty ? '(بدون موضوع بعد)' : d.subject, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text('${d.kind.label} • رقم ${d.number.isEmpty ? '؟' : showNumber(d.number)} • ${d.date.isEmpty ? 'بدون تاريخ' : d.date}'
@@ -403,7 +444,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
             '${d.doubts.isEmpty ? '' : '\n⚠️ تحتاج مراجعة: ${d.doubts.map(fieldName).join('، ')}'}'),
         isThreeLine: d.doubts.isNotEmpty,
         onTap: () async {
-          if (_sel.isNotEmpty) {
+          if (_selOn || _sel.isNotEmpty) {
             setState(() => selected ? _sel.remove(d.id) : _sel.add(d.id));
             return;
           }

@@ -72,6 +72,10 @@ class FileStore {
     await dir.create(recursive: true);
     final store = FileStore._(dir.path);
     await store._load();
+    // المحذوف من مرة سابقة: انتهى وقت التراجع عنه
+    try {
+      if (await store._trash.exists()) await store._trash.delete(recursive: true);
+    } catch (_) {}
     return _instance = store;
   }
 
@@ -324,6 +328,37 @@ class FileStore {
     await tmp.rename(f.path);
     final n = StoredFile(id: f.id, name: f.name, kind: f.kind, size: bytes.length, added: DateTime.now(), path: f.path);
     _files[i] = n;
+    await _save();
+    return n;
+  }
+
+  Directory get _trash => Directory('$_base.removed');
+
+  /// يحذف عدة ملفات دفعة واحدة، ويبقيها جانباً حتى يُغلق البرنامج ليمكن التراجع ([putBack]).
+  Future<void> removeAll(List<StoredFile> gone) async {
+    await _trash.create(recursive: true);
+    for (final f in gone) {
+      _files.removeWhere((x) => x.id == f.id);
+      final file = File(f.path);
+      try {
+        if (await file.exists()) await file.rename('${_trash.path}${Platform.pathSeparator}${file.uri.pathSegments.last}');
+      } catch (_) {
+        if (await file.exists()) await file.delete();
+      }
+    }
+    await _save();
+  }
+
+  /// يرجع ما حُذف بـ[removeAll]. يرجع عدد ما رجع.
+  Future<int> putBack(List<StoredFile> gone) async {
+    var n = 0;
+    for (final f in gone) {
+      final held = File('${_trash.path}${Platform.pathSeparator}${f.path.split(RegExp(r'[\\/]')).last}');
+      if (_files.any((x) => x.id == f.id) || !await held.exists()) continue;
+      await held.rename(f.path);
+      _files.add(f);
+      n++;
+    }
     await _save();
     return n;
   }

@@ -65,6 +65,31 @@ void main() {
       await tester.pump();
     }
     expect(store.files, isEmpty);
+    // التراجع يرجعها، ثم التحديد من الزر الظاهر، و«الكل» مرتين يلغي
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.tap(find.text('تراجع'));
+    for (var i = 0; i < 200 && store.files.length < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(store.files.length, 4);
+    await tester.runAsync(() async => expect(await File(store.files.first.path).length(), 1));
+    for (var i = 0; i < 100 && find.byKey(const Key('sel_start')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await tester.tap(find.byKey(const Key('sel_start')));
+    await tester.pump();
+    expect(find.text('اختر العناصر'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sel_all')));
+    await tester.pump();
+    expect(find.text('محدد 4'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sel_all')));
+    await tester.pump();
+    expect(find.text('اختر العناصر'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sel_cancel')));
+    await tester.pump();
+    expect(find.text('القارئ'), findsOneWidget);
     expect(find.text('محدد 4'), findsNothing, reason: 'التحديد ينشال بعد الحذف');
   });
 

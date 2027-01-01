@@ -20,6 +20,9 @@ class AppState extends ChangeNotifier {
     _gold = _prefs.getBool(_kGold) ?? (!_prefs.containsKey(_kTheme) && !_prefs.containsKey(_kWarm));
     _glass = _prefs.getBool(_kGlass) ?? true;
     _glassLevel = (_prefs.getDouble(_kGlassLevel) ?? 0.55).clamp(0.0, 1.0);
+    for (final k in glassParts.keys) {
+      _glassPart[k] = (_prefs.getDouble('theme_glass_$k') ?? glassParts[k]!).clamp(0.0, 1.0);
+    }
     _pinHash = _prefs.getString(_kPin);
     _biometricEnabled = _prefs.getBool(_kBio) ?? false;
     _onboarded = _prefs.getBool(_kOnboarded) ?? false;
@@ -30,6 +33,10 @@ class AppState extends ChangeNotifier {
   static const _kGold = 'theme_gold';
   static const _kGlass = 'theme_glass';
   static const _kGlassLevel = 'theme_glass_level';
+
+  /// أجزاء الشكل الزجاجي غير الشفافية وقيمها الأولى: الضبابية، واللمعان، وقوة ألوان الخلفية.
+  static const glassParts = {'blur': 0.55, 'shine': 0.6, 'color': 0.5};
+  final _glassPart = <String, double>{};
   static const _kPin = 'pin_hash';
   static const _kPinFails = 'pin_fails';
   static const _kPinUntil = 'pin_until';
@@ -152,6 +159,35 @@ class AppState extends ChangeNotifier {
   /// الشكل الزجاجي، ودرجة شفافيته (0 شبه معتم، 1 أعلى شفافية).
   bool get glass => _glass;
   double get glassLevel => _glassLevel;
+
+  double get glassBlur => _glassPart['blur']!;
+  double get glassShine => _glassPart['shine']!;
+  double get glassColor => _glassPart['color']!;
+  double glassPart(String k) => k == 'level' ? _glassLevel : _glassPart[k]!;
+
+  /// يتغير الشكل مباشرة أثناء السحب، ويُحفظ عند [save].
+  Future<void> setGlassPart(String k, double v, {bool save = true}) async {
+    if (k == 'level') return setGlassLevel(v, save: save);
+    _glassPart[k] = v.clamp(0.0, 1.0);
+    notifyListeners();
+    if (save) await _prefs.setDouble('theme_glass_$k', _glassPart[k]!);
+  }
+
+  /// أشكال جاهزة: الشفافية، الضبابية، اللمعان، الألوان.
+  static const glassPresets = {
+    'زجاج آيفون': (0.78, 0.7, 1.0, 0.8),
+    'متوازن': (0.55, 0.55, 0.6, 0.5),
+    'شفاف جداً': (1.0, 0.3, 0.85, 0.65),
+    'هادئ': (0.25, 0.8, 0.25, 0.25),
+  };
+  bool isGlassPreset((double, double, double, double) p) =>
+      (_glassLevel - p.$1).abs() < 0.01 && (glassBlur - p.$2).abs() < 0.01 && (glassShine - p.$3).abs() < 0.01 && (glassColor - p.$4).abs() < 0.01;
+  Future<void> setGlassPreset((double, double, double, double) p) async {
+    await setGlassPart('level', p.$1);
+    await setGlassPart('blur', p.$2);
+    await setGlassPart('shine', p.$3);
+    await setGlassPart('color', p.$4);
+  }
 
   Future<void> setGlass(bool v) async {
     _glass = v;

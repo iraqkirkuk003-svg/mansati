@@ -558,7 +558,7 @@ void main() {
     await tapKey(t, 'archive_add_year');
     await type(t, 'archive_ask_field', '2027');
     await tapKey(t, 'archive_ask_ok');
-    await tapKey(t, 'refs_result_ok');
+    await tapKey(t, 'plan_go');
     // «السجلات» انكتبت باليد وانضافت للمرجع وحدها: السنة الجديدة تسويها بلا سؤال
     await until(t, () => st().years.any((y) => y.year == 2027) && idle(), 'سنة 2027');
     await toTop(t);

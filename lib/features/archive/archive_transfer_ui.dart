@@ -20,6 +20,7 @@ import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen;
 import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
+import 'project_place.dart';
 import 'archive_sync_ui.dart' show archiveDriveFolder, markReceivedMerged, receivedArchives, sendArchiveLan, uploadArchiveDrive;
 import '../../core/ar_text.dart';
 import '../../core/long_dir.dart';
@@ -170,7 +171,7 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   }
 
   // ٢) وين ينحط: الأرشيف المفتوح، أو المكان الثابت بهذا الجهاز
-  final target = Directory(current?.store.root.path ?? fixedRoot);
+  var target = Directory(current?.store.root.path ?? fixedRoot);
   if (incoming.folder != null && _same(incoming.folder!.path, target.path)) {
     await _info(context, 'المجلد نفسه', 'هذا المجلد هو نفسه الأرشيف المفتوح هنا.');
     return null;
@@ -190,17 +191,31 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
   } else {
     act = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
         icon: const Icon(Icons.move_down_rounded),
         title: const Text('نقل الأرشيف إلى هذا الجهاز'),
-        content: Text('من: $source\n\n'
+        content: SingleChildScrollView(child: Text('من: $source\n\n'
             'سيُنقل: ${counted(incoming.years, 'سنة')}، ${counted(incoming.sections, 'قسم')}، ${counted(incoming.folders, 'إضبارة')}، ${counted(incoming.docs, 'وثيقة')}، مع النماذج والمرجع.\n\n'
-            'المكان هنا: ${target.path}'),
+            'المكان هنا: ${target.path}${placeNote(target.path) == null ? '' : '\n\n${placeNote(target.path)}'}')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          TextButton(
+            key: const Key('move_in_place'),
+            child: const Text('مكان آخر'),
+            onPressed: () async {
+              final p = await pickProjectPlace(ctx);
+              if (p == null || !ctx.mounted) return;
+              // فيه مشروع: لا يُستبدل من هنا
+              if (await ArchiveCtx.hasArchive(p)) {
+                if (ctx.mounted) await _info(ctx, 'فيه مشروع', 'في هذا المكان مشروع آخر: $p\nاختر مجلداً غيره، أو افتح ذلك المشروع أولاً ثم ادمج.');
+                return;
+              }
+              set(() => target = Directory(p));
+            },
+          ),
           FilledButton(key: const Key('move_in_go'), onPressed: () => Navigator.pop(ctx, 'replace'), child: const Text('نقل')),
         ],
-      ),
+      )),
     );
   }
   if (act == null || !context.mounted) return null;

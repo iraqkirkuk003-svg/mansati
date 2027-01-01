@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,8 +10,11 @@ import 'archive_learn.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
+import 'template_transfer.dart';
+import 'zip_box.dart';
 import '../ar_text.dart';
 import '../long_dir.dart';
+import '../zip_stream.dart';
 
 /// استيراد سنين قديمة مشتغلة بالحاسبة (قبل نيكسا): مجلد لكل سنة («ترحيل ٢٠١٦») بيه ملف إكسل
 /// لكل اضبارة («اضبارة الاجازات للمراتب ١-١٩-٢.xlsx») وفهرس السنة (وورد).
@@ -18,26 +22,48 @@ import '../long_dir.dart';
 /// بنفس الترتيب، وفهرس السنة يصير نموذج فهرس هاي السنة. الملفات الأصلية ما تتغير.
 
 class OldRegisterFile {
-  OldRegisterFile(this.file, this.name, this.number, [this.section]);
+  OldRegisterFile(this.file, this.name, this.number, [this.section, this.year = 0]);
   final File file;
-  final String name, number;
-  /// القسم من مجلده داخل مجلد السنة («ترحيل ٢٠١٦/الادارة/…»)؛ null = الملف بمجلد السنة نفسه.
-  final String? section;
+
+  /// يعدّلها المستخدم في المعاينة قبل الإضافة.
+  String name, number;
+  /// القسم من مجلده داخل مجلد السنة («ترحيل ٢٠١٦/الادارة/…») أو كما اختاره المستخدم؛ null = حسب المرجع.
+  String? section;
+  int year;
+  bool on = true;
+
+  /// يُكتب السجل في ملفه القديم نفسه (شكله وعنوانه وتواقيعه). إكسل xlsx ووورد docx فقط.
+  bool keepForm = true;
   int rows = 0;
+  final units = <String, int>{};
+  int otherYearRows = 0;
   String? problem;
+  String get fileName => cleanName(file.uri.pathSegments.last);
+  bool get canKeep => RegExp(r'\.(xlsx|docx)$', caseSensitive: false).hasMatch(fileName);
 }
 
 class OldYear {
   OldYear(this.year, this.dir);
-  final int year;
+  int year;
   final Directory dir;
   final registers = <OldRegisterFile>[];
   File? index;
   String? legacyIndex; // فهرس وورد قديم (.doc): لازم ينحفظ .docx
   final skipped = <String>[]; // ملفات ما انفهمت (اسمها مو «اضبارة … رقم»)
-  final units = <String, int>{}; // الجهات المكتوبة بالسجلات ← عدد الكتب
-  int otherYearRows = 0; // كتب تاريخها سنة ثانية (مثل سجل منسوخ من السنة الي قبلها)
-  int get rows => registers.fold(0, (a, r) => a + r.rows);
+  Iterable<OldRegisterFile> get _on => registers.where((r) => r.on);
+
+  /// الجهات المكتوبة بالسجلات ← عدد الكتب
+  Map<String, int> get units {
+    final out = <String, int>{};
+    for (final r in _on) {
+      r.units.forEach((u, n) => out[u] = (out[u] ?? 0) + n);
+    }
+    return out;
+  }
+
+  /// كتب تاريخها سنة ثانية (مثل سجل منسوخ من السنة الي قبلها)
+  int get otherYearRows => _on.fold(0, (a, r) => a + r.otherYearRows);
+  int get rows => _on.fold(0, (a, r) => a + r.rows);
 }
 
 class ImportYearsReport {
@@ -83,82 +109,152 @@ String cleanName(String n) => n.replaceAll(RegExp('[\u200B-\u200F\u202A-\u202E\u
   return (name.replaceAll(RegExp(r'\s+'), ' '), number);
 }
 
-/// يفحص المجلد المختار: إما مجلد سنة وحدة، أو مجلد بيه مجلدات السنين. ما يغيّر شي.
-/// داخل مجلد السنة: الملفات نفسها، وكل مجلد قسم («الادارة») ملفاته لقسمه.
+/// يفحص المجلد المختار مهما كان ترتيبه (ما يغيّر شي): مجلد سنة، أو مجلد فيه سنوات، أو أقسام داخلها سنوات، أو سنوات
+/// داخلها أقسام ومجلدات أضابير. القسم = أول مجلد ليس سنة ولا إضبارة. وما لا تُعرف سنته من مجلده تُقرأ من عنوانه وتواريخه.
 Future<List<OldYear>> scanOldYears(Directory root, ArchiveStore s) async {
-  final dirs = <(int, Directory)>[];
-  final own = yearOfName(cleanName(root.uri.pathSegments.where((x) => x.isNotEmpty).last));
-  final subs = [
-    for (final e in await root.entries(followLinks: true).toList())
-      if (e is Directory) e,
-  ];
-  for (final d in subs) {
-    final y = yearOfName(cleanName(d.uri.pathSegments.where((x) => x.isNotEmpty).last));
-    if (y != null) dirs.add((y, d));
-  }
-  if (dirs.isEmpty && own != null) dirs.add((own, root));
-  dirs.sort((a, b) => a.$1.compareTo(b.$1));
-  final out = <OldYear>[];
-  for (final (y, d) in dirs) {
-    final oy = OldYear(y, d);
-    final files = <(File, String?)>[];
+  String nameOf(FileSystemEntity e) => cleanName(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
+  final files = <(File, int?, String?, Directory)>[];
+  Future<void> walk(Directory d, int? year, String? section, Directory home, int depth) async {
+    if (depth > 8) return;
     for (final e in await d.entries(followLinks: true).toList()) {
       if (e is File) {
-        files.add((e, null));
-      } else if (e is Directory) {
-        // مجلد قسم داخل السنة (مو مجلد سنة ثانية)
-        final sec = cleanName(e.uri.pathSegments.where((x) => x.isNotEmpty).last);
-        if (sec.isEmpty || sec.startsWith('.') || yearOfName(sec) != null) continue;
-        for (final x in await e.entries(followLinks: true).toList()) {
-          if (x is File) files.add((x, sec));
-        }
+        files.add((e, year, section, home));
+        continue;
+      }
+      if (e is! Directory) continue;
+      final n = nameOf(e), y = yearOfName(n);
+      if (n.isEmpty || n.startsWith('.')) continue;
+      if (parseRegisterName(n) != null) {
+        await walk(e, year, section, home, depth + 1); // مجلد إضبارة
+      } else if (y != null) {
+        if (year != null && y != year) continue; // سنة أخرى داخل سنة: نسخة قديمة
+        await walk(e, y, section, year == null ? e : home, depth + 1);
+      } else {
+        await walk(e, year, section ?? n, home, depth + 1);
       }
     }
-    files.sort((a, b) => a.$1.path.compareTo(b.$1.path));
-    for (final (f, sec) in files) {
-      final name = cleanName(f.uri.pathSegments.last);
-      final low = name.toLowerCase();
-      if (name.startsWith('~\$') || name.startsWith('.')) continue; // ملفات إكسل المؤقتة
-      if (!(low.endsWith('.xlsx') || low.endsWith('.xls') || low.endsWith('.docx') || low.endsWith('.doc'))) continue;
-      if (low.endsWith('.doc')) {
-        // وورد قديم: نيكسا يقرا .docx بس (بالوورد: حفظ باسم ← Word Document)
-        if (arabicKey(name).contains('فهرس')) {
-          oy.legacyIndex ??= name;
-        } else {
-          final p = parseRegisterName(name);
-          if (p == null) {
-            oy.skipped.add(name);
-          } else {
-            oy.registers.add(OldRegisterFile(f, p.$1, p.$2, sec)..problem = 'بصيغة وورد قديمة (.doc): احفظه بصيغة .docx');
-          }
-        }
-        continue;
-      }
-      if (arabicKey(name).contains('فهرس')) {
-        if (low.endsWith('.docx')) oy.index ??= f;
-        continue;
-      }
-      final p = parseRegisterName(name);
-      if (p == null) {
-        oy.skipped.add(name);
-        continue;
-      }
-      final r = OldRegisterFile(f, p.$1, p.$2, sec);
-      try {
-        final rows = registerRows(name, await f.readAsBytes(), s);
-        r.rows = rows.length;
-        oy.otherYearRows += rows.where((x) => _otherYear(x.date, y)).length;
-        for (final x in rows) {
-          if (x.unit.isNotEmpty) oy.units[x.unit] = (oy.units[x.unit] ?? 0) + 1;
-        }
-      } catch (e) {
-        r.problem = friendlyError(e);
-      }
-      oy.registers.add(r);
-    }
-    out.add(oy);
   }
-  return out;
+
+  await walk(root, null, null, root, 0);
+  final own = yearOfName(nameOf(root));
+  // «ترحيل وثائق من 2015-2019»: سنواتها مجلدات داخلها، واسمها هي ليس سنة. والملفات التي بجانب السنوات ليست منها
+  final inYears = files.any((f) => f.$2 != null);
+  return _plan([
+    for (final f in files)
+      if (f.$2 != null) f else if (!inYears) (f.$1, own, f.$3, f.$4),
+  ], s, root);
+}
+
+/// نماذج ممتلئة جاهزة اختارها المستخدم (ملفات): السنة والإضبارة من اسم الملف وعنوانه وتواريخه.
+/// [into]: أُضيفت من داخل إضبارة، فكلها لها.
+Future<List<OldYear>> scanFilledForms(List<File> files, ArchiveStore s, {ArchiveFolder? into}) async {
+  final sec = into == null ? null : s.sectionOf(into);
+  final plan = await _plan([for (final f in files) (f, sec == null ? null : s.yearOf(sec).year, sec?.name, f.parent)], s, null, into: into);
+  for (final y in plan) {
+    for (final r in y.registers) {
+      if (into == null) continue;
+      r
+        ..name = into.name
+        ..number = into.number
+        ..section = sec!.name;
+    }
+  }
+  return plan;
+}
+
+Future<List<OldYear>> _plan(List<(File, int?, String?, Directory)> files, ArchiveStore s, Directory? root, {ArchiveFolder? into}) async {
+  final out = <int, OldYear>{};
+  files.sort((a, b) => a.$1.path.compareTo(b.$1.path));
+  for (final (f, year, sec, home) in files) {
+    final name = cleanName(f.uri.pathSegments.last), low = name.toLowerCase();
+    if (name.startsWith('~\$') || name.startsWith('.')) continue; // ملفات إكسل المؤقتة
+    if (!(low.endsWith('.xlsx') || low.endsWith('.xls') || low.endsWith('.docx') || low.endsWith('.doc'))) continue;
+    OldYear at(int y) => out[y] ??= OldYear(y, year == null ? (root ?? home) : home);
+    if (arabicKey(name).contains('فهرس')) {
+      final y = year ?? yearOfName(name);
+      if (y == null) continue;
+      if (low.endsWith('.docx')) at(y).index ??= f;
+      if (low.endsWith('.doc')) at(y).legacyIndex ??= name; // وورد قديم: نيكسا يقرا .docx بس (بالوورد: حفظ باسم ← Word Document)
+      continue;
+    }
+    // ملفات كتبها نيكسا نفسه وليست سجل إضبارة
+    if (RegExp('واجه|سجل ارقام الكتب').hasMatch(arabicKey(name))) continue;
+    final p = parseRegisterName(name);
+    if (low.endsWith('.doc')) {
+      final y = year ?? yearOfName(name) ?? s.years.firstOrNull?.year ?? DateTime.now().year;
+      if (p == null && into == null) {
+        at(y).skipped.add(name);
+      } else {
+        at(y).registers.add(OldRegisterFile(f, p?.$1 ?? '', p?.$2 ?? '', sec, y)..problem = 'بصيغة وورد قديمة (.doc): احفظه بصيغة .docx');
+      }
+      continue;
+    }
+    (String, String, int?)? head;
+    List<OldRow>? rows;
+    String? problem;
+    try {
+      final bytes = await f.readAsBytes();
+      // ملف لم يُعرف من اسمه أو سنته: عنوانه المكتوب داخله
+      if (p == null || year == null) head = formHead(name, bytes);
+      rows = registerRows(name, bytes, s);
+    } catch (e) {
+      problem = friendlyError(e);
+    }
+    final who = p ?? (head == null ? null : (head.$1, head.$2));
+    final y = year ?? head?.$3 ?? _yearOfRows(rows ?? const []) ?? yearOfName(name) ?? s.years.firstOrNull?.year ?? DateTime.now().year;
+    if (who == null && into == null && (rows == null || rows.isEmpty || year != null)) {
+      at(y).skipped.add(name);
+      continue;
+    }
+    final r = OldRegisterFile(f, who?.$1 ?? '', who?.$2 ?? '', sec, y)..problem = problem;
+    if (rows != null) countRows(r, rows);
+    r.keepForm = r.canKeep;
+    at(y).registers.add(r);
+  }
+  return out.values.toList()..sort((a, b) => a.year.compareTo(b.year));
+}
+
+void countRows(OldRegisterFile r, List<OldRow> rows) {
+  r.rows = rows.length;
+  r.otherYearRows = rows.where((x) => _otherYear(x.date, r.year)).length;
+  r.units.clear();
+  for (final x in rows) {
+    if (x.unit.isNotEmpty) r.units[x.unit] = (r.units[x.unit] ?? 0) + 1;
+  }
+}
+
+/// أكثر سنة في تواريخ الصفوف.
+int? _yearOfRows(List<OldRow> rows) {
+  final n = <int, int>{};
+  for (final r in rows) {
+    final m = RegExp(r'^(\d{4})/').firstMatch(westernDigits(r.date));
+    if (m != null) n.update(int.parse(m[1]!), (x) => x + 1, ifAbsent: () => 1);
+  }
+  return n.isEmpty ? null : (n.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+}
+
+/// «اسم ورقم الاضبارة التعاميم (١/٤٧) لسنة ٢٠١٨» من داخل النموذج: الاسم والرقم والسنة.
+(String, String, int?)? formHead(String name, Uint8List bytes) {
+  final m = detectTemplate(name, bytes, any: true);
+  Iterable<String> lines;
+  try {
+    lines = [for (final l in templateLines(name, bytes, sheet: m?.sheet, headerRow: m?.headerRow ?? 12)) l.text];
+  } catch (_) {
+    lines = [for (final sh in loadTableFile(name, bytes).sheets.take(1)) for (final r in sh.rows.take(m?.headerRow ?? 12)) ...{for (final c in r) if (c.trim().isNotEmpty) c}];
+  }
+  for (final l in lines) {
+    final t = cleanName(l), h = folderLineRe.firstMatch(t);
+    if (h == null) continue;
+    final y = folderYearRe.firstMatch(westernDigits(t)), year = y == null ? null : yearOfName(y[0]!);
+    var rest = westernDigits(t.substring(h.end));
+    if (y != null) rest = rest.replaceFirst(folderYearRe, '');
+    final n = RegExp(r'\(?\s*(\d+(?:\s*[/\-]\s*\d+)+)\s*\)?').firstMatch(rest);
+    if (n == null) continue;
+    final who = rest.replaceRange(n.start, n.end, ' ').replaceAll(RegExp(r'[()\s:：\-]+'), ' ').trim();
+    if (who.isEmpty) continue;
+    return (who, n[1]!.replaceAll(RegExp(r'\s'), '').replaceAll('-', '/'), year);
+  }
+  return null;
 }
 
 /// تاريخ الكتاب بسنة غير سنة مجلده (التاريخ الفارغ أو الغير مفهوم ما يُحسب).
@@ -200,7 +296,10 @@ Set<String> suggestOwn(ArchiveStore s, List<MapEntry<String, int>> units) {
 }
 
 class OldRow {
-  OldRow(this.number, this.date, this.subject, this.unit, this.kind, [this.series = '']);
+  OldRow(this.number, this.date, this.subject, this.unit, this.kind, [this.series = '', this.cells = const {}]);
+
+  /// ما كُتب في أعمدة لا يعرفها البرنامج، وفي الملاحظات غير نوع الصادر.
+  final Map<String, String> cells;
   final String number, date, subject, unit;
   /// نوع الصادر من الملاحظات (سري، سري للغاية، سري وشخصي، رسالة)؛ فارغ = عادي.
   final String series;
@@ -243,7 +342,7 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
   }
 
   final mine = own ?? {for (final n in s.ownNames) arabicKey(n)};
-  final out = <OldRow>[];
+  final out = <OldRow>[], heads = m.headerRow < sh.rows.length ? sh.rows[m.headerRow] : const <String>[], known = m.byColumn.keys.toSet();
   for (var i = m.headerRow + 1; i < sh.rows.length; i++) {
     final row = sh.rows[i];
     final number = plainNumber(cell(row, 'number')), subject = cell(row, 'subject').replaceAll(RegExp(r'\s+'), ' ');
@@ -259,7 +358,13 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
                 (mine.contains(arabicKey(unit))
                     ? DocKind.outgoing
                     : DocKind.incoming);
-    out.add(OldRow(number, date, subject, unit, kind, kind == DocKind.outgoing ? seriesOfNote(cell(row, 'kind')) : ''));
+    final series = kind == DocKind.outgoing ? seriesOfNote(cell(row, 'kind')) : '', note = cell(row, 'kind'), nk = arabicKey(note);
+    out.add(OldRow(number, date, subject, unit, kind, series, {
+      for (var c = 0; c < row.length && c < heads.length; c++)
+        if (!known.contains(c) && heads[c].trim().isNotEmpty && row[c].trim().isNotEmpty) cellKey(heads, c): row[c].trim(),
+      // «صادرة/واردة» وحدها ونوع الصادر محفوظان في الكتاب؛ وأي ملاحظة أخرى تبقى كما كُتبت
+      if (note.isNotEmpty && note != series && !RegExp(r'^(ال)?(صادر|وارد)[هة]?$').hasMatch(nk)) cellKey(heads, m.cols['kind'] ?? 0): note,
+    }));
   }
   return out;
 }
@@ -283,8 +388,8 @@ List<OldRow> registerRows(String name, Uint8List bytes, ArchiveStore s, {Set<Str
 /// [firstFolderOnly]: نفس الكتاب (رقم، تاريخ، موضوع، جهة) مكرر بأكثر من اضبارة بنفس السنة ينضاف بأول اضبارة بس
 /// (بترتيب أرقام الأضابير).
 Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, List<OldYear> plan,
-    {String otherSection = 'أضابير أخرى', Set<String>? ownUnits, DocKind? kind, bool onlyOwnYear = false, bool firstFolderOnly = false}) async {
-  final rep = ImportYearsReport();
+    {String otherSection = 'أضابير أخرى', Set<String>? ownUnits, DocKind? kind, bool onlyOwnYear = false, bool firstFolderOnly = false, bool oldYears = false}) async {
+  final rep = ImportYearsReport(), batch = newId();
   final touched = <ArchiveFolder>{};
   final imported = <ArchiveDoc>[];
   final units = unitsOf(plan);
@@ -308,9 +413,10 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
   }
   final own = {for (final n in [...s.ownNames, ...mineNames]) arabicKey(n)};
   for (final oy in plan) {
-    if (oy.registers.isEmpty && oy.index == null) continue;
+    if (!oy.registers.any((r) => r.on) && oy.index == null) continue;
     rep.years++;
     final y = s.years.where((x) => x.year == oy.year).firstOrNull ?? s.addYear(oy.year);
+    if (oldYears) setOldYear(s, y, true);
     // اسم وحدتي لهالسنة = الاسم المكتوب بسجلاتها (الأكثر من وحدتي)، ثابت والصادر الجديد بهالسنة يمشي عليه.
     // كلها صادرة: الأكثر من كل الجهات؛ حسب الدائرة: الأكثر من المأشّرة وحدتي (إذا مو اسمي الحالي)
     final mineHere = {
@@ -324,19 +430,28 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
     }
     final seenInYear = <String>{};
     var otherYear = 0, inOtherFolder = 0;
-    final regs = [...oy.registers];
+    final regs = [for (final r in oy.registers) if (r.on) r];
     if (firstFolderOnly) regs.sort((a, b) => compareFolderNumbers(a.number, b.number));
     for (final r in regs) {
       if (r.problem != null) {
-        rep.notes.add('${r.file.uri.pathSegments.last}: ${r.problem!.contains('.doc') ? r.problem : 'لم يُقرأ'}');
+        rep.notes.add('${r.fileName}: ${r.problem!.contains('.doc') ? r.problem : 'لم يُقرأ'}');
         continue;
       }
       ArchiveFolder? f;
+      if (r.name.trim().isEmpty || numberKey(r.number).isEmpty) {
+        rep.notes.add('${r.fileName}: بلا اسم أو رقم إضبارة');
+        continue;
+      }
       if (r.section != null) {
         // القسم من مجلده: الاضبارة برقمها بهذا القسم بس (الأقسام الثانية لكل وحدة أضابيرها)
         final sec = s.sectionsOf(y.id).where((x) => arabicKey(x.name) == arabicKey(r.section!)).firstOrNull ?? s.addSection(y.id, r.section!);
         f = s.folders.where((x) => x.sectionId == sec.id && numberKey(x.number) == numberKey(r.number)).firstOrNull;
         if (f == null) {
+          final taken = s.folderByNumber(y.id, r.number);
+          if (taken != null) {
+            rep.notes.add('${r.fileName}: الرقم ${showNumber(r.number)} مستخدم في قسم «${s.sectionOf(taken).name}»');
+            continue;
+          }
           final ref = refFor(s, r.number);
           f = s.addFolder(sec.id, ref != null && arabicKey(ref.$1) == arabicKey(sec.name) ? ref.$2 : r.name, indicDigits(r.number));
           rep.folders++;
@@ -354,9 +469,15 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
       touched.add(f);
       final bytes = await r.file.readAsBytes();
       final rows = registerRows(r.file.uri.pathSegments.last, bytes, s, own: own, fallback: kind);
+      final empty = !s.docs.any((d) => d.folderId == f!.id);
       // ربط الأعمدة يتعلّم (النماذج الجاية بنفس العناوين تنفهم مباشرة)
       final m = detectTemplate(r.file.uri.pathSegments.last, bytes, learned: learnedHeaders(s));
       if (m != null) learnHeaders(s, templateHeaders(r.file.uri.pathSegments.last, bytes, m), m);
+      // السجل القديم نفسه: يُحفظ كما هو، ويُكتب فيه بشكله (إذا كانت الإضبارة بلا وثائق ولا نموذج خاص)
+      final kept = await keepOriginal(s, f, r.fileName, bytes);
+      if (m != null && r.keepForm && r.canKeep && empty && f.template.file.isEmpty) {
+        f.template = TemplateMap(file: kept, sheet: m.sheet, headerRow: m.headerRow, cols: {...m.cols}, keep: keepMark(s, f));
+      }
       final have = {
         for (final d in s.docs.where((d) => d.folderId == f!.id && !d.isDeleted)) '${numberKey(d.number)}|${d.date}|${arabicKey(d.subject)}',
       };
@@ -375,8 +496,11 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
           rep.dupes++;
           continue;
         }
-        final d = await s.addDoc(f, row.kind, const [], number: row.number, date: row.date, subject: row.subject, unit: row.unit);
+        final d = await s.addDoc(f, row.kind, const [], number: row.number, date: row.date, subject: row.subject, unit: row.unit, quiet: true);
         if (row.series.isNotEmpty) d.series = row.series;
+        d
+          ..src = batch
+          ..cells = {...row.cells};
         s.approve(d);
         imported.add(d);
         rep.docs++;
@@ -412,6 +536,121 @@ Future<(ImportYearsReport, Set<ArchiveFolder>)> importOldYears(ArchiveStore s, L
       }
     }
   }
+  s.note(oldYears ? 'إضافة سنوات قديمة' : 'إضافة نماذج ممتلئة', '$rep');
   await s.ensureFolders();
   return (rep, touched);
+}
+
+// ───── قسم «السنوات القديمة» ─────
+
+/// تُحفظ بأرقامها («2015»): السنة نفسها في كل أجهزة المزامنة.
+Set<String> oldYearIds(ArchiveStore s) {
+  final m = s.extra['oldYears'];
+  return {for (final y in s.years) if (m is Map && m['${y.year}'] == true) y.id};
+}
+
+bool isOldYear(ArchiveStore s, ArchiveYear y) => oldYearIds(s).contains(y.id);
+void setOldYear(ArchiveStore s, ArchiveYear y, bool on) {
+  final m = {...s.extra['oldYears'] as Map? ?? const {}};
+  on ? m['${y.year}'] = true : m.remove('${y.year}');
+  m.isEmpty ? s.extra.remove('oldYears') : s.extra['oldYears'] = m;
+}
+
+/// نسخة من الملف الأصلي مع الإضبارة (بلا أي تغيير)، وإذا كان الاسم مستخدماً لملف آخر يأخذ رقماً. يرجع مسارها.
+Future<String> keepOriginal(ArchiveStore s, ArchiveFolder f, String name, Uint8List bytes) async {
+  final sep = Platform.pathSeparator, dir = s.folderTemplatesDir(f), base = safeName(name.replaceFirst(RegExp(r'\.[^.]+$'), '')), ext = name.substring(name.lastIndexOf('.'));
+  for (var i = 1;; i++) {
+    final rel = '$dir$sep$base${i == 1 ? '' : ' ($i)'}$ext', file = File('${s.root.path}$sep$rel');
+    if (await file.exists()) {
+      if (ArchiveStore.sumOf(await file.readAsBytes()) == ArchiveStore.sumOf(bytes)) return _noteOriginal(s, f, rel);
+      continue;
+    }
+    await file.parent.create(recursive: true);
+    await writeFileAtomic(file, bytes);
+    return _noteOriginal(s, f, rel);
+  }
+}
+
+String _noteOriginal(ArchiveStore s, ArchiveFolder f, String rel) {
+  final m = Map<String, dynamic>.from(s.extra['originals'] as Map? ?? const {}), slash = rel.replaceAll(r'\', '/');
+  m[f.id] = {...[for (final x in m[f.id] as List? ?? const []) '$x'], slash}.toList();
+  s.extra['originals'] = m;
+  return rel;
+}
+
+/// الملفات الأصلية التي جاءت منها وثائق الإضبارة (كما كانت).
+List<File> originalsOf(ArchiveStore s, ArchiveFolder f) => [
+      for (final x in (s.extra['originals'] as Map? ?? const {})[f.id] as List? ?? const [])
+        if (File('${s.root.path}${Platform.pathSeparator}${'$x'.replaceAll('/', Platform.pathSeparator)}') case final file when file.existsSync()) file,
+    ];
+
+/// مشروع جديد يأخذ من مشروع آخر ما تعلّمه وما ضبطه المستخدم: المرجع، والوحدات، ومفاتيح الأقسام، والنماذج العامة.
+/// السنوات والوثائق لا تُنقل.
+/// [missing]: إلى مشروع فيه عمل: يُضاف الناقص فقط، وما فيه لا يتغير.
+Future<void> carrySettings(ArchiveStore from, ArchiveStore to, {bool missing = false}) => carryFrom(from.toJson(docsToo: false), (rel) async {
+      final f = File('${from.root.path}${Platform.pathSeparator}$rel');
+      return await f.exists() ? f.readAsBytes() : null;
+    }, to, missing: missing);
+
+/// مثلها من بيانات أرشيف ([j] = archive.json) وملفاته [entry] (مشروع على الجهاز، أو حزمة من جهاز آخر).
+Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(String rel) entry, ArchiveStore to, {bool missing = false}) async {
+  final sep = Platform.pathSeparator, extra = (j['extra'] as Map?) ?? const {};
+  if ('${j['ownUnit'] ?? ''}'.trim().isNotEmpty && (!missing || to.ownUnit.trim().isEmpty)) to.ownUnit = '${j['ownUnit']}';
+  if (!missing) to.fileRefParts = (j['fileRefParts'] as num?)?.toInt() ?? to.fileRefParts;
+  for (final u in j['units'] as List? ?? const []) {
+    final r = RefUnit.fromJson(Map<String, dynamic>.from(u as Map));
+    if (!to.units.any((x) => x.id == r.id || arabicKey(x.name) == arabicKey(r.name))) to.units.add(r);
+  }
+  // مسارات النماذج بفاصل هذا الجهاز، وملفاتها معها
+  Future<Object?> local(Object? v) async {
+    if (v is Map) return <String, dynamic>{for (final e in v.entries) '${e.key}': await local(e.value)};
+    if (v is! String || !RegExp(r'^نماذج[\\/]').hasMatch(v)) return v;
+    final rel = v.replaceAll(RegExp(r'[\\/]+'), sep), b = await entry(rel);
+    if (b == null) return v;
+    final dst = File('${to.root.path}$sep$rel');
+    await dst.parent.create(recursive: true);
+    await writeFileAtomic(dst, b);
+    return rel;
+  }
+
+  for (final k in const ['folderRefs', 'sectionKeys', 'learnedHeaders', 'formation', 'ownCodes', 'wordFix', 'vocab', 'aiFixes', 'numerals', 'gradeTemplates', 'bookTemplates', 'coverTemplate', 'coverLines']) {
+    final v = extra[k];
+    if (v == null) continue;
+    final have = to.extra[k];
+    if (missing && k == 'folderRefs') {
+      for (final e in (v as Map).entries) {
+        for (final r in e.value as List? ?? const []) {
+          if (r is Map) learnFolderRef(to, '${e.key}', '${r['name'] ?? ''}', '${r['number'] ?? ''}');
+        }
+      }
+      continue;
+    }
+    if (missing && v is Map && have is Map) {
+      to.extra[k] = {...await local(jsonDecode(jsonEncode(v))) as Map<String, dynamic>, ...have};
+      continue;
+    }
+    if (missing && have != null) continue;
+    // الأقسام بلا أضابير في المرجع لا تضيع: أسماؤها في مفاتيحها
+    to.extra[k] = await local(jsonDecode(jsonEncode(v)));
+  }
+  // كل أضابير آخر سنة هناك: حتى التي لم تكن في المرجع
+  final years = [...j['years'] as List? ?? const []]..sort((a, b) => ((b as Map)['year'] as int).compareTo((a as Map)['year'] as int));
+  if (years.isEmpty) return;
+  final secs = {for (final x in j['sections'] as List? ?? const []) if ((x as Map)['yearId'] == (years.first as Map)['id']) '${x['id']}': '${x['name']}'};
+  for (final f in j['folders'] as List? ?? const []) {
+    final sec = secs['${(f as Map)['sectionId']}'];
+    if (sec != null) learnFolderRef(to, sec, '${f['name']}', '${f['number']}');
+  }
+}
+
+/// مثلها من حزمة نيكسا (ملف نقل أو نسخة من جهاز آخر).
+Future<void> carryFromPackage(File zip, ArchiveStore to, {bool missing = false}) async {
+  final z = ZipFileReader.open(zip);
+  try {
+    final db = z.read('.nexa_archive/archive.json');
+    if (db == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+    await carryFrom(readArchiveJson(utf8.decode(db)), (rel) async => z.read(rel.replaceAll(r'\', '/')), to, missing: missing);
+  } finally {
+    z.close();
+  }
 }

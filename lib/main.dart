@@ -140,7 +140,8 @@ class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
     final dark = b == Brightness.dark;
     final t = buildTheme(b, warm: !dark && state.warmTheme, gold: state.goldTheme);
     if (!state.glass) return t;
-    return applyGlass(t, state.glassLevel, glassColors(dark: dark, warm: !dark && state.warmTheme, gold: state.goldTheme));
+    return applyGlass(t, state.glassLevel, tintGlass(glassColors(dark: dark, warm: !dark && state.warmTheme, gold: state.goldTheme), state.glassColor),
+        blur: state.glassBlur, shine: state.glassShine);
   }
 
   @override

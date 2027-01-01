@@ -36,22 +36,35 @@ class _ReaderScreenState extends State<ReaderScreen> {
   Future<void> _deleteSelected() async {
     final list = _selected;
     if (!await confirmDelete(context, list.length, note: 'تُحذف من نيكسا فقط. وتبقى الملفات الأصلية في جهازك كما هي.')) return;
-    for (final f in list) {
-      await _store!.remove(f);
-    }
-    if (mounted) setState(_sel.clear);
+    await _removeWithUndo(list);
+  }
+
+  Future<void> _removeWithUndo(List<StoredFile> list) async {
+    await _store!.removeAll(list);
+    if (!mounted) return;
+    setState(_sel.clear);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('حُذف ${counted(list.length, 'ملف')} من نيكسا'),
+        action: SnackBarAction(
+            label: 'تراجع',
+            onPressed: () async {
+              await _store!.putBack(list);
+              if (mounted) setState(() {});
+            }),
+      ));
   }
 
   /// حفظ المحدد بمجلد بالجهاز؛ [move] = وبعدها تنشال من نيكسا.
-  Future<void> _saveSelected({bool move = false}) async {
-    final list = _selected;
+  Future<void> _saveSelected({bool move = false, StoredFile? only}) async {
+    final list = only == null ? _selected : [only];
     try {
       final n = await copyToDeviceFolder(context, [for (final f in list) (f.name, f.path)]);
       if (n == null || !mounted) return;
       if (move && n == list.length) {
-        for (final f in list) {
-          await _store!.remove(f);
-        }
+        await _store!.removeAll(list);
       }
       setState(_sel.clear);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(move ? 'نُقل ${counted(n, 'ملف')} إلى المجلد ✅' : 'حُفظ ${counted(n, 'ملف')} في المجلد ✅')));
@@ -114,10 +127,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         ],
       ),
     );
-    if (ok == true) {
-      await _store!.remove(f);
-      if (mounted) setState(() {});
-    }
+    if (ok == true && mounted) await _removeWithUndo([f]);
   }
 
   @override
@@ -138,7 +148,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               context: context,
               count: _sel.length,
               onCancel: () => setState(_sel.clear),
-              onSelectAll: () => setState(() => _sel.addAll(files.map((f) => f.id))),
+              onSelectAll: () => setState(() => _sel.all(files.map((f) => f.id))),
               actions: [
                 IconButton(
                     key: const Key('sel_share'),
@@ -157,7 +167,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 ),
               ],
             )
-          : AppBar(title: const Text('القارئ')),
+          : AppBar(title: const Text('القارئ'), actions: [if (all.isNotEmpty) selectButton(() => setState(_sel.start))]),
       floatingActionButton: all.isEmpty ? null : FloatingActionButton.extended(
         onPressed: (store == null || _busy) ? null : _pick,
         icon: _busy
@@ -221,8 +231,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             key: Key('reader_file_${f.id}'),
                             selected: picked,
                             onLongPress: () => setState(() => _sel.toggle(f.id)),
-                            leading: picked
-                                ? const CircleAvatar(child: Icon(Icons.check_rounded))
+                            leading: _sel.active
+                                ? CircleAvatar(backgroundColor: picked ? null : Colors.transparent, child: Icon(picked ? Icons.check_rounded : Icons.radio_button_unchecked_rounded))
                                 : CircleAvatar(
                                     backgroundColor: f.kind.color.withValues(alpha: 0.15),
                                     child: Icon(f.kind.icon, color: f.kind.color),
@@ -241,9 +251,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                               onSelected: (v) {
                                 if (v == 'share') shareStoredFile(context, f);
                                 if (v == 'delete') _delete(f);
+                                if (v == 'select') setState(() => _sel.toggle(f.id));
+                                if (v == 'save' || v == 'move') _saveSelected(move: v == 'move', only: f);
                               },
                               itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'select', child: Text('تحديد')),
                                 PopupMenuItem(value: 'share', child: Text('مشاركة')),
+                                PopupMenuItem(value: 'save', child: Text('حفظ في مجلد في الجهاز')),
+                                PopupMenuItem(value: 'move', child: Text('نقل إلى مجلد في الجهاز')),
                                 PopupMenuItem(value: 'delete', child: Text('حذف من نيكسا')),
                               ],
                             ),

@@ -498,6 +498,19 @@ void main() {
       final lv = s.glassLevel;
       expect(lv == 0 || lv == 1, isTrue);
       expect((await again()).glassLevel, lv);
+      for (final (part, get) in [('shine', (AppState x) => x.glassShine), ('color', (AppState x) => x.glassColor), ('blur', (AppState x) => x.glassBlur)]) {
+        await t.ensureVisible(k('glass_$part'));
+        await settle(t);
+        await t.drag(k('glass_$part'), const Offset(-600, 0));
+        await settle(t);
+        expect(get(s) == 0 || get(s) == 1, isTrue, reason: part);
+        expect(get(await again()), get(s), reason: part);
+      }
+      await t.ensureVisible(k('glass_preset_زجاج آيفون'));
+      await settle(t);
+      await t.tap(k('glass_preset_زجاج آيفون'));
+      await settle(t);
+      expect((s.glassLevel, s.glassShine, (await again()).glassColor), (0.78, 1.0, 0.8));
       for (final want in [true, false]) {
         await t.tap(find.textContaining('الأرقام في الملفات'));
         await settle(t);

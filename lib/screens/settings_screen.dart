@@ -439,21 +439,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  const Expanded(child: Text('درجة الشفافية', style: TextStyle(fontWeight: FontWeight.w700))),
-                  Text('${(state.glassLevel * 100).round()}٪', key: const Key('glass_value'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  for (final e in AppState.glassPresets.entries)
+                    ChoiceChip(key: Key('glass_preset_${e.key}'), label: Text(e.key), selected: state.isGlassPreset(e.value), onSelected: (_) => state.setGlassPreset(e.value)),
                 ]),
-                Slider(
-                  key: const Key('glass_level'),
-                  value: state.glassLevel,
-                  divisions: 20,
-                  onChanged: (v) => state.setGlassLevel(v, save: false),
-                  onChangeEnd: state.setGlassLevel,
-                ),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('معتم', style: Theme.of(context).textTheme.bodySmall),
-                  Text('شفاف', style: Theme.of(context).textTheme.bodySmall),
-                ]),
+                const SizedBox(height: 10),
+                for (final (k, title, from, to) in const [
+                  ('level', 'درجة الشفافية', 'معتم', 'شفاف'),
+                  ('shine', 'لمعان الحواف والعمق', 'بلا لمعان', 'لامع'),
+                  ('color', 'ألوان الخلفية', 'هادئة', 'زاهية'),
+                  ('blur', 'ضبابية الأشرطة', 'واضح', 'ضبابي'),
+                ]) ...[
+                  Row(children: [
+                    Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+                    Text('${(state.glassPart(k) * 100).round()}٪', key: Key(k == 'level' ? 'glass_value' : 'glass_value_$k'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ]),
+                  Slider(
+                    key: Key('glass_$k'),
+                    value: state.glassPart(k),
+                    divisions: 20,
+                    onChanged: (v) => state.setGlassPart(k, v, save: false),
+                    onChangeEnd: (v) => state.setGlassPart(k, v),
+                  ),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(from, style: Theme.of(context).textTheme.bodySmall),
+                    Text(to, style: Theme.of(context).textTheme.bodySmall),
+                  ]),
+                  const SizedBox(height: 6),
+                ],
               ]),
             ),
           const _Header('حول', Icons.info_rounded),

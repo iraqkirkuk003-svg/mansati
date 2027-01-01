@@ -16,6 +16,7 @@ import 'new_folder_fields.dart' show FolderNumberFormatter;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart' show keyOwner;
+import 'new_project_screen.dart' show bringRefs;
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -45,9 +46,8 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
         },
       ),
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.tonalIcon(
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonalIcon(
             key: const Key('refs_by_hand'),
             icon: const Icon(Icons.edit_note_rounded),
             label: const Text('إضافة قسم وأضابيره بالكتابة'),
@@ -56,7 +56,16 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
               if (mounted) setState(() {});
             },
           ),
-        ),
+          OutlinedButton.icon(
+            key: const Key('refs_bring'),
+            icon: const Icon(Icons.move_down_rounded),
+            label: const Text('من مشروع أو جهاز آخر'),
+            onPressed: () async {
+              await bringRefs(context, widget.ctx, yearId: widget.yearId);
+              if (mounted) setState(() {});
+            },
+          ),
+        ]),
         if (refs.isEmpty)
           Text('لا يوجد مرجع بعد. اكتبه، أو اختر ملفاً (وورد، إكسل، صورة أو PDF) فيه جدول الأضابير: اسمها ورقمها.',
               style: Theme.of(context).textTheme.bodySmall),

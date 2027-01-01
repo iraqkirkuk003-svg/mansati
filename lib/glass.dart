@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,10 +8,10 @@ import 'package:flutter/material.dart';
 /// والضباب الحقيقي للشريط الذي يمر المحتوى خلفه فقط.
 @immutable
 class GlassLook extends ThemeExtension<GlassLook> {
-  const GlassLook(this.level, this.colors);
+  const GlassLook(this.level, this.colors, {this.blur = 0.55, this.shine = 0.6});
 
-  /// 0 = شبه معتم، 1 = أعلى شفافية.
-  final double level;
+  /// 0 = شبه معتم، 1 = أعلى شفافية. [blur] ضبابية ما خلف الأشرطة، و[shine] لمعان الحواف وعمق البطاقات.
+  final double level, blur, shine;
 
   /// لونا الخلفية ثم ثلاث بقع لونية (بشفافيتها).
   final List<Color> colors;
@@ -18,19 +19,20 @@ class GlassLook extends ThemeExtension<GlassLook> {
   static GlassLook? of(BuildContext context) => Theme.of(context).extension<GlassLook>();
 
   @override
-  GlassLook copyWith({double? level, List<Color>? colors}) => GlassLook(level ?? this.level, colors ?? this.colors);
+  GlassLook copyWith({double? level, List<Color>? colors, double? blur, double? shine}) => GlassLook(level ?? this.level, colors ?? this.colors, blur: blur ?? this.blur, shine: shine ?? this.shine);
 
   @override
   GlassLook lerp(GlassLook? other, double t) => other == null
       ? this
-      : GlassLook(ui.lerpDouble(level, other.level, t)!, [for (var i = 0; i < colors.length; i++) Color.lerp(colors[i], other.colors[i], t)!]);
+      : GlassLook(ui.lerpDouble(level, other.level, t)!, [for (var i = 0; i < colors.length; i++) Color.lerp(colors[i], other.colors[i], t)!],
+          blur: ui.lerpDouble(blur, other.blur, t)!, shine: ui.lerpDouble(shine, other.shine, t)!);
 }
 
 /// ألوان الخلفية لكل شكل من الأشكال الخمسة.
 List<Color> glassColors({required bool dark, bool warm = false, bool gold = false}) => gold
     ? dark
         ? const [Color(0xFF080B12), Color(0xFF171E2F), Color(0x402A3550), Color(0x33303C58), Color(0x33485068)]
-        : const [Color(0xFFD3D7DF), Color(0xFFBFC3CD), Color(0x66E6E9F0), Color(0x40AEB4C2), Color(0x4DEDE3CC)]
+        : const [Color(0xFFD3D7DF), Color(0xFFBFC3CD), Color(0x66DCE6FA), Color(0x47A6B6DA), Color(0x66F1DCA9)]
     : dark
         ? const [Color(0xFF0A0E1D), Color(0xFF15112F), Color(0x806D28D9), Color(0x590E7490), Color(0x4DBE185D)]
         : warm
@@ -38,6 +40,87 @@ List<Color> glassColors({required bool dark, bool warm = false, bool gold = fals
             : const [Color(0xFFEFF1FF), Color(0xFFF8F4FF), Color(0x99B4BEFF), Color(0x8096DBFB), Color(0x73F3BDFB)];
 
 double _mix(double a, double b, double t) => a + (b - a) * t;
+
+/// قوة ألوان الخلفية: [t] = 0.5 كما هي، 0 هادئة جداً، 1 زاهية.
+List<Color> tintGlass(List<Color> c, double t) => [
+      c[0],
+      c[1],
+      for (final x in c.skip(2))
+        () {
+          final h = HSLColor.fromColor(x);
+          return h.withSaturation((h.saturation * _mix(0.7, 1.3, t)).clamp(0.0, 1.0)).toColor().withValues(alpha: (x.a * _mix(0.15, 1.85, t)).clamp(0.0, 0.95));
+        }(),
+    ];
+
+/// حافة زجاج مثل زجاج الآيفون: خط ضوء لامع من أعلى اليمين يخفت ثم يعود من أسفل اليسار، ولمعة داخلية خفيفة عند الحافة،
+/// وظل ناعم خارج البطاقة فقط (لا يُعتم داخلها الشفاف). بلا ضباب لكل بطاقة: سلس في القوائم الطويلة.
+class GlassBorder extends OutlinedBorder {
+  const GlassBorder({this.radius = 20, this.shine = 0.6, this.dark = false, super.side});
+  final double radius, shine;
+  final bool dark;
+
+  RRect _r(Rect rect, [double inset = 0]) => RRect.fromRectAndRadius(rect.deflate(inset), Radius.circular(math.max(0, radius - inset)));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()..addRRect(_r(rect));
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => Path()..addRRect(_r(rect, 1));
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (rect.isEmpty) return;
+    final outer = _r(rect), s = shine;
+    if (s > 0.02) {
+      canvas
+        ..save()
+        ..clipPath(Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(rect.inflate(26))
+          ..addRRect(outer))
+        ..drawRRect(
+            outer.shift(const Offset(0, 3)),
+            Paint()
+              ..color = Colors.black.withValues(alpha: (dark ? 0.42 : 0.16) * s)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + 7 * s))
+        ..restore();
+      // لمعة داخلية عند الحافة
+      canvas
+        ..save()
+        ..clipRRect(outer)
+        ..drawRRect(
+            _r(rect, 0.5),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 5
+              ..shader = _light(rect, 0.55 * s, 0.02, 0.30 * s)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3))
+        ..restore();
+    }
+    canvas.drawRRect(
+        _r(rect, 0.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..isAntiAlias = true
+          ..shader = _light(rect, dark ? _mix(0.16, 0.85, s) : _mix(0.75, 1, s), dark ? 0.10 : _mix(0.55, 0.30, s), dark ? _mix(0.10, 0.5, s) : _mix(0.65, 0.95, s)));
+  }
+
+  Shader _light(Rect r, double a, double mid, double b) => LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [Colors.white.withValues(alpha: a), Colors.white.withValues(alpha: mid), Colors.white.withValues(alpha: mid), Colors.white.withValues(alpha: b)],
+        stops: const [0, 0.32, 0.7, 1],
+      ).createShader(r);
+
+  @override
+  GlassBorder copyWith({BorderSide? side}) => GlassBorder(radius: radius, shine: shine, dark: dark, side: side ?? this.side);
+  @override
+  ShapeBorder scale(double t) => GlassBorder(radius: radius * t, shine: shine * t, dark: dark, side: side.scale(t));
+  @override
+  bool operator ==(Object other) => other is GlassBorder && other.radius == radius && other.shine == shine && other.dark == dark && other.side == side;
+  @override
+  int get hashCode => Object.hash(radius, shine, dark, side);
+}
 
 /// شفافية البطاقات واللوحات عند الدرجة [t].
 double glassAlpha(double t, {required bool dark}) => dark ? _mix(0.97, 0.08, t) : _mix(0.97, 0.18, t);
@@ -53,7 +136,7 @@ Color glassColor(BuildContext context, Color color) {
 }
 
 /// يطبّق الشكل الزجاجي على الثيم. ألوان الأساس تبقى معتمة، فالقوائم المنبثقة ورؤوس الجداول والمحررات لا تتداخل كتابتها.
-ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
+ThemeData applyGlass(ThemeData base, double level, List<Color> colors, {double blur = 0.55, double shine = 0.6}) {
   final t = level.clamp(0.0, 1.0);
   final cs = base.colorScheme;
   final dark = cs.brightness == Brightness.dark;
@@ -68,7 +151,7 @@ ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
     appBarTheme: base.appBarTheme.copyWith(backgroundColor: bar == cs.surface ? Colors.transparent : bar),
     cardTheme: base.cardTheme.copyWith(
       color: glassCard(cs.surfaceContainer, t, dark: dark),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: edge),
+      shape: GlassBorder(shine: shine, dark: dark, side: edge),
     ),
     inputDecorationTheme: base.inputDecorationTheme.copyWith(
       fillColor: dark ? cs.surfaceContainerHigh.withValues(alpha: _mix(0.7, 0.35, t)) : Colors.white.withValues(alpha: _mix(0.95, 0.55, t)),
@@ -89,7 +172,7 @@ ThemeData applyGlass(ThemeData base, double level, List<Color> colors) {
       TargetPlatform.iOS: GlassPageTransitions(),
       TargetPlatform.macOS: GlassPageTransitions(),
     }),
-    extensions: [...base.extensions.values, GlassLook(t, colors)],
+    extensions: [...base.extensions.values, GlassLook(t, colors, blur: blur, shine: shine)],
   );
 }
 
@@ -174,14 +257,14 @@ class GlassBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: r,
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: DecoratedBox(
+        filter: ui.ImageFilter.blur(sigmaX: _mix(1, 40, g.blur), sigmaY: _mix(1, 40, g.blur)),
+        child: Container(
           decoration: BoxDecoration(
             borderRadius: r,
             // يبقى فيه لون كافٍ حتى تُقرأ أسماء الأوراق فوق أي محتوى
-            color: cs.surfaceContainer.withValues(alpha: _mix(0.88, 0.45, g.level)),
-            border: Border.all(color: Colors.white.withValues(alpha: dark ? _mix(0.10, 0.24, g.level) : 0.9)),
+            color: cs.surfaceContainer.withValues(alpha: _mix(0.88, _mix(0.62, 0.38, g.blur), g.level)),
           ),
+          foregroundDecoration: ShapeDecoration(shape: GlassBorder(radius: radius, shine: g.shine, dark: dark)),
           child: child,
         ),
       ),

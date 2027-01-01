@@ -14,7 +14,7 @@ import '../zip_stream.dart';
 
 /// إعدادات تنحفظ بالنسخة (بدون الرمز السري والبصمة ومفاتيح Google).
 const backupSettingsKeys = [
-  'theme_mode', 'theme_warm', 'theme_gold', 'theme_glass', 'theme_glass_level', 'arabic_digits', //
+  'theme_mode', 'theme_warm', 'theme_gold', 'theme_glass', 'theme_glass_level', 'theme_glass_blur', 'theme_glass_shine', 'theme_glass_color', 'arabic_digits', //
   'id_templates_v1', 'persons_v1',
 ];
 

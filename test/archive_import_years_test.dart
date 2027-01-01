@@ -8,6 +8,7 @@ import 'package:nexa/core/archive/archive_excel.dart';
 import 'package:nexa/core/archive/archive_import_years.dart';
 import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/core/archive/archive_sync.dart';
 import 'package:nexa/core/archive/archive_text.dart';
 import 'package:nexa/core/archive/folder_refs.dart';
 import 'package:nexa/core/tables/table_source.dart';
@@ -279,5 +280,37 @@ void main() {
     // الإعادة: ما يتكرر ولا ينضاف كتاب ٤٦ للاضبارة الثانية
     final (rep2, _) = await importOldYears(s, await scanOldYears(root, s), ownUnits: own, onlyOwnYear: true, firstFolderOnly: true);
     expect(rep2.docs, 0);
+  });
+
+  test('السنة القديمة على جهاز آخر: قسمها وشكل سجلها وأصله وملاحظاتها معها، وإخراجها من القديمة ينتقل بالأحدث', () async {
+    final tmp = Directory.systemTemp.createTempSync('old_sync');
+    final y15 = Directory('${tmp.path}${sep}ترحيل ٢٠١٥')..createSync();
+    final file = File('${y15.path}${sep}اضبارة النقل ١-٢.xlsx')
+      ..writeAsBytesSync(buildXlsx([
+        ('سجل', [
+          [...head, 'المرفقات'],
+          ['١', 'جهة تجريبية', '١٠', '٢٠١٥/٢/١', 'كتابنا أ', 'مع قرص', '4'],
+        ])
+      ]));
+    final a = await ArchiveStore.open(Directory('${tmp.path}${sep}a')), b = await ArchiveStore.open(Directory('${tmp.path}${sep}b'));
+    a.ownUnit = 'الفوج';
+    final (_, touched) = await importOldYears(a, await scanOldYears(y15, a), oldYears: true);
+    await a.save();
+    final f = touched.single;
+    expect(f.template.keep, isNotEmpty);
+    await mergeArchivePackage(b, await exportArchiveFile(a), sync: true);
+    await b.save();
+    expect(oldYearIds(b), {b.years.single.id});
+    final g = b.folders.single, d = b.docs.single;
+    expect((g.template.keep, File('${b.root.path}$sep${g.template.file}').readAsBytesSync().length), (f.template.keep, file.lengthSync()));
+    expect(originalsOf(b, g).single.readAsBytesSync(), file.readAsBytesSync());
+    expect(d.cells.values.toSet(), {'مع قرص', '4'});
+    final rows = loadTableFile('r.xlsx', (await writeRegister(b, g)).readAsBytesSync()).sheets.first.rows;
+    expect(rows[1].sublist(4), ['كتابنا أ', 'مع قرص', '4']);
+    setOldYear(b, b.years.single, false);
+    await b.save();
+    await mergeArchivePackage(a, await exportArchiveFile(b), sync: true);
+    expect(oldYearIds(a), isEmpty);
+    tmp.deleteSync(recursive: true);
   });
 }

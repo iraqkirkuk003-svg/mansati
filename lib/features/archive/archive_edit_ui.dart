@@ -154,7 +154,7 @@ Future<bool> deleteFromArchive(BuildContext context, ArchiveCtx c, {ArchiveFolde
                   onPressed: () => Navigator.pop(ctx, _Del.move),
                 ),
               const SizedBox(height: 12),
-              Text('أو حذف نهائي للوثائق وصورها، بلا رجعة. للتأكيد اكتب: حذف', style: TextStyle(color: cs.error, height: 1.6)),
+              Text('أو حذف الوثائق وصورها كلها. للتأكيد اكتب: حذف. ويمكنك التراجع خلال أسبوعين من زر «تراجع».', style: TextStyle(color: cs.error, height: 1.6)),
               TextField(key: const Key('delete_word'), controller: word, textAlign: TextAlign.center, onChanged: (_) => set(() {})),
             ],
             if (inRef)

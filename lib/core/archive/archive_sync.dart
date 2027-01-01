@@ -274,6 +274,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   if (mine.isNotEmpty && theirs.isNotEmpty && mine != theirs) {
     throw ForeignArchiveError('${(j['extra'] as Map?)?['ownerEmail'] ?? ''}');
   }
+  s.mergedNow = true;
   final rep = MergeReport();
   final sep = Platform.pathSeparator;
   stampChanges(s); // أوقات ما هنا قبل المقارنة
@@ -576,7 +577,7 @@ Future<void> _takeNewer(ArchiveStore s, Map<String, dynamic> j, Map<String, Stam
     inc.containsKey('formation') ? e['formation'] = ie['formation'] : e.remove('formation');
     return true;
   });
-  for (final (name, pre, label, onForms) in [('yearUnits', 'yu', 'اسم الوحدة', true), ('sectionKeys', 'key', 'المرجع', false), ('folderRefs', 'ref', 'المرجع', false)]) {
+  for (final (name, pre, label, onForms) in [('yearUnits', 'yu', 'اسم الوحدة', true), ('oldYears', 'oy', 'السنوات القديمة', false), ('sectionKeys', 'key', 'المرجع', false), ('folderRefs', 'ref', 'المرجع', false)]) {
     for (final k in {...m(e[name]).keys, ...m(ie[name]).keys}) {
       await take('$pre:$k', label, () async {
         final now = {...m(e[name])};
@@ -826,4 +827,18 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   e['wordFix'] = {...Map<String, dynamic>.from(inc['wordFix'] as Map? ?? {}), ...Map<String, dynamic>.from(e['wordFix'] as Map? ?? {})};
   if ((e['formation'] as String? ?? '').isEmpty && inc['formation'] != null) e['formation'] = inc['formation'];
   e['lastGrade'] ??= inc['lastGrade'];
+  // السجلات الأصلية للسنوات القديمة والنماذج الممتلئة: نسخها مع أضابيرها
+  final orig = Map<String, dynamic>.from(e['originals'] as Map? ?? {});
+  for (final x in Map<String, dynamic>.from(inc['originals'] as Map? ?? {}).entries) {
+    if (x.value is! List || !s.folders.any((f) => f.id == x.key)) continue;
+    final list = {for (final r in orig[x.key] as List? ?? const []) '$r'};
+    for (final r in x.value as List) {
+      final rel = _insidePath('$r'), slash = rel.replaceAll(r'\', '/');
+      if (rel.isEmpty || list.contains(slash)) continue;
+      // قد يكون وصل قبل قليل لأنه نموذج الإضبارة نفسه
+      if (await write(rel, entry('$r')) || await File('${s.root.path}${Platform.pathSeparator}$rel').exists()) list.add(slash);
+    }
+    if (list.isNotEmpty) orig[x.key] = list.toList();
+  }
+  if (orig.isNotEmpty) e['originals'] = orig;
 }

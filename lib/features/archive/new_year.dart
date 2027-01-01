@@ -34,7 +34,7 @@ class NewYearBanner extends StatelessWidget {
           Text('بدأت سنة $y', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: cs.onPrimaryContainer)),
           const SizedBox(height: 4),
           Text(
-            from == null ? 'أنشئ سنتها لتبدأ أرشفة كتبها.' : 'أنشئ سنتها بأقسام ${from.year} وأضابيرها نفسها (${counted(n, 'إضبارة')})، بلا كتب. سنة ${from.year} تبقى كما هي.',
+            from == null ? 'أنشئ سنتها لتبدأ أرشفة كتبها.' : 'أنشئ سنتها من أقسام ${from.year} وأضابيرها (${counted(n, 'إضبارة')})، بلا كتب. تراها وتعدّلها قبل الإنشاء، وسنة ${from.year} تبقى كما هي.',
             style: TextStyle(color: cs.onPrimaryContainer, height: 1.6),
           ),
           const SizedBox(height: 10),

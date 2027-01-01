@@ -8,18 +8,34 @@ import '../../core/ar_text.dart';
 import '../../core/errors.dart';
 import '../archive/device_folder.dart';
 
-/// التحديد المتعدد الموحّد بكل القوائم: ضغطة مطوّلة تحدد، وبعدها الضغطة العادية تحدد/تشيل،
+/// التحديد المتعدد الموحّد بكل القوائم: زر «تحديد» بالشريط أو ضغطة مطوّلة، وبعدها الضغطة العادية تحدد/تشيل،
 /// والشريط العلوي يبين العدد ويا «تحديد الكل» والأوامر.
 class Selection<T> {
   final _ids = <T>{};
-  bool get active => _ids.isNotEmpty;
+  bool _on = false;
+  bool get active => _on || _ids.isNotEmpty;
+
+  /// بدأ التحديد من الزر: لا شيء محدد بعد.
+  void start() => _on = true;
   int get length => _ids.length;
   bool has(T id) => _ids.contains(id);
   void toggle(T id) => _ids.contains(id) ? _ids.remove(id) : _ids.add(id);
   void addAll(Iterable<T> ids) => _ids.addAll(ids);
-  void clear() => _ids.clear();
+  void clear() {
+    _ids.clear();
+    _on = false;
+  }
+
+  /// «تحديد الكل»، وإذا كان الكل محدداً يُلغى تحديده (ويبقى وضع التحديد).
+  void all(Iterable<T> ids) {
+    _on = true;
+    ids.every(_ids.contains) ? _ids.removeAll(ids.toList()) : _ids.addAll(ids);
+  }
   Set<T> get ids => {..._ids};
 }
+
+/// زر يبدأ التحديد المتعدد (ظاهر لمن لا يعرف الضغطة المطوّلة، وللماوس).
+Widget selectButton(VoidCallback onPressed) => IconButton(key: const Key('sel_start'), tooltip: 'تحديد عدة عناصر أو الكل', icon: const Icon(Icons.checklist_rounded), onPressed: onPressed);
 
 /// شريط التحديد (بدل العنوان) بعدد المحدد، والإلغاء، وتحديد الكل، والأوامر.
 AppBar selectionBar({
@@ -31,10 +47,11 @@ AppBar selectionBar({
 }) =>
     AppBar(
       leading: IconButton(key: const Key('sel_cancel'), tooltip: 'إلغاء التحديد', icon: const Icon(Icons.close_rounded), onPressed: onCancel),
-      title: Text('محدد $count'),
+      title: Text(count == 0 ? 'اختر العناصر' : 'محدد $count'),
       actions: [
         IconButton(key: const Key('sel_all'), tooltip: 'تحديد الكل', icon: const Icon(Icons.select_all_rounded), onPressed: onSelectAll),
-        ...actions,
+        // لا شيء محدد بعد: الأوامر باهتة
+        if (count == 0) IgnorePointer(child: Opacity(opacity: 0.35, child: Row(mainAxisSize: MainAxisSize.min, children: actions))) else ...actions,
       ],
     );
 
