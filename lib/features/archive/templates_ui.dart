@@ -260,9 +260,19 @@ class _TemplatesPanelState extends State<TemplatesPanel> {
   String _name(String? rel) => rel == null || rel.isEmpty ? 'الافتراضي' : rel.split(RegExp(r'[\\/]')).last;
 
   bool _busy = false;
+  final _since = Stopwatch();
   Future<void> _do(Future<String?> Function() f) async {
-    if (_busy) return; // ضغطتان متتاليتان
+    if (_busy) {
+      // ضغطتان متتاليتان: الثانية تُهمل. أما والسجلات السابقة ما زالت تُكتب فيُقال ذلك، ولا يبدو الزر معطلاً
+      if (_since.elapsedMilliseconds > 700) {
+        (ScaffoldMessenger.of(context)..hideCurrentSnackBar()).showSnackBar(const SnackBar(content: Text('ما زالت السجلات تُكتب بالنموذج السابق، أعد الضغط بعد لحظة')));
+      }
+      return;
+    }
     _busy = true;
+    _since
+      ..reset()
+      ..start();
     String? msg;
     try {
       msg = await f();

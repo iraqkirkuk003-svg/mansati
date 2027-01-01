@@ -351,20 +351,22 @@ void main() {
   testWidgets('النماذج: صنف ب لسنة وللقادمة، سجل الكتب، الفهرس، الواجهة، ثم «الرجوع إلى الافتراضي» لكل واحد', (t) async {
     await start(t, () => ReferenceScreen(ctx: c, part: RefPart.templates), const Size(412, 1500));
     pick(registerTemplate('نموذجي صنف ب.xlsx'));
-    Future<void> grade(String reach) async {
+    Future<void> grade(String reach, String done) async {
       await tap(t, 'tpl_reg_ب');
       await until(t, () => has(k('archive_map_subject')), 'ربط الأعمدة');
       await tap(t, 'archive_map_ok');
       await tap(t, 'tpl_scope_ب');
       await tap(t, reach);
+      // الكتابة تنتهي برسالتها (الحاسبة البطيئة تأخذ وقتاً، والضغط قبلها يُهمل)
+      await until(t, () => find.textContaining('لصنف ب: $done').evaluate().isNotEmpty, 'اعتماد $reach');
     }
 
-    await grade('tpl_reach_next');
+    await grade('tpl_reach_next', 'السنوات القادمة');
     await until(t, () => gradeTemplates(st())['ب'] != null, 'النموذج');
     await settle(t, c);
-    await grade('tpl_reach_year_2027');
+    await grade('tpl_reach_year_2027', 'سنة 2027');
     await settle(t, c);
-    await grade('tpl_reach_all');
+    await grade('tpl_reach_all', 'كل السنوات');
     await settle(t, c);
     expect(gradeTemplates(st())['ب']!.file, contains('نموذجي صنف ب'));
     await tap(t, 'tpl_reg_ب_reset');
