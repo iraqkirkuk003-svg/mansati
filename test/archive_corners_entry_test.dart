@@ -299,6 +299,7 @@ void main() {
     await until(t, () => has(k('archive_received')), 'بطاقة الأرشيف الواصل');
     await shot(t, 'received');
     await tapF(t, find.descendant(of: k('archive_received'), matching: find.text('دمج')), 'دمج');
+    await tap(t, 'diff_merge');
     await until(t, () => ArchiveCtx.current!.store.docs.any((d) => d.number == '99'), 'الدمج');
     await until(t, () => !has(k('archive_received')), 'البطاقة تختفي');
     await settle(t, ArchiveCtx.current!);

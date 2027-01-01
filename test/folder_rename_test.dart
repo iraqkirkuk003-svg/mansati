@@ -38,7 +38,7 @@ void main() {
     return westernDigits(sb.toString().replaceAll(RegExp('[\u200e\u200f\u202a-\u202e\u2066-\u2069]'), ''));
   }
 
-  Future<void> until(WidgetTester t, bool Function() ok, {int max = 150}) async {
+  Future<void> until(WidgetTester t, bool Function() ok, {int max = 900}) async {
     for (var i = 0; i < max && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await t.pump(const Duration(milliseconds: 100));

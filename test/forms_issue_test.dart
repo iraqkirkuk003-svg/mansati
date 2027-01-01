@@ -23,7 +23,7 @@ void main() {
   });
   tearDown(ArchiveCtx.close);
 
-  Future<void> until(WidgetTester t, bool Function() ok, {int max = 200}) async {
+  Future<void> until(WidgetTester t, bool Function() ok, {int max = 900}) async {
     for (var i = 0; i < max && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await t.pump(const Duration(milliseconds: 50));

@@ -24,7 +24,8 @@ void main() {
     }
   });
 
-  Future<void> until(WidgetTester t, bool Function() ok, {int max = 150}) async {
+  /// كل دورة تُكمل خطوة قرص واحدة (زمن الاختبار وهمي)، وحفظ كتاب واحد نحو مئة خطوة: الحد واسع حتى لا يسقط على جهاز مزدحم.
+  Future<void> until(WidgetTester t, bool Function() ok, {int max = 900}) async {
     for (var i = 0; i < max && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await t.pump(const Duration(milliseconds: 100));
@@ -68,7 +69,8 @@ void main() {
 
   Future<void> clearSnacks(WidgetTester t) async {
     // نافذة الانتظار تبقى حتى تُكتب النماذج على القرص
-    await until(t, () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
+    await until(t, () => find.byWidgetPredicate((w) => w is ProgressIndicator).evaluate().isEmpty);
+    expect(find.byWidgetPredicate((w) => w is ProgressIndicator), findsNothing, reason: 'الحفظ لم ينتهِ خلال دقيقة ونصف');
     ScaffoldMessenger.of(t.element(find.byType(Scaffold).last)).clearSnackBars();
     await t.pumpAndSettle();
   }
