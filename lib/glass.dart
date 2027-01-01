@@ -69,32 +69,27 @@ class GlassBorder extends OutlinedBorder {
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
     if (rect.isEmpty) return;
-    final outer = _r(rect), s = shine;
+    final s = shine;
+    // العمق واللمعة بخطوط متدرجة الشفافية لا بضباب: بطاقات كثيرة تُسحب بسلاسة على الهواتف الضعيفة
     if (s > 0.02) {
-      canvas
-        ..save()
-        ..clipPath(Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(rect.inflate(26))
-          ..addRRect(outer))
-        ..drawRRect(
-            outer.shift(const Offset(0, 3)),
-            Paint()
-              ..color = Colors.black.withValues(alpha: (dark ? 0.42 : 0.16) * s)
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 + 7 * s))
-        ..restore();
-      // لمعة داخلية عند الحافة
-      canvas
-        ..save()
-        ..clipRRect(outer)
-        ..drawRRect(
-            _r(rect, 0.5),
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..isAntiAlias = true;
+      for (final (out, w, a) in const [(0.9, 1.8, 0.10), (2.6, 2.0, 0.055), (4.6, 2.4, 0.028)]) {
+        canvas.drawRRect(
+            _r(rect.shift(const Offset(0, 1.4)), -out),
+            line
+              ..strokeWidth = w
+              ..color = Colors.black.withValues(alpha: a * s * (dark ? 2.4 : 1)));
+      }
+      for (final (inset, w, a) in const [(2.0, 1.8, 0.42), (3.8, 2.0, 0.18)]) {
+        canvas.drawRRect(
+            _r(rect, inset),
             Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 5
-              ..shader = _light(rect, 0.55 * s, 0.02, 0.30 * s)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3))
-        ..restore();
+              ..strokeWidth = w
+              ..shader = _light(rect, a * s, 0.02 * s, a * 0.55 * s));
+      }
     }
     canvas.drawRRect(
         _r(rect, 0.6),

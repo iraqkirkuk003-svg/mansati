@@ -215,11 +215,11 @@ class _YearPlanScreenState extends State<YearPlanScreen> {
       appBar: AppBar(
         title: Text(_into ? 'إكمال سنة ${widget.year}' : 'إنشاء سنة ${widget.year}'),
         actions: [
-          IconButton(
+          if (_undo.isNotEmpty) IconButton(
             key: const Key('plan_undo'),
             tooltip: 'تراجع عن آخر تغيير',
             icon: const Icon(Icons.undo_rounded),
-            onPressed: _undo.isEmpty ? null : () => setState(() => p.sections = _undo.removeLast()),
+            onPressed: () => setState(() => p.sections = _undo.removeLast()),
           ),
         ],
       ),

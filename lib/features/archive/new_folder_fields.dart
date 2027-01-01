@@ -147,7 +147,7 @@ class NewFolderFields extends StatelessWidget {
       readOnly: named,
       focusNode: input.nameFocus,
       decoration: InputDecoration(
-        errorText: named ? null : input.nameError,
+        errorText: named || folderNameProblem(input.name.text) == null ? null : input.nameError, // كُتب الاسم وحده من المرجع: يزول التنبيه
         labelText: 'اسم الإضبارة',
         floatingLabelBehavior: FloatingLabelBehavior.always,
         // مثال باهت: لا يُظن أنه اسم مكتوب

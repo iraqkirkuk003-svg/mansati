@@ -50,8 +50,7 @@ AppBar selectionBar({
       title: Text(count == 0 ? 'اختر العناصر' : 'محدد $count'),
       actions: [
         IconButton(key: const Key('sel_all'), tooltip: 'تحديد الكل', icon: const Icon(Icons.select_all_rounded), onPressed: onSelectAll),
-        // لا شيء محدد بعد: الأوامر باهتة
-        if (count == 0) IgnorePointer(child: Opacity(opacity: 0.35, child: Row(mainAxisSize: MainAxisSize.min, children: actions))) else ...actions,
+        if (count > 0) ...actions, // لا شيء محدد بعد: لا أوامر
       ],
     );
 

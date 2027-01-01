@@ -167,8 +167,8 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
                     tooltip: 'تحديد الكل',
                     icon: const Icon(Icons.select_all_rounded),
                     onPressed: () => setState(() => list.every((d) => _sel.contains(d.id)) ? _sel.clear() : _sel.addAll(list.map((d) => d.id)))),
-                IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _sel.isEmpty ? null : _moveSelected),
-                IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _sel.isEmpty ? null : _deleteSelected),
+                if (_sel.isNotEmpty) IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _moveSelected),
+                if (_sel.isNotEmpty) IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
               ],
             )
           : AppBar(

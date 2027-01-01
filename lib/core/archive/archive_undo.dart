@@ -77,14 +77,27 @@ class ArchiveUndo {
   Object? lastError;
 
   Directory get hold => Directory('${dir.path}${Platform.pathSeparator}hold');
-  File get _file => File('${dir.path}${Platform.pathSeparator}steps.json');
+  Directory get _stepsDir => Directory('${dir.path}${Platform.pathSeparator}steps');
+
+  /// لكل خطوة ملفها: حذف سنة كبيرة لا يُعاد كتابته مع كل حفظ بعده.
+  final _written = <UndoStep, File>{};
 
   /// يُفتح بعد أن يكتمل فتح الأرشيف.
   Future<void> start() async {
     try {
-      if (await _file.exists()) steps.addAll([for (final x in jsonDecode(await _file.readAsString()) as List) UndoStep.fromJson(x as Map)]);
+      if (await _stepsDir.exists()) {
+        for (final f in (await _stepsDir.list().where((e) => e is File && e.path.endsWith('.json')).cast<File>().toList())..sort((a, b) => a.path.compareTo(b.path))) {
+          try {
+            final x = UndoStep.fromJson(jsonDecode(await f.readAsString()) as Map);
+            steps.add(x);
+            _written[x] = f;
+          } catch (_) {
+            await f.delete(); // تالف: هذه الخطوة وحدها
+          }
+        }
+      }
     } catch (_) {
-      steps.clear();
+      // المجلد لا يُقرأ: نبدأ بلا خطوات، والعمل لا يتأثر
     }
     _base = await _snap();
     _mark();
@@ -228,10 +241,19 @@ class ArchiveUndo {
   }
 
   Future<void> _save() async {
-    await dir.create(recursive: true);
-    final t = File('${_file.path}.tmp');
-    await t.writeAsString(jsonEncode([for (final x in steps) x.toJson()]), flush: true);
-    await ZipBox.replace(t, _file.path);
+    await _stepsDir.create(recursive: true);
+    for (final x in steps) {
+      if (_written.containsKey(x)) continue;
+      final n = '${DateTime.now().microsecondsSinceEpoch}'.padLeft(20, '0'), f = File('${_stepsDir.path}${Platform.pathSeparator}$n.json'), t = File('${f.path}.tmp');
+      await t.writeAsString(jsonEncode(x.toJson()), flush: true);
+      await ZipBox.replace(t, f.path);
+      _written[x] = f;
+    }
+    for (final x in _written.keys.toList()) {
+      if (steps.contains(x)) continue;
+      final f = _written.remove(x)!;
+      if (await f.exists()) await f.delete();
+    }
   }
 
   File _held(String sum) => File('${hold.path}${Platform.pathSeparator}${sum.replaceAll(':', '_')}');

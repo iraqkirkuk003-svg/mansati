@@ -188,7 +188,9 @@ void main() {
     await add('1/2', '60');
     expect(u.steps.length, n);
     // ملف الخطوات تلف: البرنامج يعمل ويبدأ من جديد
-    File('${u.dir.path}${sep}steps.json').writeAsStringSync('{تالف');
+    for (final f in Directory('${u.dir.path}${sep}steps').listSync().whereType<File>()) {
+      f.writeAsStringSync('{تالف');
+    }
     u = ArchiveUndo(s, u.dir);
     await u.start();
     expect(u.steps, isEmpty);

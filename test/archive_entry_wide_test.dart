@@ -72,6 +72,7 @@ void main() {
     expect(c.store.folders, isEmpty);
     expect((t.widget<TextField>(k('manual_number')).controller!.text, t.widget<TextField>(k('manual_subject')).controller!.text, t.widget<TextField>(k('manual_folder_name')).controller!.text), ('3', 'سد نقص ضباط', 'نقل وتعيين الضباط'));
     await shot(t, 'entry_wide_undone');
+    expect(t.widget<TextField>(k('manual_folder_name')).decoration!.errorText, isNull);
     await type(t, 'manual_number', '4');
     await tap(t, 'manual_save');
     await until(t, () => c.store.docs.length == 1, 'حفظ بعد التصحيح');

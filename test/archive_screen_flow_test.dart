@@ -63,6 +63,8 @@ void main() {
     await t.tap(find.byKey(const Key('archive_menu')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('archive_menu_unify')), findsOneWidget, reason: 'الاسم مو الثابت: الزر يبين');
+    await t.ensureVisible(find.byKey(const Key('archive_menu_unify')));
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const Key('archive_menu_unify')));
     await until(t, () => has(find.byKey(const Key('archive_unify_go'))));
     expect(find.byKey(const Key('archive_unify_go')), findsOneWidget, reason: 'نافذة التوحيد: ${screen()}');
