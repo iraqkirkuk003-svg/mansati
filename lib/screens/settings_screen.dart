@@ -289,7 +289,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               key: const Key('settings_dev_panel'),
               leading: const Icon(Icons.admin_panel_settings_rounded),
               title: const Text('لوحة المطور'),
-              subtitle: const Text('الأجهزة التي يعمل عليها نيكسا، وكلمة السر'),
+              subtitle: const Text('الأجهزة التي يعمل عليها نيكسا، وأقسام كل جهاز، وكلمة السر'),
               trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeveloperPanel())),
             ),

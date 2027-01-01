@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 /// قسم من أقسام نيكسا.
 class Section {
   const Section({
+    required this.id,
     required this.title,
     required this.subtitle,
     required this.icon,
@@ -12,6 +13,8 @@ class Section {
     this.points = const [],
   });
 
+  /// اسم ثابت لا يتغير (لا يظهر للمستخدم): به يفتح المطور القسم أو يغلقه لكل جهاز.
+  final String id;
   final String title;
   final String subtitle;
   final IconData icon;
@@ -33,9 +36,13 @@ class SectionGroup {
   final List<Section> sections;
 }
 
+/// كل أسماء الأقسام الثابتة بترتيبها.
+List<String> get allSectionIds => [for (final g in sectionGroups) for (final s in g.sections) s.id];
+
 const sectionGroups = <SectionGroup>[
   SectionGroup('الملفات', [
     Section(
+      id: 'files',
       title: 'ملفاتي',
       subtitle: 'قراءة، تعديل وطباعة كل الملفات',
       icon: Icons.folder_open_rounded,
@@ -45,6 +52,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.menu_book_rounded, 'قراءة كل الصيغ'), (Icons.edit_note_rounded, 'تعديل'), (Icons.print_rounded, 'طباعة')],
     ),
     Section(
+      id: 'convert',
       title: 'التحويل',
       subtitle: 'من أي صيغة لأي صيغة، وجداول الصور',
       icon: Icons.swap_horiz_rounded,
@@ -54,6 +62,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.picture_as_pdf_rounded, 'PDF ووورد'), (Icons.grid_on_rounded, 'إكسل وCSV'), (Icons.photo_camera_rounded, 'جداول من الصور')],
     ),
     Section(
+      id: 'pdf',
       title: 'أدوات PDF',
       subtitle: 'دمج، تقسيم، تعديل، توقيع، حماية، وتلخيص',
       icon: Icons.picture_as_pdf_rounded,
@@ -62,6 +71,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.merge_rounded, 'دمج وتقسيم'), (Icons.draw_rounded, 'توقيع وختم'), (Icons.lock_rounded, 'حماية')],
     ),
     Section(
+      id: 'word',
       title: 'وورد',
       subtitle: 'محرر متكامل، تنسيق، دمج، تدقيق، ومقارنة',
       icon: Icons.description_rounded,
@@ -70,6 +80,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.edit_note_rounded, 'محرر متكامل'), (Icons.spellcheck_rounded, 'تدقيق إملائي'), (Icons.merge_rounded, 'دمج وتقسيم')],
     ),
     Section(
+      id: 'excel',
       title: 'إكسل',
       subtitle: 'محرر متكامل، معادلات، رسوم، فرز، وتحليل',
       icon: Icons.table_chart_rounded,
@@ -78,6 +89,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.functions_rounded, 'معادلات'), (Icons.bar_chart_rounded, 'رسوم بيانية'), (Icons.filter_alt_rounded, 'فرز وتصفية')],
     ),
     Section(
+      id: 'pptx',
       title: 'بوربوينت',
       subtitle: 'محرر متكامل، عرض ملء الشاشة، دمج، وتحويل',
       icon: Icons.slideshow_rounded,
@@ -86,6 +98,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.edit_note_rounded, 'محرر متكامل'), (Icons.play_circle_outline_rounded, 'عرض الشرائح'), (Icons.merge_rounded, 'دمج وتقسيم')],
     ),
     Section(
+      id: 'ids',
       title: 'المستمسكات',
       subtitle: 'طباعة، صور شخصية، قوالب، ملفات الأشخاص',
       icon: Icons.badge_rounded,
@@ -97,6 +110,7 @@ const sectionGroups = <SectionGroup>[
   ]),
   SectionGroup('الوسائط', [
     Section(
+      id: 'images',
       title: 'الصور',
       subtitle: 'تحويل، ضغط، ألوان، خلفية، وتعديل',
       icon: Icons.auto_fix_normal_rounded,
@@ -106,6 +120,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.compress_rounded, 'ضغط وتحويل'), (Icons.wallpaper_rounded, 'إزالة الخلفية'), (Icons.collections_rounded, 'دمج وعلامة مائية'), (Icons.hd_rounded, 'تحسين الجودة')],
     ),
     Section(
+      id: 'video',
       title: 'الفيديو',
       subtitle: 'تحويل، قص، دمج، ضغط، وعلامة مائية',
       icon: Icons.movie_rounded,
@@ -114,6 +129,7 @@ const sectionGroups = <SectionGroup>[
       points: [(Icons.content_cut_rounded, 'قص ودمج'), (Icons.compress_rounded, 'ضغط وتحويل'), (Icons.subtitles_rounded, 'نص وترجمة'), (Icons.gif_box_rounded, 'صور وGIF')],
     ),
     Section(
+      id: 'audio',
       title: 'الصوت',
       subtitle: 'تحويل، قص، تسجيل، تنقية، وصوت إلى نص',
       icon: Icons.graphic_eq_rounded,
@@ -124,6 +140,7 @@ const sectionGroups = <SectionGroup>[
   ]),
   SectionGroup('التدقيق والذكاء', [
     Section(
+      id: 'checker',
       title: 'المدقق الذكي',
       subtitle: 'مراجع + ملفات، تظليل وتصحيح',
       icon: Icons.fact_check_rounded,
@@ -137,6 +154,7 @@ const sectionGroups = <SectionGroup>[
       ],
     ),
     Section(
+      id: 'batch',
       title: 'العمليات الجماعية',
       subtitle: 'تعديل عدة ملفات معاً، وتعبئة القوالب',
       icon: Icons.dynamic_feed_rounded,
@@ -150,6 +168,7 @@ const sectionGroups = <SectionGroup>[
       ],
     ),
     Section(
+      id: 'ai',
       title: 'الذكاء والترجمة',
       subtitle: 'نص من صورة، وترجمة الملفات بالشكل نفسه',
       icon: Icons.auto_awesome_rounded,
@@ -164,6 +183,7 @@ const sectionGroups = <SectionGroup>[
   ]),
   SectionGroup('الأرشفة', [
     Section(
+      id: 'archive',
       title: 'الأرشفة والترحيل',
       subtitle: 'السنة ← القسم ← الاضبارة، صادرة وواردة، وترحيل للنموذج',
       icon: Icons.inventory_2_rounded,

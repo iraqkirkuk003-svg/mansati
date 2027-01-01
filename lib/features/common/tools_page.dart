@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/archive/archive_text.dart' show arabicKey, showNumber;
 import '../../core/file_kind.dart';
+import '../../app_state.dart';
 import '../../sections.dart' show sectionGroups;
 import 'fill_layout.dart';
 import 'recent_files.dart';
@@ -25,6 +26,15 @@ class ToolItem {
 
 /// أدوات المستندات التي تحتاج إنترنت (تظهر عليها إشارة).
 const onlineTools = {'translate', 'summary', 'aloud', 'proof', 'ai', 'images_ai'};
+
+/// أدوات تفتح قسماً آخر: تختفي مع ذلك القسم إذا أغلقه المطور على هذا الجهاز.
+const toolNeeds = {
+  'pdftool_to_pdf': 'convert', 'pdftool_from_pdf': 'convert', 'pdftool_text': 'convert', 'pdftool_translate': 'ai', //
+  'wordtool_from_pdf': 'convert', 'wordtool_convert': 'convert', 'wordtool_translate': 'ai',
+  'exceltool_convert': 'convert', 'exceltool_images': 'convert',
+  'pptxtool_convert': 'convert', 'pptxtool_translate': 'ai',
+  'imgtool_pdf': 'convert', 'imgtool_ocr': 'ai',
+};
 
 /// مجموعة أدوات بعنوان.
 class ToolSet {
@@ -70,11 +80,38 @@ class _ToolsPageState extends State<ToolsPage> {
     super.dispose();
   }
 
+  List<ToolSet> _open = const [];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _readOpen();
+  }
+
+  @override
+  void didUpdateWidget(ToolsPage old) {
+    super.didUpdateWidget(old);
+    _readOpen();
+  }
+
+  void _readOpen() {
+    final st = AppScope.maybeRead(context);
+    bool ok(ToolItem t) {
+      final k = t.key, need = k is ValueKey<String> ? toolNeeds[k.value] : null;
+      return need == null || st == null || st.shows(need);
+    }
+
+    _open = [
+      for (final s in widget.sets)
+        if (s.items.every(ok)) s else if (s.items.any(ok)) ToolSet(s.title, [for (final t in s.items) if (ok(t)) t]),
+    ];
+  }
+
   List<ToolSet> get _shown {
     final q = arabicKey(_q.text);
     final out = <ToolSet>[];
-    for (var i = 0; i < widget.sets.length; i++) {
-      final s = widget.sets[i];
+    for (var i = 0; i < _open.length; i++) {
+      final s = _open[i];
       if (q.isEmpty) {
         if (_set == null || _set == i) out.add(s);
         continue;
@@ -102,11 +139,11 @@ class _ToolsPageState extends State<ToolsPage> {
   @override
   Widget build(BuildContext context) {
     final color = sectionColor(widget.section);
-    final total = widget.sets.fold<int>(0, (n, s) => n + s.items.length);
+    final total = _open.fold<int>(0, (n, s) => n + s.items.length);
     final chips = [
       _chip(null, 'الكل', total),
-      if (widget.sets.length > 1)
-        for (var i = 0; i < widget.sets.length; i++) _chip(i, widget.sets[i].title, widget.sets[i].items.length),
+      if (_open.length > 1)
+        for (var i = 0; i < _open.length; i++) _chip(i, _open[i].title, _open[i].items.length),
     ];
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),

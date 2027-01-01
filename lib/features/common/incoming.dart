@@ -60,7 +60,10 @@ class IncomingFiles {
     if (ctx == null || !ctx.mounted) return;
     final st = AppScope.read(ctx);
     if (!st.ownerActivated || (st.lockEnabled && st.locked)) return;
-    if (added.length == 1) {
+    if (!st.shows('files')) {
+      // قسم الملفات مغلق على هذا الجهاز: الملف محفوظ ويُختار من داخل الأقسام المفتوحة
+      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('وصل ${counted(added.length, 'ملف')}، وتجده عند اختيار ملف من داخل الأقسام')));
+    } else if (added.length == 1) {
       await openStoredFile(ctx, added.first);
     } else {
       ScaffoldMessenger.of(ctx).showSnackBar(

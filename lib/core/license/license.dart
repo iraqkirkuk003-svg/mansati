@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import '../owner_lock.dart';
 import 'backend.dart';
+import 'section_rule.dart';
 import '../ar_text.dart';
 
 /// حالة نيكسا على هالجهاز.
@@ -49,6 +50,9 @@ class LicensedDevice {
   /// المطور سجّل خروجه: يطلب كلمة السر أول ما يتصل.
   bool get loggedOut => ((data['passVer'] as int?) ?? 0) < 0;
   bool get isAdmin => data['admin'] == true;
+
+  /// الأقسام التي تظهر على هذا الجهاز.
+  SectionRule get sections => SectionRule.parse('${data['sections'] ?? ''}');
   DateTime? get lastSeen => data['lastSeen'] as DateTime?;
   DateTime? get firstSeen => data['firstSeen'] as DateTime?;
 }
@@ -66,11 +70,26 @@ class License {
 
   static const kRefresh = 'lic_refresh', kUid = 'lic_uid', kStatus = 'lic_status', kPassVer = 'lic_passver', kLastOk = 'lic_lastok';
   static const kAdminRefresh = 'lic_admin_refresh', kAdminUid = 'lic_admin_uid';
+  static const kSections = 'lic_sections', _secMark = 's1:';
   static const configPath = 'nexa/config';
   static const devices = 'devices';
 
   String? get deviceId => store.getString(kUid);
   bool get isAdmin => (store.getString(kAdminRefresh) ?? '').isNotEmpty;
+
+  /// الأقسام الظاهرة على هذا الجهاز (آخر ما حدده المطور): تعمل بلا إنترنت ومن لحظة الفتح.
+  SectionRule get sections {
+    final v = store.getString(kSections);
+    return SectionRule.parse(v != null && v.startsWith(_secMark) ? v.substring(_secMark.length) : '');
+  }
+
+  /// القيمة المحفوظة ليست من كتابة نيكسا (عُدّل ملف الإعدادات باليد): لا يُفتح حتى يتأكد من الخادم.
+  bool get _sectionsBroken {
+    final v = store.getString(kSections);
+    return v != null && !v.startsWith(_secMark);
+  }
+
+  Future<void> _keepSections(Object? v) => store.setString(kSections, '$_secMark${SectionRule.parse('${v ?? ''}').encode()}');
 
   /// الحالة بدون نت (من آخر تأكد محفوظ): تنعرف فوراً وقت فتح البرنامج.
   LicenseStatus get cached {
@@ -78,6 +97,7 @@ class License {
       case 'blocked':
         return LicenseStatus.blocked;
       case 'active':
+        if (_sectionsBroken) return LicenseStatus.needsInternet;
         final last = store.getInt(kLastOk) ?? 0;
         final age = _now().difference(DateTime.fromMillisecondsSinceEpoch(last));
         return age.inHours > offlineDays * 24 ? LicenseStatus.needsInternet : LicenseStatus.active;
@@ -138,6 +158,7 @@ class License {
       } on DeniedError {
         // ما يأثر على الحالة
       }
+      await _keepSections(doc['sections']);
       await _set('active');
       return LicenseStatus.active;
     } on OfflineError {
@@ -183,6 +204,8 @@ class License {
         await _set('blocked');
         return 'أوقف المطور هذا الجهاز';
       }
+      // الجهاز الجديد يبدأ بما حدده المطور للأجهزة الجديدة، والمعروف يبقى على أقسامه
+      final sections = doc == null ? '${cfg?['newSections'] ?? ''}' : doc['sections'];
       if (doc == null) {
         await backend.create(devices, s.uid, {
           ...device.toMap(),
@@ -190,10 +213,12 @@ class License {
           'passVer': ver,
           'firstSeen': _now(),
           'lastSeen': _now(),
+          if ('$sections'.isNotEmpty) 'sections': sections,
         }, s.idToken);
       } else {
         await backend.update('$devices/${s.uid}', {'passVer': ver, 'lastSeen': _now(), 'version': device.version}, s.idToken);
       }
+      await _keepSections(sections);
       await store.setInt(kPassVer, ver);
       await _set('active');
       return null;
@@ -233,6 +258,7 @@ class License {
       } else {
         await backend.update('$devices/${d.uid}', data, s.idToken);
       }
+      await _keepSections(doc?['sections']);
       await store.setInt(kPassVer, ver);
       await _set('active');
       return null;
@@ -263,6 +289,26 @@ class License {
   Future<void> rename(String id, String name) async {
     final s = await _adminSession();
     await backend.update('$devices/$id', {'name': name.trim()}, s.idToken);
+  }
+
+  /// الأقسام التي تظهر على جهاز واحد: تصله بمجرد اتصاله، ولا يقدر الجهاز نفسه على تغييرها
+  /// (قواعد الخادم تقبل هذا الحقل من حساب المطور وحده).
+  Future<void> setSections(String id, SectionRule rule) async {
+    final s = await _adminSession();
+    await backend.update('$devices/$id', {'sections': rule.encode()}, s.idToken);
+    if (id == deviceId) await _keepSections(rule.encode());
+  }
+
+  /// ما يبدأ به أي جهاز جديد بعد تفعيله.
+  Future<SectionRule> newDeviceSections() async {
+    final s = await _adminSession();
+    return SectionRule.parse('${(await backend.get(configPath, s.idToken))?['newSections'] ?? ''}');
+  }
+
+  Future<void> setNewDeviceSections(SectionRule rule) async {
+    final s = await _adminSession();
+    final cfg = await backend.get(configPath, s.idToken);
+    await backend.put(configPath, {...?cfg, 'newSections': rule.encode()}, s.idToken);
   }
 
   /// تسجيل خروج جهاز (بأي وقت، بدون تغيير كلمة السر): أول ما يتصل يطلب كلمة السر من جديد،

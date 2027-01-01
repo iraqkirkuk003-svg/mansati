@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../features/common/fill_layout.dart';
 import '../features/common/recent_files.dart';
+import '../features/common/hint.dart' show EmptyState;
 import '../features/common/ui.dart' show wideLayoutWidth;
 
 import '../app_state.dart';
@@ -44,13 +45,35 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static int _lastSheet = 0; // يرجع لآخر ورقة فتحتها
-  late final _pages = PageController(initialPage: _lastSheet);
+  static int _lastSheet = 0; // يرجع لآخر ورقة فتحتها (رقم المجموعة في [sectionGroups])
+  PageController _pages = PageController();
   int _sheet = _lastSheet;
 
+  /// المجموعات الظاهرة على هذا الجهاز الآن.
+  List<OpenGroup> _open = const [];
+  String _openKey = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _open = openGroups(AppScope.of(context));
+    final key = [for (final g in _open) '${g.index}:${g.group.sections.length}'].join(',');
+    if (key == _openKey) return;
+    _openKey = key;
+    // تغيّر ما فتحه المطور: الورقة نفسها إن بقيت، وإلا أول ورقة ظاهرة
+    var at = _open.indexWhere((g) => g.index == _sheet);
+    if (at < 0) at = 0;
+    if (_open.isNotEmpty) _sheet = _lastSheet = _open[at].index;
+    final old = _pages;
+    _pages = PageController(initialPage: at);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
   void _go(int i) {
+    final at = _open.indexWhere((g) => g.index == i);
+    if (at < 0) return;
     setState(() => _sheet = _lastSheet = i);
-    _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    _pages.animateToPage(at, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
   }
 
   @override
@@ -65,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (MediaQuery.sizeOf(context).width >= 1000) {
       return Scaffold(
         body: Row(children: [
-          _SideBar(current: _sheet, onTap: _go),
+          _SideBar(groups: _open, current: _sheet, onTap: _go),
           VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
           Expanded(child: _sheets(context, desk: true)),
         ]),
@@ -74,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // الهاتف: الشريط الجانبي نفسه وبالتقسيمات نفسها، نحيف بأيقونات وأسماء
     return Scaffold(
       body: Row(children: [
-        _SideRail(current: _sheet, onTap: _go),
+        _SideRail(groups: _open, current: _sheet, onTap: _go),
         VerticalDivider(width: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
         Expanded(child: SafeArea(bottom: false, child: _sheets(context))),
       ]),
@@ -82,11 +105,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _sheets(BuildContext context, {bool desk = false}) => PageView(
+        key: ValueKey(_openKey),
         controller: _pages,
-        onPageChanged: (i) => setState(() => _sheet = _lastSheet = i),
-        children: [for (var gi = 0; gi < sectionGroups.length; gi++) _Sheet(group: sectionGroups[gi], icon: _groupIcons[gi % _groupIcons.length], desk: desk)],
+        onPageChanged: (i) => setState(() => _sheet = _lastSheet = _open[i].index),
+        children: [for (final g in _open) _Sheet(group: g.group, icon: _groupIcons[g.index % _groupIcons.length], desk: desk)],
       );
 }
+
+/// مجموعة ظاهرة ورقمها في [sectionGroups] (الأيقونة والمفتاح يبقيان كما هما مهما أُغلق غيرها).
+typedef OpenGroup = ({int index, SectionGroup group});
+
+/// المجموعات والأقسام التي فتحها المطور على هذا الجهاز.
+List<OpenGroup> openGroups(AppState st) => [
+      for (final (i, g) in sectionGroups.indexed)
+        if (g.sections.any((s) => st.shows(s.id)))
+          (index: i, group: g.sections.every((s) => st.shows(s.id)) ? g : SectionGroup(g.title, [for (final s in g.sections) if (st.shows(s.id)) s])),
+    ];
 
 /// ورقة مجموعة: الرأس والبحث، ثم أقسامها موزعة على كامل الشاشة بلا فراغات.
 /// أقسام كثيرة = شبكة بطاقات، وأقسام قليلة (4 فأقل) = بطاقات كبيرة فيها أبرز ما في القسم.
@@ -100,7 +134,7 @@ class _Sheet extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final secs = group.sections;
         // الأرشفة والتدقيق لهما ملفاتهما داخل القسم، فلوحة آخر الملفات مع قسم الملفات والتدقيق على الحاسبة
-        final side = desk && box.maxWidth >= 820 && secs.length > 1 ? (box.maxWidth >= 1200 ? 340.0 : 290.0) : 0.0;
+        final side = desk && box.maxWidth >= 820 && secs.length > 1 && AppScope.of(context).shows('files') ? (box.maxWidth >= 1200 ? 340.0 : 290.0) : 0.0;
         final pad = desk ? 20.0 : (box.maxWidth < 420 ? 10.0 : 16.0);
         final width = box.maxWidth - side - pad * 2;
         final big = secs.length <= 4;
@@ -130,7 +164,8 @@ class _Sheet extends StatelessWidget {
 
 /// الشريط الجانبي بالحاسبة: الشعار والإصدار، الأقسام الثلاثة، والبحث والإعدادات والمظهر والحساب.
 class _SideBar extends StatelessWidget {
-  const _SideBar({required this.current, required this.onTap});
+  const _SideBar({required this.groups, required this.current, required this.onTap});
+  final List<OpenGroup> groups;
   final int current;
   final ValueChanged<int> onTap;
 
@@ -190,17 +225,17 @@ class _SideBar extends StatelessWidget {
               ),
             ]),
           ),
-          for (var i = 0; i < sectionGroups.length; i++)
+          for (final g in groups)
             item(
-              key: Key('sheet_$i'),
-              icon: _groupIcons[i % _groupIcons.length],
-              label: sectionGroups[i].title,
-              hint: [for (final s in sectionGroups[i].sections) s.title].join('، '),
-              selected: i == current,
-              onTap: () => onTap(i),
+              key: Key('sheet_${g.index}'),
+              icon: _groupIcons[g.index % _groupIcons.length],
+              label: g.group.title,
+              hint: [for (final s in g.group.sections) s.title].join('، '),
+              selected: g.index == current,
+              onTap: () => onTap(g.index),
             ),
           const SizedBox(height: 8),
-          item(
+          if (state.shows('files')) item(
             icon: Icons.search_rounded,
             label: 'البحث في الملفات',
             hint: 'ابحث باسم أو رقم إحصائي داخل كل ملفاتك',
@@ -263,7 +298,8 @@ const _groupIcons = [
 
 /// الشريط الجانبي في الهاتف والجهاز اللوحي: تقسيمات شريط الحاسبة نفسها وترتيبها، بأيقونات تحتها أسماؤها.
 class _SideRail extends StatelessWidget {
-  const _SideRail({required this.current, required this.onTap});
+  const _SideRail({required this.groups, required this.current, required this.onTap});
+  final List<OpenGroup> groups;
   final int current;
   final ValueChanged<int> onTap;
 
@@ -335,16 +371,16 @@ class _SideRail extends StatelessWidget {
               primary: false,
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (var i = 0; i < sectionGroups.length; i++)
+                for (final g in groups)
                   item(
-                    key: Key('sheet_$i'),
-                    icon: _groupIcons[i % _groupIcons.length],
-                    label: sectionGroups[i].title,
-                    hint: [for (final s in sectionGroups[i].sections) s.title].join('، '),
-                    selected: i == current,
-                    onTap: () => onTap(i),
+                    key: Key('sheet_${g.index}'),
+                    icon: _groupIcons[g.index % _groupIcons.length],
+                    label: g.group.title,
+                    hint: [for (final s in g.group.sections) s.title].join('، '),
+                    selected: g.index == current,
+                    onTap: () => onTap(g.index),
                   ),
-                item(icon: Icons.search_rounded, label: 'البحث', hint: 'ابحث باسم أو رقم إحصائي داخل كل ملفاتك', onTap: () => open(const SearchScreen())),
+                if (state.shows('files')) item(icon: Icons.search_rounded, label: 'البحث', hint: 'ابحث باسم أو رقم إحصائي داخل كل ملفاتك', onTap: () => open(const SearchScreen())),
               ]),
             ),
           ),
@@ -441,7 +477,10 @@ class _Hero extends StatelessWidget {
         ),
         boxShadow: [BoxShadow(color: cs.primary.withValues(alpha: dark ? 0.10 : 0.20), blurRadius: 18, offset: const Offset(0, 6))],
       ),
-      child: wide
+      // البحث في الملفات يظهر مع قسم الملفات فقط
+      child: !AppScope.of(context).shows('files')
+          ? title
+          : wide
           ? Row(children: [Expanded(flex: 2, child: title), const SizedBox(width: 14), Expanded(flex: 3, child: search)])
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [title, const SizedBox(height: 11), search]),
     );
@@ -723,7 +762,30 @@ void openSection(BuildContext context, Section s, {int tab = 0}) {
       ],
     );
   }
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  Navigator.of(context).push(MaterialPageRoute(builder: (_) => SectionGate(id: s.id, child: page)));
+}
+
+/// حارس القسم: إذا أغلقه المطور والقسم مفتوح على الشاشة، يختفي محتواه وتظهر رسالة، ولا يضيع العمل الجاري فيه.
+class SectionGate extends StatelessWidget {
+  const SectionGate({super.key, required this.id, required this.child});
+  final String id;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = AppScope.of(context).shows(id);
+    return Stack(children: [
+      Positioned.fill(child: ExcludeFocus(excluding: !open, child: Offstage(offstage: !open, child: child))),
+      if (!open)
+        Positioned.fill(
+          child: Scaffold(
+            key: const Key('section_closed'),
+            appBar: AppBar(title: const Text('القسم مغلق')),
+            body: const EmptyState(icon: Icons.visibility_off_rounded, title: 'هذا القسم مغلق على هذا الجهاز', hint: 'أغلقه المطور. بياناتك محفوظة كما هي، وتعود بمجرد فتحه.'),
+          ),
+        ),
+    ]);
+  }
 }
 
 typedef HubTab = ({String label, IconData icon, Widget Function() build});

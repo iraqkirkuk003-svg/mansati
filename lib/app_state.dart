@@ -89,15 +89,18 @@ class AppState extends ChangeNotifier {
     license = License(backend ?? FirebaseBackend(firebaseApiKey, firebaseProjectId), _PrefsStore(_prefs), device);
   }
 
+  /// هل يظهر هذا القسم على هذا الجهاز؟ (يحدده المطور من لوحته. بلا تحكم بالأجهزة: كلها تظهر)
+  bool shows(String sectionId) => license?.sections.shows(sectionId) ?? true;
+
   /// حالة الجهاز (للشاشات).
   LicenseStatus get licenseStatus => license?.cached ?? (ownerActivated ? LicenseStatus.active : LicenseStatus.needsPassword);
 
-  /// يتأكد من السيرفر (عند الفتح، وعند الرجوع للبرنامج إذا مرت 6 ساعات). بدون نت ما يوقف الشغل.
+  /// يتأكد من السيرفر (عند الفتح، وكل 10 دقائق وهو مفتوح، وعند الرجوع إليه). بدون نت ما يوقف الشغل.
   Future<void> recheckLicense({bool force = false}) async {
     final l = license;
     if (l == null) return;
     final last = _lastLicenseCheck;
-    if (!force && last != null && DateTime.now().difference(last).inHours < 6) return;
+    if (!force && last != null && DateTime.now().difference(last).inMinutes < 5) return;
     _lastLicenseCheck = DateTime.now();
     try {
       await l.check();

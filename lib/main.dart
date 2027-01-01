@@ -83,6 +83,7 @@ class MansatiApp extends StatefulWidget {
 
 class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
   late final _incoming = IncomingFiles(navigatorKey);
+  Timer? _licenseTimer;
 
   @override
   void initState() {
@@ -98,6 +99,8 @@ class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
         } catch (_) {}
         await autoBackupIfDue();
       });
+      // ما يغيّره المطور (الأقسام، الإيقاف) يصل والبرنامج مفتوح، بلا إغلاقه
+      if (state.license != null) _licenseTimer = Timer.periodic(const Duration(minutes: 10), (_) => unawaited(state.recheckLicense()));
       // فحص هادئ للتحديث: إذا ما گدر يوصل (مستودع خاص أو بلا نت) ما يطلع شي
       // (نسخة التطوير "تجريبي" ما بيها رقم إصدار، فما نزعجها بنافذة تحديث)
       if (RegExp(r'^\d').hasMatch(appVersion)) Timer(const Duration(seconds: 15), () async {
@@ -114,6 +117,7 @@ class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _incoming.dispose();
+    _licenseTimer?.cancel();
     super.dispose();
   }
 

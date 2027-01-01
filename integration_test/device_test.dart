@@ -555,6 +555,12 @@ void main() {
     expect(find.textContaining('فهرس الأضابير'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
+    // الشاشة قد تكون نازلة إلى الأضابير: نصعد إلى زر المراجع مثل المستخدم
+    if (find.byKey(const Key('archive_reference')).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.byKey(const Key('archive_reference')), -150, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical).first);
+    }
+    await tester.ensureVisible(find.byKey(const Key('archive_reference')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_reference')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ref_part_templates')));

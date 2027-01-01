@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 
+import '../../app_state.dart';
 import '../../core/ai/groq_client.dart';
 import '../../core/ai/summarize.dart';
 import '../../core/archive/archive_text.dart' show showNumber;
@@ -171,6 +172,7 @@ Future<void> _imagesToWord(BuildContext context) async {
   final engine = await localOcrEngine();
   if (!context.mounted) return;
   if (engine == null) {
+    if (!(AppScope.maybeRead(context)?.shows('ai') ?? true)) return _snack(context, 'قارئ العربي غير متوفر على هذا الجهاز');
     _snack(context, 'قارئ العربي غير متوفر على هذا الجهاز. استخدم «الصورة إلى نص» بالذكاء الاصطناعي.');
     return _push(context, const AiScreen(tools: ['ocr'], title: 'الصورة إلى نص'));
   }

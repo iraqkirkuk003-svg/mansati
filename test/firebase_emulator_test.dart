@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:nexa/core/account/accounts.dart';
 import 'package:nexa/core/license/backend.dart';
 import 'package:nexa/core/license/license.dart';
+import 'package:nexa/core/license/section_rule.dart';
 
 import 'fake_license.dart' show MapStore;
 
@@ -56,6 +57,28 @@ void main() {
     expect(await phone.activate('كلمة المحاكي 2026'), 'أوقف المطور هذا الجهاز');
     await admin.setBlocked(p.id, false);
     expect(await phone.check(), LicenseStatus.active);
+
+    // الأقسام الظاهرة: يكتبها المطور وحده، والقواعد ترفضها من الجهاز نفسه ومن غيره
+    await admin.setSections(p.id, SectionRule.only(['archive']));
+    expect(await phone.check(), LicenseStatus.active);
+    expect(phone.sections.encode(), '=archive');
+    final own = await be().refresh(phone.store.getString(License.kRefresh)!);
+    await expectLater(be().update('devices/${p.id}', {'sections': ''}, own.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().update('devices/${p.id}', {'sections': '', 'lastSeen': DateTime.now()}, own.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().put('devices/${p.id}', {'status': 'active'}, own.idToken), throwsA(isA<DeniedError>()));
+    await expectLater(be().delete('devices/${p.id}', own.idToken), throwsA(isA<DeniedError>()));
+    expect(await phone.check(), LicenseStatus.active);
+    expect(phone.sections.encode(), '=archive');
+    await admin.setNewDeviceSections(SectionRule.without(['archive']));
+    expect((await admin.newDeviceSections()).encode(), '-archive');
+    final fresh = License(be(), MapStore(), info);
+    expect(await fresh.activate('كلمة المحاكي 2026'), isNull);
+    expect(fresh.sections.encode(), '-archive');
+    await admin.deleteDevice(fresh.deviceId!);
+    await admin.setNewDeviceSections(const SectionRule.all());
+    await admin.setSections(p.id, const SectionRule.all());
+    expect(await phone.check(), LicenseStatus.active);
+    expect(phone.sections.isAll, isTrue);
 
     await admin.rename(p.id, 'هاتف عباس');
     expect((await admin.listDevices()).any((d) => d.name == 'هاتف عباس'), isTrue);

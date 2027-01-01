@@ -6,6 +6,8 @@ import '../core/license/license.dart';
 import '../core/ar_text.dart';
 import '../features/common/ui.dart' show OnBar;
 import '../features/common/danger.dart';
+import '../core/license/section_rule.dart';
+import 'device_sections_screen.dart';
 
 /// دخول المطور (مخفي): إيميل وكلمة مرور حساب Firebase مالته. يرجع true إذا دخل.
 Future<bool> showAdminLogin(BuildContext context, License license) async {
@@ -63,7 +65,7 @@ Future<bool> showAdminLogin(BuildContext context, License license) async {
   return ok == true;
 }
 
-/// لوحة المطور: الأجهزة الي يشتغل عليها نيكسا (إيقاف، سماح، تسمية، حذف) وكلمة السر.
+/// لوحة المطور: الأجهزة الي يشتغل عليها نيكسا (الأقسام الظاهرة، إيقاف، سماح، تسمية، حذف) وكلمة السر.
 class DeveloperPanel extends StatefulWidget {
   const DeveloperPanel({super.key});
 
@@ -74,6 +76,7 @@ class DeveloperPanel extends StatefulWidget {
 class _DeveloperPanelState extends State<DeveloperPanel> {
   List<LicensedDevice>? _devices;
   bool? _hasPass;
+  SectionRule _newRule = const SectionRule.all();
   String? _error;
   bool _busy = false;
 
@@ -93,10 +96,12 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     try {
       final d = await _lic.listDevices();
       final h = await _lic.hasPassword();
+      final n = await _lic.newDeviceSections();
       if (!mounted) return;
       setState(() {
         _devices = d;
         _hasPass = h;
+        _newRule = n;
       });
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -182,6 +187,17 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
     await _run(() => _lic.setPassword(r.$1, requireAll: r.$2), r.$2 ? 'تغيّرت، وستطلبها كل الأجهزة' : 'حُفظت كلمة السر');
   }
 
+  /// أقسام جهاز واحد (أو الأجهزة الجديدة إذا [d] فارغ).
+  Future<void> _sections(LicensedDevice? d) async {
+    final rule = await Navigator.push<SectionRule>(
+        context, MaterialPageRoute(builder: (_) => DeviceSectionsScreen(name: d?.name ?? 'الأجهزة الجديدة', rule: d?.sections ?? _newRule, newDevices: d == null)));
+    if (rule == null || !mounted) return;
+    final state = AppScope.read(context);
+    await _run(() => d == null ? _lic.setNewDeviceSections(rule) : _lic.setSections(d.id, rule),
+        d == null ? 'حُفظ: كل جهاز جديد يبدأ بهذه الأقسام' : 'حُفظ، ويصل إلى «${d.name}» خلال دقائق من اتصاله بالإنترنت');
+    state.licenseChanged();
+  }
+
   String _ago(DateTime? t) {
     if (t == null) return '—';
     final d = DateTime.now().difference(t.toLocal());
@@ -194,7 +210,9 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
   Widget _tile(LicensedDevice d) {
     final me = d.id == _lic.deviceId;
     return Card(
-      child: ListTile(
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+       ListTile(
         leading: Icon(d.platform == 'android' ? Icons.phone_android_rounded : Icons.laptop_windows_rounded,
             color: d.blocked ? Theme.of(context).colorScheme.error : null),
         title: Text('${d.name}${me ? ' (هذا الجهاز)' : ''}'),
@@ -247,6 +265,26 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             if (!me) const PopupMenuItem(value: 'delete', child: DangerText('حذف')),
           ],
         ),
+       ),
+       const Divider(height: 1),
+       _sectionsRow(Key('dev_sections_${d.id}'), d.sections, () => _sections(d)),
+      ]),
+    );
+  }
+
+  Widget _sectionsRow(Key key, SectionRule r, VoidCallback onTap) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      key: key,
+      onTap: _busy ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Icon(r.isAll ? Icons.visibility_rounded : Icons.tune_rounded, size: 20, color: cs.primary),
+          const SizedBox(width: 12),
+          Expanded(child: Text('الأقسام الظاهرة: ${ruleText(r)}', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Text('تغيير', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700)),
+        ]),
       ),
     );
   }
@@ -284,6 +322,14 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             ),
           ),
           if (d != null) ...[
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const ListTile(leading: Icon(Icons.fiber_new_rounded), title: Text('الأجهزة الجديدة'), subtitle: Text('ما يظهر على أي جهاز بمجرد تفعيله لأول مرة، ثم تغيّره لكل جهاز وحده')),
+                const Divider(height: 1),
+                _sectionsRow(const Key('dev_sections_new'), _newRule, () => _sections(null)),
+              ]),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
               child: Text('الأجهزة (${d.length}) • الموقوفة ${d.where((x) => x.blocked).length}', style: Theme.of(context).textTheme.titleSmall),
