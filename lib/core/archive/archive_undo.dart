@@ -59,7 +59,7 @@ class UndoReport {
   final years = <String>{};
 }
 
-const _extras = ['folderRefs', 'sectionKeys', 'yearUnits', 'gradeTemplates', 'yearGradeTemplates', 'bookTemplates', 'indexTemplates', 'indexMaps', 'coverTemplate', 'coverLines', 'formation', 'oldYears'];
+const _extras = ['folderRefs', 'sectionKeys', 'yearUnits', 'gradeTemplates', 'yearGradeTemplates', 'bookTemplates', 'indexTemplates', 'indexMaps', 'coverTemplate', 'coverLines', 'formation', 'oldYears', 'syncId'];
 
 class ArchiveUndo {
   ArchiveUndo(this.s, this.dir);
@@ -226,7 +226,8 @@ class ArchiveUndo {
       s.mergedNow = false;
       final news = s.log.length > _logAt ? s.log.sublist(_logAt) : const <LogEntry>[];
       _mark();
-      if (before.isEmpty || merged) return;
+      // هوية المزامنة وحدها ليست عملاً للمستخدم
+      if (before.isEmpty || merged || before.keys.every((k) => k == 'x:syncId')) return;
       // اسم العملية: الأكبر أولاً (حذف السنة يحذف أقسامها وأضابيرها معها)
       final first = [for (final w in const ['سنة', 'سنوات', 'نماذج ممتلئة', 'قسم']) news.where((e) => e.action.contains(w)).firstOrNull].nonNulls.firstOrNull ??
           news.where((e) => e.action != 'حذف نهائي').firstOrNull ??
@@ -524,7 +525,7 @@ class ArchiveUndo {
         }
         s.extra[key] = j['v'];
       }
-      if (key != 'folderRefs' && key != 'sectionKeys' && key != 'oldYears') all = true;
+      if (key != 'folderRefs' && key != 'sectionKeys' && key != 'oldYears' && key != 'syncId') all = true;
       rep.done++;
     }
 

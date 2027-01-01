@@ -10,7 +10,7 @@ typedef DiffDecision = ({String act, MergeChoice choice});
 /// مقارنة الأرشيف الوارد بالموجود قبل أي تغيير: كل سنة وقسم وإضبارة ووثيقة وحالتها. المحدد يُؤخذ:
 /// يمكن إزالة ما لا تريده، واختيار الوارد بدل الموجود عند الاختلاف. يرجع القرار، أو null (إلغاء).
 class ArchiveDiffScreen extends StatefulWidget {
-  const ArchiveDiffScreen({super.key, required this.diff, required this.source, this.canReplace = true, this.linked = false});
+  const ArchiveDiffScreen({super.key, required this.diff, required this.source, this.canReplace = true, this.linked = false, this.auto = false});
   final ArchiveDiff diff;
 
   /// من وين جاي (اسم الحزمة أو المجلد)
@@ -21,6 +21,9 @@ class ArchiveDiffScreen extends StatefulWidget {
 
   /// جهاز يتزامن مع هذا المشروع: ما فيه يصل كله في كل مزامنة، فلا يُزال منه شيء هنا؛ والاختلاف تحسمه أنت.
   final bool linked;
+
+  /// المشروع نفسه، والمزامنة التلقائية تعمل: ما يتركه هنا يصل لاحقاً، فيُقال له.
+  final bool auto;
   @override
   State<ArchiveDiffScreen> createState() => _ArchiveDiffScreenState();
 }
@@ -245,7 +248,7 @@ class _ArchiveDiffScreenState extends State<ArchiveDiffScreen> {
             title: const Text('المرجع والوحدات والنماذج وما تعلّمه البرنامج'),
             subtitle: const Text('يُضاف الناقص فقط. للاختيار منها: المرجع ← من مشروع أو جهاز آخر'),
           ),
-        Text(widget.linked ? 'كل ما رفعه الجهاز الآخر يصل بالمزامنة. المختلف يبقى كما هو هنا، إلا إذا حددته فيُؤخذ الوارد.' : 'المحدد يُؤخذ. أزل ما لا تريده، وحدّد «مختلف» إذا أردت الوارد بدل الموجود. يمكنك التراجع بعد الدمج.', style: Theme.of(context).textTheme.bodySmall),
+        Text(widget.linked ? 'كل ما رفعه الجهاز الآخر يصل بالمزامنة. المختلف يبقى كما هو هنا، إلا إذا حددته فيُؤخذ الوارد.' : 'المحدد يُؤخذ. أزل ما لا تريده، وحدّد «مختلف» إذا أردت الوارد بدل الموجود. يمكنك التراجع بعد الدمج.${widget.auto ? '\nالمزامنة التلقائية تعمل لهذا المشروع: ما تتركه هنا يصل في المزامنة القادمة. أوقفها من «النسخ والمزامنة» إذا لم ترده.' : ''}', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 6),
       ]),
           ),

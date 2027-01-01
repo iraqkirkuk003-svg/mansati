@@ -65,6 +65,11 @@ void main() {
     }
 
     test('يُترك ما لا يريده، ويُؤخذ الوارد بدل الموجود حيث اختار، ثم تراجع يعيد كل شيء', () async {
+      // مشروعان منفصلان: أخذ جزء منه لا يربطهما بالمزامنة
+      here.extra['syncId'] = 'zzz';
+      there.extra['syncId'] = 'aaa';
+      await here.save();
+      await there.save();
       final undo = ArchiveUndo(here, Directory('${tmp.path}${sep}undo'));
       await undo.start();
       final zip = await pack(there), diff = planMerge(here, there.toJson());
@@ -80,6 +85,7 @@ void main() {
       // المزامنة لا تعيد ما كان: ما اختاره صار الأحدث
       expect(incomingNewer(mine, there.docs.firstWhere((d) => d.number == '10')), isFalse);
       expect(undo.steps.single.label, 'دمج مشروع');
+      expect(here.extra['syncId'], 'zzz');
       await undo.undo(undo.steps.single);
       expect(here.docs.where((d) => !d.isDeleted).single.subject, 'تعديلي أنا');
       expect(here.folders.single.name, 'التعاميم');
@@ -95,6 +101,21 @@ void main() {
       await mergeArchivePackage(here, await pack(there));
       expect(here.units.any((u) => u.name == 'وحدة الجهاز الآخر'), isTrue);
       expect(here.docs.length, 4, reason: 'لا تكرار');
+      // الدمج الكامل يربطهما، والتراجع عنه يفك الربط
+      here.extra['syncId'] = 'zzz';
+      there.extra['syncId'] = 'aaa';
+      await here.save();
+      await there.save();
+      final undo = ArchiveUndo(here, Directory('${tmp.path}${sep}undo'));
+      await undo.start();
+      here.addUnit('وحدة أخرى');
+      await undo.group('دمج مشروع', () async {
+        await mergeArchivePackage(here, await pack(there));
+        await here.save();
+      }, merge: true);
+      expect(here.extra['syncId'], 'aaa');
+      await undo.undo(undo.steps.last);
+      expect(here.extra['syncId'], 'zzz');
     });
   });
 

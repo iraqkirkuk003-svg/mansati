@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../core/archive/archive_diff.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart' show findExistingArchives;
+import '../../core/archive/archive_stamp.dart' show syncIdIn, syncIdOf;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_sync.dart';
 import '../../core/archive/archive_transfer.dart';
@@ -18,6 +19,7 @@ import '../../core/temp_files.dart';
 import '../common/pick.dart';
 import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen;
+import 'archive_auto_sync.dart' show ArchiveAutoSync;
 import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
 import 'project_place.dart';
@@ -358,9 +360,12 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
 
 /// دمج حزمة بعد مقارنتها واختيار ما يُؤخذ منها. null = ألغى. [linked]: حزمة جهاز يتزامن مع هذا المشروع.
 Future<MergeReport?> reviewMerge(BuildContext context, ArchiveCtx c, File zip, String source, {bool linked = false}) async {
-  final diff = await runWithProgress(context, 'جارٍ المقارنة…', () async => planMerge(c.store, IncomingArchive.fromZipFile(zip).db));
-  if (diff == null || !context.mounted) return null;
-  final said = await Navigator.push<DiffDecision>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: diff, source: source, canReplace: false, linked: linked)));
+  final got = await runWithProgress(context, 'جارٍ المقارنة…', () async {
+    final db = IncomingArchive.fromZipFile(zip).db;
+    return (planMerge(c.store, db), !linked && syncIdIn(db['extra']) == syncIdOf(c.store) && await ArchiveAutoSync.enabled());
+  });
+  if (got == null || !context.mounted) return null;
+  final said = await Navigator.push<DiffDecision>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: got.$1, source: source, canReplace: false, linked: linked, auto: got.$2)));
   if (said == null || !context.mounted) return null;
   return runWithProgress(context, 'جارٍ الدمج…', () => mergeSelected(c, zip, null, choice: said.choice, sync: linked, label: source));
 }

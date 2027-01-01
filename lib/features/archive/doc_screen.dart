@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../common/hint.dart';
 import '../common/pick.dart' show messengerOf;
 import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
@@ -886,6 +887,13 @@ class _DocScreenState extends State<DocScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // أُزيلت والشاشة مفتوحة (مزامنة أو تراجع): لا تُرسم بياناتها
+    if (!s.folders.any((x) => x.id == d.folderId)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('الوثيقة')),
+        body: const EmptyState(icon: Icons.description_outlined, title: 'لم تعد هذه الوثيقة موجودة', hint: 'ارجع إلى شاشة الأرشفة. يمكنك إعادتها من زر «تراجع» هناك.'),
+      );
+    }
     final f = s.folderOf(d);
     final pageRef = d.pages.isEmpty ? null : d.pages[_page.clamp(0, d.pages.length - 1)];
     final wide = MediaQuery.sizeOf(context).width > 900;

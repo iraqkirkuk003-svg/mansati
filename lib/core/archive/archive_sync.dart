@@ -490,6 +490,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     await _takeNewer(s, j, theirStamps, entry, rep, missingOnly: !sync);
     if (sync) await _applyGone(s, j, theirStamps, rep);
     alignStamps(s, theirStamps, had);
+    // أخذ جزءاً من مشروع آخر: لا يُربطان، وإلا أكملت المزامنة ما تركه
+    if (!sync && (choice.skip.isNotEmpty || choice.force.isNotEmpty)) return rep;
     // مشروعان بدآ منفصلين ودُمجا: هوية واحدة للمزامنة (الأصغر، فيتفق الجهازان مهما كان ترتيب الدمج)
     final a = syncIdOf(s), b = syncIdIn(j['extra']);
     if (a.isNotEmpty && b.isNotEmpty && a != b) s.extra['syncId'] = a.compareTo(b) < 0 ? a : b;
