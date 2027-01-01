@@ -16,7 +16,8 @@ import 'new_folder_fields.dart' show FolderNumberFormatter;
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart' show keyOwner;
-import 'new_project_screen.dart' show bringRefs;
+import 'new_project_screen.dart' show bringRefs, openRefsCompare;
+import '../../core/archive/refs_compare.dart';
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -285,6 +286,25 @@ class _FolderRefsEditScreenState extends State<FolderRefsEditScreen> {
           return;
         }
         seen[k] = r.name.text.trim();
+      }
+    }
+    // المرجع فيه نفس الأرقام بأسماء أو أقسام أخرى: يرى الفرق ويختار، ولا يُبدَّل شيء بصمت
+    if (!widget.replace) {
+      final there = <String, List<FolderRef>>{};
+      for (final g in _groups) {
+        final list = [for (final r in g.rows) if (r.on) FolderRef(r.name.text.trim(), westernDigits(r.number.text.trim()))];
+        if (list.isNotEmpty) (there[g.section.text.trim()] ??= []).addAll(list);
+      }
+      if (compareRefs(folderRefsOf(s), there).any((r) => const {RefDiff.name, RefDiff.number, RefDiff.section}.contains(r.status))) {
+        final did = await openRefsCompare(context, widget.ctx, RefSource(widget.source ?? 'ما كتبته الآن', there), takeNames: true);
+        if (!did || !mounted) return;
+        for (final g in _groups) {
+          final name = g.section.text.trim(), key = westernDigits(g.sectionKey.text.trim());
+          if (name.isNotEmpty && key != (SectionKeys.of(s).keyOf(name) ?? '')) setSectionKey(s, name, key);
+        }
+        await s.save();
+        if (mounted) Navigator.pop(context);
+        return;
       }
     }
     setState(() => _saving = true);

@@ -67,6 +67,8 @@ void main() {
   }
 
   Future<void> clearSnacks(WidgetTester t) async {
+    // نافذة الانتظار تبقى حتى تُكتب النماذج على القرص
+    await until(t, () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     ScaffoldMessenger.of(t.element(find.byType(Scaffold).last)).clearSnackBars();
     await t.pumpAndSettle();
   }

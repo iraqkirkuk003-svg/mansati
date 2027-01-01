@@ -108,7 +108,8 @@ class ArchiveUndo {
   void _mark() => _logAt = s.log.length;
 
   /// عملية واحدة للمستخدم فيها أكثر من حفظ: خطوة تراجع واحدة.
-  Future<T> group<T>(String label, Future<T> Function() f, {String detail = ''}) async {
+  /// [merge]: دمج اختاره المستخدم، فيُتراجع عنه (المزامنة التلقائية لا تُسجَّل).
+  Future<T> group<T>(String label, Future<T> Function() f, {String detail = '', bool merge = false}) async {
     _group++;
     try {
       return await f();
@@ -117,6 +118,7 @@ class ArchiveUndo {
       if (_group == 0) {
         _label = label;
         _detail = detail;
+        if (merge) s.mergedNow = false;
         await record();
         _label = null;
       }

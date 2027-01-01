@@ -263,6 +263,7 @@ void main() {
     // دمج من «المزامنة والنسخ»: يضيف فقط
     await tap(t, 'archive_sync');
     await tap(t, 'sync_file_merge');
+    await tap(t, 'diff_merge');
     await until(t, () => st().docs.any((d) => d.number == '77'), 'الدمج');
     await settle(t, c);
     await t.pump(const Duration(milliseconds: 600));

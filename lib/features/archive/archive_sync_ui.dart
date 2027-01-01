@@ -16,6 +16,7 @@ import '../common/pick.dart' show pickPackage;
 import '../common/selection.dart' show savePackage;
 import '../transfer/transfer_screen.dart' show TransferScreen, receiveFolder;
 import 'archive_ctx.dart';
+import 'archive_transfer_ui.dart' show reviewMerge;
 
 /// مزامنة الأرشيف: إرسال للجهاز الثاني بالواي فاي، دمج حزمة مستلمة، ورفع/دمج من Google Drive.
 
@@ -26,14 +27,17 @@ const _mergedKey = 'archive_merged_files';
 /// الحزمة بقفل الأرشيف: لا تُؤخذ أثناء إضافة أو نقل.
 Future<File> _export(ArchiveCtx c) => c.store.exclusive(() => exportArchiveFile(c.store));
 
-/// يدمج حزمة ويحدّث السجلات والفهارس للاضابير الي تغيّرت.
-Future<String> mergePackage(ArchiveCtx c, File zip) async => '${await mergeSelected(c, zip, null)}';
+/// يدمج حزمة (أضابيرها [folders] فقط، null = كلها) ويحدّث السجلات والفهارس للأضابير التي تغيّرت.
+/// خطوة واحدة في «تراجع»، إلا مزامنة جهاز مربوط [sync].
+Future<MergeReport> mergeSelected(ArchiveCtx c, File zip, Set<String>? folders, {MergeChoice choice = const MergeChoice(), bool sync = false, String label = ''}) => c.store.exclusive(() async {
+      Future<MergeReport> go() async {
+        final r = await mergeArchivePackage(c.store, zip, folders: folders, choice: choice, sync: sync);
+        r.leftSections.forEach(c.rewrite);
+        await c.commit(registers: r.changedFolders);
+        return r;
+      }
 
-/// مثلها للأضابير [folders] فقط (null = كلها)، مع التقرير كاملاً.
-Future<MergeReport> mergeSelected(ArchiveCtx c, File zip, Set<String>? folders) => c.store.exclusive(() async {
-      final r = await mergeArchivePackage(c.store, zip, folders: folders);
-      await c.commit(registers: r.changedFolders);
-      return r;
+      return sync ? go() : c.undo.group('دمج نسخة', go, detail: label, merge: true);
     });
 
 Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
@@ -46,13 +50,15 @@ Future<void> sendArchiveLan(BuildContext context, ArchiveCtx c) async {
   }
 }
 
-Future<String?> mergeArchiveFile(ArchiveCtx c) async {
+Future<String?> mergeArchiveFile(BuildContext context, ArchiveCtx c) async {
   final p = await pickPackage('حزمة أرشيف من جهاز آخر (.zip)', ext: const ['zip']);
   if (p == null) return null;
   File? f;
   try {
     f = await p.file();
-    return 'دمج «${p.name}»: ${await mergePackage(c, f)}';
+    if (!context.mounted) return null;
+    final r = await reviewMerge(context, c, f, p.name);
+    return r == null ? null : 'دمج «${p.name}»: $r';
   } catch (e) {
     return 'تعذّر الدمج: ${friendlyError(e)}';
   } finally {
@@ -80,10 +86,11 @@ Future<List<File>> receivedArchives() async {
   }
 }
 
-Future<String> mergeReceived(ArchiveCtx c, File f) async {
-  final msg = await mergePackage(c, f);
+Future<String?> mergeReceived(BuildContext context, ArchiveCtx c, File f) async {
+  final r = await reviewMerge(context, c, f, f.uri.pathSegments.last);
+  if (r == null) return null;
   await markReceivedMerged(f);
-  return msg;
+  return '$r';
 }
 
 /// حزمة وصلت بالواي فاي واندمجت/انتقلت: ما يرجع يطلع تنبيهها.
@@ -141,7 +148,9 @@ Future<String?> mergeFromDrive(BuildContext context, ArchiveCtx c) async {
   final f = await sendFileFor('drive.zip');
   try {
     await drive.downloadTo(pick.id, f);
-    return 'دمج «${pick.name}»: ${await mergePackage(c, f)}';
+    if (!context.mounted) return null;
+    final r = await reviewMerge(context, c, f, pick.name);
+    return r == null ? null : 'دمج «${pick.name}»: $r';
   } finally {
     await dropSendFile(f);
   }

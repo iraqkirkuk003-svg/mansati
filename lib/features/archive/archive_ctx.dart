@@ -114,6 +114,12 @@ class ArchiveCtx {
     }
   }
 
+  /// كل مشروع فُتح على هذا الجهاز وما زال مكانه، حتى ما هو خارج المستندات (قرص آخر، بطاقة ذاكرة).
+  static Future<List<String>> knownProjects() async {
+    if (!mirrorOn) return const [];
+    return [for (final p in (await _readRoots(await mirrorBase())).keys) if (await hasArchive(p)) p];
+  }
+
   static Future<void> _writeRoots(Directory base, Map<String, String> roots) async {
     await base.create(recursive: true);
     await writeFileAtomic(File('${base.path}${Platform.pathSeparator}roots.json'), utf8.encode(jsonEncode(roots)));

@@ -57,6 +57,9 @@ void main() {
     await tap(t, 'manual_bring_refs');
     await shot(t, 'entry_bring');
     await tap(t, 'bring_from_مشروع الهاتف');
+    await until(t, () => has(k('refs_take_go')), 'مقارنة المرجعين');
+    await shot(t, 'entry_refs_compare');
+    await tap(t, 'refs_take_go');
     await until(t, () => folderRefsFor(c.store, 'الإدارة').isNotEmpty && !has(find.byType(CircularProgressIndicator)), 'المراجع');
     await settle(t, c);
     expect(t.widget<TextField>(k('manual_folder_name')).controller!.text, 'نقل وتعيين الضباط');

@@ -35,7 +35,14 @@ extension DiffStatusText on DiffStatus {
 }
 
 class DiffNode {
-  DiffNode(this.level, this.title, this.status, {List<String>? notes}) : notes = notes ?? [];
+  DiffNode(this.level, this.title, this.status, {List<String>? notes, this.id = ''}) : notes = notes ?? [];
+
+  /// معرّفه في الوارد (فارغ: موجود هنا فقط).
+  final String id;
+  String get key => '$level:$id';
+
+  /// يختار المستخدم أخذه أو تركه: ما سيُضاف أو يُحدَّث (يؤخذ إلا إذا أزاله)، والمختلف (يبقى الموجود إلا إذا اختار الوارد).
+  bool get canPick => id.isNotEmpty && (status == DiffStatus.add || status == DiffStatus.update || (status == DiffStatus.keep && (level == 'doc' || level == 'folder')));
   final String level; // year, section, folder, doc
   final String title;
   DiffStatus status;
@@ -69,24 +76,28 @@ String? docKey(ArchiveDoc d) {
   return '${d.kind.key}|$n|${normalizeDate(d.date).isEmpty ? d.date.trim() : normalizeDate(d.date)}';
 }
 
-/// يلگه الوثيقة المحلية المطابقة لوثيقة جاية: بالمعرّف، وإلا بالمفتاح (الكتاب نفسه كُتب في الجهازين) بنفس السنة.
-/// [yearOfLocal] يرجع سنة وثيقة محلية. [usedIds] وثائق محلية انطابقت (ما تنطابق مرتين).
-/// [among]: المحلية الي تنفع للمطابقة بالمفتاح (بالدمج: الي جانت موجودة قبل ما يبدي، مو الي انضافت بنفس الدمج).
-ArchiveDoc? matchLocalDoc(ArchiveStore s, ArchiveDoc d, String? localYearId, {Set<String>? usedIds, Set<String>? among}) {
-  final byId = s.docs.where((l) => l.id == d.id).firstOrNull;
-  if (byId != null) return byId;
-  final k = docKey(d);
-  if (k == null || localYearId == null) return null;
-  for (final l in s.docs) {
-    if (usedIds != null && usedIds.contains(l.id)) continue;
-    if (among != null && !among.contains(l.id)) continue;
-    if (docKey(l) != k) continue;
-    final f = s.folders.where((f) => f.id == l.folderId).firstOrNull;
-    if (f == null) continue;
-    final sec = s.sections.where((x) => x.id == f.sectionId).firstOrNull;
-    if (sec?.yearId == localYearId) return l;
+/// يجد الوثيقة المحلية المطابقة لوثيقة واردة: بالمعرّف، وإلا الكتاب نفسه كُتب في الجهازين (النوع والرقم والتاريخ في السنة نفسها).
+/// فهرس وثائق الأرشيف للمطابقة: آلاف الوثائق بلا مرور على الأرشيف كله لكل واحدة.
+/// يُبنى مرة قبل المقارنة أو الدمج (الوثائق التي تُضاف بعده لا تُطابق بالمفتاح، كما يجب).
+class DocMatcher {
+  DocMatcher(ArchiveStore s) {
+    final yearOfSec = {for (final x in s.sections) x.id: x.yearId}, yearOfFolder = {for (final f in s.folders) f.id: yearOfSec[f.sectionId]};
+    for (final l in s.docs) {
+      _byId[l.id] = l;
+      final k = docKey(l), y = yearOfFolder[l.folderId];
+      if (k != null && y != null) (_byKey['$y|$k'] ??= []).add(l);
+    }
   }
-  return null;
+  final _byId = <String, ArchiveDoc>{};
+  final _byKey = <String, List<ArchiveDoc>>{};
+
+  ArchiveDoc? find(ArchiveDoc d, String? localYearId, Set<String> used) {
+    final byId = _byId[d.id];
+    if (byId != null) return byId;
+    final k = docKey(d);
+    if (k == null || localYearId == null) return null;
+    return _byKey['$localYearId|$k']?.where((l) => !used.contains(l.id)).firstOrNull;
+  }
 }
 
 /// الجاية أحدث من المحلية؟ (نفس قاعدة الدمج: المعتمدة تغلب الجديدة، وإلا الأحدث بالوقت)
@@ -140,7 +151,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
   final yearLocal = <String, String?>{}; // id الجاي ← id المحلي (null = جديدة)
   for (final y in inYears) {
     final local = s.years.where((l) => l.year == y.year).firstOrNull ?? s.years.where((l) => l.id == y.id).firstOrNull;
-    final n = DiffNode('year', 'سنة ${y.year}', local == null ? DiffStatus.add : (local.year == y.year ? DiffStatus.same : DiffStatus.keep));
+    final n = DiffNode('year', 'سنة ${y.year}', local == null ? DiffStatus.add : (local.year == y.year ? DiffStatus.same : DiffStatus.keep), id: y.id);
     if (n.status == DiffStatus.keep) n.notes.add('هنا سنة ${local!.year}: تبقى ${local.year}');
     inc('year', n.status);
     yearNode[y.id] = n;
@@ -158,7 +169,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     // نفس الدمج: بالاسم داخل السنة، وإلا بالمعرّف (حتى لو السنة جديدة)
     final local = (yid == null ? null : s.sections.where((l) => l.yearId == yid && arabicKey(l.name) == arabicKey(sec.name)).firstOrNull) ??
         s.sections.where((l) => l.id == sec.id).firstOrNull;
-    final n = DiffNode('section', 'قسم «${sec.name}»', local == null ? DiffStatus.add : DiffStatus.same);
+    final n = DiffNode('section', 'قسم «${sec.name}»', local == null ? DiffStatus.add : DiffStatus.same, id: sec.id);
     if (local != null && local.name != sec.name) n.notes.add('الاسم هنا «${local.name}»');
     inc('section', n.status);
     secNode[sec.id] = n;
@@ -181,7 +192,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     // نفس الدمج: برقمها داخل السنة، وإلا بالمعرّف
     final local = (yid == null ? null : s.foldersOfYear(yid).where((l) => numberKey(l.number) == numberKey(f.number)).firstOrNull) ??
         s.folders.where((l) => l.id == f.id).firstOrNull;
-    final n = DiffNode('folder', 'إضبارة «${f.name}» ${showNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same);
+    final n = DiffNode('folder', 'إضبارة «${f.name}» ${showNumber(f.number)}', local == null ? DiffStatus.add : DiffStatus.same, id: f.id);
     if (local != null) {
       if (arabicKey(local.name) != arabicKey(f.name)) {
         n.status = DiffStatus.keep;
@@ -201,7 +212,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     sNode.children.add(n);
   }
   // ── الوثائق ──
-  final matched = <String>{};
+  final matched = <String>{}, match = DocMatcher(s), localNumber = {for (final x in s.folders) x.id: x.number}, inNumber = {for (final x in inFolders) x.id: x.number};
   for (final d in inDocs) {
     final fNode = folderNode[d.folderId];
     if (fNode == null) {
@@ -209,20 +220,19 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
       continue;
     }
     final yid = folderYearLocal[d.folderId];
-    final local = matchLocalDoc(s, d, yid, usedIds: matched);
+    final local = match.find(d, yid, matched);
     final DiffNode n;
     if (local == null) {
-      n = DiffNode('doc', _docTitle(d), DiffStatus.add, notes: [if (d.subject.isNotEmpty) d.subject]);
+      n = DiffNode('doc', _docTitle(d), DiffStatus.add, id: d.id, notes: [if (d.subject.isNotEmpty) d.subject]);
     } else {
       matched.add(local.id);
-      final lf = s.folders.where((x) => x.id == local.folderId).firstOrNull;
-      final ch = docChanges(local, d, localFolder: lf?.number, inFolder: (folderLocal[d.folderId] ?? inFolders.firstWhere((x) => x.id == d.folderId)).number);
+      final ch = docChanges(local, d, localFolder: localNumber[local.folderId], inFolder: folderLocal[d.folderId]?.number ?? inNumber[d.folderId]);
       if (ch.isEmpty) {
-        n = DiffNode('doc', _docTitle(d), DiffStatus.same);
+        n = DiffNode('doc', _docTitle(d), DiffStatus.same, id: d.id);
       } else if (incomingNewer(local, d)) {
-        n = DiffNode('doc', _docTitle(d), DiffStatus.update, notes: ch);
+        n = DiffNode('doc', _docTitle(d), DiffStatus.update, id: d.id, notes: ch);
       } else {
-        n = DiffNode('doc', _docTitle(d), DiffStatus.keep, notes: ['الموجودة هنا أحدث: تبقى', ...ch.map((c) => '(في الوارد) $c')]);
+        n = DiffNode('doc', _docTitle(d), DiffStatus.keep, id: d.id, notes: ['الموجودة هنا أحدث: تبقى', ...ch.map((c) => '(في الوارد) $c')]);
       }
       if (local.id != d.id) n.notes.add('الكتاب نفسه كُتب في الجهازين');
     }
@@ -253,11 +263,12 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     inc('doc', DiffStatus.localOnly);
   }
   // عقد «هنا بس» تحت الاضابير المطابقة (حتى تبين شنو يبقى/يروح)
+  final onlyHere = <String, List<ArchiveDoc>>{};
+  for (final l in s.docs) {
+    if (!l.isDeleted && !matched.contains(l.id)) (onlyHere[l.folderId] ??= []).add(l);
+  }
   for (final e in folderLocal.entries) {
-    final lf = e.value;
-    if (lf == null) continue;
-    final extra = s.docs.where((l) => l.folderId == lf.id && !l.isDeleted && !matched.contains(l.id)).toList();
-    for (final l in extra) {
+    for (final l in onlyHere[e.value?.id] ?? const <ArchiveDoc>[]) {
       folderNode[e.key]!.children.add(DiffNode('doc', _docTitle(l), DiffStatus.localOnly));
     }
   }

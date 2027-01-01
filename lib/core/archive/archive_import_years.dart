@@ -8,6 +8,7 @@ import 'archive_excel.dart';
 import 'archive_index.dart';
 import 'archive_learn.dart';
 import 'archive_store.dart';
+import 'form_file.dart';
 import 'archive_text.dart';
 import 'folder_refs.dart';
 import 'template_transfer.dart';
@@ -593,13 +594,16 @@ Future<void> carrySettings(ArchiveStore from, ArchiveStore to, {bool missing = f
     }, to, missing: missing);
 
 /// مثلها من بيانات أرشيف ([j] = archive.json) وملفاته [entry] (مشروع على الجهاز، أو حزمة من جهاز آخر).
-Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(String rel) entry, ArchiveStore to, {bool missing = false}) async {
+/// [only]: هذه الإعدادات وحدها.
+Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(String rel) entry, ArchiveStore to, {bool missing = false, Set<String>? only}) async {
   final sep = Platform.pathSeparator, extra = (j['extra'] as Map?) ?? const {};
-  if ('${j['ownUnit'] ?? ''}'.trim().isNotEmpty && (!missing || to.ownUnit.trim().isEmpty)) to.ownUnit = '${j['ownUnit']}';
-  if (!missing) to.fileRefParts = (j['fileRefParts'] as num?)?.toInt() ?? to.fileRefParts;
-  for (final u in j['units'] as List? ?? const []) {
-    final r = RefUnit.fromJson(Map<String, dynamic>.from(u as Map));
-    if (!to.units.any((x) => x.id == r.id || arabicKey(x.name) == arabicKey(r.name))) to.units.add(r);
+  if (only == null) {
+    if ('${j['ownUnit'] ?? ''}'.trim().isNotEmpty && (!missing || to.ownUnit.trim().isEmpty)) to.ownUnit = '${j['ownUnit']}';
+    if (!missing) to.fileRefParts = (j['fileRefParts'] as num?)?.toInt() ?? to.fileRefParts;
+    for (final u in j['units'] as List? ?? const []) {
+      final r = RefUnit.fromJson(Map<String, dynamic>.from(u as Map));
+      if (!to.units.any((x) => x.id == r.id || arabicKey(x.name) == arabicKey(r.name))) to.units.add(r);
+    }
   }
   // مسارات النماذج بفاصل هذا الجهاز، وملفاتها معها
   Future<Object?> local(Object? v) async {
@@ -607,6 +611,7 @@ Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(Strin
     if (v is! String || !RegExp(r'^نماذج[\\/]').hasMatch(v)) return v;
     final rel = v.replaceAll(RegExp(r'[\\/]+'), sep), b = await entry(rel);
     if (b == null) return v;
+    if (missing) return keepForm(to, rel, b);
     final dst = File('${to.root.path}$sep$rel');
     await dst.parent.create(recursive: true);
     await writeFileAtomic(dst, b);
@@ -615,7 +620,7 @@ Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(Strin
 
   for (final k in const ['folderRefs', 'sectionKeys', 'learnedHeaders', 'formation', 'ownCodes', 'wordFix', 'vocab', 'aiFixes', 'numerals', 'gradeTemplates', 'bookTemplates', 'coverTemplate', 'coverLines']) {
     final v = extra[k];
-    if (v == null) continue;
+    if (v == null || (only != null && !only.contains(k))) continue;
     final have = to.extra[k];
     if (missing && k == 'folderRefs') {
       for (final e in (v as Map).entries) {
@@ -626,7 +631,9 @@ Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(Strin
       continue;
     }
     if (missing && v is Map && have is Map) {
-      to.extra[k] = {...await local(jsonDecode(jsonEncode(v))) as Map<String, dynamic>, ...have};
+      // الناقص وحده: ملفات النماذج الموجودة هنا لا تُلمس
+      final less = {for (final e in v.entries) if (!have.containsKey(e.key)) '${e.key}': e.value};
+      to.extra[k] = {...await local(jsonDecode(jsonEncode(less))) as Map<String, dynamic>, ...have};
       continue;
     }
     if (missing && have != null) continue;
@@ -634,6 +641,7 @@ Future<void> carryFrom(Map<String, dynamic> j, Future<Uint8List?> Function(Strin
     to.extra[k] = await local(jsonDecode(jsonEncode(v)));
   }
   // كل أضابير آخر سنة هناك: حتى التي لم تكن في المرجع
+  if (only != null) return;
   final years = [...j['years'] as List? ?? const []]..sort((a, b) => ((b as Map)['year'] as int).compareTo((a as Map)['year'] as int));
   if (years.isEmpty) return;
   final secs = {for (final x in j['sections'] as List? ?? const []) if ((x as Map)['yearId'] == (years.first as Map)['id']) '${x['id']}': '${x['name']}'};

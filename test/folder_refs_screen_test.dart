@@ -89,22 +89,24 @@ void main() {
     expect(find.text('حفظ المرجع (إضبارتان)'), findsOneWidget);
 
     await t.tap(find.byKey(const Key('refs_save')));
-    await until(t, () => find.byKey(const Key('refs_apply')).evaluate().isNotEmpty);
-    expect(find.text('حُفظ المرجع ✅'), findsOneWidget);
+    // الرقم 45/2 موجود في المرجع باسم آخر: يرى الفرق ولا يُبدَّل بصمت
+    await until(t, () => find.byKey(const Key('refs_take_go')).evaluate().isNotEmpty);
+    expect(find.text('عندك: «تعاميم قديمة»'), findsOneWidget);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('refs_year_2026')));
+    await t.tap(find.byKey(const Key('refs_year_2026')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('refs_take_go')));
+    await until(t, () => s.folders.length == 2 && find.byKey(const Key('open')).evaluate().isNotEmpty, max: 150);
     expect([for (final r in folderRefsFor(s, 'الادارة')) (r.name, westernDigits(r.number))], [('التعاميم', '45/2'), ('الإجازات', '45/3')]);
-
-    await t.tap(find.byKey(const Key('refs_apply')));
-    await until(t, () => find.byKey(const Key('refs_result_ok')).evaluate().isNotEmpty, max: 150);
-    expect(find.textContaining('أُضيفت إضبارة واحدة'), findsOneWidget);
-    expect(find.textContaining('1 موجودة مسبقاً'), findsOneWidget);
     final names = {for (final f in s.folders) numberKey(f.number): f.name};
-    expect(names, {'45/2': 'تعاميم قديمة', '45/3': 'الإجازات'}, reason: 'الموجودة ما تتغير، والناقصة انضافت');
+    expect(names, {'45/2': 'التعاميم', '45/3': 'الإجازات'}, reason: 'اختار السنة: الاسم فيها تغيّر، والناقصة أُضيفت');
     // انحفظ بالأرشيف (يرجع بعد الفتح)
     final again = (await t.runAsync(() => ArchiveStore.open(Directory('${tmp.path}/أرشيف'))))!;
     expect(again.folders.length, 2);
     expect(folderRefsFor(again, 'الإدارة').length, 2);
 
-    await t.tap(find.byKey(const Key('refs_result_ok')));
+    await t.pump(const Duration(milliseconds: 400));
     await until(t, () => find.byKey(const Key('open')).evaluate().isNotEmpty);
     expect(find.byKey(const Key('open')), findsOneWidget, reason: 'رجع بعد الحفظ');
   });

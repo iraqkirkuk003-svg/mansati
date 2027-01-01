@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,13 +8,18 @@ import '../../core/ar_text.dart';
 import '../../core/archive/archive_import_years.dart' show carryFromPackage, carrySettings;
 import '../../core/archive/archive_move.dart' show archiveCounts, dirHasFiles, findExistingArchives, safeFolderName;
 import '../../core/archive/archive_store.dart';
-import '../../core/archive/folder_refs.dart' show folderRefsOf;
+import '../../core/archive/refs_compare.dart';
+import '../../core/archive/zip_box.dart' show readArchiveJson;
+import '../../core/zip_stream.dart';
 import '../../core/errors.dart';
 import '../common/pick.dart' show runWithProgress;
 import '../common/ui.dart';
 import 'archive_ctx.dart';
+import 'archive_versions_screen.dart' show versionEntry;
 import 'folder_refs_ui.dart' show importFolderRefs;
 import 'project_place.dart';
+import 'refs_compare_screen.dart';
+import 'undo_ui.dart' show runUndo;
 
 /// من أين يأخذ المشروع الجديد مرجعه.
 enum RefsFrom { project, package, file, none }
@@ -152,25 +158,27 @@ class _NewProjectScreenState extends State<NewProjectScreen> {
   }
 }
 
-/// جلب المراجع إلى المشروع المفتوح (الناقص فقط): من مشروع على الجهاز، أو حزمة من جهاز آخر، أو ملف. true = أُضيف شيء.
+/// جلب المراجع إلى المشروع المفتوح: من مشروع على الجهاز، أو حزمة، أو سنة، أو يوم سابق، أو ملف. يُقارن بالحالي ويُؤخذ المحدد فقط.
+/// true = تغيّر شيء.
 Future<bool> bringRefs(BuildContext context, ArchiveCtx c, {String? yearId}) async {
-  final bases = {c.store.root.parent.path, Directory(await ArchiveCtx.defaultRoot()).parent.path}, others = <(String, int)>[];
-  for (final f in await findExistingArchives(bases.map(Directory.new))) {
-    if (f == c.store.root.absolute.path || others.any((x) => x.$1 == f) || !await ArchiveCtx.mineOrFree(f)) continue;
+  final s = c.store, bases = {s.root.parent.path, Directory(await ArchiveCtx.defaultRoot()).parent.path}, others = <(String, int)>[];
+  for (final f in {...await findExistingArchives(bases.map(Directory.new)), ...await ArchiveCtx.knownProjects()}) {
+    if (f == s.root.absolute.path || others.any((x) => x.$1 == f) || !await ArchiveCtx.mineOrFree(f)) continue;
     others.add((f, (await archiveCounts(f)).$1));
   }
+  final days = c.mirror.listVersions();
   if (!context.mounted) return false;
-  final from = await showModalBottomSheet<String>(
+  final from = await showModalBottomSheet<Object>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('جلب المراجع', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('جلب المراجع ومقارنتها', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('أسماء الأضابير وأرقامها، والأقسام والوحدات والنماذج. يُضاف الناقص فقط، وما في مشروعك لا يتغير.', textAlign: TextAlign.center),
+            child: Text('أسماء الأضابير وأرقامها، والأقسام والوحدات والنماذج. ترى الفرق بين المرجعين وتأخذ ما تحدده.', textAlign: TextAlign.center),
           ),
           for (final (p, n) in others)
             ListTile(
@@ -182,34 +190,75 @@ Future<bool> bringRefs(BuildContext context, ArchiveCtx c, {String? yearId}) asy
             ),
           ListTile(key: const Key('bring_package'), leading: const Icon(Icons.folder_zip_rounded), title: const Text('من حزمة وصلت من جهاز آخر'), subtitle: const Text('ملف «نيكسا - أرشيف …» (zip)'), onTap: () => Navigator.pop(ctx, '__zip__')),
           ListTile(key: const Key('bring_file'), leading: const Icon(Icons.table_view_rounded), title: const Text('من ملف فيه جدول الأضابير'), subtitle: const Text('إكسل أو وورد أو PDF أو صورة'), onTap: () => Navigator.pop(ctx, '__file__')),
+          if (s.years.any((y) => s.foldersOfYear(y.id).isNotEmpty))
+            ListTile(
+              leading: const Icon(Icons.calendar_month_rounded),
+              title: const Text('من أضابير سنة'),
+              subtitle: Wrap(spacing: 6, children: [
+                for (final y in s.years)
+                  if (s.foldersOfYear(y.id).isNotEmpty) ActionChip(key: Key('bring_year_${y.year}'), label: Text('${y.year}'), onPressed: () => Navigator.pop(ctx, y)),
+              ]),
+            ),
+          if (days.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.history_rounded),
+              title: const Text('من مرجعي كما كان في يوم سابق'),
+              subtitle: Wrap(spacing: 6, children: [
+                for (final (d, f) in days.take(8)) ActionChip(key: Key('bring_day_${d.toIso8601String().substring(0, 10)}'), label: Text('${d.month}/${d.day}'), onPressed: () => Navigator.pop(ctx, f)),
+              ]),
+            ),
         ]),
       ),
     ),
   );
   if (from == null || !context.mounted) return false;
-  int count() => folderRefsOf(c.store).values.fold(0, (a, l) => a + l.length);
-  final was = count();
   if (from == '__file__') {
+    final was = jsonEncode(s.extra['folderRefs']);
     await importFolderRefs(context, c, yearId: yearId);
-  } else {
-    var path = from;
+    return jsonEncode(s.extra['folderRefs']) != was;
+  }
+  ZipFileReader? zip;
+  try {
+    var path = '$from';
     if (from == '__zip__') {
       final p = (await FilePicker.pickFiles(dialogTitle: 'حزمة أرشيف نيكسا (zip)')).firstOrNull?.path;
       if (p == null || !context.mounted) return false;
       path = p;
     }
-    final done = await runWithProgress(context, 'جارٍ جلب المراجع…', () => c.undo.group('جلب المراجع', () async {
-          from == '__zip__' ? await carryFromPackage(File(path), c.store, missing: true) : await carrySettings(await ArchiveStore.open(Directory(path)), c.store, missing: true);
-          await c.commit();
-          return true;
-        }));
-    if (done != true) return false;
+    final got = await runWithProgress(context, 'جارٍ قراءة المرجع ومقارنته…', () async {
+      final RefSource src;
+      if (from is ArchiveYear) {
+        src = RefSource.year(s, from);
+      } else if (from is File) {
+        final d = from.uri.pathSegments.last.replaceAll('.json', '');
+        src = RefSource.project('مرجعك يوم $d', jsonDecode(await from.readAsString()) as Map<String, dynamic>, (rel) async => versionEntry(s, c.mirror, rel));
+      } else if (from == '__zip__') {
+        final z = zip = ZipFileReader.open(File(path)), db = z.read('.nexa_archive/archive.json');
+        if (db == null) throw const FormatException('هذا الملف ليس حزمة أرشيف من نيكسا');
+        src = RefSource.project(_last(path), readArchiveJson(utf8.decode(db)), (rel) async => z.read(rel.replaceAll(r'\', '/')));
+      } else {
+        src = RefSource.project('مشروع «${_last(path)}»', (await ArchiveStore.open(Directory(path))).toJson(docsToo: false), (rel) async {
+          final f = File('$path${Platform.pathSeparator}${rel.replaceAll(RegExp(r'[\\/]+'), Platform.pathSeparator)}');
+          return await f.exists() ? f.readAsBytes() : null;
+        });
+      }
+      return (src, await compareSettings(s, src));
+    });
+    if (got == null || !context.mounted) return false;
+    return await openRefsCompare(context, c, got.$1, items: got.$2);
+  } finally {
+    zip?.close();
   }
-  if (!context.mounted) return true;
-  final n = count() - was;
-  ScaffoldMessenger.of(context)
+}
+
+/// شاشة المقارنة، ثم رسالة بما أُخذ.
+Future<bool> openRefsCompare(BuildContext context, ArchiveCtx c, RefSource src, {List<RefItem> items = const [], bool takeNames = false}) async {
+  final m = ScaffoldMessenger.of(context);
+  final msg = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => RefsCompareScreen(ctx: c, source: src, items: items, takeNames: takeNames)));
+  if (msg == null) return false;
+  m
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(n == 0 ? 'لا جديد: كل ما فيه موجود في مرجعك' : 'أُضيفت ${counted(n, 'إضبارة')} إلى المرجع: أسماؤها تُكتب وحدها الآن')));
+    ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 7), action: c.undo.steps.isEmpty ? null : SnackBarAction(label: 'تراجع', onPressed: () => context.mounted ? runUndo(context, c, c.undo.steps.last) : null)));
   return true;
 }
 

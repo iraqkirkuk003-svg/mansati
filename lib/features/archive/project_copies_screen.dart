@@ -13,11 +13,13 @@ import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart' show formatSize;
+import '../../core/temp_files.dart' show dropSendFile, sendFileFor;
 import '../backup/backup_screen.dart';
 import '../common/ui.dart';
 import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 import 'archive_sync_ui.dart';
+import 'archive_transfer_ui.dart' show reviewMerge;
 import 'archive_versions_screen.dart';
 
 /// «النسخ والمزامنة»: قسم مستقل في الأرشفة يبيّن أين المشروع، وما في كل مكان وما ينقصه، وماذا يفعل المستخدم
@@ -205,6 +207,20 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
 
   void _syncNow() => _do('المزامنة', () async => '${await ArchiveAutoSync.instance.syncNow()}');
 
+  /// ما في الجهاز الآخر وليس هنا، وما يختلف. المربوط: مزامنة بعدها؛ وغير المربوط: يُدمج المحدد وحده بلا ربط.
+  Future<String?> _compare(SyncPeer p) async {
+    final zip = await sendFileFor('sync.zip');
+    try {
+      await GoogleAccount.instance.drive().downloadTo(p.file.id, zip);
+      if (!mounted) return null;
+      final r = await reviewMerge(context, c, zip, p.name, linked: p.linked);
+      if (r == null) return null;
+      return p.linked ? '$r • ${await ArchiveAutoSync.instance.syncNow()}' : 'دمج من «${p.name}»: $r';
+    } finally {
+      await dropSendFile(zip);
+    }
+  }
+
   Future<void> _link(SyncPeer p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -353,14 +369,23 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
                       _line(mine == null || !_uploaded ? Icons.upload_rounded : Icons.verified_rounded,
                           'هذا الجهاز: ${mine == null ? 'لم يُرفع منه شيء بعد' : 'رُفع ${_when(mine.file.modified)}${_uploaded ? '، وفيه آخر عملك' : '، وعندك عمل بعده لم يُرفع'}'}'),
                       for (final p in peers.where((p) => !p.me && p.linked))
-                        _line(p.merged ? Icons.verified_rounded : Icons.download_rounded,
-                            '${p.name}: رفع ${_when(p.file.modified)}${p.what.isEmpty ? '' : ' (${p.what})'}. ${p.merged ? 'كل ما رفعه موجود هنا.' : 'فيه جديد لم يصل إلى هنا.'}',
-                            bold: !p.merged),
+                        Row(children: [
+                          Expanded(
+                            child: _line(p.merged ? Icons.verified_rounded : Icons.download_rounded,
+                                '${p.name}: رفع ${_when(p.file.modified)}${p.what.isEmpty ? '' : ' (${p.what})'}. ${p.merged ? 'كل ما رفعه موجود هنا.' : 'فيه جديد لم يصل إلى هنا.'}',
+                                bold: !p.merged),
+                          ),
+                          _btn('copies_diff_${p.device}', Icons.compare_arrows_rounded, 'الفروقات', () => _do('قراءة الفروقات', () => _compare(p))),
+                        ]),
                       if (!peers.any((p) => !p.me)) _line(Icons.info_outline_rounded, 'لا يوجد جهاز آخر يزامن هذا المشروع بعد. افتح نيكسا على الجهاز الآخر بالحساب نفسه وشغّل المزامنة.'),
                       for (final p in peers.where((p) => !p.linked))
                         Row(children: [
                           Expanded(child: _line(Icons.link_off_rounded, '${p.name}: مشروع غير مربوط${p.what.isEmpty ? '' : ' (${p.what})'}، رفع ${_when(p.file.modified)}', color: cs.error)),
-                          _btn('copies_link_${p.device}', Icons.link_rounded, 'اربط', () => _link(p)),
+                          Column(mainAxisSize: MainAxisSize.min, children: [
+                            _btn('copies_link_${p.device}', Icons.link_rounded, 'اربط', () => _link(p)),
+                            const SizedBox(height: 6),
+                            _btn('copies_diff_${p.device}', Icons.compare_arrows_rounded, 'الفروقات', () => _do('قراءة الفروقات', () => _compare(p))),
+                          ]),
                         ]),
                     ]),
                   Align(alignment: AlignmentDirectional.centerStart, child: _btn('sync_now', Icons.sync_alt_rounded, 'زامن الآن', _syncNow)),
@@ -377,7 +402,7 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
                         await sendArchiveLan(context, c);
                         return null;
                       })),
-                  _btn('sync_file_merge', Icons.merge_rounded, 'دمج حزمة (zip)', () => _do('الدمج', () => mergeArchiveFile(c))),
+                  _btn('sync_file_merge', Icons.merge_rounded, 'دمج حزمة (zip)', () => _do('الدمج', () => mergeArchiveFile(context, c))),
                   _btn('copies_move_out', Icons.move_up_rounded, 'نقل إلى جهاز جديد', () => Navigator.pop(context, 'move_out')),
                   _btn('copies_move_in', Icons.move_down_rounded, 'نقل من جهاز آخر', () => Navigator.pop(context, 'move_in')),
                 ]),

@@ -28,6 +28,23 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   if (placeKey(src) == placeKey(dst)) return 0;
   if (insidePlace(dst, src)) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختر مكاناً آخر');
   if (await dirHasFiles(to)) throw StateError('المجلد الجديد يحتوي على ملفات: اختر مجلداً فارغاً أو اسماً آخر');
+  // على القرص نفسه: إعادة تسمية المجلد (لحظة واحدة مهما كبر الأرشيف). قرص آخر أو ملف مفتوح: النسخ أدناه
+  if (await from.exists()) {
+    var n = 0;
+    await for (final e in from.entries(recursive: true)) {
+      if (e is File) n++;
+    }
+    final there = Directory(dst), had = await there.exists();
+    try {
+      if (had) await there.delete(recursive: true); // فارغ (تأكدنا فوق)
+      await there.parent.create(recursive: true);
+      await Directory(src).rename(dst);
+      progress?.call(n, n);
+      return n;
+    } catch (_) {
+      if (had && !await there.exists()) await there.create(recursive: true);
+    }
+  }
   final files = <File>[];
   if (await from.exists()) {
     await for (final e in from.entries(recursive: true)) {
@@ -64,6 +81,60 @@ Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int don
   return files.length;
 }
 
+
+/// المشاريع المحذوفة تبقى هنا بجانب مكانها كاملة إلى أن يمسحها المستخدم نهائياً.
+const projectBin = '.nexa_deleted_projects';
+
+/// حذف مشروع: ينتقل كاملاً إلى [projectBin]، ويرجع مكانه هناك.
+Future<String> binProject(String root, {DateTime? now}) async {
+  final sep = Platform.pathSeparator, d = Directory(root).absolute, name = d.path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last;
+  final to = '${d.parent.path}$sep$projectBin$sep${(now ?? DateTime.now()).millisecondsSinceEpoch}$sep$name';
+  await moveArchiveTree(d, Directory(to));
+  return to;
+}
+
+/// المحذوفة بجانب المجلدات [parents]: المسار ووقت الحذف، الأحدث أولاً.
+Future<List<(String, DateTime)>> binnedProjects(Iterable<String> parents) async {
+  final sep = Platform.pathSeparator, out = <String, DateTime>{};
+  for (final p in parents) {
+    try {
+      final bin = Directory('$p$sep$projectBin');
+      if (!await bin.exists()) continue;
+      await for (final t in bin.entries()) {
+        final at = int.tryParse(t.path.split(RegExp(r'[\\/]')).last);
+        if (t is! Directory || at == null) continue;
+        await for (final e in t.entries()) {
+          if (e is Directory && await File('${e.path}$sep.nexa_archive${sep}archive.json').exists()) out[e.absolute.path] = DateTime.fromMillisecondsSinceEpoch(at);
+        }
+      }
+    } catch (_) {
+      // مجلد لا يُقرأ: البقية
+    }
+  }
+  return [for (final e in out.entries) (e.key, e.value)]..sort((a, b) => b.$2.compareTo(a.$2));
+}
+
+/// يعيد المشروع المحذوف إلى جانب أخواته باسمه (أو باسم بجانبه إذا أُخذ اسمه). يرجع مكانه.
+Future<String> unbinProject(String path) async {
+  final sep = Platform.pathSeparator, d = Directory(path), name = path.split(RegExp(r'[\\/]')).last, home = d.parent.parent.parent.path;
+  for (var i = 1;; i++) {
+    final to = Directory('$home$sep${i == 1 ? name : '$name ($i)'}');
+    if (await to.exists()) continue;
+    await moveArchiveTree(d, to);
+    await dropBinned(path);
+    return to.path;
+  }
+}
+
+/// مسح نهائي لمشروع محذوف (أو لمجلده الفارغ بعد الاسترجاع).
+Future<void> dropBinned(String path) async {
+  final slot = Directory(path).parent;
+  if (slot.parent.path.split(RegExp(r'[\\/]')).last != projectBin) throw StateError('ليس مشروعاً محذوفاً');
+  if (await slot.exists()) await slot.delete(recursive: true);
+  try {
+    if (await slot.parent.entries().isEmpty) await slot.parent.delete();
+  } catch (_) {}
+}
 
 /// عدد أضابير مشروع ووثائقه (للعرض قبل فتحه). ما ينقرأ = صفر.
 Future<(int, int)> archiveCounts(String root) async {

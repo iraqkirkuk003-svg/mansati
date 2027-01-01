@@ -8,6 +8,7 @@ import '../common/pick.dart' show messengerOf;
 import '../../core/archive/archive_import_years.dart';
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_move.dart';
+import '../../core/long_dir.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/archive_transfer.dart' show archiveFolderName;
@@ -364,12 +365,14 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
   Future<void> _projects() async {
     final bases = await _bases(ask: true), now = _ctx?.store.root.absolute.path;
     final found = <(String, int, int)>[];
-    for (final f in await findExistingArchives(bases)) {
+    // ومعها ما فُتح من قبل خارج المستندات (قرص آخر، بطاقة ذاكرة)
+    for (final f in {...await findExistingArchives(bases), ...await ArchiveCtx.knownProjects()}) {
       if (!await ArchiveCtx.mineOrFree(f)) continue;
       final n = await archiveCounts(f);
       found.add((f, n.$1, n.$2));
     }
     if (now != null && !found.any((x) => x.$1 == now)) found.insert(0, (now, _ctx!.store.folders.length, _ctx!.store.docs.length));
+    final bin = await binnedProjects(await _projectHomes());
     if (!mounted) return;
     final act = await showModalBottomSheet<String>(
       context: context,
@@ -386,19 +389,185 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 title: Text(f.split(RegExp(r'[\\/]')).last),
                 subtitle: Text('${counted(folders, 'إضبارة')} • ${counted(docs, 'وثيقة')}\n$f', maxLines: 3, overflow: TextOverflow.ellipsis),
                 selected: f == now,
+                trailing: PopupMenuButton<String>(
+                  key: Key('project_menu_${f.split(RegExp(r'[\\/]')).last}'),
+                  tooltip: 'خيارات المشروع',
+                  onSelected: (v) => Navigator.pop(ctx, '$v|$f'),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(key: Key('project_rename'), value: 'rename', child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('تغيير الاسم'))),
+                    PopupMenuItem(key: Key('project_move'), value: 'move', child: ListTile(leading: Icon(Icons.drive_file_move_rounded), title: Text('تغيير المكان'))),
+                    PopupMenuItem(key: Key('project_delete'), value: 'delete', child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('حذف المشروع'))),
+                  ],
+                ),
                 onTap: () => Navigator.pop(ctx, f),
               ),
             const Divider(),
             ListTile(key: const Key('project_new'), leading: const Icon(Icons.create_new_folder_rounded), title: const Text('مشروع جديد'), subtitle: const Text('مجلد مستقل باسم تختاره'), onTap: () => Navigator.pop(ctx, '__new__')),
             ListTile(key: const Key('project_bring'), leading: const Icon(Icons.move_down_rounded), title: const Text('جلب مشروع من أي مكان'), subtitle: const Text('مجلد، قرص، ملف حزمة، واي فاي، أو Google Drive'), onTap: () => Navigator.pop(ctx, '__bring__')),
+            if (bin.isNotEmpty) ListTile(key: const Key('project_bin'), leading: const Icon(Icons.restore_from_trash_rounded), title: const Text('المشاريع المحذوفة'), subtitle: Text('${counted(bin.length, 'مشروع')}: استرجاع أو مسح نهائي'), onTap: () => Navigator.pop(ctx, '__bin__')),
           ]),
         ),
       ),
     );
     if (act == null || act == now || !mounted) return;
     if (act == '__bring__') return _bringProject();
+    if (act == '__bin__') return _projectBin();
+    for (final (k, f) in [('rename|', _renameProject), ('move|', _moveProject), ('delete|', _deleteProject)]) {
+      if (act.startsWith(k)) return f(act.substring(k.length));
+    }
     if (act != '__new__') return _switchProject(act);
     await _newProject();
+  }
+
+  static String _nameOf(String path) => path.split(RegExp(r'[\\/]')).where((x) => x.isNotEmpty).last;
+  bool _isOpen(String path) => _ctx != null && placeKey(_ctx!.store.root.absolute.path) == placeKey(path);
+
+  /// المجلدات التي فيها مشاريع: المستندات، وبجانب كل مشروع فُتح هنا.
+  Future<Set<String>> _projectHomes() async => {
+        for (final b in await _bases(ask: false)) b.path,
+        for (final p in await ArchiveCtx.knownProjects()) Directory(p).parent.path,
+        if (_ctx != null) _ctx!.store.root.absolute.parent.path,
+      };
+
+  Future<void> _renameProject(String path) async {
+    final name = safeFolderName(await _ask('تغيير اسم المشروع', label: 'الاسم الجديد', initial: _nameOf(path)) ?? '');
+    if (name.isEmpty || name == _nameOf(path) || !mounted) return;
+    await _relocate(path, '${Directory(path).absolute.parent.path}${Platform.pathSeparator}$name', 'أصبح اسم المشروع «$name»');
+  }
+
+  Future<void> _moveProject(String path) async {
+    final to = await pickProjectPlace(context, parent: true, title: 'المجلد الذي يُنقل إليه المشروع');
+    if (to == null || !mounted) return;
+    final target = '${to.endsWith(Platform.pathSeparator) ? to : '$to${Platform.pathSeparator}'}${_nameOf(path)}';
+    final ok = await _sure('نقل «${_nameOf(path)}»؟', 'من: $path\nإلى: $target${placeNote(target) == null ? '' : '\n\n${placeNote(target)}'}\n\nيُنسخ كل ملف ويُتأكد منه قبل إزالة القديم.', 'نقل', 'project_move_go');
+    if (ok) await _relocate(path, target, 'نُقل المشروع إلى: $target');
+  }
+
+  Future<bool> _sure(String title, String body, String yes, String key, {bool danger = false}) async =>
+      mounted &&
+      await showDialog<bool>(
+            context: context,
+            builder: (ctx) {
+              final cs = Theme.of(ctx).colorScheme;
+              return AlertDialog(
+                title: Text(title),
+                content: SingleChildScrollView(child: Text(body, style: const TextStyle(height: 1.6))),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                  FilledButton(
+                    key: Key(key),
+                    style: danger ? FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError, iconColor: cs.onError) : null,
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(yes),
+                  ),
+                ],
+              );
+            },
+          ) ==
+          true;
+
+  /// مجلد المشروع إلى [target] (اسم أو مكان جديد)، المفتوح أو غيره. إذا تعذّر يبقى في مكانه ويُفتح كما كان.
+  Future<void> _relocate(String path, String target, String said) async {
+    if (await dirHasFiles(Directory(target))) return _snack('يوجد مجلد «${_nameOf(target)}» فيه ملفات: اختر اسماً أو مكاناً آخر');
+    if (!mounted) return;
+    final open = _isOpen(path);
+    final why = await runWithProgress(context, 'جارٍ النقل… لا تغلق البرنامج', () => _shift(path, () => moveArchiveTree(Directory(path), Directory(target))));
+    if (why == null || !mounted) return;
+    final failed = why.isNotEmpty;
+    if (open) await _openAt(failed ? path : target);
+    _snack(failed ? 'لم يتغيّر شيء، والمشروع باقٍ في مكانه: $why' : said);
+  }
+
+  /// يشغّل [f] على مجلد مشروع بعد حفظ المفتوح وإيقاف نسخه. يرجع سبب التعذّر، أو ''.
+  Future<String> _shift(String path, Future<void> Function() f) async {
+    final cur = _isOpen(path) ? _ctx : null;
+    try {
+      await cur?.store.save();
+      await cur?.mirror.stop();
+      await f();
+      return '';
+    } catch (e) {
+      return e is StateError ? e.message : friendlyError(e);
+    }
+  }
+
+  Future<void> _openAt(String path) async {
+    ArchiveCtx.close();
+    final c = mounted ? await runWithProgress(context, 'جارٍ فتح المشروع…', () => _tryOpen(path)) : null;
+    if (!mounted) return;
+    setState(() {
+      _ctx = c;
+      _secId = null;
+      _query = '';
+      _yearId = c == null ? null : _latestYear(c.store);
+    });
+  }
+
+  Future<void> _deleteProject(String path) async {
+    final n = await archiveCounts(path);
+    final ok = await _sure('حذف المشروع «${_nameOf(path)}»؟', 'فيه ${counted(n.$1, 'إضبارة')} و${counted(n.$2, 'وثيقة')}.\n\nينتقل كاملاً إلى «المشاريع المحذوفة»، ويبقى فيها إلى أن تسترجعه أو تمسحه نهائياً بنفسك.', 'حذف', 'project_delete_go', danger: true);
+    if (!ok || !mounted) return;
+    final open = _isOpen(path);
+    String? at;
+    final why = await runWithProgress(context, 'جارٍ الحذف…', () => _shift(path, () async => at = await binProject(path)));
+    if (why == null || !mounted) return;
+    if (why.isNotEmpty) {
+      if (open) await _openAt(path);
+      return _snack('لم يُحذف، والمشروع باقٍ في مكانه: $why');
+    }
+    if (open) {
+      await ArchiveCtx.forget();
+      if (!mounted) return;
+      setState(() {
+        _ctx = null;
+        _yearId = null;
+      });
+    }
+    final m = messengerOf(context);
+    m
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('حُذف المشروع «${_nameOf(path)}»'), duration: const Duration(seconds: 8), action: SnackBarAction(label: 'تراجع', onPressed: () => _restoreProject(at!, open: open))));
+  }
+
+  Future<void> _restoreProject(String binned, {bool open = false}) async {
+    String? at;
+    final why = mounted ? await runWithProgress(context, 'جارٍ الاسترجاع…', () => _shift(binned, () async => at = await unbinProject(binned))) : null;
+    if (why == null || !mounted) return;
+    if (why.isNotEmpty) return _snack('لم يُسترجع: $why');
+    if (open || _ctx == null) await _openAt(at!);
+    _snack('رجع المشروع «${_nameOf(at!)}»');
+  }
+
+  Future<void> _projectBin() async {
+    final bin = await binnedProjects(await _projectHomes());
+    if (!mounted) return;
+    final act = await showModalBottomSheet<(bool, String)>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('المشاريع المحذوفة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17))),
+            for (final (i, (p, at)) in bin.indexed)
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: Text(_nameOf(p)),
+                subtitle: Text('حُذف ${at.year}/${at.month}/${at.day}'),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  FilledButton(key: Key('project_restore_$i'), onPressed: () => Navigator.pop(ctx, (true, p)), child: const Text('استرجاع')),
+                  IconButton(key: Key('project_drop_$i'), tooltip: 'مسح نهائي', icon: const Icon(Icons.delete_forever_rounded), onPressed: () => Navigator.pop(ctx, (false, p))),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    if (act.$1) return _restoreProject(act.$2);
+    if (!await _sure('مسح «${_nameOf(act.$2)}» نهائياً؟', 'تُمسح ملفاته كلها من هذا الجهاز ولا يمكن استرجاعها.', 'مسح نهائي', 'project_drop_go', danger: true) || !mounted) return;
+    final why = await runWithProgress(context, 'جارٍ المسح…', () => _shift(act.$2, () => dropBinned(act.$2)));
+    if (why != null) _snack(why.isEmpty ? 'مُسح نهائياً' : 'لم يكتمل المسح: $why');
   }
 
   /// مشروع جديد باسمه ومكانه، ومراجعه من مشروع آخر أو حزمة أو ملف؛ ثم بطاقة «بداية العمل» للسنة والأقسام.
@@ -1244,8 +1413,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               trailing: FilledButton(
                 onPressed: () async {
                   try {
-                    final m = await mergeReceived(c, f);
-                    _snack(m);
+                    final m = await mergeReceived(context, c, f);
+                    if (m != null) _snack(m);
                   } catch (e) {
                     _snack('تعذّر الدمج: ${friendlyError(e)}');
                   }
@@ -1818,6 +1987,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               icon: const Icon(Icons.manage_search_rounded),
               label: const Text('لديّ أرشيف سابق (بعد إعادة التثبيت)'),
               onPressed: _openOld,
+            ),
+            OutlinedButton.icon(
+              key: const Key('archive_all_projects'),
+              icon: const Icon(Icons.inventory_2_rounded),
+              label: const Text('مشاريع هذا الجهاز'),
+              onPressed: _projects,
             ),
           ],
           points: const [

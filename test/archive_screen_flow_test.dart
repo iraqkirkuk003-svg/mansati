@@ -85,6 +85,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('archive_menu_unify')), findsNothing, reason: 'المجلد: ${ArchiveCtx.current!.store.root.path}');
     // النسخ اليومية تنفتح
+    await t.ensureVisible(find.byKey(const Key('archive_menu_versions')));
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.byKey(const Key('archive_menu_versions')));
     await until(t, () => has(find.text('النسخ اليومية (آخر 30 يوماً)')));
     expect(find.text('النسخ اليومية (آخر 30 يوماً)'), findsOneWidget);

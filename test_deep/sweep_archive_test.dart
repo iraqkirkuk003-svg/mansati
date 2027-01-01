@@ -47,7 +47,8 @@ void main() {
         final x = ArchiveCtx.current!, f = x.store.folders.last;
         await c.page('إضبارة بعمل', () => FolderScreen(ctx: x, folder: f), limit: 1200);
         final left = x.store.docs.where((d) => !d.isDeleted).toList();
-        await c.page('وثيقة بعمل', () => DocScreen(ctx: x, doc: left.first), limit: 1500);
+        // الزاحف قد يحذف كل الوثائق أو يتراجع عن إضافتها
+        if (left.isNotEmpty) await c.page('وثيقة بعمل', () => DocScreen(ctx: x, doc: left.first), limit: 1500);
       } else {
         await c.page('الأرشفة بعمل', () => const ArchiveScreen(), limit: 1500);
       }

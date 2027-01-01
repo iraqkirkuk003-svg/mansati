@@ -200,7 +200,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
     final digits = widget.ctx.digits;
     return Scaffold(
-      appBar: AppBar(title: const Text('المرجع'), actions: [UndoButton(ctx: widget.ctx, onDone: () => setState(() => _own.text = s.ownUnit))]),
+      appBar: AppBar(title: const Text('المرجع'), actions: [UndoButton(ctx: widget.ctx, onDone: () => setState(() {
+        _own.text = s.ownUnit;
+        if (!s.years.any((y) => y.id == _year)) _year = s.years.firstOrNull?.id;
+      }))]),
       // بالحاسبة: المجموعات بعمودين
       body: WideColumns(children: [
         FormGroup(

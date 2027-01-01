@@ -21,7 +21,7 @@ import '../transfer/transfer_screen.dart' show TransferScreen;
 import 'archive_ctx.dart';
 import 'archive_diff_screen.dart';
 import 'project_place.dart';
-import 'archive_sync_ui.dart' show archiveDriveFolder, markReceivedMerged, receivedArchives, sendArchiveLan, uploadArchiveDrive;
+import 'archive_sync_ui.dart' show archiveDriveFolder, markReceivedMerged, mergeSelected, receivedArchives, sendArchiveLan, uploadArchiveDrive;
 import '../../core/ar_text.dart';
 import '../../core/long_dir.dart';
 
@@ -185,9 +185,12 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
 
   // ٣) المقارنة والقرار
   String? act;
+  var choice = const MergeChoice();
   if (hereHasData) {
     final diff = planMerge(here, incoming.db);
-    act = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: diff, source: source)));
+    final said = await Navigator.push<DiffDecision>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: diff, source: source)));
+    act = said?.act;
+    choice = said?.choice ?? choice;
   } else {
     act = await showDialog<String>(
       context: context,
@@ -227,8 +230,13 @@ Future<ArchiveCtx?> receiveArchive(BuildContext context,
       final s = here!;
       final zip = incoming.file ?? await exportArchiveFile(await ArchiveStore.open(incoming.folder!), save: false);
       try {
-        await mergeArchivePackage(s, zip);
-        await s.save();
+        Future<void> merge() async {
+          await mergeArchivePackage(s, zip, choice: choice);
+          await s.save();
+        }
+
+        // خطوة تراجع واحدة للدمج كله
+        current == null ? await merge() : await s.exclusive(() => current.undo.group('دمج مشروع', merge, detail: source, merge: true));
       } finally {
         if (incoming.file == null) await dropSendFile(zip);
       }
@@ -346,6 +354,15 @@ Future<String?> _pickCopiedFolder(BuildContext context, {String? exclude}) async
   // اختار المجلد الذي فوقه (المستندات، القرص): المشروع داخله
   final inside = await findExistingArchives([Directory(p)]);
   return inside.firstOrNull ?? p;
+}
+
+/// دمج حزمة بعد مقارنتها واختيار ما يُؤخذ منها. null = ألغى. [linked]: حزمة جهاز يتزامن مع هذا المشروع.
+Future<MergeReport?> reviewMerge(BuildContext context, ArchiveCtx c, File zip, String source, {bool linked = false}) async {
+  final diff = await runWithProgress(context, 'جارٍ المقارنة…', () async => planMerge(c.store, IncomingArchive.fromZipFile(zip).db));
+  if (diff == null || !context.mounted) return null;
+  final said = await Navigator.push<DiffDecision>(context, MaterialPageRoute(builder: (_) => ArchiveDiffScreen(diff: diff, source: source, canReplace: false, linked: linked)));
+  if (said == null || !context.mounted) return null;
+  return runWithProgress(context, 'جارٍ الدمج…', () => mergeSelected(c, zip, null, choice: said.choice, sync: linked, label: source));
 }
 
 // ─────────────────────────── الإرسال (الجهاز القديم) ───────────────────────────

@@ -4,11 +4,13 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'archive_delete.dart' show removeFromArchive;
-import 'archive_diff.dart' show docChanges, incomingNewer, matchLocalDoc;
+import 'archive_diff.dart' show DocMatcher, docChanges, incomingNewer;
 import 'archive_stamp.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
 import 'archive_pick.dart';
+import 'folder_refs.dart' show renameFolderRef;
+import 'form_file.dart';
 import 'zip_box.dart' show archiveJsonWithCheck, readArchiveJson;
 import '../safe_path.dart';
 import '../temp_files.dart';
@@ -181,6 +183,9 @@ class MergeReport {
   bool get any => years + sections + folders + docs + updated + units + files > 0 || renamed.isNotEmpty || removed.isNotEmpty || changedFolders.isNotEmpty;
   final changedFolders = <ArchiveFolder>{};
 
+  /// أقسام خرجت منها أضابير: سجلاتها تُكتب من جديد.
+  final leftSections = <ArchiveSection>{};
+
   /// الوثائق المضافة والمحدّثة لكل إضبارة (للتقرير).
   final addedTo = <ArchiveFolder, int>{}, updatedIn = <ArchiveFolder, int>{};
   @override
@@ -199,6 +204,17 @@ class MergeReport {
   }
 }
 
+/// ما اختاره المستخدم في شاشة المقارنة. المفتاح: «doc:معرّف الوثيقة في الوارد»، وكذلك folder وsection وyear.
+class MergeChoice {
+  const MergeChoice({this.skip = const {}, this.force = const {}, this.settings = true});
+
+  /// [skip]: مما سيُضاف أو يُحدَّث ولا يريده. [force]: المختلف الذي اختار فيه الوارد بدل الموجود.
+  final Set<String> skip, force;
+
+  /// المرجع والوحدات والنماذج الناقصة أيضاً.
+  final bool settings;
+}
+
 /// يدمج حزمة أرشيف من جهاز ثاني بالأرشيف الحالي. ما يحذف ولا يكتب فوق ملف موجود.
 Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
   final f = await writeSendFile('merge.zip', bytes);
@@ -212,7 +228,7 @@ Future<MergeReport> mergeArchiveZip(ArchiveStore s, Uint8List bytes) async {
 /// مثل [mergeArchiveZip] من ملف على القرص: كل صورة تُقرأ وحدها وقت الحاجة، والتالفة تُتجاوز.
 /// [folders]: الأضابير المختارة من الحزمة فقط (null = كلها).
 /// [sync]: مزامنة تلقائية بين جهازين (لا استعادة نسخة): ما حُذف نهائياً هنا لا يعود، وما حُذف هناك يُحذف هنا.
-Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>? folders, bool sync = false}) async {
+Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>? folders, bool sync = false, MergeChoice choice = const MergeChoice()}) async {
   final zip = ZipFileReader.open(file);
   // صورة داخل zip الكتب المصورة: الـ zip من الحزمة وبعدين الصورة منه
   final inners = <String, ZipFileReader?>{};
@@ -246,7 +262,7 @@ Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>?
       }
     }
 
-    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry, whole: folders == null, sync: sync);
+    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry, whole: folders == null, sync: sync, choice: choice);
   } finally {
     for (final r in inners.values) {
       r?.close();
@@ -268,7 +284,7 @@ class ForeignArchiveError implements Exception {
 
 /// الدمج نفسه: بيانات أرشيف ([j] مثل archive.json) وملفاته من [entry] (مسار نسبي ← البايتات).
 /// يستخدمه النقل بين الأجهزة، واسترجاع نسخة يومية (آخر 30 يوم).
-Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry, {bool whole = true, bool sync = false}) async {
+Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uint8List? Function(String rel) entry, {bool whole = true, bool sync = false, MergeChoice choice = const MergeChoice()}) async {
   // كل حساب أرشيفه: حزمة أرشيف حساب ثاني (شخص ثاني، شغله ومرجعه غير) ما تندمج أبداً حتى ما يتداخل الشغل
   final mine = '${s.extra['ownerUid'] ?? ''}', theirs = '${(j['extra'] as Map?)?['ownerUid'] ?? ''}';
   if (mine.isNotEmpty && theirs.isNotEmpty && mine != theirs) {
@@ -299,7 +315,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     final local = s.years.where((l) => l.year == y.year).firstOrNull ?? s.years.where((l) => l.id == y.id).firstOrNull;
     if (local != null) {
       yearMap[y.id] = local.id;
-    } else if (gone.year(y.id)) {
+    } else if (gone.year(y.id) || choice.skip.contains('year:${y.id}')) {
       continue;
     } else {
       s.years.add(y);
@@ -317,7 +333,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
         s.sections.where((l) => l.id == sec.id).firstOrNull;
     if (local != null) {
       secMap[sec.id] = local.id;
-    } else if (gone.section(sec.id) || !s.years.any((y) => y.id == yid)) {
+    } else if (gone.section(sec.id) || choice.skip.contains('section:${sec.id}') || !s.years.any((y) => y.id == yid)) {
       continue;
     } else {
       s.sections.add(ArchiveSection(id: sec.id, yearId: yid, name: sec.name));
@@ -343,7 +359,23 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
         f.template.file = rel;
         local.template = f.template;
       }
-    } else if (gone.folder(f.id)) {
+      // اسمها وقسمها كما في الوارد، باختيار المستخدم
+      if (choice.force.contains('folder:${f.id}')) {
+        final to = sec.yearId == s.sectionOf(local).yearId ? sec : s.sectionOf(local);
+        if (local.name != f.name || to.id != local.sectionId) {
+          final old = s.sectionOf(local).name;
+          rep.leftSections.add(s.sectionOf(local));
+          try {
+            await s.renameFolder(local, f.name, local.number, section: to);
+            renameFolderRef(s, old, local.number, local.name, local.number);
+            rep.changedFolders.add(local);
+            rep.renamed.add('أسماء الأضابير وأقسامها');
+          } on StateError {
+            // الاسم مستخدم هنا لغيرها: تبقى
+          }
+        }
+      }
+    } else if (gone.folder(f.id) || choice.skip.contains('folder:${f.id}')) {
       continue;
     } else {
       f.template.file = _insidePath(f.template.file);
@@ -355,17 +387,17 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     }
   }
   // الوثائق: بالمعرّف، أو نفس الكتاب (النوع + الرقم + التاريخ بنفس السنة) إذا انكتب بالجهازين، حتى ما يتكرر.
-  // المطابقة بنفس دالة المقارنة ([matchLocalDoc]) حتى الي تشوفه بالمقارنة هو الي يصير بالضبط.
-  final before = {for (final l in s.docs) l.id};
+  // المطابقة بنفس دالة المقارنة ([DocMatcher]) حتى الي تشوفه بالمقارنة هو الي يصير بالضبط.
+  final match = DocMatcher(s), folderById = {for (final f in s.folders) f.id: f}, yearOfSec = {for (final x in s.sections) x.id: x.yearId};
   final matched = <String>{};
   for (final x in (j['docs'] as List? ?? [])) {
     final d = ArchiveDoc.fromJson(Map<String, dynamic>.from(x));
     final fid = folderMap[d.folderId] ?? d.folderId;
-    final folder = s.folders.where((f) => f.id == fid).firstOrNull;
+    final folder = folderById[fid];
     if (folder == null) continue;
-    final yid = s.sections.where((sc) => sc.id == folder.sectionId).firstOrNull?.yearId;
-    final local = matchLocalDoc(s, d, yid, usedIds: matched, among: before);
+    final local = match.find(d, yearOfSec[folder.sectionId], matched), key = 'doc:${d.id}', forced = choice.force.contains(key);
     if (local != null) matched.add(local.id);
+    if (choice.skip.contains(key)) continue;
     final incomingPages = [...d.pages];
     if (local == null) {
       if (gone.doc(d)) continue;
@@ -387,9 +419,10 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     }
     // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد).
     // ماكو فرق بالحقول = مطابقة (نفس حكم المقارنة [planMerge])، ما تتغير.
-    if (!incomingNewer(local, d)) continue;
+    final newer = incomingNewer(local, d);
+    if (!newer && !forced) continue;
     if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number).isEmpty) continue;
-    final was = s.folderOf(local);
+    final was = s.folderOf(local), wasApproved = local.status == DocStatus.approved;
     local
       ..kind = d.kind
       ..number = d.number
@@ -411,6 +444,13 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       ..clear()
       ..addAll(d.doubts);
     local.okDups.addAll(d.okDups);
+    if (!newer) {
+      // اختار الوارد الأقدم: يصير هو الأحدث، فلا تعيده المزامنة إلى ما كان
+      final now = DateTime.now();
+      local.editedAt = now;
+      if (local.isDeleted) local.deletedAt = now;
+      if (wasApproved && local.status != DocStatus.approved) local.returnedAt = now;
+    }
     // صفحات ناقصة (مرفق انضاف بالجهاز الثاني)
     if (incomingPages.length > local.pages.length) {
       await s.putPages(local, await _temps(incomingPages.sublist(local.pages.length), entry));
@@ -423,7 +463,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       ..add(was)
       ..add(s.folderOf(local));
   }
-  // المرجع
+  // المرجع (وسجل العمليات)
+  if (!choice.settings) return rep;
   for (final x in (j['units'] as List? ?? [])) {
     final u = RefUnit.fromJson(Map<String, dynamic>.from(x));
     final local = s.units.where((l) => l.id == u.id || arabicKey(l.name) == arabicKey(u.name)).firstOrNull;
@@ -756,13 +797,20 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   for (final k in ['gradeWords', 'learnedHeaders']) {
     e[k] = {...Map<String, dynamic>.from(inc[k] as Map? ?? {}), ...Map<String, dynamic>.from(e[k] as Map? ?? {})};
   }
+  Future<String> form(String from) async {
+    final data = entry(from), rel = _insidePath(from);
+    if (rel.isEmpty || data == null) return rel;
+    final at = await freeFormPath(s, rel, data);
+    await write(at, data);
+    return at;
+  }
+
   // نماذج الأصناف والفهرس: الناقص ينجاب وياه ملفه
   final gt = Map<String, dynamic>.from(e['gradeTemplates'] as Map? ?? {});
   for (final x in Map<String, dynamic>.from(inc['gradeTemplates'] as Map? ?? {}).entries) {
     if (gt.containsKey(x.key)) continue;
     final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
-    final rel = _insidePath(m.file);
-    await write(rel, entry(m.file));
+    final rel = await form(m.file);
     m.file = rel;
     gt[x.key] = m.toJson();
   }
@@ -770,8 +818,7 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   final it = Map<String, dynamic>.from(e['indexTemplates'] as Map? ?? {});
   for (final x in Map<String, dynamic>.from(inc['indexTemplates'] as Map? ?? {}).entries) {
     if (it.containsKey(x.key)) continue;
-    final rel = _insidePath('${x.value}');
-    await write(rel, entry('${x.value}'));
+    final rel = await form('${x.value}');
     it[x.key] = rel;
     // وربطه كما اختاره المستخدم هناك
     final im = (inc['indexMaps'] as Map?)?[x.key];
@@ -783,8 +830,7 @@ Future<void> _mergeExtra(ArchiveStore s, Map<String, dynamic> inc, Future<bool> 
   for (final x in Map<String, dynamic>.from(inc['bookTemplates'] as Map? ?? {}).entries) {
     if (bt.containsKey(x.key)) continue;
     final m = TemplateMap.fromJson(Map<String, dynamic>.from(x.value as Map));
-    final rel = _insidePath(m.file);
-    await write(rel, entry(m.file));
+    final rel = await form(m.file);
     m.file = rel;
     bt[x.key] = m.toJson();
   }

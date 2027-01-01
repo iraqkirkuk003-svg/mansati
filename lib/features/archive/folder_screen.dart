@@ -77,7 +77,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
   Future<void> _addFilled() async {
     await addFilledForms(context, widget.ctx, into: widget.folder);
     if (!mounted) return;
-    if (!s.folders.contains(widget.folder)) return Navigator.pop(context);
+    if (!s.folders.contains(widget.folder) && Navigator.canPop(context)) return Navigator.pop(context);
     setState(() {});
   }
 
@@ -140,6 +140,13 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
   @override
   Widget build(BuildContext context) {
     final f = widget.folder;
+    // أُزيلت والشاشة مفتوحة (تراجع عن إضافتها، أو مزامنة): لا تُرسم بياناتها
+    if (!s.folders.contains(f)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('الإضبارة')),
+        body: const EmptyState(icon: Icons.folder_off_rounded, title: 'لم تعد هذه الإضبارة موجودة', hint: 'ارجع إلى شاشة الأرشفة. يمكنك إعادتها من زر «تراجع» هناك.'),
+      );
+    }
     final approved = s.approvedOf(f);
     // التسلسل ينحسب مرة وحدة للكل (مو لكل وثيقة): الاضبارة الكبيرة ما تثقل
     _seq = {for (var i = 0; i < approved.length; i++) approved[i].id: i + 1};
@@ -179,7 +186,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
               onDone: () {
                 if (!mounted) return;
                 // الإضبارة نفسها أُزيلت بالتراجع: لا شاشة لها
-                if (!s.folders.contains(widget.folder)) return Navigator.pop(context);
+                if (!s.folders.contains(widget.folder) && Navigator.canPop(context)) return Navigator.pop(context);
                 setState(() {});
               }),
           IconButton(key: const Key('archive_template'), tooltip: 'نموذج الترحيل', icon: const Icon(Icons.table_chart_rounded), onPressed: _template),
