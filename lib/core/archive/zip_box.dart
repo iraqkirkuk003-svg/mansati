@@ -607,9 +607,15 @@ class ZipBox {
 /// بدل ما ينقرا غلط بدون ما أحد يدري.
 const archiveJsonEncoder = JsonEncoder.withIndent(' ');
 
-String archiveJsonWithCheck(Map<String, dynamic> map) {
-  final body = archiveJsonEncoder.convert(map);
-  return archiveJsonEncoder.convert({...map, 'check': ZipBox.crc32(utf8.encode(body)).toRadixString(16)});
+String archiveJsonWithCheck(Map<String, dynamic> map) => utf8.decode(archiveJsonBytes(map).$1);
+
+/// البيانات ببصمتها جاهزة للكتابة، والبصمة نفسها (لمعرفة أن شيئاً لم يتغير). تُرمَّز مرة واحدة:
+/// البصمة آخر حقل، فتُضاف إلى النص نفسه.
+(Uint8List, int) archiveJsonBytes(Map<String, dynamic> map) {
+  final body = utf8.encode(archiveJsonEncoder.convert(map)), crc = ZipBox.crc32(body);
+  // «\n}» في الآخر
+  final tail = utf8.encode('${map.isEmpty ? '' : ','}\n "check": "${crc.toRadixString(16)}"\n}'), cut = body.length - (map.isEmpty ? 1 : 2);
+  return ((BytesBuilder(copy: false)..add(Uint8List.sublistView(body, 0, cut))..add(tail)).takeBytes(), crc);
 }
 
 /// يقرا بيانات الأرشيف ويتأكد من بصمتها. تالفة = FormatException. (ملف قديم بدون بصمة: يتقبل.)

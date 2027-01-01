@@ -28,6 +28,8 @@ import '../common/search_box.dart';
 import '../../core/ar_text.dart';
 import '../common/hint.dart';
 import '../../core/archive/folder_refs.dart' show laterYear;
+import '../common/danger.dart';
+import '../common/actions_ui.dart';
 
 enum _Filter { all, outgoing, incoming, pending }
 
@@ -175,7 +177,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
                     icon: const Icon(Icons.select_all_rounded),
                     onPressed: () => setState(() => list.every((d) => _sel.contains(d.id)) ? _sel.clear() : _sel.addAll(list.map((d) => d.id)))),
                 if (_sel.isNotEmpty) IconButton(key: const Key('archive_sel_move'), tooltip: 'نقل', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _moveSelected),
-                if (_sel.isNotEmpty) IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
+                if (_sel.isNotEmpty) IconButton(key: const Key('archive_sel_delete'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
               ],
             )
           : AppBar(
@@ -206,7 +208,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
           IconButton(
             key: const Key('archive_folder_forms_delete'),
             tooltip: 'حذف من النماذج',
-            icon: const Icon(Icons.delete_sweep_rounded),
+            icon: const DangerIcon(Icons.delete_sweep_rounded),
             onPressed: () async {
               final c = widget.ctx;
               await Navigator.push(
@@ -345,7 +347,7 @@ class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen
         content: const Text('تُنقل إلى السلة ويمكنك استرجاعها خلال 30 يوماً. يُحدَّث السجل والفهرس.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('archive_sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          FilledButton(style: dangerFilled(ctx), key: const Key('archive_sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
         ],
       ),
     );
@@ -760,7 +762,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: FilledButton.icon(
-              key: const Key('group_ok'),
+              key: const Key('group_ok'), style: saveFilled(context),
               icon: const Icon(Icons.check_rounded),
               label: Text(one ? 'حفظ الكتاب ومرفقاته' : 'إضافة ${counted(groups.length, 'وثيقة', gen: true)}'),
               onPressed: _reading ? null : () => Navigator.pop(context, groups),

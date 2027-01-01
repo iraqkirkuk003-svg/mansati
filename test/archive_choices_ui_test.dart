@@ -144,7 +144,7 @@ void main() {
         await c.commit(registers: s.folders);
       });
       final s = c.store, y = s.years.firstWhere((x) => x.year == 2027);
-      await t.pumpWidget(app(ReferenceScreen(ctx: c, yearId: y.id)));
+      await t.pumpWidget(app(ReferenceScreen(ctx: c, yearId: y.id, part: RefPart.folders)));
       await tap(t, 'refs_bring');
       await shot(t, 'bring_${w.width.toInt()}');
       await tap(t, 'bring_year_2019');

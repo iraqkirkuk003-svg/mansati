@@ -10,6 +10,8 @@ import '../../core/archive/year_plan.dart';
 import '../common/pick.dart' show runWithProgress;
 import '../common/ui.dart';
 import 'archive_ctx.dart';
+import '../common/danger.dart';
+import '../common/actions_ui.dart';
 
 /// معاينة إنشاء سنة (أو إكمال سنة موجودة): ما ينتقل وما لا ينتقل، مع اختيار وتعديل وإضافة وتراجع، ولا يُكتب شيء قبل الزر.
 /// يرجع نص النتيجة، أو null إذا رجع بلا إنشاء.
@@ -149,7 +151,9 @@ class _YearPlanScreenState extends State<YearPlanScreen> {
       ),
       if (!f.exists) IconButton(key: Key('plan_folder_edit_$k'), tooltip: 'تعديل الاسم والرقم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editFolder(f)),
       if (!f.exists && f.from == PlanFrom.typed)
-        IconButton(key: Key('plan_folder_drop_$k'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded, size: 20), onPressed: () => _change(() => x.folders.remove(f))),
+        IconButton(key: Key('plan_folder_drop_$k'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded, size: 20), onPressed: () async {
+          if (await confirmDanger(context, title: 'إزالة «${f.name}» من القائمة؟', yes: 'إزالة') && mounted) _change(() => x.folders.remove(f));
+        }),
     ]);
   }
 
@@ -182,7 +186,9 @@ class _YearPlanScreenState extends State<YearPlanScreen> {
               ),
               if (!x.exists) IconButton(key: Key('plan_section_edit_$k'), tooltip: 'تعديل اسم القسم', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editSection(x)),
               if (x.from == PlanFrom.typed)
-                IconButton(key: Key('plan_section_drop_$k'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded, size: 20), onPressed: () => _change(() => p.sections.remove(x))),
+                IconButton(key: Key('plan_section_drop_$k'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded, size: 20), onPressed: () async {
+                  if (await confirmDanger(context, title: 'إزالة قسم «${x.name}» من القائمة؟', yes: 'إزالة') && mounted) _change(() => p.sections.remove(x));
+                }),
               Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded),
               const SizedBox(width: 6),
             ]),
@@ -282,6 +288,7 @@ class _YearPlanScreenState extends State<YearPlanScreen> {
                 if (bad.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('صحّح ${bad.length} قبل المتابعة: ${bad.values.first}', key: const Key('plan_bad'), style: TextStyle(color: cs.error, fontWeight: FontWeight.w700))),
                 FilledButton.icon(
                   key: const Key('plan_go'),
+                  style: saveFilled(context),
                   icon: const Icon(Icons.event_available_rounded),
                   label: Text(_into
                       ? 'أضف إلى ${widget.year}: ${counted(p.newSections, 'قسم')} و${counted(p.newFolders, 'إضبارة')}'

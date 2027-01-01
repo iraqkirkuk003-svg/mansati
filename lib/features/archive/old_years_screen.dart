@@ -38,7 +38,7 @@ class _OldYearsScreenState extends State<OldYearsScreen> {
     final old = [for (final y in s.years) if (ids.contains(y.id)) y]..sort((a, b) => a.year.compareTo(b.year));
     final rest = [for (final y in s.years) if (!ids.contains(y.id)) y];
     Widget act(String key, IconData i, String t, VoidCallback f, {Color? color}) =>
-        TextButton.icon(key: Key(key), icon: Icon(i, size: 18, color: color), label: Text(t, style: TextStyle(color: color)), onPressed: f);
+        TextButton.icon(key: Key(key), icon: Icon(i, size: 18, color: color), label: Text(t, style: TextStyle(color: color, fontWeight: color == null ? null : FontWeight.w700)), onPressed: f);
     return Scaffold(
       key: const Key('old_years'),
       appBar: AppBar(title: const Text('السنوات القديمة'), actions: [UndoButton(ctx: c, onDone: () => setState(() {}))]),

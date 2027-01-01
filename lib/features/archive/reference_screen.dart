@@ -18,13 +18,36 @@ import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart';
 import '../common/selection.dart';
 import 'undo_ui.dart';
+import '../common/danger.dart';
+import '../common/actions_ui.dart';
+import 'other/other_forms_screen.dart' show OtherFormsTile;
+import '../../surfaces.dart';
+import '../../core/archive/folder_refs.dart' show folderRefsOf;
+
+/// أقسام شاشة المراجع: كل واحد بطاقة في الصفحة الأولى، وشاشته وحدها (طلب عباس 1 يناير 2027).
+enum RefPart {
+  mine('وحدتي', Icons.shield_rounded),
+  templates('النماذج', Icons.table_view_rounded),
+  folders('مرجع الأضابير', Icons.playlist_add_check_rounded),
+  tree('الأقسام والأضابير', Icons.folder_copy_rounded),
+  keys('مفاتيح الأقسام', Icons.vpn_key_rounded),
+  units('الوحدات ورموزها', Icons.account_tree_rounded),
+  digits('الأرقام', Icons.pin_rounded);
+
+  const RefPart(this.title, this.icon);
+  final String title;
+  final IconData icon;
+}
 
 /// المرجع: اسم وحدتي (للصادرة)، الوحدات ورموزها واختصاراتها (تنضاف وتتعدل)، وكل قسم واضباراته
 /// وعدد الوثائق بكل وحدة (يتحدث تلقائياً).
 class ReferenceScreen extends StatefulWidget {
-  const ReferenceScreen({super.key, required this.ctx, this.yearId});
+  const ReferenceScreen({super.key, required this.ctx, this.yearId, this.part});
   final ArchiveCtx ctx;
   final String? yearId;
+
+  /// يفتح على قسم من المراجع مباشرة.
+  final RefPart? part;
   @override
   State<ReferenceScreen> createState() => _ReferenceScreenState();
 }
@@ -36,6 +59,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
   late final _codes = [...s.ownCodes];
   late String? _year = widget.yearId ?? (s.years.isEmpty ? null : s.years.first.id);
   String _q = '';
+
+  /// القسم المفتوح (null = الصفحة الأولى على الهاتف).
+  late RefPart? _part = widget.part;
 
   @override
   void dispose() {
@@ -63,6 +89,8 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
         actions: [
           if (u != null)
             TextButton(
+              key: const Key('archive_unit_delete'),
+              style: dangerPlain(ctx),
               onPressed: () async {
                 final sure = await showDialog<bool>(
                   context: ctx,
@@ -71,7 +99,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                     content: const Text('لن تتأثر الوثائق، لكن البرنامج لن يتعرّف على هذه الجهة تلقائياً في المرة القادمة.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('إلغاء')),
-                      FilledButton(onPressed: () => Navigator.pop(c2, true), child: const Text('حذف')),
+                      FilledButton(style: dangerFilled(c2), onPressed: () => Navigator.pop(c2, true), child: const Text('حذف')),
                     ],
                   ),
                 );
@@ -195,18 +223,134 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
     );
   }
 
+  /// سطر البطاقة: ما فيه الآن، وهل ينقصه شيء.
+  (String, bool) _state(RefPart p) {
+    final sections = _year == null ? 0 : s.sectionsOf(_year!).length, folders = _year == null ? 0 : s.foldersOfYear(_year!).length;
+    final refs = folderRefsOf(s);
+    return switch (p) {
+      RefPart.mine => s.ownUnit.trim().isEmpty ? ('لم يُكتب اسم وحدتك بعد', true) : (s.ownUnit, false),
+      RefPart.templates => ('نموذج الترحيل، واجهة الترحيل، السجلات والفهرس', false),
+      RefPart.folders => refs.isEmpty ? ('لا يوجد مرجع بعد: اكتبه أو اختر ملفاً', true) : ('${counted(refs.length, 'قسم')} • ${counted(refs.values.fold(0, (n, l) => n + l.length), 'إضبارة')}', false),
+      RefPart.tree => ('${counted(sections, 'قسم')} • ${counted(folders, 'إضبارة')}${_yearNo == null ? '' : ' في ${screenDigits('$_yearNo')}'}', false),
+      RefPart.keys => ('${counted(SectionKeys.of(s).all.length, 'قسم')} لها مفتاح', false),
+      RefPart.units => s.units.isEmpty ? ('لا توجد جهات بعد', false) : ('${counted(s.units.length, 'جهة')} يعرفها البرنامج', false),
+      RefPart.digits => (screenIndic ? 'تظهر هكذا: ١٢٣' : 'تظهر هكذا: 123', false),
+    };
+  }
+
+  int? get _yearNo => s.years.where((y) => y.id == _year).firstOrNull?.year;
+
+  Widget _tile(RefPart p, {bool selected = false}) {
+    final sf = Surfaces.of(context);
+    final (text, missing) = _state(p);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: SurfaceRow(
+          key: Key('ref_part_${p.name}'),
+          panel: selected,
+          radius: 22,
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 11, 10, 11),
+          onTap: () => setState(() => _part = p),
+          child: Row(children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(gradient: Surfaces.vertical(sf.badge), borderRadius: BorderRadius.circular(15)),
+              child: Icon(p.icon, size: 25, color: sf.onBadge),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(p.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  if (missing) ...[Icon(Icons.error_outline_rounded, size: 16, color: selected ? dangerOn(context, sf.onPanel) : Theme.of(context).colorScheme.error), const SizedBox(width: 4)],
+                  Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.4, color: selected ? sf.onPanelSoft : sf.onRowSoft))),
+                ]),
+              ]),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, size: 26),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _hub({RefPart? selected}) {
+    final sf = Surfaces.of(context), missing = RefPart.values.where((p) => _state(p).$2).length;
+    return DecoratedBox(
+      decoration: sf.page == null ? const BoxDecoration() : BoxDecoration(gradient: Surfaces.vertical(sf.page!)),
+      child: ListView(key: const Key('ref_hub'), padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+        child: Row(children: [
+          Icon(missing == 0 ? Icons.verified_rounded : Icons.info_rounded, color: sf.gold ? goldLine : Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              missing == 0 ? 'كل ما تحتاجه الأرشفة مكتمل' : 'أكمل المؤشَّر بعلامة حتى تُكتب نماذجك كاملة',
+              style: TextStyle(fontWeight: FontWeight.w700, height: 1.4, color: sf.onPage),
+            ),
+          ),
+        ]),
+      ),
+      for (final p in RefPart.values) _tile(p, selected: p == selected),
+      OtherFormsTile(ctx: widget.ctx),
+    ]),
+    );
+  }
+
+  /// محتوى القسم المفتوح.
+  Widget _body(RefPart p) => ListView(key: PageStorageKey('ref_${p.name}'), padding: const EdgeInsets.fromLTRB(12, 6, 12, 96), children: switch (p) {
+        RefPart.mine => [_mineGroup()],
+        RefPart.templates => [TemplatesPanel(ctx: widget.ctx)],
+        RefPart.folders => [FolderRefsPanel(ctx: widget.ctx, yearId: _year)],
+        RefPart.tree => [_treeGroup()],
+        RefPart.keys => [_keysGroup()],
+        RefPart.units => [_unitsGroup()],
+        RefPart.digits => _digitGroups(),
+      });
+
   @override
   Widget build(BuildContext context) {
-    final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
-    final digits = widget.ctx.digits;
-    return Scaffold(
-      appBar: AppBar(title: const Text('المرجع'), actions: [UndoButton(ctx: widget.ctx, onDone: () => setState(() {
-        _own.text = s.ownUnit;
-        if (!s.years.any((y) => y.id == _year)) _year = s.years.firstOrNull?.id;
-      }))]),
-      // بالحاسبة: المجموعات بعمودين
-      body: WideColumns(children: [
-        FormGroup(
+    final sf = Surfaces.of(context), wide = MediaQuery.sizeOf(context).width >= wideLayoutWidth, part = _part;
+    final shown = wide ? part ?? RefPart.values.first : part;
+    return PopScope(
+      canPop: wide || part == null || part == widget.part,
+      onPopInvokedWithResult: (done, _) {
+        if (!done) setState(() => _part = null);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(wide || part == null ? 'المراجع' : part.title),
+          flexibleSpace: sf.bar == null ? null : DecoratedBox(decoration: BoxDecoration(gradient: Surfaces.vertical(sf.bar!)), child: const SizedBox.expand()),
+          actions: [
+            UndoButton(
+              ctx: widget.ctx,
+              onDone: () => setState(() {
+                _own.text = s.ownUnit;
+                if (!s.years.any((y) => y.id == _year)) _year = s.years.firstOrNull?.id;
+              }),
+            ),
+          ],
+        ),
+        body: shown == null
+            ? _hub()
+            : wide
+                ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    SizedBox(width: 350, child: _hub(selected: shown)),
+                    Expanded(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 980), child: _body(shown)))),
+                  ])
+                : _body(shown),
+      ),
+    );
+  }
+
+  Widget _mineGroup() => FormGroup(
           title: 'وحدتي',
           icon: Icons.shield_rounded,
           subtitle: 'تُكتب في الوثائق الصادرة وفي عنوان الفهرس، ويمكن تغييرها في أي وقت.',
@@ -242,7 +386,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                     await _keepCodes();
                   },
                   deleteButtonTooltipMessage: 'حذف',
+                  deleteIconColor: Theme.of(context).colorScheme.error,
                   onDeleted: () async {
+                    if (!await confirmDanger(context, title: 'حذف الاسم «${_codes[i]}»؟', note: 'لن يتعرّف البرنامج على وحدتك بهذا الاسم بعد حذفه.') || !mounted) return;
                     setState(() => _codes.removeAt(i));
                     await _keepCodes();
                   },
@@ -290,14 +436,17 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             const SizedBox(height: 4),
             FilledButton.icon(
               key: const Key('archive_own_save'),
+              style: saveFilled(context),
               icon: const Icon(Icons.save_rounded),
               label: const Text('حفظ معلومات وحدتي'),
               onPressed: _saveOwn,
             ),
           ],
-        ),
-        TemplatesPanel(ctx: widget.ctx),
-        _keysGroup(),
+        );
+
+  List<Widget> _digitGroups() {
+    final digits = widget.ctx.digits;
+    return [
         FormGroup(
           title: 'شكل الأرقام',
           icon: Icons.format_list_numbered_rtl_rounded,
@@ -334,7 +483,12 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
             Text('القارئ تعلّم ${digits.learnedCount} شكل رقم • ${layoutsOf(s).length} شكل وثيقة', style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
-        FormGroup(
+    ];
+  }
+
+  Widget _unitsGroup() {
+    final units = _q.isEmpty ? s.units : s.units.where((u) => arabicKey(u.name).contains(_q) || u.codes.any((c) => arabicKey(c).contains(_q))).toList();
+    return FormGroup(
           title: 'الوحدات ورموزها',
           icon: Icons.account_tree_rounded,
           subtitle: 'الجهات التي تصلك منها الكتب، واختصاراتها. لا تُضاف وحدتك هنا (مكانها في الأعلى).',
@@ -352,9 +506,10 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                 onTap: () => _editUnit(u),
               ),
           ],
-        ),
-        FolderRefsPanel(ctx: widget.ctx, yearId: _year),
-        FormGroup(
+        );
+  }
+
+  Widget _treeGroup() => FormGroup(
           title: 'الأقسام والأضابير',
           icon: Icons.folder_copy_rounded,
           subtitle: 'اضغط على اسم القسم أو الإضبارة لتعديله. يُحدَّث العدد تلقائياً.',
@@ -366,7 +521,9 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
               for (final sec in s.sectionsOf(_year!))
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
-                    Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800))),
+                    Icon(Icons.apartment_rounded, size: 20, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(sec.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
                     IconButton(key: Key('ref_section_${sec.id}'), tooltip: 'تعديل القسم أو حذفه', icon: const Icon(Icons.edit_rounded, size: 20), onPressed: () => _editSection(sec)),
                   ]),
                   for (final f in s.foldersOf(sec.id))
@@ -382,10 +539,7 @@ class _ReferenceScreenState extends State<ReferenceScreen> {
                     ),
                 ]),
           ],
-        ),
-      ]),
-    );
-  }
+        );
 }
 
 /// سلة المحذوفات: 30 يوم مع الاسترجاع، والحذف النهائي بتأكيد.
@@ -466,7 +620,7 @@ class _TrashScreenState extends State<TrashScreen> {
               onSelectAll: () => setState(() => _sel.all(list.map((d) => d.id))),
               actions: [
                 IconButton(key: const Key('sel_restore'), tooltip: 'استرجاع المحدد', icon: const Icon(Icons.restore_rounded), onPressed: _busy ? null : _restoreSelected),
-                IconButton(key: const Key('sel_delete'), tooltip: 'حذف نهائي للمحدد', icon: const Icon(Icons.delete_forever_rounded), onPressed: _busy ? null : _purgeSelected),
+                IconButton(key: const Key('sel_delete'), tooltip: 'حذف نهائي للمحدد', icon: const DangerIcon(Icons.delete_forever_rounded), onPressed: _busy ? null : _purgeSelected),
               ],
             )
           : AppBar(
@@ -510,7 +664,7 @@ class _TrashScreenState extends State<TrashScreen> {
                     IconButton(
                       key: Key('trash_purge_${d.id}'),
                       tooltip: 'حذف نهائي',
-                      icon: const Icon(Icons.delete_forever_rounded),
+                      icon: const DangerIcon(Icons.delete_forever_rounded),
                       onPressed: _busy ? null : () async {
                         final ok = await showDialog<bool>(
                           context: context,
@@ -519,7 +673,7 @@ class _TrashScreenState extends State<TrashScreen> {
                             content: const Text('ستُحذف الوثيقة وصورها من السلة. يمكنك التراجع خلال أسبوعين من زر «تراجع».'),
                             actions: [
                               TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                              FilledButton(key: const Key('trash_purge_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
+                              FilledButton(style: dangerFilled(ctx), key: const Key('trash_purge_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
                             ],
                           ),
                         );

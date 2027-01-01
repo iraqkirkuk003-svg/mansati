@@ -243,7 +243,7 @@ String editedName(String name, {String word = 'معدّل'}) {
 }
 
 /// نافذة انتظار بسيطة أثناء شغل طويل.
-Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Function() job) async {
+Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Function() job, {ValueNotifier<String>? status}) async {
   // نافذة الانتظار تُغلق هي نفسها عند الانتهاء، ولو فُتحت فوقها نافذة أخرى (إغلاق «الأعلى» كان يغلق الأخرى ويُبقيها معلّقة)
   final nav = Navigator.of(context, rootNavigator: true);
   final wait = DialogRoute<void>(
@@ -256,7 +256,7 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
         content: Row(children: [
           const CircularProgressIndicator(),
           const SizedBox(width: 16),
-          Expanded(child: Text(message)),
+          Expanded(child: status == null ? Text(message) : ValueListenableBuilder<String>(valueListenable: status, builder: (_, v, __) => Text(v, style: const TextStyle(height: 1.5)))),
         ]),
       ),
     ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -574,12 +575,26 @@ class ArchiveStore {
     final f = _dbFile;
     await f.parent.create(recursive: true);
     stampChanges(this);
-    final data = archiveJsonWithCheck(toJson());
+    // أرشيف كبير (سنوات كثيرة): الترميز بخيط منفصل حتى لا تتوقف الشاشة
+    final json = toJson();
+    final (data, crc) = docs.length < 4000 ? archiveJsonBytes(json) : await _encodeApart(json);
+    final last = _lastDb;
+    // لم يتغير شيء منذ آخر كتابة، والملف كما تركناه: لا يُكتب مرة أخرى (الحفظ الواحد يمر من هنا مرتين)
+    if (last != null && last.$1 == crc && last.$2 == data.length) {
+      final st = await f.stat();
+      if (st.type == FileSystemEntityType.file && st.size == data.length && st.modified == last.$3) return;
+    }
     final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(data, flush: true);
+    await tmp.writeAsBytes(data, flush: true);
     if (await f.exists()) await f.copy('${f.path}.bak');
     await ZipBox.replace(tmp, f.path);
+    _lastDb = (crc, data.length, (await f.stat()).modified);
   }
+
+  static Future<(Uint8List, int)> _encodeApart(Map<String, dynamic> json) => Isolate.run(() => archiveJsonBytes(json));
+
+  /// ما كُتب آخر مرة: بصمته وحجمه ووقت ملفه.
+  (int, int, DateTime)? _lastDb;
 
   /// بيانات الأرشيف كما تُكتب. [docsToo] = false: الأسماء والنماذج والإعدادات فقط (بلا الوثائق والسجل).
   Map<String, dynamic> toJson({bool docsToo = true}) => {
@@ -1970,10 +1985,11 @@ class ArchiveStore {
     d.editedAt = t;
   }
 
-  void approve(ArchiveDoc d) {
+  /// [asWritten]: من سجل قديم مرحّل أصلاً: يُقبل كما كُتب فيه ولو نقصه رقم أو تاريخ.
+  void approve(ArchiveDoc d, {bool asWritten = false}) {
     // معتمدة من قبل (ضغطة ثانية): ما يتغير تسلسلها ولا تتكرر
     if (d.status == DocStatus.approved && d.approvedAt != null) return;
-    final miss = missingFields(d);
+    final miss = asWritten ? const <String>[] : missingFields(d);
     if (miss.isNotEmpty) throw StateError('أكمل قبل الاعتماد: ${miss.join('، ')}');
     if (d.doubts.isNotEmpty) throw StateError('صحّح الحقول المشكوك فيها أو أكّدها أولاً');
     if (d.grade.isEmpty) d.grade = defaultGrade(folderOf(d), d.kind);

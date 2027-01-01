@@ -35,11 +35,13 @@ FolderTarget folderTargetFor(ArchiveStore s, String yearId, String number) {
 /// اسم مقترح لإضبارة غير معروفة من أختها بالتخصيص الآخر: «٢/١٩/١ الاجازات للمراتب» ← «١/١٩/١ الاجازات للضباط».
 String? siblingName(ArchiveStore s, String yearId, String number) {
   final keys = SectionKeys.of(s), p = keys.read(folderNumberOnly(plainNumber(number)));
-  if (p == null || !folderSpecs.containsKey(p.spec)) return null;
-  for (final other in folderSpecs.keys) {
+  if (p == null || p.spec.isEmpty) return null;
+  final names = specNames(s);
+  if (!names.containsKey(p.spec)) return null;
+  for (final other in names.keys) {
     if (other == p.spec) continue;
     final t = folderTargetFor(s, yearId, keys.write(p.key, p.folder, other)), name = t.folder?.name ?? t.refName;
-    final out = name == null ? null : nameForSpec(name, p.spec);
+    final out = name == null ? null : nameForSpec(names, name, p.spec);
     if (out != null) return out;
   }
   return null;

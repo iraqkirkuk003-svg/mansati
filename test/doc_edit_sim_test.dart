@@ -54,6 +54,9 @@ void main() {
     // العملية السابقة تكمل حفظها (مؤشر الانتظار يختفي) مثل ما المستخدم ينتظر
     await until(t, () => find.byType(LinearProgressIndicator).evaluate().isEmpty);
     await t.pump(); // الاقتراحات تحت الخانة تظهر بعد الكتابة فتُنزل الأزرار
+    if (find.byKey(Key(k)).evaluate().isEmpty) {
+      await t.scrollUntilVisible(find.byKey(Key(k)), 200, scrollable: find.descendant(of: find.byKey(const Key('archive_doc_form')), matching: find.byType(Scrollable)).first);
+    }
     await t.ensureVisible(find.byKey(Key(k)));
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key(k)));

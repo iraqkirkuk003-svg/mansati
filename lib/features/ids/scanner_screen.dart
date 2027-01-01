@@ -13,6 +13,7 @@ import '../common/output.dart';
 import 'scan_editor.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
 
 /// الماسح: صفحة أو أكثر، إطار تلقائي، وضوح، ويطلع PDF أو صور، ومشاركة مباشرة.
 class ScannerScreen extends StatefulWidget {
@@ -165,8 +166,10 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
                           tooltip: 'حذف',
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () => removeWithUndo(context, _pages, i, () => setState(() {}), message: 'حُذفت الصفحة'),
+                          icon: const DangerIcon(Icons.delete_outline_rounded),
+                          onPressed: () async {
+                            if (await confirmDanger(context, title: 'حذف الصفحة ${i + 1}؟', note: 'يمكنك إرجاعها بزر «تراجع» بعد الحذف.') && context.mounted) removeWithUndo(context, _pages, i, () => setState(() {}), message: 'حُذفت الصفحة');
+                          },
                         ),
                         ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle_rounded)),
                       ]),

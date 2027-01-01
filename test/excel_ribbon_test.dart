@@ -22,10 +22,12 @@ import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
 import 'screens_test.dart' show loadFonts;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// كل أوامر تبويبات إكسل الثمانية من الشاشة نفسها، والنتيجة تُقرأ من الملف بعد حفظه. الملفات الناتجة تُفتح أيضاً
 /// ببرنامج مستقل (ci/verify_outputs.py بـ openpyxl، وLibreOffice محلياً).
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   final look = File('test/fixtures/sheet_look.xlsx').readAsBytesSync();
   final ops = File('test/fixtures/excel_ops.xlsx').readAsBytesSync();
   final out = Directory('build/test_out/excel_editor')..createSync(recursive: true);
@@ -258,6 +260,7 @@ void main() {
     await cell(t, 6, 3);
     final had = s.sheet.text(6, 3);
     await menu(t, 'xed_clearmenu', 'التنسيق فقط');
+    await press(t, 'danger_yes');
     expect((s.sheet.text(6, 3), lookAt(saved(s), 0, 6, 3).fill), (had, null));
     saved(s, 'home');
   });
@@ -328,6 +331,7 @@ void main() {
     final x = saved(s, 'chart');
     expect(sheetObjects(x.sheet(0)).single.chart, isNotNull);
     await press(t, 'xobj_del');
+    await press(t, 'danger_yes');
     expect(sheetObjects(s.sheet), isEmpty);
 
     await cell(t, 2, 0);

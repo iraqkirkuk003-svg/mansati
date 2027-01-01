@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/history/op_log.dart';
+import 'package:nexa/core/archive/other/other_analyze.dart';
+import 'package:nexa/core/archive/other/other_forms.dart';
+import 'package:nexa/core/file_store.dart';
 import 'package:nexa/core/image/duplicates.dart';
 import 'package:nexa/core/tables/table_source.dart';
 import 'package:nexa/core/tables/xlsx_builder.dart';
@@ -13,6 +16,7 @@ import 'package:nexa/features/account/profile_screen.dart';
 import 'package:nexa/features/archive/archive_ctx.dart';
 import 'package:nexa/features/archive/archive_screen.dart';
 import 'package:nexa/features/archive/forms_delete_screen.dart';
+import 'package:nexa/features/archive/other/other_forms_screen.dart';
 import 'package:nexa/features/archive/reference_screen.dart';
 import 'package:nexa/features/archive/scanner_inbox_screen.dart';
 import 'package:nexa/features/archive/zone_editor.dart';
@@ -24,7 +28,9 @@ import 'package:nexa/features/ids/scanner_screen.dart';
 import 'package:nexa/features/image_tools/cutout_screen.dart';
 import 'package:nexa/features/image_tools/duplicates_screen.dart';
 import 'package:nexa/features/pdf_tools/signature_pad.dart';
+import 'package:nexa/features/persons/persons_screen.dart';
 import 'package:nexa/features/transfer/transfer_screen.dart';
+import 'package:nexa/features/trash/app_trash_screen.dart';
 import 'package:nexa/screens/settings_screen.dart';
 
 import '../test/accounts_test.dart' show FakeAccounts;
@@ -129,6 +135,33 @@ void main() {
 
   sweep('إفراغ النماذج لسنة', () => FormsDeleteScreen(ctx: ArchiveCtx.current!, yearId: ArchiveCtx.current!.store.years.first.id), before: archive);
   sweep('المرجع والنماذج', () => ReferenceScreen(ctx: ArchiveCtx.current!), before: archive);
+  // «نماذج أخرى»: كل زر في إدخالات جدول واستمارة، وفي مراجعة الخانات والإملاء والسلة
+  Future<void> others() async {
+    await archive();
+    final s = await OtherStore.of(ArchiveCtx.current!.store.root);
+    final (f, _) = await s.add(analyzeOther('سجل تجريبي.xlsx', buildXlsx([
+      ('سجل', [
+        ['سجل المواد', '', '', '', ''],
+        ['المخزن: .........', '', '', '', ''],
+        ['ت', 'المادة', 'العدد', 'التاريخ', 'الملاحظات'],
+        for (var i = 1; i <= 4; i++) ['$i', '', '', '', ''],
+      ])
+    ])));
+    String id(String t) => f.fields.firstWhere((x) => x.title == t).id;
+    for (var i = 1; i <= 7; i++) {
+      await s.putEntry(f, {id('المادة'): 'مادة $i', id('الملاحظات'): 'ملاحظة $i'});
+    }
+    await s.deleteEntries(f, [f.live.last]);
+  }
+
+  for (final laptop in [false, true]) {
+    sweep('نماذج أخرى${laptop ? ' لابتوب' : ''}', () => OtherFormsScreen(ctx: ArchiveCtx.current!), before: others, laptop: laptop);
+  }
+  sweep('سلة المهملات', () => const AppTrashScreen(), before: () async {
+    final s = await FileStore.instance();
+    await s.removeAll([for (var i = 0; i < 4; i++) await s.add('محذوف $i.txt', Uint8List.fromList([65 + i]))]);
+    await personsToTrash([Person(id: '1', name: 'شخص تجريبي')]);
+  });
   sweep('سنوات قديمة ونقل', () => const ArchiveScreen(), limit: 1200, before: () async {
     await archive();
     // مجلد سنوات قديمة يختاره المستخدم

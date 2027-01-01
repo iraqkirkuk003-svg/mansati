@@ -121,6 +121,16 @@ class OpLog {
     return e;
   }
 
+  /// يرجع عمليات حُذفت من السجل إلى مكانها حسب وقتها.
+  Future<void> putBack(Iterable<OpEntry> l) async {
+    final list = await entries(), have = {for (final e in list) e.id};
+    list
+      ..addAll(l.where((e) => !have.contains(e.id)))
+      ..sort((a, b) => b.time.compareTo(a.time));
+    if (list.length > maxEntries) list.removeRange(maxEntries, list.length);
+    await _save();
+  }
+
   Future<void> markUndone(OpEntry e) async {
     e.undone = true;
     await _save();

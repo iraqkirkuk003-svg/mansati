@@ -13,6 +13,9 @@ import '../common/hint.dart';
 import '../common/selection.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
+import '../../core/app_trash.dart';
+import '../../core/errors.dart';
 
 /// ملف شخص: اسمه ورقمه وكل مستمسكاته وملفاته (اختياري).
 class Person {
@@ -46,6 +49,32 @@ Future<List<Person>> loadPersons() async {
 
 Future<void> savePersons(List<Person> l) async =>
     (await SharedPreferences.getInstance()).setString(_k, jsonEncode([for (final p in l) p.toJson()]));
+
+const _delNote = 'ينتقل الشخص إلى سلة المهملات 30 يوماً. وتبقى ملفاته في القارئ.';
+
+/// false: لم تُكتب السلة (لا مساحة مثلاً)، فلا يُحذف شيء.
+Future<bool> personsToTrash(List<Person> l) async {
+  try {
+    await (await AppTrash.instance()).put([
+      for (final p in l) TrashItem(id: 'person_${p.id}', type: 'person', title: p.name, note: p.stat, at: DateTime.now(), data: p.toJson()),
+    ]);
+    return true;
+  } catch (e) {
+    messengerOf(null)?.showSnackBar(SnackBar(content: Text('لم يُحذف: ${friendlyError(e)}')));
+    return false;
+  }
+}
+
+/// يرجع من السلة (ما رجع، ما تعذّر). الموجود برقمه نفسه لا يتكرر.
+Future<(int, int)> personsFromTrash(AppTrash t, List<TrashItem> items) async {
+  final all = await loadPersons();
+  final (ok, bad) = await t.takeBack(items, (i) async {
+    final p = Person.fromJson(i.data);
+    if (!all.any((x) => x.id == p.id)) all.add(p);
+    await savePersons(all);
+  });
+  return (ok.length, bad);
+}
 
 class PersonsScreen extends StatefulWidget {
   const PersonsScreen({super.key});
@@ -84,8 +113,10 @@ class _PersonsScreenState extends State<PersonsScreen> {
         actions: [
           if (p != null)
             TextButton(
+              style: dangerPlain(ctx),
               onPressed: () async {
-                if (!await confirmDelete(ctx, 1, note: 'يُحذف الشخص فقط. وتبقى ملفاته في القارئ.') || !ctx.mounted) return;
+                if (!await confirmDelete(ctx, 1, note: _delNote)) return;
+                if (!await personsToTrash([p]) || !ctx.mounted) return;
                 _all.remove(p);
                 Navigator.pop(ctx, true);
               },
@@ -140,9 +171,10 @@ class _PersonsScreenState extends State<PersonsScreen> {
                 IconButton(
                   key: const Key('sel_delete'),
                   tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: const DangerIcon(Icons.delete_outline_rounded),
                   onPressed: () async {
-                    if (!await confirmDelete(context, _sel.length, note: 'يُحذف الشخص فقط. وتبقى ملفاته في القارئ.')) return;
+                    if (!await confirmDelete(context, _sel.length, note: _delNote)) return;
+                    if (!await personsToTrash([for (final p in _all) if (_sel.has(p.id)) p])) return;
                     _all.removeWhere((p) => _sel.has(p.id));
                     await savePersons(_all);
                     if (mounted) setState(_sel.clear);

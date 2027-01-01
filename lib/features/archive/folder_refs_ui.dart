@@ -18,6 +18,7 @@ import '../../core/archive/section_keys.dart';
 import 'archive_edit_ui.dart' show keyOwner;
 import 'new_project_screen.dart' show bringRefs, openRefsCompare;
 import '../../core/archive/refs_compare.dart';
+import '../common/danger.dart';
 
 /// بالمرجع: «مرجع الأضابير لكل قسم» — الأقسام الي إلها مرجع، واستيراد من ملف.
 class FolderRefsPanel extends StatefulWidget {
@@ -82,7 +83,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
               IconButton(
                 key: Key('refs_delete_${e.key}'),
                 tooltip: 'حذف مرجع القسم',
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: const DangerIcon(Icons.delete_outline_rounded),
                 onPressed: () async {
                   final ok = await showDialog<bool>(
                     context: context,
@@ -91,7 +92,7 @@ class _FolderRefsPanelState extends State<FolderRefsPanel> {
                       content: const Text('تُحذف قائمة المرجع فقط: الأضابير والوثائق الموجودة لا تتغير.'),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                        FilledButton(key: const Key('refs_delete_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+                        FilledButton(style: dangerFilled(ctx), key: const Key('refs_delete_yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
                       ],
                     ),
                   );

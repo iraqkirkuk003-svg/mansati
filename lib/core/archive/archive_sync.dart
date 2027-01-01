@@ -17,6 +17,7 @@ import '../temp_files.dart';
 import '../zip_stream.dart';
 import '../ar_text.dart';
 import '../long_dir.dart';
+import 'other/other_forms.dart' show OtherStore;
 
 /// نقل الأرشيف بين الأجهزة (الشبكة أو Google Drive) والنسخ الاحتياطي:
 /// حزمة zip بكل مجلد الأرشيف، والدمج ما يمسح شي: يضيف الناقص، ويطابق السنوات والأقسام
@@ -186,6 +187,9 @@ class MergeReport {
   /// أقسام خرجت منها أضابير: سجلاتها تُكتب من جديد.
   final leftSections = <ArchiveSection>{};
 
+  /// ما اختاره المستخدم ولم يمكن، بسببه.
+  final kept = <String>[];
+
   /// الوثائق المضافة والمحدّثة لكل إضبارة (للتقرير).
   final addedTo = <ArchiveFolder, int>{}, updatedIn = <ArchiveFolder, int>{};
   @override
@@ -200,7 +204,7 @@ class MergeReport {
       if (renamed.isNotEmpty) 'تحديث: ${renamed.toSet().join('، ')}',
       if (removed.isNotEmpty) 'حُذف كما في الجهاز الآخر: ${removed.join('، ')}',
     ];
-    return p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}';
+    return '${p.isEmpty ? 'لا يوجد جديد (الأرشيف مطابق)' : 'أُضيف: ${p.join('، ')}'}${kept.isEmpty ? '' : '. ${kept.join('، ')}'}';
   }
 }
 
@@ -262,7 +266,13 @@ Future<MergeReport> mergeArchivePackage(ArchiveStore s, File file, {Set<String>?
       }
     }
 
-    return await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry, whole: folders == null, sync: sync, choice: choice);
+    final rep = await mergeArchiveData(s, folders == null ? j : pickArchiveJson(j, folders), entry, whole: folders == null, sync: sync, choice: choice);
+    // «نماذج أخرى» منعزلة: بياناتها وحدها، ولا تمس ما فوق
+    if (folders == null && choice.settings) {
+      final o = await OtherStore.mergePackage(s.root, entry);
+      if (o != null && o.any) rep.renamed.add('النماذج الأخرى (${counted(o.forms + o.entries + o.changed, 'تغيير')})');
+    }
+    return rep;
   } finally {
     for (final r in inners.values) {
       r?.close();
@@ -371,7 +381,9 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
             rep.changedFolders.add(local);
             rep.renamed.add('أسماء الأضابير وأقسامها');
           } on StateError {
-            // الاسم مستخدم هنا لغيرها: تبقى
+            rep.kept.add('«${local.name}» بقيت باسمها: الاسم «${f.name}» مستخدم لغيرها');
+          } on FileSystemException {
+            rep.kept.add('«${local.name}» بقيت باسمها: مجلدها مفتوح في برنامج آخر');
           }
         }
       }

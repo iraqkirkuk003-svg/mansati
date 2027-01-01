@@ -19,6 +19,8 @@ import '../features/account/avatar_ui.dart';
 import '../features/account/profile_screen.dart';
 import '../features/common/update_ui.dart';
 import '../core/ar_text.dart';
+import '../features/common/danger.dart' show editorAskKey;
+import '../features/trash/app_trash_screen.dart';
 
 /// رقم الإصدار ينضاف تلقائياً وقت البناء على GitHub.
 const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'تجريبي');
@@ -336,6 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           // ٣. القفل والأمان
           const _Header('القفل والأمان', Icons.lock_rounded),
+          const _EditorAsk(),
           SwitchListTile(
             secondary: const Icon(Icons.pin_rounded),
             title: const Text('قفل بالرمز السري'),
@@ -396,7 +399,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text('تبدأ الجداول والفقرات والشرائح وأوراق الإكسل من اليمين'),
           ),
           const Divider(),
-          const _Header('السجل', Icons.history_rounded),
+          const _Header('السجل وسلة المهملات', Icons.history_rounded),
+          ListTile(
+            key: const Key('open_trash'),
+            leading: const Icon(Icons.restore_from_trash_rounded),
+            title: const Text('سلة المهملات'),
+            subtitle: const Text('ما حُذف من نيكسا يبقى فيها 30 يوماً: استرجاع أو حذف نهائي. سلة الأرشفة منفصلة داخل الأرشفة'),
+            trailing: const Icon(Icons.chevron_left_rounded, textDirection: TextDirection.ltr),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AppTrashScreen())),
+          ),
           ListTile(
             key: const Key('open_history'),
             leading: const Icon(Icons.history_rounded),
@@ -534,4 +545,33 @@ class _Header extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// التأكيد قبل الحذف داخل المحررات (يُوقف من نافذته أيضاً). الملفات والوثائق والأشخاص لها تأكيد دائماً.
+class _EditorAsk extends StatefulWidget {
+  const _EditorAsk();
+  @override
+  State<_EditorAsk> createState() => _EditorAskState();
+}
+
+class _EditorAskState extends State<_EditorAsk> {
+  bool _on = true;
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) => mounted ? setState(() => _on = p.getBool(editorAskKey) ?? true) : null);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: const Key('set_editor_ask'),
+        secondary: const Icon(Icons.warning_amber_rounded),
+        title: const Text('تأكيد قبل الحذف داخل المحررات'),
+        subtitle: const Text('شريحة، جدول، فقرة، صف… وحذف الملفات والوثائق يُسأل عنه دائماً'),
+        value: _on,
+        onChanged: (v) async {
+          await (await SharedPreferences.getInstance()).setBool(editorAskKey, v);
+          if (mounted) setState(() => _on = v);
+        },
+      );
 }

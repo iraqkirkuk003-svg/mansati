@@ -84,6 +84,15 @@ Future<void> settle(WidgetTester t, ArchiveCtx c) async {
   await until(t, () => !c.store.busy && c.unwritten.isEmpty, 'النماذج تنكتب');
 }
 
+/// شاشة المراجع: يفتح قسماً منها (من الصفحة الأولى، أو بعد الرجوع إليها).
+Future<void> refPart(WidgetTester t, String name) async {
+  if (!has(k('ref_hub'))) {
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 400));
+  }
+  await tap(t, 'ref_part_$name');
+}
+
 final uiKey = GlobalKey();
 Widget app(Widget child) => RepaintBoundary(
       key: uiKey,

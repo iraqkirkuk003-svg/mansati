@@ -118,6 +118,9 @@ void main() {
     await io();
     await t.tap(find.byKey(const Key('photo_remove')));
     await io();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('danger_yes')));
+    await io();
     expect(shown(), isFalse);
     await t.tap(find.text('تراجع'));
     await io();

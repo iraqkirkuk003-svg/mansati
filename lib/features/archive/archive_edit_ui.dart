@@ -10,6 +10,7 @@ import '../../core/archive/folder_refs.dart';
 import '../../core/archive/section_keys.dart';
 import '../common/pick.dart';
 import 'archive_ctx.dart';
+import '../common/danger.dart';
 
 void _say(BuildContext context, String m) => ScaffoldMessenger.maybeOf(context)
   ?..hideCurrentSnackBar()
@@ -101,7 +102,7 @@ class _SectionDialogState extends State<_SectionDialog> {
               child: TextButton.icon(
                 key: const Key('section_edit_delete'),
                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: const DangerIcon(Icons.delete_outline_rounded),
                 label: const Text('حذف القسم'),
                 onPressed: () => Navigator.pop(context, ('\u0000delete', '')),
               ),
@@ -136,7 +137,7 @@ Future<bool> deleteFromArchive(BuildContext context, ArchiveCtx c, {ArchiveFolde
       final cs = Theme.of(ctx).colorScheme, typed = docs.isEmpty || arabicKey(word.text) == arabicKey('حذف');
       return AlertDialog(
         key: const Key('delete_dialog'),
-        icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+        icon: DangerIcon(Icons.delete_outline_rounded),
         title: Text('حذف $what؟'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

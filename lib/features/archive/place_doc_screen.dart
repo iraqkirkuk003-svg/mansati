@@ -12,6 +12,7 @@ import '../common/search_box.dart';
 import 'new_folder_fields.dart';
 import '../../core/archive/folder_refs.dart' show learnFolderRef;
 import '../../core/archive/folder_suggest.dart';
+import '../common/actions_ui.dart';
 
 /// كتاب لم تُعرف إضبارته بيقين: صورته وما قُرئ منه، والمستخدم يكتب رقم الإضبارة أو يختارها. ترجع الإضبارة، أو null = تُخطّي.
 class PlaceDocScreen extends StatefulWidget {
@@ -95,13 +96,13 @@ class _PlaceDocScreenState extends State<PlaceDocScreen> {
     // الزر الرئيسي ثابت أسفل الشاشة: لا يختفي تحت الخانات في الهاتف
     final main = typed && t.folder != null
         ? FilledButton.icon(
-            key: const Key('place_ok'),
+            key: const Key('place_ok'), style: saveFilled(context),
             icon: const Icon(Icons.check_rounded),
             label: Text('حفظ في «${t.folder!.name}» ${showNumber(t.folder!.number)} — ${s.sectionOf(t.folder!).name}'),
             onPressed: () => _done(t.folder!),
           )
         : create
-            ? FilledButton.icon(key: const Key('place_create'), icon: const Icon(Icons.create_new_folder_rounded), label: Text('إنشاء الإضبارة ${showNumber(_number)} والحفظ فيها'), onPressed: () => _create(t))
+            ? FilledButton.icon(key: const Key('place_create'), style: saveFilled(context), icon: const Icon(Icons.create_new_folder_rounded), label: Text('إنشاء الإضبارة ${showNumber(_number)} والحفظ فيها'), onPressed: () => _create(t))
             : null;
     final form = ListView(padding: const EdgeInsets.all(14), children: [
       Text(widget.kind == DocKind.incoming ? 'كتاب وارد' : 'كتاب صادر', style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),

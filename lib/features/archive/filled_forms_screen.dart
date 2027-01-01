@@ -15,16 +15,20 @@ import '../common/pick_files.dart';
 import '../common/ui.dart';
 import 'archive_ctx.dart';
 import 'undo_ui.dart' show runUndo;
+import '../common/actions_ui.dart';
 
 /// معاينة السنوات القديمة أو النماذج الممتلئة قبل إضافتها: كل ملف بإضبارته وقسمه وسنته وعدد كتبه، مع اختيار وتعديل ونقل،
 /// ومكان الإضافة. لا يُكتب شيء قبل الزر، والملفات الأصلية لا تتغير.
 class FilledFormsScreen extends StatefulWidget {
-  const FilledFormsScreen({super.key, required this.ctx, required this.plan, required this.oldYears, this.onNewProject});
+  const FilledFormsScreen({super.key, required this.ctx, required this.plan, required this.oldYears, this.left = const [], this.onNewProject});
   final ArchiveCtx ctx;
   final List<OldYear> plan;
 
   /// سنوات قديمة (تُعرض في قسمها)، أو نماذج ممتلئة لأضابير العمل الحالي.
   final bool oldYears;
+
+  /// ملفات في المجلد لم تُؤخذ، وسبب كل منها.
+  final List<String> left;
 
   /// ينشئ مشروعاً مستقلاً بهذا الاسم ويفتحه. null: لا يُعرض الخيار.
   final Future<ArchiveCtx?> Function(String name)? onNewProject;
@@ -68,7 +72,34 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
   }
 
   List<OldRegisterFile> get _on => [for (final y in plan) for (final r in y.registers) if (r.on) r];
-  String _sectionOf(OldRegisterFile r) => r.section ?? refFor(s, r.number)?.$1 ?? '${_other.text.trim()} (ليست في المرجع)';
+  String _sectionOf(OldRegisterFile r) => r.section ?? _refs[numberKey(r.number)] ?? '${_other.text.trim()} (ليست في المرجع)';
+  late final _refs = {for (final e in folderRefsOf(s).entries) for (final r in e.value) numberKey(r.number): e.key};
+  String _home(OldRegisterFile r) => r.section ?? _refs[numberKey(r.number)] ?? _other.text.trim();
+
+  /// رقم الإضبارة ← ملفاتها المحددة في سنتها (يُحسب مرة لكل رسم).
+  var _same = <String, List<OldRegisterFile>>{};
+  void _index() {
+    _same = {};
+    for (final r in _on) {
+      if (r.problem == null && numberKey(r.number).isNotEmpty) (_same['${r.year}|${numberKey(r.number)}'] ??= []).add(r);
+    }
+  }
+
+  /// ما سيحدث ولا يتوقعه المستخدم: رقم واحد لإضبارتين، أو رقم مستخدم في قسم آخر. null = لا شيء.
+  String? _warn(OldRegisterFile r) {
+    final k = numberKey(r.number), home = arabicKey(_home(r));
+    if (!r.on || r.problem != null || k.isEmpty) return null;
+    final y = _apart ? null : s.years.where((x) => x.year == r.year).firstOrNull, there = y == null ? null : s.folderByNumber(y.id, r.number);
+    if (there != null && r.section != null && arabicKey(s.sectionOf(there).name) != home) return 'لن تُضاف: رقمها في سنة ${r.year} لـ «${there.name}» في قسم «${s.sectionOf(there).name}». عدّل الرقم أو القسم';
+    for (final o in _same['${r.year}|$k'] ?? const <OldRegisterFile>[]) {
+      if (identical(o, r)) continue;
+      if (arabicKey(_home(o)) != home) return 'الرقم نفسه لـ «${o.name}» في قسم «${_home(o)}»: تُضاف الأولى فقط. عدّل الرقم أو القسم';
+      if (arabicKey(o.name) != arabicKey(r.name)) return 'الرقم نفسه لـ «${o.name}»: كتبهما في إضبارة واحدة. عدّل الرقم إذا كانتا إضبارتين';
+    }
+    if (there != null && arabicKey(there.name) != arabicKey(r.name)) return 'موجودة باسم «${there.name}»: تُضاف كتبها إليها';
+    return null;
+  }
+
   String? _bad(OldRegisterFile r) => r.problem != null
       ? null
       : r.name.trim().isEmpty || numberKey(r.number).isEmpty
@@ -201,7 +232,7 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
   }
 
   Widget _file(OldYear y, OldRegisterFile r) {
-    final cs = Theme.of(context).colorScheme, bad = _bad(r);
+    final cs = Theme.of(context).colorScheme, bad = _bad(r), warn = bad == null ? _warn(r) : null;
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Checkbox(key: Key('filled_on_${r.fileName}'), value: r.on, onChanged: (v) => setState(() => r.on = v ?? false)),
       Expanded(
@@ -219,6 +250,7 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
             ),
             if (r.problem != null) Text('لا يُقرأ: ${r.problem}', style: TextStyle(color: cs.error, fontWeight: FontWeight.w600)),
             if (r.on && bad != null) Text(bad, style: TextStyle(color: cs.error, fontWeight: FontWeight.w700)),
+            if (warn != null) Text('⚠ $warn', key: Key('filled_warn_${r.fileName}'), style: TextStyle(color: cs.error, fontWeight: FontWeight.w600)),
           ]),
         ),
       ),
@@ -269,7 +301,9 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme, units = unitsOf(plan), on = _on;
     final bad = on.where((r) => _bad(r) != null).length, docs = plan.fold(0, (a, y) => a + y.rows), off = plan.fold(0, (a, y) => a + y.otherYearRows);
-    final here = s.root.path.split(RegExp(r'[\\/]')).last;
+    final here = s.root.path.split(RegExp(r'[\\/]')).last, left = widget.left;
+    _index();
+    final warns = on.where((r) => _warn(r) != null).length;
     return Scaffold(
       key: const Key('import_years_preview'),
       appBar: AppBar(title: Text(widget.oldYears ? 'إضافة السنوات القديمة' : 'إضافة نماذج ممتلئة')),
@@ -289,7 +323,27 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
                 ),
                 if (_apart) TextField(key: const Key('filled_project_name'), controller: _name, decoration: const InputDecoration(labelText: 'اسم المشروع')),
               ]),
+            if (warns > 0)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text('⚠ ${counted(warns, 'ملف')} فيه تنبيه: افتح سنته واقرأه قبل الإضافة.', key: const Key('filled_warns'), style: TextStyle(color: cs.error, fontWeight: FontWeight.w700)),
+              ),
             for (final y in plan) _year(y),
+            if (left.isNotEmpty)
+              Card(
+                child: ExpansionTile(
+                  key: const Key('filled_left'),
+                  leading: Icon(Icons.report_gmailerrorred_rounded, color: cs.error),
+                  title: Text('لم يُؤخذ من المجلد: ${left.length}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: const Text('اضغط لترى كل ملف وسببه'),
+                  childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final x in left.take(200)) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(x)),
+                    if (left.length > 200) Text('و${left.length - 200} غيرها'),
+                  ],
+                ),
+              ),
             FormGroup(title: 'كيف تُفهم الكتب', icon: Icons.psychology_rounded, children: [
               const Text('الكتب التي لم يُكتب نوعها في الملاحظات تُحسب:', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
@@ -353,7 +407,7 @@ class _FilledFormsScreenState extends State<FilledFormsScreen> {
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (bad > 0) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${counted(bad, 'ملف')} يحتاج اسم الإضبارة ورقمها: اضغط القلم، أو ألغِ تحديده', style: TextStyle(color: cs.error, fontWeight: FontWeight.w700))),
                 FilledButton.icon(
-                  key: const Key('import_years_go'),
+                  key: const Key('import_years_go'), style: saveFilled(context),
                   icon: const Icon(Icons.library_add_check_rounded),
                   label: Text('إضافة ${counted(on.length, 'إضبارة', gen: true)} فيها ${counted(docs, 'كتاب')}'),
                   onPressed: bad > 0 || (on.isEmpty && plan.every((y) => y.index == null)) ? null : _go,

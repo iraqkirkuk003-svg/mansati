@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../core/license/license.dart';
 import '../core/ar_text.dart';
 import '../features/common/ui.dart' show OnBar;
+import '../features/common/danger.dart';
 
 /// دخول المطور (مخفي): إيميل وكلمة مرور حساب Firebase مالته. يرجع true إذا دخل.
 Future<bool> showAdminLogin(BuildContext context, License license) async {
@@ -126,7 +127,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
           content: Text(body),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
+            FilledButton(style: dangerFilled(ctx), onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
           ],
         ),
       ) ==
@@ -243,7 +244,7 @@ class _DeveloperPanelState extends State<DeveloperPanel> {
             if (!me && !d.loggedOut) PopupMenuItem(key: Key('dev_logout_${d.id}'), value: 'logout', child: const Text('تسجيل خروج')),
             if (!me && !d.blocked) const PopupMenuItem(value: 'block', child: Text('إيقاف')),
             if (d.blocked) const PopupMenuItem(value: 'allow', child: Text('سماح')),
-            if (!me) const PopupMenuItem(value: 'delete', child: Text('حذف')),
+            if (!me) const PopupMenuItem(value: 'delete', child: DangerText('حذف')),
           ],
         ),
       ),

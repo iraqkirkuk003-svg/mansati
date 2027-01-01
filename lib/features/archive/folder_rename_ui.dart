@@ -8,6 +8,7 @@ import 'archive_ctx.dart';
 import '../../core/ar_text.dart';
 import 'new_folder_fields.dart' show FolderNumberFormatter;
 import 'archive_edit_ui.dart' show deleteFromArchive;
+import '../common/danger.dart';
 
 /// تعديل اسم الإضبارة ورقمها بكل مكان: مجلدها، رقمها بكل وثائقها، سجل الترحيل، سجل أرقام الكتب،
 /// فهرس الأضابير، ومرجع الأضابير. يرجع true إذا تعدّلت.
@@ -129,7 +130,7 @@ class _RenameDialogState extends State<_RenameDialog> {
               child: TextButton.icon(
                 key: const Key('rename_delete'),
                 style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-                icon: const Icon(Icons.delete_outline_rounded),
+                icon: const DangerIcon(Icons.delete_outline_rounded),
                 label: const Text('حذف الإضبارة'),
                 onPressed: () => Navigator.pop(context, ('', '', '')),
               ),

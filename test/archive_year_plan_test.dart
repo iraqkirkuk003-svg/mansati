@@ -180,6 +180,7 @@ void main() {
     await type(t, 'plan_number', '1/8');
     await tap(t, 'plan_ask_ok');
     await tap(t, 'plan_folder_drop_1/8');
+    await tap(t, 'danger_yes');
     // اسم قسم، وقسم جديد
     await tap(t, 'plan_section_edit_الاتصالات');
     await type(t, 'plan_name', 'المخابرة');

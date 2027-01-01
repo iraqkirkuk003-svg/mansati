@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart' show getCrc32;
+
 import '../long_dir.dart';
 
 /// اسم مجلد عمل صالح (بدون رموز ممنوعة بأسماء الملفات).
@@ -18,69 +20,144 @@ Future<bool> dirHasFiles(Directory d) async {
   return false;
 }
 
-/// ينقل الأرشيف كامل لمجلد ثاني: ينسخ كل الملفات (السنوات، الاضابير، الوثائق، النماذج، السجلات)،
-/// ويتأكد من كل ملف (حجمه)، وبعدها بس يمسح القديم. إذا صار أي خطأ القديم يبقى مثل ما هو.
-/// يرجع عدد الملفات المنقولة. [to] لازم فارغ.
-Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int done, int total)? progress}) async {
+/// مجلد النسخ المؤقت بجانب المكان الجديد: اسمه مخفي فلا يُحسب مشروعاً، ولا يأخذ اسمه النهائي إلا كاملاً مفحوصاً.
+const movingDir = '.nexa_mv';
+
+/// ينقل مشروعاً كاملاً إلى مجلد آخر بلا أي احتمال ضياع (طلب عباس 1 يناير 2027: تغيير المسار بأمان عالٍ):
+/// - القرص نفسه: إعادة تسمية بلحظة واحدة.
+/// - قرص آخر أو ملف مفتوح: كل ملف يُنسخ ويُقرأ من جديد ويُقارن محتواه، في مجلد مؤقت، ثم يأخذ اسمه النهائي دفعة واحدة،
+///   وبعدها فقط يُزال القديم. أي خطأ أو انقطاع قبل ذلك: القديم كما هو، والمؤقت يُمسح (الآن أو في المحاولة التالية).
+/// يرجع عدد الملفات. [to] يجب أن يكون فارغاً. [left]: بقيت ملفات من القديم لم تُزل (مفتوحة في برنامج آخر).
+Future<int> moveArchiveTree(Directory from, Directory to, {void Function(int done, int total)? progress, void Function()? left, bool copyOnly = false}) async {
   final sep = Platform.pathSeparator;
-  String norm(String p) => p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
+  String norm(String p) => p.length > 1 && p.endsWith(sep) ? p.substring(0, p.length - 1) : p;
   final src = norm(from.absolute.path), dst = norm(to.absolute.path);
   if (placeKey(src) == placeKey(dst)) return 0;
   if (insidePlace(dst, src)) throw StateError('المجلد الجديد داخل مجلد الأرشيف الحالي: اختر مكاناً آخر');
   if (await dirHasFiles(to)) throw StateError('المجلد الجديد يحتوي على ملفات: اختر مجلداً فارغاً أو اسماً آخر');
-  // على القرص نفسه: إعادة تسمية المجلد (لحظة واحدة مهما كبر الأرشيف). قرص آخر أو ملف مفتوح: النسخ أدناه
-  if (await from.exists()) {
-    var n = 0;
-    await for (final e in from.entries(recursive: true)) {
-      if (e is File) n++;
-    }
-    final there = Directory(dst), had = await there.exists();
+  Future<List<File>> files() async => [
+        if (await from.exists())
+          await for (final e in from.entries(recursive: true))
+            if (e is File) e
+      ];
+  final all = await files();
+  final there = Directory(dst), had = await there.exists();
+  if (!copyOnly && await from.exists()) {
     try {
       if (had) await there.delete(recursive: true); // فارغ (تأكدنا فوق)
       await there.parent.create(recursive: true);
       await Directory(src).rename(dst);
-      progress?.call(n, n);
-      return n;
+      progress?.call(all.length, all.length);
+      return all.length;
     } catch (_) {
       if (had && !await there.exists()) await there.create(recursive: true);
     }
   }
-  final files = <File>[];
-  if (await from.exists()) {
-    await for (final e in from.entries(recursive: true)) {
-      if (e is File) files.add(e);
+  final cut = dst.lastIndexOf(RegExp(r'[\\/]')), slot = Directory('${dst.substring(0, cut)}$sep$movingDir'), tmp = '${slot.path}$sep${dst.substring(cut + 1)}';
+  Future<void> clean() async {
+    try {
+      if (await Directory(tmp).exists()) await Directory(tmp).delete(recursive: true);
+      if (await slot.exists() && await slot.entries().isEmpty) await slot.delete();
+    } catch (_) {
+      // يُمسح في المحاولة التالية
     }
   }
-  await Directory(dst).create(recursive: true);
-  final copied = <File>[];
+
+  await clean(); // بقايا نقل انقطع
   try {
-    for (var i = 0; i < files.length; i++) {
-      final f = files[i];
+    await Directory(tmp).create(recursive: true);
+    // المجلدات الفارغة أيضاً (إضبارة بلا كتب بعد)
+    await for (final e in from.entries(recursive: true)) {
+      if (e is Directory) await Directory('$tmp${norm(e.absolute.path).substring(src.length)}').create(recursive: true);
+    }
+    for (final (i, f) in all.indexed) {
       final rel = norm(f.absolute.path).substring(src.length + 1);
-      final t = File('$dst$sep$rel');
+      final t = File('$tmp$sep$rel');
       await t.parent.create(recursive: true);
-      await f.copy(t.path);
-      copied.add(t);
-      if (await t.length() != await f.length()) throw StateError('ملف لم يُنسخ كاملاً: $rel');
-      progress?.call(i + 1, files.length);
+      final want = await _copyFile(f, t), got = await _sumOf(t);
+      if (want != got) throw StateError('ملف لم يُنسخ سليماً: $rel');
+      progress?.call(i + 1, all.length);
+    }
+    // تغيّر المشروع أثناء النسخ (برنامج آخر يكتب فيه): لا يُعتمد الناقص
+    if ((await files()).length != all.length) throw StateError('تغيّرت ملفات المشروع أثناء النقل: أغلق البرامج التي تستعملها ثم أعد المحاولة');
+    if (await there.exists()) await there.delete(recursive: true); // فارغ
+    for (var i = 0;; i++) {
+      try {
+        await Directory(tmp).rename(dst);
+        break;
+      } catch (_) {
+        // فاحص الفيروسات يمسك الملفات الجديدة لحظات على ويندوز
+        if (i == 9) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
     }
   } catch (_) {
-    // نرجّع الجديد فارغ والقديم يبقى
-    for (final c in copied) {
-      try {
-        await c.delete();
-      } catch (_) {}
-    }
+    await clean();
+    if (had && !await there.exists()) await there.create(recursive: true);
     rethrow;
   }
+  await clean();
+  // الجديد كامل مفحوص. القديم: بياناته أولاً حتى لا يُحسب مشروعاً ثانياً إن بقي منه ملف مفتوح
   try {
-    await from.delete(recursive: true);
+    final db = Directory('$src$sep.nexa_archive');
+    if (await db.exists()) await db.delete(recursive: true);
+  } catch (_) {}
+  try {
+    if (await from.exists()) await from.delete(recursive: true);
   } catch (_) {
-    // النسخة الجديدة كاملة؛ القديم إذا ما انمسح ما يضر
+    for (final f in all) {
+      try {
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
   }
-  return files.length;
+  if (await dirHasFiles(from)) left?.call();
+  return all.length;
 }
 
+/// ينسخ الملف بوقته، ويرجع مجموع ما قُرئ منه.
+Future<(int, int)> _copyFile(File f, File t) async {
+  final a = await f.open();
+  try {
+    final b = await t.open(mode: FileMode.write);
+    var crc = 0, n = 0;
+    try {
+      while (true) {
+        final part = await a.read(1 << 20);
+        if (part.isEmpty) break;
+        await b.writeFrom(part);
+        crc = getCrc32(part, crc);
+        n += part.length;
+      }
+      await b.flush();
+    } finally {
+      await b.close();
+    }
+    try {
+      await t.setLastModified(await f.lastModified());
+    } catch (_) {
+      // بعض بطاقات الذاكرة لا تقبل تغيير الوقت
+    }
+    return (n, crc);
+  } finally {
+    await a.close();
+  }
+}
+
+Future<(int, int)> _sumOf(File f) async {
+  var crc = 0, n = 0;
+  final a = await f.open();
+  try {
+    while (true) {
+      final part = await a.read(1 << 20);
+      if (part.isEmpty) return (n, crc);
+      crc = getCrc32(part, crc);
+      n += part.length;
+    }
+  } finally {
+    await a.close();
+  }
+}
 
 /// المشاريع المحذوفة تبقى هنا بجانب مكانها كاملة إلى أن يمسحها المستخدم نهائياً.
 const projectBin = '.nexa_deleted_projects';

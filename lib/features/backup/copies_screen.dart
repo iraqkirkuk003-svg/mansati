@@ -10,6 +10,7 @@ import '../common/pick.dart';
 import '../common/selection.dart' show savePackage;
 import 'backup_actions.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 enum _Do { edit, rename, save, delete }
 
@@ -114,7 +115,7 @@ class _DriveCopiesScreenState extends State<DriveCopiesScreen> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('copy_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          FilledButton(style: dangerFilled(ctx), key: const Key('copy_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
         ],
       ),
     );
@@ -152,7 +153,7 @@ class _DriveCopiesScreenState extends State<DriveCopiesScreen> {
                 OnBar(child: IconButton(
                   key: const Key('copies_delete'),
                   tooltip: 'حذف المحدد',
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: const DangerIcon(Icons.delete_outline_rounded),
                   onPressed: _busy ? null : () => _delete([for (final c in all!) if (_sel.contains(c.file.id)) c]),
                 )),
               ],
@@ -236,7 +237,7 @@ class _DriveCopiesScreenState extends State<DriveCopiesScreen> {
                   PopupMenuItem(value: _Do.edit, child: ListTile(leading: Icon(Icons.edit_note_rounded), title: Text('تعديل المحتوى'))),
                   PopupMenuItem(value: _Do.rename, child: ListTile(leading: Icon(Icons.drive_file_rename_outline_rounded), title: Text('تسمية'))),
                   PopupMenuItem(value: _Do.save, child: ListTile(leading: Icon(Icons.download_rounded), title: Text('تنزيل إلى الجهاز'))),
-                  PopupMenuItem(value: _Do.delete, child: ListTile(leading: Icon(Icons.delete_outline_rounded), title: Text('حذف'))),
+                  PopupMenuItem(value: _Do.delete, child: ListTile(leading: DangerIcon(Icons.delete_outline_rounded), title: DangerText('حذف'))),
                 ],
               ),
           ]),

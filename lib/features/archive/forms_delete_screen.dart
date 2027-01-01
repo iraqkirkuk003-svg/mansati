@@ -6,6 +6,7 @@ import '../../core/archive/manual_doc.dart';
 import 'archive_ctx.dart';
 import '../common/search_box.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
 
 /// يحذف وثائق ويرجّع النماذج بدونها (سجل الترحيل، سجل أرقام الكتب، الفهرس)، ويه «تراجع».
 /// الوثائق تروح للسلة (ترجع خلال 30 يوم) والتسلسل يتعاد.
@@ -16,7 +17,7 @@ Future<bool> deleteDocsFromForms(BuildContext context, ArchiveCtx c, List<Archiv
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.delete_sweep_rounded),
+      icon: const DangerIcon(Icons.delete_sweep_rounded),
       title: Text(what ?? (docs.length == 1 ? 'حذف الوثيقة ${showNumber(docs.first.number)}؟' : 'حذف ${counted(docs.length, 'وثيقة', gen: true)}؟')),
       content: Text([
         if (inForms > 0) '${docs.length == 1 ? 'ستُحذف' : 'ستُحذف $inForms مرحّلة'} من كل النماذج: سجل الترحيل وسجل أرقام الكتب والفهرس، ويُعاد التسلسل.',
@@ -138,7 +139,7 @@ class _FormsDeleteScreenState extends State<FormsDeleteScreen> {
         trailing: IconButton(
           key: Key('forms_delete_${d.id}'),
           tooltip: 'حذف',
-          icon: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+          icon: const DangerIcon(Icons.delete_outline_rounded),
           onPressed: () async {
             await deleteDocsFromForms(context, widget.ctx, [d], onUndo: _refresh);
             _refresh();

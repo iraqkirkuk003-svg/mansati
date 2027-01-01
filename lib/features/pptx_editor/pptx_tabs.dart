@@ -35,7 +35,7 @@ extension _Tabs on PptxEditorScreenState {
         RibbonIcon(key: const Key('ped_addlayout'), Icons.arrow_drop_down_circle_outlined, 'شريحة جديدة بتخطيط…', () => layoutDialog(create: true)),
         RibbonAction(key: const Key('ped_layout'), Icons.dashboard_outlined, 'التخطيط', count == 0 ? null : layoutDialog),
         RibbonIcon(key: const Key('ped_dupslide'), Icons.copy_all_rounded, 'تكرار الشريحة', count == 0 ? null : duplicateSlides),
-        RibbonIcon(key: const Key('ped_delslide'), Icons.delete_outline_rounded, 'حذف الشريحة', count == 0 ? null : deleteSlides),
+        RibbonIcon(key: const Key('ped_delslide'), Icons.delete_outline_rounded, 'حذف الشريحة', count == 0 ? null : () => askEditorDelete(context, count == 0 || _picks.length == 1 ? 'الشريحة' : 'الشرائح المحددة (${showNumber('${_picks.length}')})', deleteSlides)),
       ]),
       RibbonGroup('الخط', [
         RibbonMenu<String>(
@@ -316,7 +316,7 @@ extension _Tabs on PptxEditorScreenState {
           RibbonAction(key: const Key('psl_layout'), Icons.dashboard_outlined, 'التخطيط', count == 0 ? null : layoutDialog),
           RibbonAction(key: const Key('psl_dup'), Icons.copy_all_rounded, 'تكرار', count == 0 ? null : duplicateSlides),
           RibbonAction(key: const Key('psl_hide'), Icons.visibility_off_outlined, count > 0 && pkg.hidden(cur) ? 'إظهار' : 'إخفاء', count == 0 ? null : toggleHidden),
-          RibbonAction(key: const Key('psl_del'), Icons.delete_outline_rounded, 'حذف', count == 0 ? null : deleteSlides),
+          RibbonAction(key: const Key('psl_del'), Icons.delete_outline_rounded, 'حذف', count == 0 ? null : () => askEditorDelete(context, count == 0 || _picks.length == 1 ? 'الشريحة' : 'الشرائح المحددة (${showNumber('${_picks.length}')})', deleteSlides)),
         ]),
       ]);
     }
@@ -352,7 +352,7 @@ extension _Tabs on PptxEditorScreenState {
       RibbonGroup('الحجم', [
         RibbonAction(key: const Key('psh_size'), Icons.straighten_rounded, '${formShort(s.box.w / 28.3465)} × ${formShort(s.box.h / 28.3465)} سم', sizeDialog),
         RibbonIcon(key: const Key('psh_dup'), Icons.control_point_duplicate_rounded, 'تكرار (Ctrl+D)', duplicateSel),
-        RibbonIcon(key: const Key('psh_del'), Icons.delete_outline_rounded, 'حذف', deleteSel),
+        RibbonIcon(key: const Key('psh_del'), Icons.delete_outline_rounded, 'حذف', () => askEditorDelete(context, 'المحدد', deleteSel)),
       ]),
     ]);
   }
@@ -371,8 +371,8 @@ extension _Tabs on PptxEditorScreenState {
           tip: 'حذف',
           text: 'حذف',
           icon: Icons.delete_outline_rounded,
-          onPick: (v) => v == 'table' ? _deleteTable() : _rowColDel(row: v == 'row'),
-          items: const [('row', Text('حذف الصف')), ('col', Text('حذف العمود')), ('table', Text('حذف الجدول'))],
+          onPick: (v) => askEditorDelete(context, switch (v) { 'table' => 'الجدول', 'row' => 'الصف', _ => 'العمود' }, () => v == 'table' ? _deleteTable() : _rowColDel(row: v == 'row')),
+          items: const [('row', DangerText('حذف الصف')), ('col', DangerText('حذف العمود')), ('table', DangerText('حذف الجدول'))],
         ),
       ]),
       RibbonGroup('دمج', [

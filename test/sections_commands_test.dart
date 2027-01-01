@@ -353,6 +353,10 @@ void main() {
     await settle(t);
     expect((await loadPersons()).length, 1, reason: 'الحذف يسأل أولاً');
     await t.tap(find.text('حذف').last);
+    for (var i = 0; i < 200 && (await loadPersons()).isNotEmpty; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 20));
+    }
     await settle(t);
     expect(await loadPersons(), isEmpty);
     expect(t.takeException(), isNull);

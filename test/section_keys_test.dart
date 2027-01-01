@@ -107,7 +107,32 @@ void main() {
     expect(siblingName(s, y.id, '1/19/1'), 'الاجازات للضباط');
     expect(siblingName(s, y.id, '1/21/1'), isNull);
     expect(siblingName(s, y.id, '1/47'), isNull);
-    expect(nameForSpec('الضباط والمراتب', '1'), isNull);
+    expect(nameForSpec(specNames(s), 'الضباط والمراتب', '1'), isNull);
+  });
+
+  test('تفرعات الإضبارة من المرجع وحده: أي أسماء كانت، ولا شيء لما لا تفرع له', () async {
+    final s = await ArchiveStore.open(Directory.systemTemp.createTempSync('variants'));
+    final y = s.addYear(2027), a = s.addSection(y.id, 'الإدارة');
+    setFolderRefs(s, 'الإدارة', [
+      FolderRef('نقل وتعيين الضباط', '1/2/1'), FolderRef('نقل وتعيين المراتب', '1/2/2'), //
+      FolderRef('الإجازات', '1/5'), FolderRef('إجازات العجلات الثقيلة', '1/5/4'),
+    ]);
+    setFolderRefs(s, 'الحركات', [
+      FolderRef('سري وشخصي', '3/1'), //
+      FolderRef('موقف الفوج الأول', '3/7/1'), FolderRef('موقف الفوج الثاني', '3/7/2'), FolderRef('موقف السرية المستقلة', '3/7/3'),
+    ]);
+    List<(String, String)> of(String key, String no) => [for (final v in folderVariants(s, y.id, key, no)) (v.spec, v.label)];
+    expect(of('3', '1'), isEmpty, reason: 'صورة عباس: «سري وشخصي» بلا تفرعات، فلا ضباط ولا مراتب');
+    expect(of('1', '2'), [('1', 'الضباط'), ('2', 'المراتب')]);
+    expect(of('3', '7'), [('1', 'الفوج الأول'), ('2', 'الفوج الثاني'), ('3', 'السرية المستقلة')]);
+    expect(of('1', '5'), [('', 'الإجازات'), ('4', 'إجازات العجلات الثقيلة')]);
+    for (final (key, no) in [('1', '99'), ('', '2'), ('1', '')]) {
+      expect(of(key, no), isEmpty);
+    }
+    // إضبارة أُضيفت في السنة باليد تظهر مع تفرعات المرجع
+    s.addFolder(a.id, 'نقل وتعيين المدنيين', '1/2/3');
+    expect(of('1', '2').last, ('3', 'المدنيين'));
+    expect(siblingName(s, y.id, '3/1/1'), isNull);
   });
 
   test('رقم الإضبارة أثناء الكتابة يظهر كما سيُحفظ: أول رقم تكتبه هو الأيمن', () {
@@ -191,10 +216,9 @@ void main() {
     expect(box('manual_section_key'), '9');
     await t.enterText(k('manual_fileref'), '19');
     await t.pump(const Duration(seconds: 5));
-    await t.ensureVisible(k('manual_spec_2'));
-    await t.pump(const Duration(milliseconds: 400));
-    await t.tap(k('manual_spec_2'));
-    await t.pump();
+    expect(k('manual_variants'), findsNothing, reason: 'لا تفرعات لها في المرجع: لا خيارات ثابتة');
+    await t.enterText(k('manual_spec'), '2');
+    await t.pump(const Duration(milliseconds: 300));
     expect((box('manual_section_key'), box('manual_fileref'), box('manual_spec')), ('9', '19', '2'));
     // شكل الأرقام
     await t.tap(k('numerals_toggle'));

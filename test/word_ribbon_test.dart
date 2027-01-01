@@ -18,10 +18,12 @@ import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
 import 'screens_test.dart' show loadFonts;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// كل أمر في تبويبات وورد يُضغط من الشاشة، ثم يُقرأ الملف كما يُحفظ. الملفات في build/test_out/word_editor
 /// تُفتح بـ python-docx و LibreOffice، والصور بالعين.
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(loadFonts);
   final out = Directory('build/test_out/word_editor')..createSync(recursive: true), shots = Directory('build/test_out/responsive')..createSync(recursive: true);
   final look = File('test/fixtures/word_look.docx').readAsBytesSync();
@@ -506,6 +508,7 @@ void main() {
     await press(t, 'wed_comments');
     expect(find.text('تأكد من الرقم'), findsOneWidget);
     await press(t, 'witem_del_0');
+    await press(t, 'danger_yes');
     await press(t, 'wlist_close');
     expect(commentsOf(saved(s).pkg), isEmpty);
 

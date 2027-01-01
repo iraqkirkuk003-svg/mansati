@@ -15,6 +15,7 @@ import '../common/pick.dart';
 import '../reader/viewers.dart' show PdfFileView;
 import '../../core/ar_text.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 /// إنشاء مستند وورد جديد قطعة قطعة (عنوان، فقرة، قائمة، جدول، صورة، خط، مربع، فاصل صفحة)،
 /// أو إضافة هذه القطع إلى نهاية مستند موجود ([target]).
@@ -258,8 +259,8 @@ class _WordComposeScreenState extends State<WordComposeScreen> {
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(
                             tooltip: 'حذف هذه القطعة',
-                            onPressed: () => _change(() => _blocks.removeAt(i)),
-                            icon: const Icon(Icons.delete_outline_rounded),
+                            onPressed: () => askEditorDelete(context, 'هذه القطعة', () => _change(() => _blocks.removeAt(i))),
+                            icon: const DangerIcon(Icons.delete_outline_rounded),
                           ),
                           ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle_rounded)),
                         ]),

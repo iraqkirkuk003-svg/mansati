@@ -227,7 +227,7 @@ extension _Dialogs on ExcelEditorScreenState {
               ('hide', Icons.visibility_off_rounded, 'إخفاء', pkg.sheets.length > 1),
               ('delete', Icons.delete_outline_rounded, 'حذف', pkg.sheets.length > 1),
             ])
-              ListTile(key: Key('xsm_$k'), dense: true, enabled: on, leading: Icon(icon), title: Text(t), onTap: () => Navigator.pop(ctx, k)),
+              ListTile(key: Key('xsm_$k'), dense: true, enabled: on, leading: k == 'delete' && on ? DangerIcon(icon) : Icon(icon), title: k == 'delete' && on ? DangerText(t) : Text(t), onTap: () => Navigator.pop(ctx, k)),
           ]),
         ),
       ),
@@ -265,7 +265,7 @@ extension _Dialogs on ExcelEditorScreenState {
       context: context,
       builder: (ctx) => AlertDialog(title: Text('حذف «${pkg.sheets[i].name}»؟'), content: const Text('تُحذف الورقة بكل بياناتها. يمكن التراجع بزر التراجع.'), actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-        FilledButton(key: const Key('xsheet_del_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+        FilledButton(style: dangerFilled(ctx), key: const Key('xsheet_del_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
       ]),
     );
     if (ok == true && mounted) sheetOp('delete', i);
@@ -907,7 +907,7 @@ extension _Dialogs on ExcelEditorScreenState {
             contentPadding: EdgeInsets.zero,
             title: Text(e.key, style: TextStyle(fontWeight: FontWeight.w700, decoration: del == e.key ? TextDecoration.lineThrough : null)),
             subtitle: Text(e.value, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
-            trailing: IconButton(key: Key('xname_del_${e.key}'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => set(() => del = del == e.key ? null : e.key)),
+            trailing: IconButton(key: Key('xname_del_${e.key}'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: () => set(() => del = del == e.key ? null : e.key)),
           ),
         const Divider(),
         _field(n, 'اسم جديد', key: 'xname_name'),

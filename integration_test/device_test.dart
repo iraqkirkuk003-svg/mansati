@@ -553,6 +553,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_reference')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ref_part_templates')));
+    await tester.pumpAndSettle();
     final refList = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.byKey(const Key('learn_index')), 250, scrollable: refList);
     expect(find.byKey(const Key('tpl_reg_ج')), findsOneWidget);
@@ -566,8 +568,13 @@ void main() {
     final again = await mergeArchiveZip(c.store, zip);
     expect(again.docs, 0);
     expect(again.folders, 0);
+    // من النماذج إلى صفحة المراجع ثم الأرشفة
     await tester.pageBack();
     await tester.pumpAndSettle();
+    if (find.byKey(const Key('ref_hub')).evaluate().isNotEmpty) {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byKey(const Key('archive_sync')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('copies_mirror_state')), findsOneWidget);

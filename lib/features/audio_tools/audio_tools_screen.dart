@@ -18,6 +18,7 @@ import '../common/output.dart';
 import '../common/pick.dart';
 import '../common/tools_page.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
 
 class AudioTool {
   const AudioTool(this.id, this.icon, this.title, this.help, {this.batch = true, this.online = false});
@@ -423,7 +424,9 @@ class _RecorderScreenState extends State<RecorderScreen> {
             const SizedBox(height: 28),
             Row(mainAxisSize: MainAxisSize.min, children: [
               if (!idle)
-                IconButton.filledTonal(key: const Key('rec_cancel'), tooltip: 'إلغاء التسجيل وحذفه', iconSize: 30, onPressed: _cancel, icon: const Icon(Icons.delete_outline_rounded)),
+                IconButton.filledTonal(key: const Key('rec_cancel'), tooltip: 'إلغاء التسجيل وحذفه', iconSize: 30, onPressed: () async {
+                  if (await confirmDanger(context, title: 'حذف هذا التسجيل؟', note: 'لم يُحفظ بعد، ولا يمكن إرجاعه.') && mounted) await _cancel();
+                }, icon: const DangerIcon(Icons.delete_outline_rounded)),
               const SizedBox(width: 18),
               IconButton.filled(
                 key: const Key('rec_main'),

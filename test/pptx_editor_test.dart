@@ -20,9 +20,11 @@ import 'package:nexa/glass.dart';
 import 'package:nexa/theme.dart';
 
 import 'screens_test.dart' show loadFonts;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// محرر بوربوينت كما يستعمله المستخدم: ضغط على الأزرار والشرائح والأشكال فعلاً، وما يُحفظ يُقرأ من جديد ويُقارن.
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   final shotKey = GlobalKey();
   final shots = Directory('build/test_out/responsive')..createSync(recursive: true);
   setUpAll(loadFonts);
@@ -343,6 +345,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('حذف').last);
     await t.pumpAndSettle();
+    await press(t, 'danger_yes');
     expect(s.shapes.length, 1);
     await key(t, LogicalKeyboardKey.keyZ, ctrl: true);
     expect(s.shapes.length, 2);
@@ -410,10 +413,12 @@ void main() {
     expect(tb().cols[0], closeTo(w0 + 50, 1.5), reason: 'الجدول من اليمين: السحب لليسار يوسّع العمود الأول');
     expect(tb().cols.reduce((a, b) => a + b), closeTo(f.box.w, 1));
     await menu(t, 'ptb_del', 'حذف الصف');
+    await press(t, 'danger_yes');
     expect(tb().rows.length, 4);
     await shot(t, 'table');
     saved(s, 'e_table');
     await menu(t, 'ptb_del', 'حذف الجدول');
+    await press(t, 'danger_yes');
     expect(s.shapes.where((x) => x.table != null), isEmpty);
   });
 
@@ -471,6 +476,7 @@ void main() {
     await press(t, 'ped_comments');
     expect(find.text('راجع'), findsOneWidget);
     await press(t, 'pcomment_del_0');
+    await press(t, 'danger_yes');
     await press(t, 'pcomment_close');
     await press(t, 'ped_words');
     await press(t, 'info_ok');
@@ -488,6 +494,7 @@ void main() {
     expect((s.count, s.cur), (7, 3));
     expect(s.shapes.length, s.slideAt(2).shapes.where((x) => !x.fixed).length);
     await press(t, 'ped_delslide');
+    await press(t, 'danger_yes');
     expect(s.count, 6);
     await key(t, LogicalKeyboardKey.keyZ, ctrl: true);
     expect(s.count, 7);

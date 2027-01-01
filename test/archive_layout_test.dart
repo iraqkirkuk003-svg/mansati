@@ -1,75 +1,174 @@
-import 'dart:io';
-
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nexa/core/archive/archive_cover.dart';
-import 'package:nexa/core/archive/archive_store.dart';
+import 'package:nexa/features/archive/archive_ctx.dart';
+import 'package:nexa/features/archive/archive_screen.dart';
+import 'package:nexa/features/archive/doc_screen.dart';
+import 'package:nexa/features/archive/manual_doc_screen.dart';
+import 'package:nexa/features/archive/reference_screen.dart';
+import 'package:nexa/features/common/actions_ui.dart';
+import 'package:nexa/glass.dart';
+import 'package:nexa/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'helpers/layout_check.dart';
+import 'helpers/archive_ui.dart';
+import 'helpers/crawl.dart' show NoPicker;
+import 'screens_test.dart' show loadFonts;
 
-/// شكل مجلدات الأرشيف بالضبط (طلب عباس 28 ديسمبر 2026)، بعد كل عملية (تغيير اسم قسم/اضبارة،
-/// نقل كتاب بين أضابير وأقسام، تغيير نوعه وصنفه، حذف):
-/// السنة ← الأقسام بس؛ القسم ← سجل أرقام الصادرة + الواردة + فهرس أضابيره + أضابيره؛
-/// الاضبارة ← نموذج الترحيل + الواجهة (وورد) + مجلدات الكتب المصورة. ولا كتاب بغير مكانه. بيانات وهمية.
+/// ترتيب شاشات الأرشفة كما طلبه عباس (1 يناير 2027): ما يُضغط كثيراً ظاهر من أول نظرة، والحفظ أخضر فوق لوحة المفاتيح. بيانات وهمية.
 void main() {
-  final sep = Platform.pathSeparator;
-  late Directory tmp;
-  setUp(() => tmp = Directory.systemTemp.createTempSync('layout'));
+  late ArchiveCtx c;
+  setUpAll(loadFonts);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FilePickerPlatform.instance = NoPicker();
+  });
+  tearDown(ArchiveCtx.close);
 
-  var n = 0;
-  File pic(List<int> b) => File('${tmp.path}${sep}p${n++}.jpg')..writeAsBytesSync(b);
+  Widget look(Widget w, {bool dark = false, double text = 1}) => RepaintBoundary(
+        key: uiKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: applyGlass(buildTheme(dark ? Brightness.dark : Brightness.light, gold: true), 0.55, glassColors(dark: dark, gold: true)),
+          builder: (x, ch) => MediaQuery(data: MediaQuery.of(x).copyWith(textScaler: TextScaler.linear(text)), child: Directionality(textDirection: TextDirection.rtl, child: ch!)),
+          home: w,
+        ),
+      );
 
-  test('شكل المجلدات بالضبط بعد كل عملية: ولا تداخل بين الأقسام والأضابير والصادرة والواردة', () async {
-    final s = await ArchiveStore.open(Directory('${tmp.path}${sep}root'));
-    s.ownUnit = 'الفوج التجريبي الثاني لواء التجربة الأول قيادة فرقة التجربة';
-    await attachCoverTemplate(s, 'واجهة.docx', File('assets/templates/cover.docx').readAsBytesSync());
-    final y = s.addYear(2026);
-    final adm = s.addSection(y.id, 'الإدارة'), acc = s.addSection(y.id, 'الحسابات'), empty = s.addSection(y.id, 'قسم فارغ');
-    final officers = s.addFolder(adm.id, 'نقل الضباط', '1/2/1');
-    final ranks = s.addFolder(adm.id, 'نقل المراتب', '1/2/2');
-    final pay = s.addFolder(acc.id, 'الرواتب', '3/1');
-    Future<ArchiveDoc> doc(ArchiveFolder f, DocKind k, String num, String subj, {int att = 0}) async {
-      final d = await s.addDoc(f, k, [pic([num.length, 1]), for (var i = 0; i < att; i++) pic([i, 9])],
-          number: num, date: '2026/12/01', subject: subj, unit: k == DocKind.incoming ? 'جهة واردة' : '');
-      s.approve(d);
-      return d;
-    }
+  Future<void> start(WidgetTester t) async {
+    c = (await t.runAsync(() async {
+      final x = await openCorner();
+      for (final n in ['الحركات', 'التدريب', 'الاتصالات', 'القانونية', 'المالية']) {
+        x.store.addSection(x.store.years.single.id, n);
+      }
+      await x.store.ensureFolders();
+      await x.commit();
+      return x;
+    }))!;
+  }
 
-    final o1 = await doc(officers, DocKind.outgoing, '812', 'كتابنا صادر ضباط', att: 2);
-    final i1 = await doc(officers, DocKind.incoming, '812', 'كتابنا وارد ضباط بنفس الرقم');
-    final i2 = await doc(ranks, DocKind.incoming, '40', 'كتابنا وارد مراتب', att: 1);
-    final o2 = await doc(pay, DocKind.outgoing, '7', 'كتابنا صادر رواتب');
-    await writeAll(s);
-    await checkLayout(s, 'البداية');
-    expect(o1.pages.first, contains('كتب مصورة صادرة صنف ج'));
-    expect(i1.pages.first, contains('كتب مصورة واردة صنف ج'));
+  /// ظاهر كله الآن داخل الشاشة ويُضغط فعلاً.
+  void seen(WidgetTester t, String key, {double below = 0}) {
+    final r = t.getRect(k(key)), s = t.view.physicalSize;
+    expect(r.top >= 0 && r.bottom <= s.height - below && r.left >= 0 && r.right <= s.width, isTrue, reason: '$key $r من $s');
+    expect(k(key).hitTestable(), findsOneWidget, reason: key);
+  }
 
-    // تغيير اسم القسم: مجلده وسجلاته وفهرسه بالاسم الجديد، والقديم ما يبقى
-    await s.renameSection(acc, 'المالية');
-    await writeAll(s);
-    await checkLayout(s, 'اسم القسم');
-    // نقل كتاب لاضبارة بقسم ثاني، وتغيير نوع وصنف
-    await s.updateDoc(i2, folder: pay);
-    await s.updateDoc(o2, kind: DocKind.incoming, unit: 'جهة واردة');
-    s.setGrade(i1, 'ب');
-    await writeAll(s);
-    await checkLayout(s, 'نقل ونوع وصنف');
-    expect(i2.pages.every((p) => p.contains('المالية')), isTrue);
-    // تغيير اسم ورقم الاضبارة
-    await s.renameFolder(officers, 'نقل وتعيين الضباط', '1/2/5');
-    await writeAll(s);
-    await checkLayout(s, 'اسم الاضبارة');
-    // حذف كتاب (للسلة): يطلع من المجلدات والسجلات
-    s.trash(o1);
-    await writeAll(s);
-    await checkLayout(s, 'حذف');
-    // فتح من جديد: نفس الشكل، والصور سليمة
-    final again = await ArchiveStore.open(s.root);
-    await checkLayout(again, 'إعادة الفتح');
-    for (final d in again.docs.where((d) => !d.isDeleted)) {
-      for (final p in d.pages) {
-        expect(await again.pageBytes(p), isNotNull);
+  const phones = [(Size(360, 640), 1.0), (Size(393, 851), 1.0), (Size(412, 915), 1.3)];
+
+  testWidgets('الرئيسية: إضافة وثيقة والمراجع وإضافة قسم ظاهرة بلا نزول، والقسم المفتوح أوامره فوق أضابيره', (t) async {
+    await start(t);
+    for (final dark in [false, true]) {
+      for (final (s, text) in [...phones, (const Size(1366, 768), 1.0)]) {
+        size(t, s);
+        ArchiveCtx.close();
+        SharedPreferences.setMockInitialValues({'archive_root': c.store.root.path});
+        await t.pumpWidget(look(ArchiveScreen(key: UniqueKey()), dark: dark, text: text));
+        await until(t, () => has(k('archive_add_section')), 'فتح الأرشيف');
+        for (final x in ['archive_quick_add', 'archive_reference', 'archive_add_section']) {
+          seen(t, x);
+        }
+        expect(find.descendant(of: k('archive_reference'), matching: find.text('المراجع')), findsOneWidget);
+        expect(t.takeException(), isNull, reason: '$s $text');
+        final n = '${s.width.toInt()}_${dark ? 'd' : 'l'}';
+        await shot(t, 'lay_main_$n');
+        if (s.width < 1000) {
+          await tap(t, 'archive_section_الإدارة');
+          expect(t.getRect(k('archive_add_folder_الإدارة')).top, lessThan(t.getRect(k('archive_folder_${byNum(ArchiveCtx.current!, '1/47').number}')).top));
+          await shot(t, 'lay_open_$n');
+        }
       }
     }
-    expect(empty.name, 'قسم فارغ');
+    await close(t);
+  });
+
+  testWidgets('إضافة وثيقة: الكتاب الواحد وعدة كتب معاً في الأعلى، والحفظ أخضر ظاهر دائماً، ويصعد فوق لوحة المفاتيح والخانة تبقى مفتوحة', (t) async {
+    await start(t);
+    for (final dark in [false, true]) {
+      for (final (s, text) in phones) {
+        size(t, s);
+        await t.pumpWidget(look(ManualDocScreen(key: UniqueKey(), ctx: c, yearId: c.store.years.single.id), dark: dark, text: text));
+        await until(t, () => has(k('manual_save')), 'الشاشة');
+        final n = '${s.width.toInt()}_${dark ? 'd' : 'l'}';
+        await shot(t, 'lay_add_$n');
+        seen(t, 'add_images');
+        seen(t, 'manual_save');
+        if (s.height > 800) {
+          seen(t, 'add_folder');
+          seen(t, 'add_batch');
+        }
+        expect(t.widget<FilledButton>(k('manual_save')).style!.backgroundColor!.resolve({}), saveGreen);
+        await t.ensureVisible(k('manual_subject'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(k('manual_subject'));
+        await t.pump(const Duration(milliseconds: 300));
+        t.view.viewInsets = FakeViewPadding(bottom: s.height * 0.42);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 600));
+        seen(t, 'manual_save', below: s.height * 0.42);
+        expect(t.widget<TextField>(k('manual_subject')).focusNode!.hasFocus, isTrue, reason: 'الخانة لم تُغلق');
+        expect(t.takeException(), isNull, reason: 'لوحة المفاتيح $s');
+        await shot(t, 'lay_add_kb_$n');
+        t.view.viewInsets = FakeViewPadding.zero;
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+    await close(t);
+  });
+
+  testWidgets('وثيقة محفوظة: «حفظ التعديل» أخضر ثابت، ويصعد فوق لوحة المفاتيح والخانة تبقى مفتوحة', (t) async {
+    await start(t);
+    for (final no in ['10', '11']) {
+      final d = c.store.docs.firstWhere((x) => x.number == no || x.number == indic(no));
+      for (final (s, text) in [...phones, (const Size(1366, 768), 1.0)]) {
+        size(t, s);
+        await t.pumpWidget(look(DocScreen(key: UniqueKey(), ctx: c, doc: d), text: text));
+        await t.pump(const Duration(milliseconds: 500));
+        seen(t, 'archive_approve');
+        await shot(t, 'lay_doc_${no}_${s.width.toInt()}');
+        await reach(t, k('archive_field_number'), 'الرقم');
+        await t.ensureVisible(k('archive_field_number'));
+        await t.pump(const Duration(milliseconds: 300));
+        await t.tap(k('archive_field_number'));
+        await t.pump();
+        t.view.viewInsets = FakeViewPadding(bottom: s.height * 0.4);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>(), isNotNull, reason: 'الخانة لم تُغلق');
+        expect(t.takeException(), isNull, reason: '$no $s');
+        await shot(t, 'lay_doc_${no}_${s.width.toInt()}_kb');
+        t.view.viewInsets = FakeViewPadding.zero;
+        await t.pump(const Duration(milliseconds: 300));
+      }
+    }
+    await close(t);
+  });
+
+  testWidgets('المراجع: صفحة أولى ببطاقة لكل قسم، وكل قسم شاشته، والرجوع يعيد إليها؛ والحاسوب البطاقات بجانب المحتوى', (t) async {
+    await start(t);
+    for (final dark in [false, true]) {
+      for (final (s, text) in [...phones, (const Size(1366, 768), 1.0)]) {
+        size(t, s);
+        await t.pumpWidget(look(ReferenceScreen(key: UniqueKey(), ctx: c, yearId: c.store.years.single.id), dark: dark, text: text));
+        await t.pump(const Duration(milliseconds: 400));
+        final n = '${s.width.toInt()}_${dark ? 'd' : 'l'}', wide = s.width >= 1000;
+        await shot(t, 'lay_ref_$n');
+        for (final p in RefPart.values) {
+          await tap(t, 'ref_part_${p.name}');
+          expect(t.takeException(), isNull, reason: '${p.name} $s');
+          expect(has(k('ref_hub')), wide);
+          if (!dark || wide) await shot(t, 'lay_ref_${n}_${p.name}');
+          if (!wide) {
+            await t.binding.handlePopRoute();
+            await t.pump(const Duration(milliseconds: 400));
+            expect(has(k('ref_hub')), isTrue);
+          }
+        }
+      }
+    }
+    await close(t);
   });
 }
+
+String indic(String s) => s.split('').map((c) => String.fromCharCode(0x0660 + int.parse(c))).join();

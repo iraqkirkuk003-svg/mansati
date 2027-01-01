@@ -16,9 +16,11 @@ import 'package:nexa/features/excel_editor/excel_editor_screen.dart';
 import 'package:nexa/features/print/print_options_screen.dart';
 import 'package:nexa/features/word_editor/drawing_screen.dart';
 import 'package:nexa/features/word_editor/word_editor_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// كل زر في محرر وورد ومحرر إكسل يُضغط فعلاً من الشاشة، وتُفحص نتيجته في النموذج وفي الملف بعد الحفظ وإعادة الفتح.
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   late Directory tmp;
   String clip = '';
   setUpAll(() async {
@@ -255,6 +257,7 @@ void main() {
       expect(WordDoc.parse(s.buildBytes()).blocks.whereType<ETable>().single.rows.expand((r) => r).where((c) => c.shade == '92D050').length, 1);
       final n = s.blocks.length;
       await press(t, 'wed_delete_block');
+      await press(t, 'danger_yes');
       expect(s.blocks.whereType<ETable>(), isEmpty);
       await press(t, 'wed_undo');
       expect(s.blocks.length, n);

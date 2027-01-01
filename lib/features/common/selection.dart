@@ -4,9 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../core/ar_text.dart';
 import '../../core/errors.dart';
 import '../archive/device_folder.dart';
+
+export 'danger.dart' show confirmDelete;
 
 /// التحديد المتعدد الموحّد بكل القوائم: زر «تحديد» بالشريط أو ضغطة مطوّلة، وبعدها الضغطة العادية تحدد/تشيل،
 /// والشريط العلوي يبين العدد ويا «تحديد الكل» والأوامر.
@@ -53,21 +54,6 @@ AppBar selectionBar({
         if (count > 0) ...actions, // لا شيء محدد بعد: لا أوامر
       ],
     );
-
-/// تأكيد حذف عدة عناصر.
-Future<bool> confirmDelete(BuildContext context, int n, {String what = 'من نيكسا', String note = ''}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('حذف ${counted(n, 'عنصر', gen: true)} $what؟'),
-        content: note.isEmpty ? null : Text(note),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('sel_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
-        ],
-      ),
-    ) ==
-    true;
 
 /// مكان الزر الذي بدأ المشاركة (نافذة المشاركة تشير إليه في الشاشات الكبيرة)، أو null من داخل قائمة أو شبكة.
 Rect? shareOrigin(BuildContext context) {

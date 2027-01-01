@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 /// لوحة رسم التوقيع بالإصبع أو الفأرة. ترجع صورة PNG بخلفية شفافة (مقصوصة على حدود التوقيع).
 class SignaturePadScreen extends StatefulWidget {
@@ -55,8 +56,10 @@ class _SignaturePadScreenState extends State<SignaturePadScreen> {
         OnBar(child: IconButton(
           key: const Key('sig_clear'),
           tooltip: 'مسح التوقيع كله',
-          onPressed: _strokes.isEmpty ? null : () => setState(_strokes.clear),
-          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: _strokes.isEmpty ? null : () async {
+            if (await confirmDanger(context, title: 'مسح التوقيع كله؟', yes: 'مسح') && mounted) setState(_strokes.clear);
+          },
+          icon: const DangerIcon(Icons.delete_outline_rounded),
         )),
       ]),
       body: Column(children: [

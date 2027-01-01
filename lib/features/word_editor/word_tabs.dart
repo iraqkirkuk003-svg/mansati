@@ -254,7 +254,7 @@ extension _Tabs on WordEditorScreenState {
   Widget _refBar() => RibbonBar([
         RibbonGroup('جدول المحتويات', [
           RibbonAction(key: const Key('wed_toc'), Icons.toc_rounded, hasToc(doc!.pkg) ? 'تحديث الفهرس' : 'إدراج فهرس', tocDialog),
-          if (hasToc(doc!.pkg)) RibbonIcon(key: const Key('wed_toc_del'), Icons.delete_outline_rounded, 'حذف الفهرس', _removeToc),
+          if (hasToc(doc!.pkg)) RibbonIcon(key: const Key('wed_toc_del'), Icons.delete_outline_rounded, 'حذف الفهرس', () => askEditorDelete(context, 'الفهرس', _removeToc)),
         ]),
         RibbonGroup('حواشٍ', [
           RibbonAction(key: const Key('wed_footnote'), Icons.superscript_rounded, 'حاشية سفلية', () => noteDialog(end: false)),
@@ -324,7 +324,7 @@ extension _Tabs on WordEditorScreenState {
 
   Widget _selBar() {
     final b = _pos.block < blocks.length ? blocks[_pos.block] : null;
-    final del = RibbonGroup('حذف', [RibbonAction(key: const Key('wed_delete_block'), Icons.delete_outline_rounded, b is ETable ? 'حذف الجدول' : (b is EPara ? 'حذف الفقرة' : 'حذف'), blocks.length > 1 ? deleteCurrentBlock : null)]);
+    final del = RibbonGroup('حذف', [RibbonAction(key: const Key('wed_delete_block'), Icons.delete_outline_rounded, b is ETable ? 'حذف الجدول' : (b is EPara ? 'حذف الفقرة' : 'حذف'), blocks.length > 1 ? () => askEditorDelete(context, b is ETable ? 'الجدول' : (b is EPara ? 'الفقرة' : 'المحدد'), deleteCurrentBlock) : null)]);
     final move = RibbonGroup('ترتيب', [
       RibbonIcon(key: const Key('wed_up'), Icons.arrow_upward_rounded, 'نقل للأعلى', _pos.block > 0 ? () => moveBlock(-1) : null),
       RibbonIcon(key: const Key('wed_down'), Icons.arrow_downward_rounded, 'نقل للأسفل', _pos.block < blocks.length - 1 ? () => moveBlock(1) : null),
@@ -479,7 +479,7 @@ extension _Tabs on WordEditorScreenState {
           if (m != null) ...[
             IconButton(key: const Key('wmulti_copy'), tooltip: 'نسخ', onPressed: copySel, icon: Icon(Icons.content_copy_rounded, color: cs.onPrimaryContainer)),
             IconButton(key: const Key('wmulti_cut'), tooltip: 'قص', onPressed: () => copySel(cut: true), icon: Icon(Icons.content_cut_rounded, color: cs.onPrimaryContainer)),
-            IconButton(key: const Key('wmulti_del'), tooltip: 'حذف', onPressed: deleteMulti, icon: Icon(Icons.delete_outline_rounded, color: cs.onPrimaryContainer)),
+            IconButton(key: const Key('wmulti_del'), tooltip: 'حذف', onPressed: () => askEditorDelete(context, 'المحدد', deleteMulti), icon: const DangerIcon(Icons.delete_outline_rounded)),
           ],
           IconButton(
             key: const Key('wmulti_done'),

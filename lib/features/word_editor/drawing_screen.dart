@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 /// خط مرسوم باليد.
 class InkStroke {
@@ -177,11 +178,11 @@ class _DrawingScreenState extends State<DrawingScreen> {
           tooltip: 'مسح الكل',
           onPressed: _strokes.isEmpty
               ? null
-              : () {
+              : () => askEditorDelete(context, 'الرسم كله', () {
                   _snap();
                   setState(_strokes.clear);
-                },
-          icon: const Icon(Icons.delete_sweep_rounded),
+                }),
+          icon: const DangerIcon(Icons.delete_sweep_rounded),
         )),
         IconButton(key: const Key('draw_done'), tooltip: 'إدراج في المستند', onPressed: _done, icon: const Icon(Icons.check_rounded)),
       ]),

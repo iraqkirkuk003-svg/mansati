@@ -8,6 +8,7 @@ import '../../core/archive/scanner_inbox.dart';
 import '../../core/ar_text.dart';
 import '../common/ui.dart' show OnBar;
 import 'page_zoom.dart';
+import '../common/actions_ui.dart';
 
 /// استقبال من جهاز السكنر: المستخدم يختار الاضبارة والنوع، يمسح الكتاب ومرفقاته بالسكنر،
 /// وكل ورقة توصل هنا وحدها. بعدين يضغط «كتاب واحد ويه مرفقاته» (أو كل ورقة كتاب، أو رتبها)،
@@ -392,7 +393,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
             const SizedBox(height: 8),
             if (_groups.isNotEmpty)
               FilledButton.icon(
-                key: const Key('scanner_add_marked'),
+                key: const Key('scanner_add_marked'), style: saveFilled(context),
                 icon: const Icon(Icons.library_add_check_rounded),
                 label: Text(_groups.length > 1
                     ? 'إضافة المختار (${counted(_groups.length, 'كتاب')})'
@@ -404,7 +405,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
             else ...[
               if (!widget.browse || n == 1)
                 FilledButton.icon(
-                  key: const Key('scanner_one_doc'),
+                  key: const Key('scanner_one_doc'), style: saveFilled(context),
                   icon: const Icon(Icons.description_rounded),
                   label: Text(n <= 1 ? 'إضافة الكتاب' : 'كتاب واحد مع مرفقاته (${counted(n, 'ورقة')})'),
                   onPressed: n == 0 || _busy ? null : () => _add([List<File>.of(_pages)], _userOriginal),

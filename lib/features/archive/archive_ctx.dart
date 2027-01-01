@@ -15,12 +15,13 @@ import '../../core/archive/archive_cover.dart' show builtinCoverVersion, coverPa
 import '../../core/archive/archive_index.dart';
 import '../../core/archive/archive_mirror.dart';
 import '../../core/archive/form_names.dart' show seedFormNames;
-import '../../core/archive/archive_move.dart' show findExistingArchives;
+import '../../core/archive/archive_move.dart' show findExistingArchives, projectBin;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_undo.dart';
 import '../../core/archive/folder_refs.dart' show learnAllFolderRefs;
 import '../../core/archive/page_prep.dart';
 import '../../core/archive/reader.dart';
+import '../../core/archive/other/other_forms.dart' show OtherStore;
 import '../../core/convert/pdf_tools.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
@@ -117,7 +118,45 @@ class ArchiveCtx {
   /// كل مشروع فُتح على هذا الجهاز وما زال مكانه، حتى ما هو خارج المستندات (قرص آخر، بطاقة ذاكرة).
   static Future<List<String>> knownProjects() async {
     if (!mirrorOn) return const [];
-    return [for (final p in (await _readRoots(await mirrorBase())).keys) if (await hasArchive(p)) p];
+    return [for (final p in (await _readRoots(await mirrorBase())).keys) if (!p.split(RegExp(r'[\\/]')).contains(projectBin) && await hasArchive(p)) p];
+  }
+
+  /// قبل النقل: المكان الجديد مسجَّل مع القديم، فإذا انطفأ الجهاز بعد النقل مباشرة يُفتح المشروع من مكانه الجديد وحده.
+  static Future<void> projectMoving(String from, String to) async {
+    if (!mirrorOn) return;
+    try {
+      final base = await mirrorBase(), roots = await _readRoots(base), id = roots[_abs(from)] ?? await archiveIdAt(from);
+      if (id == null) return;
+      roots[_abs(from)] = id;
+      roots[_abs(to)] = id;
+      await _writeRoots(base, roots);
+    } catch (_) {}
+  }
+
+  /// مجلد مشروع انتقل من [from] إلى [to] (اسم أو مكان أو المحذوفات): نسخة نيكسا تتبعه، والمكان القديم لم يعد له.
+  /// بلا هذا يرجع المشروع القديم من نسخته داخل أي مشروع جديد يُنشأ في مكانه. [to] = null: المكان لمشروع جديد فارغ.
+  static Future<void> projectMoved(String from, String? to) async {
+    if (!mirrorOn) return;
+    try {
+      final base = await mirrorBase(), roots = await _readRoots(base), id = roots.remove(_abs(from));
+      if (id == null) return;
+      if (to != null) roots[_abs(to)] = id;
+      await _writeRoots(base, roots);
+    } catch (_) {}
+  }
+
+  /// مشروع مُسح نهائياً: نسخة نيكسا وسجل التراجع له يُمسحان، إلا إذا كان لمشروع آخر على الجهاز المعرّف نفسه.
+  static Future<void> projectWiped(String path) async {
+    if (!mirrorOn) return;
+    try {
+      final base = await mirrorBase(), roots = await _readRoots(base), id = roots.remove(_abs(path));
+      if (id == null) return;
+      await _writeRoots(base, roots);
+      if (roots.containsValue(id)) return;
+      for (final d in [Directory('${base.path}${Platform.pathSeparator}$id'), Directory('${base.parent.path}${Platform.pathSeparator}archive_undo${Platform.pathSeparator}$id')]) {
+        if (await d.exists()) await d.delete(recursive: true);
+      }
+    } catch (_) {}
   }
 
   static Future<void> _writeRoots(Directory base, Map<String, String> roots) async {
@@ -163,8 +202,12 @@ class ArchiveCtx {
   static Future<String?> locate(String saved, {Iterable<Directory> bases = const []}) async {
     if (await hasArchive(saved)) return saved;
     final base = await mirrorBase();
-    final id = (await _readRoots(base))[_abs(saved)];
+    final roots = await _readRoots(base), id = roots[_abs(saved)];
     if (id == null) return null;
+    // انتقل بالبرنامج نفسه ولو إلى قرص آخر
+    for (final e in roots.entries) {
+      if (e.value == id && await hasArchive(e.key) && await archiveIdAt(e.key) == id) return e.key;
+    }
     final found = await findExistingArchives([...bases, Directory(saved).parent]);
     for (final c in found) {
       if (await archiveIdAt(c) == id) return c;
@@ -393,7 +436,10 @@ class ArchiveCtx {
     return ctx;
   }
 
-  static void close() => _current = null;
+  static void close() {
+    _current = null;
+    OtherStore.forget();
+  }
 
   /// شنو يسوي وقت الفتح (يبين تحت مؤشر الانتظار، حتى الفتح الطويل ما يبين معلّك).
   static final openStatus = ValueNotifier<String?>(null);

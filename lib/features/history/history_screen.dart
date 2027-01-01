@@ -5,6 +5,8 @@ import '../../core/history/op_log.dart';
 import '../common/hint.dart';
 import '../common/selection.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
+import '../../core/app_trash.dart';
 
 /// التراجع عن عملية: تنحذف الملفات الي طلعت منها من نيكسا (الملفات الأصلية ما تتغير أصلاً).
 Future<bool> undoEntry(BuildContext context, OpEntry e) async {
@@ -27,9 +29,7 @@ Future<bool> undoEntry(BuildContext context, OpEntry e) async {
   if (ok != true) return false;
   final store = await FileStore.instance();
   final ids = {for (final (id, _) in e.outputs) id};
-  for (final f in store.files.where((f) => ids.contains(f.id)).toList()) {
-    await store.remove(f);
-  }
+  await store.removeAll([for (final f in store.files) if (ids.contains(f.id)) f]);
   await (await OpLog.instance()).markUndone(e);
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم التراجع عن العملية')));
@@ -64,6 +64,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (mounted) setState(() => _list = [...l]);
   }
 
+  /// من السجل إلى سلة نيكسا ([ids] = null: السجل كله).
+  Future<void> _toTrash(Set<String>? ids) async {
+    final log = await OpLog.instance(), gone = [for (final e in await log.entries()) if (ids == null || ids.contains(e.id)) e];
+    await (await AppTrash.instance()).put([
+      TrashItem(
+        id: 'log_${DateTime.now().microsecondsSinceEpoch}',
+        type: 'log',
+        title: '${counted(gone.length, 'عملية')} من السجل',
+        note: gone.isEmpty ? '' : gone.first.title,
+        at: DateTime.now(),
+        data: {'entries': [for (final e in gone) e.toJson()]},
+      ),
+    ]);
+    await log.removeIds({for (final e in gone) e.id});
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = _list;
@@ -78,10 +94,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 IconButton(
                   key: const Key('sel_delete'),
                   tooltip: 'مسح من السجل',
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: const DangerIcon(Icons.delete_outline_rounded),
                   onPressed: () async {
                     if (!await confirmDelete(context, _sel.length, what: 'من السجل', note: 'تُحذف من السجل فقط، وتبقى الملفات في نيكسا.')) return;
-                    await (await OpLog.instance()).removeIds(_sel.ids);
+                    await _toTrash({..._sel.ids});
                     _sel.clear();
                     await _load();
                   },
@@ -95,7 +111,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           if (list != null && list.isNotEmpty)
             IconButton(
               tooltip: 'مسح السجل',
-              icon: const Icon(Icons.delete_sweep_rounded),
+              icon: const DangerIcon(Icons.delete_sweep_rounded),
               onPressed: () async {
                 final ok = await showDialog<bool>(
                   context: context,
@@ -104,12 +120,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     content: const Text('يُمسح السجل فقط، والملفات تبقى في نيكسا كما هي.'),
                     actions: [
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-                      FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('امسح')),
+                      FilledButton(style: dangerFilled(ctx), onPressed: () => Navigator.pop(ctx, true), child: const Text('امسح')),
                     ],
                   ),
                 );
                 if (ok == true) {
-                  await (await OpLog.instance()).clear();
+                  await _toTrash(null);
                   await _load();
                 }
               },

@@ -21,6 +21,7 @@ import '../converter/converter_screen.dart';
 import 'pdf_more_tools.dart';
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
 
 /// أداة في قسم PDF.
 class PdfTool {
@@ -389,11 +390,9 @@ class _PagesScreenState extends State<_PagesScreen> {
                       }),
                     ),
                     FilledButton.tonalIcon(
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('حذف المحدد'),
-                      onPressed: sel == 0 || sel == pages.length
-                          ? null
-                          : () => _change(() => pages.removeWhere((p) => p.selected)),
+                      icon: const DangerIcon(Icons.delete_outline_rounded),
+                      label: const DangerText('حذف المحدد'),
+                      onPressed: sel == 0 || sel == pages.length ? null : () => askEditorDelete(context, counted(sel, 'صفحة', gen: true), () => _change(() => pages.removeWhere((p) => p.selected))),
                     ),
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.file_copy_rounded),

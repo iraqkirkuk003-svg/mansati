@@ -327,6 +327,8 @@ Future<RefsReport> applyRefs(ArchiveStore s, List<RefRow> rows, List<RefItem> it
           again = true;
         } on StateError {
           wait.add(r);
+        } on FileSystemException {
+          rep.skipped.add('«${r.name}» ${showNumber(r.number)} في ${y.year}: مجلدها مفتوح في برنامج آخر، أغلقه ثم أعد المحاولة');
         }
       }
       todo = wait;

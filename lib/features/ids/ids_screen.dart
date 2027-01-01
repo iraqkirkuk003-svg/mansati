@@ -13,6 +13,7 @@ import '../common/output.dart';
 import '../common/pick.dart' show disposeSoon;
 import 'scan_editor.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
 
 /// دقة الصور المجهزة للطباعة (300 نقطة بالإنج = جودة طباعة).
 int pxForMm(double mm) => (mm / 25.4 * 300).round();
@@ -153,7 +154,9 @@ class _PrintTabState extends State<_PrintTab> with AutomaticKeepAliveClientMixin
                     ]),
                   ]),
                 ),
-                IconButton(tooltip: 'حذف المستمسك من القائمة', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => removeWithUndo(context, _entries, _entries.indexOf(e), () => setState(() {}), message: 'حُذف المستمسك من القائمة')),
+                IconButton(tooltip: 'حذف المستمسك من القائمة', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: () async {
+                  if (await confirmDanger(context, title: 'حذف المستمسك من القائمة؟', note: 'يمكنك إرجاعه بزر «تراجع» بعد الحذف.') && context.mounted) removeWithUndo(context, _entries, _entries.indexOf(e), () => setState(() {}), message: 'حُذف المستمسك من القائمة');
+                }),
               ]),
             ),
           ),

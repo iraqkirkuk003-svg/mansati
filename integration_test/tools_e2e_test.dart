@@ -630,6 +630,7 @@ void main() {
       await tool(page, 'pdftool_pages', 'حذف وتدوير وتراجع', use: [a], options: () async {
         await tapText('صفحة 2');
         await tapText('حذف المحدد');
+        await tap(k('danger_yes'));
         must(find.text('صفحة 2').evaluate().isEmpty, 'لم تُحذف');
         await tap(k('pages_undo'));
         must(find.text('صفحة 2').evaluate().isNotEmpty, 'التراجع لم يعدها');

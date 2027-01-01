@@ -40,6 +40,7 @@ import '../reader/reader_screen.dart' show shareStoredFile;
 import '../reader/viewers.dart' show PdfFileView;
 import '../word_tools/word_tools_screen.dart' show proofreadDocx;
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 part 'word_dialogs.dart';
 part 'word_tabs.dart';

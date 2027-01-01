@@ -213,6 +213,8 @@ void main() {
     addTearDown(t.view.reset);
     c = (await t.runAsync(open))!;
     await t.pumpWidget(app(ReferenceScreen(ctx: c)));
+    await t.tap(k('ref_part_folders'));
+    await t.pump(const Duration(milliseconds: 400));
     await tap(t, 'refs_by_hand');
     await tap(t, 'refs_save');
     expect(has(find.textContaining('اكتب إضبارة واحدة على الأقل')), isTrue);
@@ -237,6 +239,10 @@ void main() {
     await until(t, () => !has(k('refs_section_الهندسة')), 'حذف المرجع');
     expect(byNum('9/1'), isNotNull, reason: 'الأضابير الموجودة لا تتغير');
     // مفتاح قسم من صفحة المرجع
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(k('ref_part_keys'));
+    await t.pump(const Duration(milliseconds: 400));
     await tap(t, 'section_key_الميرة');
     await t.enterText(k('ref_ask_field'), '14');
     await tap(t, 'ref_ask_ok');

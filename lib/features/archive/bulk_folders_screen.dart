@@ -11,6 +11,7 @@ import '../common/pick.dart' show runWithProgress;
 import '../common/selection.dart';
 import 'archive_ctx.dart';
 import 'undo_ui.dart';
+import '../common/danger.dart';
 
 /// تحديد عدة أضابير (أو أقسام كاملة، أو الكل) في سنة واحدة: نقلها إلى قسم آخر أو حذفها دفعة واحدة، مع تراجع.
 class BulkFoldersScreen extends StatefulWidget {
@@ -89,7 +90,7 @@ class _BulkFoldersScreenState extends State<BulkFoldersScreen> {
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         final cs = Theme.of(ctx).colorScheme, typed = docs == 0 || arabicKey(word.text) == arabicKey('حذف');
         return AlertDialog(
-          icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+          icon: DangerIcon(Icons.delete_outline_rounded),
           title: Text('حذف ${counted(fs.length, 'إضبارة', gen: true)}؟'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -148,7 +149,7 @@ class _BulkFoldersScreenState extends State<BulkFoldersScreen> {
         onSelectAll: () => setState(() => _sel.all(all.map((f) => f.id))),
         actions: [
           IconButton(key: const Key('bulk_move'), tooltip: 'نقل إلى قسم', icon: const Icon(Icons.drive_file_move_rounded), onPressed: _move),
-          IconButton(key: const Key('bulk_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
+          IconButton(key: const Key('bulk_delete'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: _delete),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(

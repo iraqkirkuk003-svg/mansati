@@ -87,13 +87,13 @@ void main() {
     expect(nextOutgoing(s, s.years.single.id), '22');
   });
 
-  test('التخصيص الثالث يُتعلم من أسماء الأضابير، والمعروف يبقى', () async {
+  test('معاني التخصيص من أسماء الأضابير وحدها، لا قائمة ثابتة', () async {
     final (s, a, _) = await store();
-    expect(specNames(s), {'1': 'الضباط', '2': 'المراتب'});
+    expect(specNames(s), isEmpty);
     s.addFolder(a.sectionId, 'الإجازات للموظفين', '1/5/3');
     s.addFolder(a.sectionId, 'العقوبات للموظفين', '1/6/3');
     s.addFolder(a.sectionId, 'الإجازات للضباط', '1/5/1');
-    expect(specNames(s), {'1': 'الضباط', '2': 'المراتب', '3': 'الموظفين'});
+    expect(specNames(s), {'1': 'الضباط', '3': 'الموظفين'});
   });
 
   test('عشرة آلاف كتاب: الاقتراح فوري', () async {
@@ -219,6 +219,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
       expect((box('manual_section'), box('manual_section_key'), has(k('manual_sec_الإدارة'))), ('الميرة', '4', false));
       // قسم غير موجود: يُكتب
+      await t.ensureVisible(k('manual_section_open'));
+      await t.pump(const Duration(milliseconds: 300));
       await t.tap(k('manual_section_open'));
       await t.pump(const Duration(milliseconds: 400));
       await t.ensureVisible(k('manual_sec_other'));

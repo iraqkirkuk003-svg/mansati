@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:path_provider/path_provider.dart';
 
+import 'app_trash.dart';
 import 'file_kind.dart';
 import 'zip_stream.dart';
 
@@ -72,9 +73,9 @@ class FileStore {
     await dir.create(recursive: true);
     final store = FileStore._(dir.path);
     await store._load();
-    // المحذوف من مرة سابقة: انتهى وقت التراجع عنه
+    // ما مضى عليه 30 يوماً في السلة
     try {
-      if (await store._trash.exists()) await store._trash.delete(recursive: true);
+      await (await AppTrash.instance()).sweep();
     } catch (_) {}
     return _instance = store;
   }
@@ -332,37 +333,47 @@ class FileStore {
     return n;
   }
 
-  Directory get _trash => Directory('$_base.removed');
-
-  /// يحذف عدة ملفات دفعة واحدة، ويبقيها جانباً حتى يُغلق البرنامج ليمكن التراجع ([putBack]).
+  /// يحذف ملفات دفعة واحدة إلى سلة نيكسا: تبقى 30 يوماً ويمكن إرجاعها ([putBack])، ولو أُغلق البرنامج.
   Future<void> removeAll(List<StoredFile> gone) async {
-    await _trash.create(recursive: true);
-    for (final f in gone) {
-      _files.removeWhere((x) => x.id == f.id);
-      final file = File(f.path);
-      try {
-        if (await file.exists()) await file.rename('${_trash.path}${Platform.pathSeparator}${file.uri.pathSegments.last}');
-      } catch (_) {
-        if (await file.exists()) await file.delete();
-      }
-    }
+    final now = DateTime.now(), have = [for (final f in gone) if (_files.any((x) => x.id == f.id)) f];
+    await (await AppTrash.instance()).put([
+      for (final f in have)
+        TrashItem(id: f.id, type: 'file', title: f.name, size: f.size, at: now, data: f.toJson(_base), file: f.path.split(RegExp(r'[\\/]')).last),
+    ], from: {for (final f in have) f.id: File(f.path)});
+    final ids = {for (final f in have) f.id};
+    _files.removeWhere((x) => ids.contains(x.id));
     await _save();
   }
 
-  /// يرجع ما حُذف بـ[removeAll]. يرجع عدد ما رجع.
+  /// يرجع من السلة ما حُذف بـ[removeAll]. يرجع عدد ما رجع.
   Future<int> putBack(List<StoredFile> gone) async {
-    var n = 0;
-    for (final f in gone) {
-      final held = File('${_trash.path}${Platform.pathSeparator}${f.path.split(RegExp(r'[\\/]')).last}');
-      if (_files.any((x) => x.id == f.id) || !await held.exists()) continue;
-      await held.rename(f.path);
-      _files.add(f);
-      n++;
-    }
-    await _save();
-    return n;
+    final t = await AppTrash.instance(), ids = {for (final f in gone) f.id};
+    return (await restoreItems(t, [for (final i in await t.items()) if (i.type == 'file' && ids.contains(i.id)) i])).$1;
   }
 
+  /// يرجع ملفات السلة إلى «ملفاتي» كما كانت. يرجع (ما رجع، ما تعذّر).
+  Future<(int, int)> restoreItems(AppTrash t, List<TrashItem> l) async {
+    final (ok, bad) = await t.takeBack(l, (i) async {
+      var map = Map<String, dynamic>.from(i.data), held = t.fileOf(i);
+      if (_files.any((x) => x.id == i.id) || await File('$_base${Platform.pathSeparator}${map['file']}').exists()) {
+        // رقمه مستعمل (استُعيد من نسخة احتياطية مثلاً): يرجع بجانبه
+        final rel = '${map['file']}', dot = rel.lastIndexOf('.'), id = '${DateTime.now().microsecondsSinceEpoch}';
+        map = {...map, 'id': id, 'file': '$id${dot < 0 ? '' : rel.substring(dot)}'};
+      }
+      final f = StoredFile.fromJson(map, _base);
+      try {
+        await held.rename(f.path);
+      } on FileSystemException {
+        await held.copy(f.path);
+        await held.delete();
+      }
+      _files.add(f);
+    });
+    if (ok.isNotEmpty) await _save();
+    return (ok.length, bad);
+  }
+
+  /// حذف نهائي بلا سلة: لما أضافه البرنامج نفسه ولم يطلبه المستخدم.
   Future<void> remove(StoredFile f) async {
     _files.removeWhere((x) => x.id == f.id);
     final file = File(f.path);

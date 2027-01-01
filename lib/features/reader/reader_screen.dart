@@ -16,6 +16,8 @@ import 'viewers.dart';
 import '../print/print_options_screen.dart' show printFile;
 import '../../core/errors.dart';
 import '../../core/ar_text.dart';
+import '../common/danger.dart';
+import '../trash/app_trash_screen.dart';
 
 /// قسم القارئ: فتح الملفات + قائمة الملفات الأخيرة.
 class ReaderScreen extends StatefulWidget {
@@ -35,19 +37,28 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   Future<void> _deleteSelected() async {
     final list = _selected;
-    if (!await confirmDelete(context, list.length, note: 'تُحذف من نيكسا فقط. وتبقى الملفات الأصلية في جهازك كما هي.')) return;
+    if (!await confirmDelete(context, list.length, note: 'تنتقل إلى سلة المهملات 30 يوماً. وتبقى الملفات الأصلية في جهازك كما هي.')) return;
     await _removeWithUndo(list);
   }
 
   Future<void> _removeWithUndo(List<StoredFile> list) async {
-    await _store!.removeAll(list);
+    try {
+      await _store!.removeAll(list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('لم يكتمل الحذف: ${friendlyError(e)}')));
+      return;
+    }
     if (!mounted) return;
     setState(_sel.clear);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         duration: const Duration(seconds: 8),
-        content: Text('حُذف ${counted(list.length, 'ملف')} من نيكسا'),
+        content: Text('انتقل ${counted(list.length, 'ملف')} إلى سلة المهملات'),
         action: SnackBarAction(
             label: 'تراجع',
             onPressed: () async {
@@ -120,10 +131,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('حذف من نيكسا؟'),
-        content: Text('"${f.name}" سيُحذف من نيكسا فقط. الملف الأصلي في جهازك يبقى كما هو.'),
+        content: Text('"${f.name}" ينتقل إلى سلة المهملات 30 يوماً. الملف الأصلي في جهازك يبقى كما هو.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          FilledButton(style: dangerFilled(ctx), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
         ],
       ),
     );
@@ -155,7 +166,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     tooltip: 'مشاركة',
                     icon: const Icon(Icons.share_rounded),
                     onPressed: () => shareFiles(context, [for (final f in _selected) (f.name, f.path)])),
-                IconButton(key: const Key('sel_delete'), tooltip: 'حذف', icon: const Icon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
+                IconButton(key: const Key('sel_delete'), tooltip: 'حذف', icon: const DangerIcon(Icons.delete_outline_rounded), onPressed: _deleteSelected),
                 PopupMenuButton<String>(tooltip: 'خيارات الملف', 
                   key: const Key('sel_more'),
                   onSelected: (v) => _saveSelected(move: v == 'move'),
@@ -167,7 +178,18 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 ),
               ],
             )
-          : AppBar(title: const Text('القارئ'), actions: [if (all.isNotEmpty) selectButton(() => setState(_sel.start))]),
+          : AppBar(title: const Text('القارئ'), actions: [
+              if (all.isNotEmpty) selectButton(() => setState(_sel.start)),
+              IconButton(
+                key: const Key('reader_trash'),
+                tooltip: 'سلة المهملات',
+                icon: const Icon(Icons.restore_from_trash_rounded),
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AppTrashScreen()));
+                  if (mounted) setState(() {});
+                },
+              ),
+            ]),
       floatingActionButton: all.isEmpty ? null : FloatingActionButton.extended(
         onPressed: (store == null || _busy) ? null : _pick,
         icon: _busy
@@ -259,7 +281,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 PopupMenuItem(value: 'share', child: Text('مشاركة')),
                                 PopupMenuItem(value: 'save', child: Text('حفظ في مجلد في الجهاز')),
                                 PopupMenuItem(value: 'move', child: Text('نقل إلى مجلد في الجهاز')),
-                                PopupMenuItem(value: 'delete', child: Text('حذف من نيكسا')),
+                                PopupMenuItem(value: 'delete', child: DangerText('حذف من نيكسا')),
                               ],
                             ),
                           );

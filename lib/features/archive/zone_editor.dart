@@ -10,6 +10,7 @@ import '../../core/archive/line_fit.dart';
 import '../../core/archive/reader.dart';
 import '../../core/ar_text.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 /// تعليم مواضع المعلومات على الصفحة الأولى: يختار الحقل ويرسم مربع عليه.
 /// ينحفظ «شكل الوثيقة» وكل الوثائق الجاية من نفس النوع تنقرى منه.
@@ -317,8 +318,8 @@ class _ZoneEditorState extends State<ZoneEditor> {
             if (_zones.containsKey(_field))
               TextButton.icon(
                 key: const Key('archive_zone_clear'),
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: const Text('مسح المربع'),
+                icon: const DangerIcon(Icons.delete_outline_rounded),
+                label: const DangerText('مسح المربع'),
                 onPressed: () => setState(() {
                   _snapshot();
                   _zones.remove(_field);

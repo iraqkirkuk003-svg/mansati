@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'danger.dart';
 
 /// شريط أدوات المحررات (وورد، إكسل، بوربوينت) بشكل واحد: مجموعات بأسمائها وفواصل. إذا كان أطول من الشاشة يُسحب باليد،
 /// أو بعجلة الفأرة، أو بسهم يظهر عند الطرف.
@@ -142,7 +143,7 @@ class RibbonIcon extends StatelessWidget {
         padding: EdgeInsets.zero,
       ),
       icon: color == null
-          ? Icon(icon, size: 22)
+          ? (deleteIcons.contains(icon) ? DangerIcon(icon, size: 22) : Icon(icon, size: 22))
           : Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 20),
               Container(width: 20, height: 4, decoration: BoxDecoration(color: color, border: Border.all(color: cs.outlineVariant, width: 0.5), borderRadius: BorderRadius.circular(1))),
@@ -170,8 +171,8 @@ class RibbonAction extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           ),
-          icon: Icon(icon, size: 20),
-          label: Text(label, style: const TextStyle(fontSize: 13.5)),
+          icon: deleteIcons.contains(icon) ? DangerIcon(icon, size: 20) : Icon(icon, size: 20),
+          label: deleteIcons.contains(icon) ? DangerText(label, style: const TextStyle(fontSize: 13.5)) : Text(label, style: const TextStyle(fontSize: 13.5)),
         ),
       );
 }
@@ -197,8 +198,8 @@ class RibbonMenu<T> extends StatelessWidget {
         padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
         decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: Icon(icon, size: 18)),
-          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5))),
+          if (icon != null) Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: deleteIcons.contains(icon) ? DangerIcon(icon!, size: 18) : Icon(icon, size: 18)),
+          ConstrainedBox(constraints: const BoxConstraints(maxWidth: 120), child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: deleteIcons.contains(icon) ? dangerOn(context, DefaultTextStyle.of(context).style.color) : null))),
           const Icon(Icons.arrow_drop_down_rounded, size: 20),
         ]),
       ),

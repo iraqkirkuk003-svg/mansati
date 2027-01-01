@@ -381,14 +381,19 @@ void main() {
 
     // ── ٣) المرجع: وحدتي، جهة، مرجع الأضابير من ملف ──
     await tapKey(t, 'archive_reference');
+    await tapKey(t, 'ref_part_mine');
     await type(t, 'archive_own_unit', 'الفوج التجريبي الأول');
     await tapKey(t, 'archive_own_save');
     await until(t, () => st().ownUnit == 'الفوج التجريبي الأول' && has(find.textContaining('حُفظ')), 'وحدتي');
+    await back(t);
+    await tapKey(t, 'ref_part_units');
     await tapKey(t, 'archive_add_unit');
     await type(t, 'archive_unit_name', 'اللواء التجريبي الثاني');
     await type(t, 'archive_unit_codes', 'ل ت ٢، اللواء الثاني');
     await tapKey(t, 'archive_unit_ok');
     await until(t, () => st().units.any((u) => u.name == 'اللواء التجريبي الثاني'), 'الجهة بالمرجع');
+    await back(t);
+    await tapKey(t, 'ref_part_folders');
     picks.add([refsFile]);
     await tapKey(t, 'refs_import');
     await tapKey(t, 'refs_save');
@@ -415,6 +420,7 @@ void main() {
     expect(fol('45/7').name, 'الدورات', reason: 'الاضبارة الجديدة بالمرجع انضافت');
     expect(fol('45/3').name, 'الإجازات', reason: 'الموجودة ما تتغير');
     expect(folderRefsFor(st(), 'الإدارة').map((r) => r.name).toList(), ['التعاميم', 'الإجازات والعطل', 'الدورات']);
+    await back(t);
     await back(t);
 
     // ── ٤) اضبارة بيدي ──
@@ -542,11 +548,13 @@ void main() {
 
     // ── ١٤) تغيير اسم القسم ──
     await tapKey(t, 'archive_reference');
+    await tapKey(t, 'ref_part_tree');
     final sec = st().sections.firstWhere((x) => x.name == 'الإدارة');
     await tapKey(t, 'ref_section_${sec.id}');
     await type(t, 'section_edit_name', 'الشؤون الإدارية');
     await tapKey(t, 'section_edit_ok');
     await until(t, () => has(find.textContaining('عُدّل القسم')) && idle(), 'تغيير اسم القسم');
+    await back(t);
     await back(t);
     expect(sec.name, 'الشؤون الإدارية');
     expect(folderRefsOf(st()).keys.toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'المرجع مشى ويه القسم');

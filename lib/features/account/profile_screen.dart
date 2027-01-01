@@ -12,6 +12,7 @@ import '../../core/file_kind.dart';
 import '../common/pick.dart';
 import 'account_screen.dart';
 import 'avatar_ui.dart';
+import '../common/danger.dart';
 
 /// الملف الشخصي: كل ما يخص الحساب في مكان واحد. الصورة والاسم، وكلمة السر، وحسابات الجهاز، والدخول والخروج وإنشاء حساب.
 class ProfileScreen extends StatefulWidget {
@@ -78,7 +79,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (has)
             ListTile(
               key: const Key('photo_remove'),
-              leading: Icon(Icons.delete_outline_rounded, color: Theme.of(ctx).colorScheme.error),
+              leading: const DangerIcon(Icons.delete_outline_rounded),
               title: Text('حذف الصورة', style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
@@ -88,6 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (v == null || !mounted) return;
     if (v == 'remove') {
+      if (!await confirmDanger(context, title: 'حذف صورة الحساب؟', note: 'يمكنك إرجاعها بزر «تراجع» بعد الحذف.') || !mounted) return;
       final old = await AvatarStore.remove(a.uid);
       if (!mounted) return;
       _snack('حُذفت الصورة', action: old == null ? null : SnackBarAction(label: 'تراجع', onPressed: () => AvatarStore.save(a.uid, old)));

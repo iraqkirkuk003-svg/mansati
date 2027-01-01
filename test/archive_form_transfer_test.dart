@@ -68,7 +68,7 @@ void main() {
   Future<void> start(WidgetTester t, [Size sz = const Size(412, 1500)]) async {
     size(t, sz);
     c = (await t.runAsync(openCorner))!;
-    await t.pumpWidget(app(ReferenceScreen(ctx: c)));
+    await t.pumpWidget(app(ReferenceScreen(ctx: c, part: RefPart.templates)));
     await t.pump(const Duration(milliseconds: 400));
   }
 
@@ -315,7 +315,7 @@ void main() {
     await settle(t, c);
     expect(table(registerOf('1/2/1'))[1], ['1', 'كتاب مصور عشرة', '10', ''], reason: 'نموذج السنة، وخانته بلا حقل');
 
-    await t.pumpWidget(app(ReferenceScreen(ctx: c)));
+    await t.pumpWidget(app(ReferenceScreen(ctx: c, part: RefPart.templates)));
     final general = gradeTemplates(st())['ج']!.toJson().toString();
     await tap(t, 'tpl_reg_ج_2027_map');
     await until(t, () => has(k('archive_map_ok')), 'نموذج السنة');

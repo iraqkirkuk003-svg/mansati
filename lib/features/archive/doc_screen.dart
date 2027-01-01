@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -20,6 +21,8 @@ import '../../core/ar_text.dart';
 import 'new_year.dart';
 import '../../core/archive/folder_refs.dart' show laterYear;
 import 'new_folder_fields.dart' show FolderNumberFormatter;
+import '../common/danger.dart';
+import '../common/actions_ui.dart';
 
 /// مراجعة وثيقة: الصورة، الحقول (المشكوك بيها مميزة وسبب الشك)، تنبيه التكرار، اسم الوحدة من المرجع،
 /// تعليم المواضع، والاعتماد الصريح (بعده السجل يتحدث والقارئ يتعلم).
@@ -475,7 +478,7 @@ class _DocScreenState extends State<DocScreen> {
         content: const Text('تُنقل إلى سلة المحذوفات وتبقى فيها 30 يوماً يمكنك خلالها استرجاعها. يُعاد التسلسل تلقائياً.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('archive_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+          FilledButton(style: dangerFilled(ctx), key: const Key('archive_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
         ],
       ),
     );
@@ -843,7 +846,7 @@ class _DocScreenState extends State<DocScreen> {
                 child: const Text('افتح السابقة'),
               ),
               TextButton(key: const Key('archive_dup_keep'), onPressed: () => _notDuplicate(h.doc), child: const Text('ليست مكررة (احتفظ بالاثنتين)')),
-              TextButton(onPressed: _delete, child: const Text('احذف هذه')),
+              TextButton(style: dangerPlain(context), onPressed: _delete, child: const Text('احذف هذه')),
             ]),
           ],
           const Text('أو عدّل الرقم/التاريخ/النوع في الأسفل إذا قُرئت خطأً.', style: TextStyle(fontSize: 12)),
@@ -924,7 +927,22 @@ class _DocScreenState extends State<DocScreen> {
                   ),
               ]),
           ]);
-    final form = ListView(key: const Key('archive_doc_form'), padding: const EdgeInsets.all(12), children: [
+    // الاعتماد ثابت ظاهر دائماً، ومع لوحة المفاتيح يصعد فوقها
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bar = SaveBar(
+      button: FilledButton.icon(
+        key: const Key('archive_approve'),
+        style: saveFilled(context),
+        icon: const Icon(Icons.verified_rounded),
+        label: Text(d.status == DocStatus.approved ? 'حفظ التعديل' : 'اعتماد وترحيل'),
+        onPressed: _busy
+            ? null
+            : () async {
+                await _guard(d.status == DocStatus.approved ? _saveApprovedEdit : _approve);
+              },
+      ),
+    );
+    final list = ListView(key: const Key('archive_doc_form'), padding: const EdgeInsets.all(12), children: [
       Text(s.describe(f), style: Theme.of(context).textTheme.bodySmall),
       if (d.status == DocStatus.approved) Text('معتمدة • التسلسل ${s.seqOf(d)}', style: const TextStyle(fontWeight: FontWeight.w700)),
       if (d.status == DocStatus.pending) const Text('جديدة: راجعها واعتمدها', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -980,20 +998,9 @@ class _DocScreenState extends State<DocScreen> {
         OutlinedButton.icon(icon: const Icon(Icons.drive_file_move_rounded), label: const Text('نقل'), onPressed: _busy ? null : _moveTo),
         if (d.pages.isNotEmpty) OutlinedButton.icon(icon: const Icon(Icons.picture_as_pdf_rounded), label: const Text('PDF'), onPressed: _busy ? null : _toPdf),
         OutlinedButton.icon(
-            key: const Key('archive_delete'), icon: const Icon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : _delete),
+            key: const Key('archive_delete'), icon: const DangerIcon(Icons.delete_outline_rounded), label: const Text('حذف'), onPressed: _busy ? null : _delete),
       ]),
       if (_busy && !_asking) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        key: const Key('archive_approve'),
-        icon: const Icon(Icons.verified_rounded),
-        label: Text(d.status == DocStatus.approved ? 'حفظ التعديل' : 'اعتماد وترحيل'),
-        onPressed: _busy
-            ? null
-            : () async {
-                await _guard(d.status == DocStatus.approved ? _saveApprovedEdit : _approve);
-              },
-      ),
       if (d.status == DocStatus.approved)
         TextButton.icon(
           key: const Key('archive_unapprove'),
@@ -1002,7 +1009,9 @@ class _DocScreenState extends State<DocScreen> {
           onPressed: _busy ? null : _unapprove,
         ),
     ]);
+    final form = BarredPane(bar: wide || typing ? bar : null, child: list);
     return Scaffold(
+      bottomNavigationBar: wide || typing ? null : bar,
       appBar: AppBar(title: Text('وثيقة ${_kind.label} ${d.number.isEmpty ? '' : showNumber(d.number)}')),
       body: wide
           ? Row(children: [
@@ -1014,7 +1023,7 @@ class _DocScreenState extends State<DocScreen> {
           : d.pages.isEmpty
               // بدون صورة: شريط صغير بدل نص الشاشة فارغ
               ? Column(children: [_noImageBanner(), Expanded(child: form)])
-              : Column(children: [SizedBox(height: MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
+              : Column(children: [SizedBox(height: typing ? math.max(90, (MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom) * 0.25) : MediaQuery.sizeOf(context).height * 0.35, child: viewer), const Divider(height: 1), Expanded(child: form)]),
     );
   }
 }

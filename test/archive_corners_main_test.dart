@@ -289,6 +289,9 @@ void main() {
       c.store.setYearUnit(2027, 'الفوج التجريبي');
       return ReferenceScreen(ctx: c);
     }, const Size(412, 1500));
+    await shot(t, 'ref_hub');
+    await refPart(t, 'mine');
+    await shot(t, 'ref_mine');
     await tap(t, 'archive_own_code_add');
     await type(t, 'ref_ask_field', 'ف ت');
     await tap(t, 'ref_ask_ok');
@@ -299,6 +302,7 @@ void main() {
     await until(t, () => st().ownCodes.contains('ف تجريبي') && !st().ownCodes.contains('ف ت'), 'التعديل');
     final i = st().ownCodes.indexOf('ف تجريبي');
     await tapF(t, find.descendant(of: k('archive_own_code_$i'), matching: find.byTooltip('حذف')), 'حذف الاسم');
+    await tap(t, 'danger_yes');
     await until(t, () => !st().ownCodes.contains('ف تجريبي'), 'الحذف');
 
     await tap(t, 'archive_year_unit_2027');
@@ -308,6 +312,7 @@ void main() {
     await settle(t, c);
     expect(inRegister(c, byNum(c, '1/2/1'), 'فوج سنة 2027'), isTrue, reason: 'السجل انكتب بالاسم الجديد');
 
+    await refPart(t, 'keys');
     await tap(t, 'section_key_add');
     await type(t, 'ref_ask_field', 'الأشغال');
     await tap(t, 'ref_ask_ok');
@@ -320,17 +325,23 @@ void main() {
     await tap(t, 'ref_ask_ok');
     expect(SectionKeys.of(st()).keyOf('الأشغال'), '22');
 
+    await shot(t, 'ref_keys');
+    await refPart(t, 'digits');
     await tapF(t, find.descendant(of: k('ref_numerals'), matching: find.text('123')), '123');
     await until(t, () => !screenIndic, 'أرقام 123');
     await tapF(t, find.descendant(of: k('ref_numerals'), matching: find.text('١٢٣')), '١٢٣');
     await until(t, () => screenIndic, 'أرقام ١٢٣');
 
+    await refPart(t, 'units');
+    await shot(t, 'ref_units');
     await tapF(t, find.widgetWithText(ListTile, 'اللواء التجريبي'), 'الوحدة');
     await type(t, 'archive_unit_name', '');
     await tap(t, 'archive_unit_ok');
     expect(st().units.where((u) => u.name.trim().isEmpty), isEmpty, reason: 'لا وحدة بلا اسم');
     expect(find.textContaining('اكتب اسم الوحدة'), findsOneWidget);
 
+    await refPart(t, 'tree');
+    await shot(t, 'ref_tree');
     await tap(t, 'ref_folder_${byNum(c, '1/47').id}');
     expect(find.byType(AlertDialog), findsOneWidget);
     await t.pumpWidget(const SizedBox());
@@ -338,7 +349,7 @@ void main() {
   });
 
   testWidgets('النماذج: صنف ب لسنة وللقادمة، سجل الكتب، الفهرس، الواجهة، ثم «الرجوع إلى الافتراضي» لكل واحد', (t) async {
-    await start(t, () => ReferenceScreen(ctx: c), const Size(412, 1500));
+    await start(t, () => ReferenceScreen(ctx: c, part: RefPart.templates), const Size(412, 1500));
     pick(registerTemplate('نموذجي صنف ب.xlsx'));
     Future<void> grade(String reach) async {
       await tap(t, 'tpl_reg_ب');

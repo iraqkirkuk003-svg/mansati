@@ -38,6 +38,7 @@ import '../word_tools/word_tools_screen.dart' show proofreadTexts;
 import 'slide_canvas.dart';
 import 'slide_show.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 part 'pptx_dialogs.dart';
 part 'pptx_tabs.dart';

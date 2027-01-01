@@ -42,6 +42,7 @@ import '../word_editor/rich_para_controller.dart' show hexColor;
 import '../word_editor/word_editor_screen.dart' show editorFonts, editorSizes, paletteHex;
 import 'excel_grid.dart';
 import '../common/ui.dart' show OnBar;
+import '../common/danger.dart';
 
 part 'excel_dialogs.dart';
 part 'excel_tabs.dart';
@@ -1739,7 +1740,7 @@ class ExcelEditorScreenState extends State<ExcelEditorScreen> with SingleTickerP
         child: SizedBox(
           height: 48,
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 8), children: [
-            RibbonAction(key: const Key('xobj_del'), Icons.delete_outline_rounded, 'حذف', deleteObject),
+            RibbonAction(key: const Key('xobj_del'), Icons.delete_outline_rounded, 'حذف', () => askEditorDelete(context, 'الرسم أو الصورة', deleteObject)),
             RibbonAction(key: const Key('xobj_big'), Icons.zoom_in_rounded, 'تكبير', () => changeObject(scale: 1.2)),
             RibbonAction(key: const Key('xobj_small'), Icons.zoom_out_rounded, 'تصغير', () => changeObject(scale: 1 / 1.2)),
             RibbonAction(key: const Key('xobj_move'), Icons.open_with_rounded, 'نقل إلى ${a1(ar, ac)}', () => changeObject(toCell: true)),

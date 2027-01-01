@@ -148,11 +148,11 @@ extension _Commands on WordEditorScreenState {
                               IconButton(
                                   key: Key('witem_del_$i'),
                                   tooltip: 'حذف',
-                                  onPressed: () {
+                                  onPressed: () => askEditorDelete(ctx, 'هذا العنصر', () {
                                     del();
                                     set(() {});
-                                  },
-                                  icon: const Icon(Icons.delete_outline_rounded)),
+                                  }),
+                                  icon: const DangerIcon(Icons.delete_outline_rounded)),
                           ]),
                         );
                       },
@@ -1223,10 +1223,11 @@ extension _Commands on WordEditorScreenState {
         if (list().length > 1)
           TextButton(
               key: const Key('wcom_clear'),
-              onPressed: () {
+              style: dangerPlain(ctx),
+              onPressed: () => askEditorDelete(ctx, 'كل التعليقات', () {
                 Navigator.pop(ctx);
                 docOp((p) => editComment(p, null, null));
-              },
+              }),
               child: const Text('حذف الكل')),
       ],
     );

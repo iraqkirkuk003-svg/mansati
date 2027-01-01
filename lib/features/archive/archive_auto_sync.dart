@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/archive/archive_stamp.dart';
+import '../../core/archive/other/other_forms.dart' show OtherStore;
 import '../../core/archive/archive_sync.dart';
 import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
@@ -118,7 +119,10 @@ class ArchiveAutoSync {
   static String _sigOf(DriveFile f) => '${f.id}|${f.modified?.toIso8601String()}';
   static Future<String> _dbSig(ArchiveCtx c) async {
     final j = File('${c.store.root.path}${Platform.pathSeparator}.nexa_archive${Platform.pathSeparator}archive.json');
-    return await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}' : '';
+    // «نماذج أخرى» لها ملفها: تغييرها وحده يُرفع أيضاً
+    final o = File('${c.store.root.path}${Platform.pathSeparator}${OtherStore.dataDir}${Platform.pathSeparator}forms.json');
+    final other = await o.exists() ? '|${await o.length()}|${(await o.lastModified()).toIso8601String()}' : '';
+    return await j.exists() ? '${await j.length()}|${(await j.lastModified()).toIso8601String()}$other' : '';
   }
 
   /// آخر عمل في هذا الجهاز رُفع؟
@@ -188,6 +192,8 @@ class ArchiveAutoSync {
         if (c != ArchiveCtx.current) break;
         // الدمج والحفظ بقفل الأرشيف: ما يتداخل ويّه إضافة أو اعتماد أو نقل شغّال هسه
         r = await c.store.exclusive(() async {
+          // أُغلق أو نُقل المشروع وهي تنتظر القفل: لا تكتب في مكانه القديم
+          if (c != ArchiveCtx.current) return MergeReport();
           final r = await mergeArchivePackage(c.store, zip, sync: true);
           // ماكو جديد: ما ينحفظ شي (حتى الجهازين ما يبقون يرفعون لبعض بلا داعي)
           if (r.any) {
@@ -198,6 +204,7 @@ class ArchiveAutoSync {
         } finally {
           await dropSendFile(zip);
         }
+        if (c != ArchiveCtx.current) break;
         await p.setString(key, sig);
         if (!r.any) continue;
         res.merged++;
@@ -207,6 +214,7 @@ class ArchiveAutoSync {
       final upKey = '${_upSigKey}_$start';
       final mineOld = files.where((f) => f.name == '$prefix$me.zip').toList();
       final changed = await _dbSig(c) != p.getString(upKey) || mineOld.isEmpty || res.merged > 0;
+      if (c != ArchiveCtx.current) return res;
       if (changed && await _archiveBytes(c.store.root) > maxAutoBytes) {
         res.notes.add('الأرشيف أكبر من ${maxAutoBytes ~/ (1024 * 1024)} ميغابايت: انقله بطريقة أخرى (قرص خارجي، ذاكرة فلاش، واي فاي) حتى لا يُثقل الجهاز');
       } else if (changed) {

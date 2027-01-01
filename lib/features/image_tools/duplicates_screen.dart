@@ -13,9 +13,27 @@ import '../../core/file_store.dart';
 import '../../core/image/duplicates.dart';
 import '../archive/device_folder.dart';
 import '../common/pick.dart';
+import '../common/danger.dart';
 
 /// سلة المكررات داخل بيانات البرنامج (لا تظهر في المعرض).
 Future<DupTrash> dupTrash() async => DupTrash(Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}dup_trash'));
+
+/// يرجع صورة من سلة المكررات إلى مكانها (أو إلى «ملفاتي» إذا كانت منها). [back]: مسارات ما رجع إلى الجهاز، يفهرسها المعرض.
+Future<bool> restoreDup(Map<String, dynamic> e, {List<String>? back}) async {
+  try {
+    final trash = await dupTrash();
+    if (e['store'] == true) {
+      await (await FileStore.instance()).addFile('${e['name']}', trash.fileOf(e).path, move: true);
+      await trash.forget(e);
+      return true;
+    }
+    final at = await trash.restore(e);
+    back == null ? await DeviceFolder.scan([at]) : back.add(at);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// مجلدات الصور المعتادة الموجودة على هذا الجهاز.
 List<String> usualImageDirs({Map<String, String>? env}) {
@@ -178,7 +196,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-            FilledButton(key: const Key('dup_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+            FilledButton(style: dangerFilled(ctx), key: const Key('dup_delete_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
           ],
         ),
       ),
@@ -229,17 +247,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
     var n = 0, bad = 0;
     for (final e in await trash.items()) {
       if (ids != null && !ids.contains(e['id'])) continue;
-      try {
-        if (e['store'] == true) {
-          await (await FileStore.instance()).addFile('${e['name']}', trash.fileOf(e).path, move: true);
-          await trash.forget(e);
-        } else {
-          back.add(await trash.restore(e));
-        }
-        n++;
-      } catch (_) {
-        bad++;
-      }
+      await restoreDup(e, back: back) ? n++ : bad++;
     }
     await DeviceFolder.scan(back);
     await _countTrash();
@@ -277,7 +285,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
               child: Row(children: [
                 Expanded(child: FilledButton.tonal(key: const Key('dup_back_all'), onPressed: () => Navigator.pop(ctx, 'all'), child: const Text('إرجاع الكل'))),
                 const SizedBox(width: 10),
-                Expanded(child: OutlinedButton(key: const Key('dup_empty'), onPressed: () => Navigator.pop(ctx, 'empty'), child: const Text('إفراغ السلة'))),
+                Expanded(child: OutlinedButton(key: const Key('dup_empty'), style: dangerPlain(ctx), onPressed: () => Navigator.pop(ctx, 'empty'), child: const Text('إفراغ السلة'))),
               ]),
             ),
           ]),
@@ -290,7 +298,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
         context: context,
         builder: (ctx) => AlertDialog(title: const Text('إفراغ السلة؟'), content: Text('تُحذف ${imagesCount(items.length)} نهائياً ولا يمكن إرجاعها.'), actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(key: const Key('dup_empty_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
+          FilledButton(style: dangerFilled(ctx), key: const Key('dup_empty_ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف نهائي')),
         ]),
       );
       if (ok != true) return;
@@ -543,7 +551,7 @@ class DuplicatesScreenState extends State<DuplicatesScreen> {
         child: FilledButton.icon(
           key: const Key('dup_delete'),
           onPressed: selected.isEmpty ? null : removeSelected,
-          icon: const Icon(Icons.delete_outline_rounded),
+          icon: const DangerIcon(Icons.delete_outline_rounded),
           label: Text(selected.isEmpty ? 'حدّد الصور الزائدة للحذف' : 'حذف المحدد (${showNumber('${selected.length}')}) • ${(formatSize(size))}', maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),

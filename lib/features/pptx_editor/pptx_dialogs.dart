@@ -68,7 +68,7 @@ extension _Commands on PptxEditorScreenState {
       ];
     }
     return [
-      (Icons.content_cut_rounded, 'قص', () => copySel(cut: true)), (Icons.copy_rounded, 'نسخ', copySel), (Icons.paste_rounded, 'لصق', paste), (Icons.control_point_duplicate_rounded, 'تكرار', duplicateSel), (Icons.delete_outline_rounded, 'حذف', deleteSel), null, //
+      (Icons.content_cut_rounded, 'قص', () => copySel(cut: true)), (Icons.copy_rounded, 'نسخ', copySel), (Icons.paste_rounded, 'لصق', paste), (Icons.control_point_duplicate_rounded, 'تكرار', duplicateSel), (Icons.delete_outline_rounded, 'حذف', () => askEditorDelete(context, 'المحدد', deleteSel)), null, //
       if (s.kind == PKind.shape || s.kind == PKind.table) (Icons.edit_rounded, 'تعديل النص', () => startEdit(s)),
       if (s.kind == PKind.picture) ...[(Icons.crop_rounded, 'قص الصورة…', cropDialog), (Icons.image_search_rounded, 'تغيير الصورة…', changePicture)],
       if (sel.length > 1) (Icons.workspaces_rounded, 'تجميع', group),
@@ -84,9 +84,9 @@ extension _Commands on PptxEditorScreenState {
     final box = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final items = <(IconData, String, VoidCallback)>[
       (Icons.content_cut_rounded, 'قص', () => copySel(cut: true)), (Icons.copy_rounded, 'نسخ', copySel), (Icons.paste_rounded, 'لصق', paste), (Icons.add_to_photos_outlined, 'شريحة جديدة', addSlide), //
-      (Icons.copy_all_rounded, 'تكرار', duplicateSlides), (Icons.dashboard_outlined, 'التخطيط…', layoutDialog), (pkg.hidden(i) ? Icons.visibility_rounded : Icons.visibility_off_rounded, pkg.hidden(i) ? 'إظهار' : 'إخفاء', toggleHidden), (Icons.delete_outline_rounded, 'حذف', deleteSlides),
+      (Icons.copy_all_rounded, 'تكرار', duplicateSlides), (Icons.dashboard_outlined, 'التخطيط…', layoutDialog), (pkg.hidden(i) ? Icons.visibility_rounded : Icons.visibility_off_rounded, pkg.hidden(i) ? 'إظهار' : 'إخفاء', toggleHidden), (Icons.delete_outline_rounded, 'حذف', () => askEditorDelete(context, count == 0 || _picks.length == 1 ? 'الشريحة' : 'الشرائح المحددة (${showNumber('${_picks.length}')})', deleteSlides)),
     ];
-    final r = await showMenu<int>(context: context, position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & box.size), items: [for (final (k, x) in items.indexed) PopupMenuItem(value: k, height: 40, child: Row(children: [Icon(x.$1, size: 19), const SizedBox(width: 12), Text(x.$2)]))]);
+    final r = await showMenu<int>(context: context, position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & box.size), items: [for (final (k, x) in items.indexed) PopupMenuItem(value: k, height: 40, child: Row(children: [deleteIcons.contains(x.$1) ? DangerIcon(x.$1, size: 19) : Icon(x.$1, size: 19), const SizedBox(width: 12), deleteIcons.contains(x.$1) ? DangerText(x.$2) : Text(x.$2)]))]);
     if (r != null && mounted) {
       setState(() => _onPane = true);
       items[r].$3();
@@ -822,7 +822,7 @@ extension _Commands on PptxEditorScreenState {
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(key: Key('panim_up_$i'), tooltip: 'أبكر', onPressed: i == 0 ? null : () => put([...l]..removeAt(i)..insert(i - 1, a)), icon: const Icon(Icons.arrow_upward_rounded, size: 20)),
                           IconButton(tooltip: 'أبعد', onPressed: i == l.length - 1 ? null : () => put([...l]..removeAt(i)..insert(i + 1, a)), icon: const Icon(Icons.arrow_downward_rounded, size: 20)),
-                          IconButton(key: Key('panim_del_$i'), tooltip: 'حذف', onPressed: () => put([...l]..removeAt(i)), icon: const Icon(Icons.delete_outline_rounded, size: 20)),
+                          IconButton(key: Key('panim_del_$i'), tooltip: 'حذف', onPressed: () => askEditorDelete(ctx, 'الحركة', () => put([...l]..removeAt(i))), icon: const DangerIcon(Icons.delete_outline_rounded, size: 20)),
                         ]),
                       ),
                   ]),
@@ -901,11 +901,11 @@ extension _Commands on PptxEditorScreenState {
                         trailing: IconButton(
                           key: Key('pcomment_del_$k'),
                           tooltip: 'حذف',
-                          onPressed: () {
+                          onPressed: () => askEditorDelete(ctx, 'التعليق', () {
                             op(() => c.el.parent!.children.remove(c.el), deck: true);
                             set(() {});
-                          },
-                          icon: const Icon(Icons.delete_outline_rounded),
+                          }),
+                          icon: const DangerIcon(Icons.delete_outline_rounded),
                         ),
                       ),
                   ]),

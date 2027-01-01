@@ -53,6 +53,9 @@ class UndoStep {
 class UndoReport {
   int done = 0;
 
+  /// تعذّر بعضه لأن ملفاً مفتوح في برنامج آخر: تبقى العملية في القائمة لإكمالها.
+  bool locked = false;
+
   /// ما بقي لأنه تغيّر بعد العملية، أو لأن صورته لم تعد محفوظة.
   final kept = <String>[];
   final folders = <ArchiveFolder>{};
@@ -321,7 +324,7 @@ class ArchiveUndo {
         } finally {
           _redo = false;
         }
-        steps.remove(step);
+        if (!rep.locked) steps.remove(step);
         await _save();
         return rep;
       });
@@ -336,7 +339,14 @@ class ArchiveUndo {
     Map<String, dynamic> val(String k) => Map<String, dynamic>.from(jsonDecode(step.before[k]!) as Map);
     bool gone(String k) => step.before[k] != null && step.after[k] == null;
     bool fresh(String k) => step.before[k] == null;
-    bool edited(String k) => step.before[k] != null && step.after[k] != null;
+    // رجع من قبل (تراجع لم يكتمل، أو أعاده المستخدم بيده): لا يُعاد ولا يُعدّ باقياً
+    bool restored(String k) => now[k] == step.before[k];
+    bool edited(String k) => step.before[k] != null && step.after[k] != null && !restored(k);
+    void lock(String what) {
+      rep.locked = true;
+      rep.kept.add('$what: مفتوح في برنامج آخر، أغلقه ثم أعد التراجع');
+    }
+
     void keep(String what) => rep.kept.add(what);
     ArchiveYear? year(String i) => s.years.where((y) => y.id == i).firstOrNull;
     ArchiveSection? sec(String i) => s.sections.where((x) => x.id == i).firstOrNull;
@@ -366,7 +376,12 @@ class ArchiveUndo {
           keep('سنة $to');
           continue;
         }
-        await s.renameYear(y, to);
+        try {
+          await s.renameYear(y, to);
+        } on FileSystemException {
+          lock('سنة ${y.year}');
+          continue;
+        }
         rep.folders.addAll(s.foldersOfYear(y.id));
         rep.years.add(y.id);
         rep.done++;
@@ -389,7 +404,12 @@ class ArchiveUndo {
           keep('قسم «${x.name}»');
           continue;
         }
-        rep.folders.addAll(await s.renameSection(have, x.name));
+        try {
+          rep.folders.addAll(await s.renameSection(have, x.name));
+        } on FileSystemException {
+          lock('قسم «${have.name}»');
+          continue;
+        }
         rep.years.add(have.yearId);
         rep.done++;
       }
@@ -423,6 +443,8 @@ class ArchiveUndo {
           rep.done++;
         } on StateError catch (e) {
           keep('$name: ${e.message}');
+        } on FileSystemException {
+          lock(name);
         }
       }
     }
@@ -448,6 +470,7 @@ class ArchiveUndo {
         rep.done++;
         continue;
       }
+      if (restored(k)) continue;
       final j = val(k), want = ArchiveDoc.fromJson(j), sums = [...want.pages], exts = [for (final x in j['ext'] as List? ?? const []) '$x'];
       final name = 'وثيقة ${showNumber(want.number)}';
       if (fol(want.folderId) == null || (d != null && !same(k))) {
@@ -508,6 +531,7 @@ class ArchiveUndo {
     var all = false;
     for (final k in of('x')) {
       final key = id(k);
+      if (restored(k)) continue;
       if (!same(k)) {
         keep(const {'folderRefs': 'مرجع الأضابير', 'sectionKeys': 'مفاتيح الأقسام'}[key] ?? 'النماذج');
         continue;
