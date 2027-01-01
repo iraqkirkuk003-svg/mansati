@@ -244,8 +244,11 @@ String editedName(String name, {String word = 'معدّل'}) {
 
 /// نافذة انتظار بسيطة أثناء شغل طويل.
 Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Function() job) async {
-  showDialog<void>(
+  // نافذة الانتظار تُغلق هي نفسها عند الانتهاء، ولو فُتحت فوقها نافذة أخرى (إغلاق «الأعلى» كان يغلق الأخرى ويُبقيها معلّقة)
+  final nav = Navigator.of(context, rootNavigator: true);
+  final wait = DialogRoute<void>(
     context: context,
+    themes: InheritedTheme.capture(from: context, to: nav.context),
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
@@ -258,6 +261,12 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
       ),
     ),
   );
+  void done() {
+    if (!wait.isActive || !nav.mounted) return;
+    wait.isCurrent ? nav.pop() : nav.removeRoute(wait);
+  }
+
+  unawaited(nav.push(wait));
   await BackgroundWork.start(message);
   try {
     try {
@@ -266,8 +275,8 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
       await BackgroundWork.stop();
     }
   } catch (e) {
+    done();
     if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -279,13 +288,7 @@ Future<T?> runWithProgress<T>(BuildContext context, String message, Future<T> Fu
     }
     return null;
   } finally {
-    // نسكر نافذة الانتظار إذا بعدها مفتوحة
-    if (context.mounted && Navigator.of(context, rootNavigator: true).canPop()) {
-      final route = ModalRoute.of(context);
-      if (route == null || !route.isCurrent) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    }
+    done();
   }
 }
 

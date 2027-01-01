@@ -498,6 +498,9 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Directionality(textDirection: TextDirection.rtl, child: ArchiveScreen())));
     await tester.pumpAndSettle();
     expect(find.text('تعاميم'), findsOneWidget);
+    // بطاقة «سنة جديدة» قد تنزل بالإضبارة تحت الشاشة الصغيرة: ننزل إليها مثل المستخدم
+    await tester.ensureVisible(find.byKey(const Key('archive_folder_٤٥/٢')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('archive_add_out')), findsOneWidget);
@@ -576,6 +579,9 @@ void main() {
     await tester.pumpAndSettle();
     step('archive: sync ok (${zip.length} bytes)');
     // خيارات الإضافة: كتاب واحد، كتاب ويه مرفقاته، عدة كتب ويه مرفقاتها، عدة كتب بدون مرفقات
+    // بطاقة «سنة جديدة» قد تنزل بالإضبارة تحت الشاشة الصغيرة: ننزل إليها مثل المستخدم
+    await tester.ensureVisible(find.byKey(const Key('archive_folder_٤٥/٢')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_folder_٤٥/٢')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('archive_add_in')));
