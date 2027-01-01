@@ -121,7 +121,10 @@ class ArchiveMirror {
         // وقت سالب = كُتب لحظة التزامن السابق: قد يكون كُتب ثانية في اللحظة نفسها وبالحجم نفسه، فيُقارن محتواه
         if (m.$2 >= 0) continue;
         try {
-          if (await _sameFile(File('${root.path}$_sep${e.key}'), dst)) continue;
+          // بالقفل: قراءة ملف لحظة تغيير اسم مجلده تمنع التغيير في ويندوز
+          var same = false;
+          await _guarded(() async => same = await _sameFile(File('${root.path}$_sep${e.key}'), dst));
+          if (same) continue;
         } catch (_) {}
       }
       try {
@@ -436,13 +439,16 @@ class ArchiveMirror {
   /// ما في مجلد الجهاز وما في النسخة، وما الناقص في كل منهما. [deep]: يقارن محتوى كل ملف لا حجمه فقط.
   Future<MirrorStatus> status({bool deep = false}) async {
     final a = root.path, b = base.path;
-    final r = await Isolate.run(() => _compare(a, b, deep));
+    late final Map<String, Object> r;
+    await _guarded(() async => r = await _inIsolate(a, b, deep)); // بالقفل: لا يُكتب ملف ولا يُنقل مجلد أثناء مقارنته
     DateTime? at;
     try {
       at = DateTime.tryParse('${(jsonDecode(await _meta.readAsString()) as Map)['at']}');
     } catch (_) {}
     return MirrorStatus(r, at, listVersions().map((x) => x.$1).toList());
   }
+
+  static Future<Map<String, Object>> _inIsolate(String a, String b, bool deep) => Isolate.run(() => _compare(a, b, deep));
 
   static Map<String, Object> _compare(String root, String base, bool deep) {
     Map<String, int> scan(String d) {

@@ -341,6 +341,8 @@ void main() {
     await until(t, () => has(k('move_out_wifi')), 'نقل إلى جهاز جديد');
     await t.tapAt(const Offset(5, 5));
     await t.pump(const Duration(milliseconds: 600));
+    // المقارنة تمسك قفل الأرشيف وتكتمل مع الضخ: الإيقاف بعدها
+    await until(t, () => !c.store.busy, 'لا عمل جارٍ');
     await t.runAsync(() => c.mirror.stop());
     await close(t);
   });
@@ -352,10 +354,12 @@ void main() {
       await (await SharedPreferences.getInstance()).remove('google_email');
     });
     await t.pumpWidget(app(ProjectCopiesScreen(ctx: c)));
-    await until(t, () => has(k('todo_outside')), 'الحالة');
+    await until(t, () => has(k('todo_outside')) && has(k('copies_mirror_state')), 'الحالة');
     expect(find.text('احفظ نسخة'), findsOneWidget);
     await reach(t, k('copies_login'), 'الدخول');
     await shot(t, 'copies_wide');
+    // المقارنة تمسك قفل الأرشيف وتكتمل مع الضخ: الإيقاف بعدها
+    await until(t, () => !c.store.busy, 'لا عمل جارٍ');
     await t.runAsync(() => c.mirror.stop());
     await close(t);
   });

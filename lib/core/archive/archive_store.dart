@@ -1125,7 +1125,22 @@ class ArchiveStore {
   Future<void> _journaledRename(String from, String to) async {
     await _renameJournal.parent.create(recursive: true);
     await writeFileAtomic(_renameJournal, utf8.encode(jsonEncode({'from': from, 'to': to})));
-    await dir(from).rename(dir(to).path);
+    // ويندوز: مضاد الفيروسات أو نسخ ملف قد يمسك المجلد لحظة، فيُعاد قليلاً قبل الحكم بأنه مفتوح
+    for (var i = 0;; i++) {
+      try {
+        await dir(from).rename(dir(to).path);
+        return;
+      } on FileSystemException {
+        if (i < 6 && await dir(from).exists()) {
+          await Future<void>.delayed(Duration(milliseconds: 150 * (i + 1)));
+          continue;
+        }
+        try {
+          await _renameJournal.delete();
+        } catch (_) {}
+        rethrow;
+      }
+    }
   }
 
   Future<void> _commitRename() async {
@@ -1450,7 +1465,8 @@ class ArchiveStore {
     if (twin != null) throw StateError('يتطابق مجلدها مع «${twin.name}» ${showNumber(twin.number)}: غيّر الاسم أو الرقم');
     final oldPath = folderPath(f);
     final oldDir = dir(oldPath);
-    final oldNumber = f.number;
+    final oldNumber = f.number, oldName = f.name, oldSection = f.sectionId;
+    final refs = {for (final d in docs) if (d.folderId == f.id) d: d.fileRef};
     noteForms(this, f.id, folderForms(f));
     f
       ..sectionId = sec.id
@@ -1470,8 +1486,18 @@ class ArchiveStore {
       await _relocate(docs.where((d) => d.folderId == f.id).toList());
       await _sweepFolder(f, oldDir);
     } else {
-      await target.parent.create(recursive: true);
-      await _journaledRename(oldPath, newPath);
+      try {
+        await target.parent.create(recursive: true);
+        await _journaledRename(oldPath, newPath);
+      } catch (_) {
+        // مجلدها مفتوح في برنامج آخر: كل شيء يبقى كما كان (لا اسم جديد بمجلد قديم)
+        f
+          ..sectionId = oldSection
+          ..name = oldName
+          ..number = oldNumber;
+        refs.forEach((d, r) => d.fileRef = r);
+        rethrow;
+      }
       for (final d in docs.where((d) => d.folderId == f.id)) {
         for (var i = 0; i < d.pages.length; i++) {
           if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);
@@ -1571,6 +1597,7 @@ class ArchiveStore {
     final y = '${yearOf(sec).year}';
     final oldPath = _sep(y, safeName(sec.name));
     noteForms(this, sec.id, sectionForms(this, sec));
+    final oldName = sec.name;
     sec.name = name;
     final newPath = _sep(y, safeName(name));
     final mine = folders.where((f) => f.sectionId == sec.id).toList();
@@ -1586,7 +1613,12 @@ class ArchiveStore {
           await _relocate(docs.where((d) => mine.any((f) => f.id == d.folderId)).toList());
           await _sweepSection(sec, oldDir, folders: mine);
         } else {
-          await _journaledRename(oldPath, newPath);
+          try {
+            await _journaledRename(oldPath, newPath);
+          } catch (_) {
+            sec.name = oldName;
+            rethrow;
+          }
           for (final d in docs.where((d) => mine.any((f) => f.id == d.folderId))) {
             for (var i = 0; i < d.pages.length; i++) {
               if (d.pages[i].startsWith('$oldPath${Platform.pathSeparator}')) d.pages[i] = newPath + d.pages[i].substring(oldPath.length);

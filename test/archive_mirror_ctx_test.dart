@@ -50,6 +50,22 @@ void main() {
     await c2.mirror.stop();
   });
 
+  test('مجلد إضبارة أو قسم لا يقبل التغيير (مفتوح في برنامج آخر): الاسم والرقم ومسار الصور تبقى كما كانت', () async {
+    final root = '${tmp.path}${sep}Documents$sep$archiveFolderName';
+    final (c, d) = await make(root);
+    final s = c.store, f = s.folders.single, sec = s.sections.single, was = d.pages.single, ref = d.fileRef;
+    // ملف بمكان المجلد الأب الجديد يمنع النقل إليه
+    final no = File('$root${sep}2026${sep}ممنوع')..writeAsStringSync('x');
+    final to = s.addSection(s.years.single.id, 'ممنوع');
+    await expectLater(s.renameFolder(f, 'اسم جديد', '45/8', section: to), throwsA(isA<FileSystemException>()));
+    expect((f.name, f.number, f.sectionId, d.pages.single, d.fileRef), ('التعاميم', '45/2', sec.id, was, ref));
+    no.deleteSync();
+    await s.renameFolder(f, 'اسم جديد', '45/8', section: to);
+    expect(await s.pageBytes(d.pages.single), [4, 4, 4, 4]);
+    expect((f.name, f.sectionId), ('اسم جديد', to.id));
+    await c.mirror.stop();
+  });
+
   test('استبدال المشروع بنسخته المنقولة من جهاز آخر: ملفات نسخة نيكسا السابقة لا ترجع إلى المجلد الجديد', () async {
     final root = '${tmp.path}${sep}Documents$sep$archiveFolderName';
     final (c, d) = await make(root);
