@@ -422,6 +422,7 @@ class Crawler {
     }
     // ما بقي يُكتب يكتمل قبل الاختبار التالي (الكتابة تتقدم فقط مع الضخ)
     // (بالوقت لا بالعدد: قرص جهاز الفحص قد يكون بطيئاً، وتركه هنا يُسقط كل ما بعده)
+    final wait = Stopwatch()..start();
     await drain();
     expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}');
     if (wait.elapsed.inSeconds > 2) debugPrint('حفظ أخير: ${wait.elapsedMilliseconds} ms');
