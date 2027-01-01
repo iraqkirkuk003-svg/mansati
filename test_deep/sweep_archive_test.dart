@@ -54,6 +54,7 @@ void main() {
       c.report();
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 10));
+      await c.drain();
     });
   }
 }

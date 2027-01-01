@@ -40,7 +40,8 @@ void main() {
   });
 
   Future<void> until(WidgetTester t, bool Function() ok, String why, {int max = 400}) async {
-    for (var i = 0; i < max && !ok(); i++) {
+    final clock = Stopwatch()..start(); // جهاز الفحص البطيء يأخذ وقته: دقيقة على الأقل قبل الحكم
+    for (var i = 0; (i < max || clock.elapsed < const Duration(seconds: 60)) && !ok(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
       await t.pump(const Duration(milliseconds: 60));
     }

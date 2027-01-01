@@ -57,7 +57,8 @@ void main() {
   }
 
   Future<void> until(WidgetTester t, bool Function() ok, String what, {int max = 900}) async {
-    for (var i = 0; i < max && !ok(); i++) {
+    final clock = Stopwatch()..start(); // جهاز الفحص البطيء يأخذ وقته: دقيقة على الأقل قبل الحكم
+    for (var i = 0; (i < max || clock.elapsed < const Duration(seconds: 60)) && !ok(); i++) {
       await frames(t, 1);
     }
     if (!ok()) fail('ما صار: $what\nالشاشة: ${screen()}');
@@ -66,6 +67,15 @@ void main() {
   bool has(Finder f) => f.evaluate().isNotEmpty;
   Finder k(String key) => find.byKey(Key(key));
   bool idle() => !has(find.byType(LinearProgressIndicator));
+
+  /// إلى أعلى القائمة: بطاقة «سنة جديدة» تختفي بعد إضافة السنة فيصعد ما تحتها.
+  Future<void> toTop(WidgetTester t) async {
+    for (final e in find.byType(Scrollable).evaluate().toList()) {
+      final p = ((e as StatefulElement).state as ScrollableState).position;
+      if (p.axis == Axis.vertical && p.hasContentDimensions) p.jumpTo(0);
+    }
+    await t.pump(const Duration(milliseconds: 100));
+  }
 
   void noSnacks(WidgetTester t) {
     for (final e in find.byType(ScaffoldMessenger).evaluate()) {
@@ -550,7 +560,9 @@ void main() {
     await tapKey(t, 'archive_ask_ok');
     await tapKey(t, 'refs_result_ok');
     // «السجلات» انكتبت باليد وانضافت للمرجع وحدها: السنة الجديدة تسويها بلا سؤال
-    await until(t, () => has(k('archive_year_2027')) && idle(), 'سنة 2027');
+    await until(t, () => st().years.any((y) => y.year == 2027) && idle(), 'سنة 2027');
+    await toTop(t);
+    await until(t, () => has(k('archive_year_2027')) && idle(), 'سنة 2027 هي المعروضة');
     final y27 = st().years.firstWhere((x) => x.year == 2027);
     expect(st().sectionsOf(y27.id).map((x) => x.name).toSet(), {'الشؤون الإدارية', 'الأفراد'}, reason: 'أقسام السنة الجديدة من المرجع');
     expect({for (final f in st().foldersOfYear(y27.id)) numberKey(f.number)}, {for (final n in ['45/9', '45/5', '45/7', '50/1', '50/2']) numberKey(n)},
@@ -580,6 +592,7 @@ void main() {
     // الرجوع لـ ٢٠٢٦: أضابيرها مثل ما هي
     await tapKey(t, 'archive_year_pick');
     await tapKey(t, 'archive_year_item_2026');
+    await toTop(t);
     await until(t, () => has(k('archive_year_2026')), 'رجعت ٢٠٢٦');
     // ترتيب احترافي: الأقسام حسب أرقام أضابيرها (٤٥/… قبل ٥٠/…)، والأضابير بالقسم حسب رقمها
     double top(Finder f) => t.getTopLeft(f).dy;

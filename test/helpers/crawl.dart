@@ -90,6 +90,16 @@ class Crawler {
   Future<void> _pump([int ms = 100]) => t.pump(Duration(milliseconds: ms));
   Future<void> _real(int ms) => t.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
 
+  /// ما يُكتب الآن يكتمل. يُنادى أيضاً بعد إغلاق الشاشة: حفظ بدأ عند إغلاقها ولم يكتمل يبقى معلّقاً في زمن الاختبار
+  /// المنتهي، فيُسقط كل ما بعده.
+  Future<void> drain() async {
+    final wait = Stopwatch()..start();
+    while (wait.elapsed.inSeconds < 90 && (store.saving || OpLog.saving)) {
+      await _real(20);
+      await _pump(20);
+    }
+  }
+
   /// ينتظر العمل الحقيقي حتى يهدأ. فوق [seconds] ثانية = عمل لا ينتهي.
   Future<void> calm({int seconds = 40}) async {
     final sw = Stopwatch()..start();
@@ -412,11 +422,7 @@ class Crawler {
     }
     // ما بقي يُكتب يكتمل قبل الاختبار التالي (الكتابة تتقدم فقط مع الضخ)
     // (بالوقت لا بالعدد: قرص جهاز الفحص قد يكون بطيئاً، وتركه هنا يُسقط كل ما بعده)
-    final wait = Stopwatch()..start();
-    while (wait.elapsed.inSeconds < 90 && (store.saving || OpLog.saving)) {
-      await _real(20);
-      await _pump(20);
-    }
+    await drain();
     expect(store.saving || OpLog.saving, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}');
     if (wait.elapsed.inSeconds > 2) debugPrint('حفظ أخير: ${wait.elapsedMilliseconds} ms');
     t.takeException();
