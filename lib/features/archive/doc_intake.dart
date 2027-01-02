@@ -432,6 +432,8 @@ mixin DocIntake<T extends StatefulWidget> on State<T> {
       BackgroundWork.update(gi / groups.length, 'كتاب ${gi + 1} من ${groups.length}');
       if (pages.isEmpty) continue;
       try {
+        // صورة مقلوبة من الكاميرا أو الماسح تُعدَّل قبل قراءتها وحفظها
+        pages = [for (final p in pages) await c.upright(p)];
         // الأصل معروف (صفحة وحدة، أو المستخدم علّم ⭐): القراءة الذكية تبدي هسه بنفس وقت القارئ الداخلي
         // (بدل ما تنتظره)، فالإضافة أسرع بكثير
         final known = keepOriginal || pages.length == 1;

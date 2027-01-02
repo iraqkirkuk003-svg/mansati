@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/ar_text.dart';
+import '../../core/archive/page_upright.dart';
 import '../../core/archive/archive_index.dart' show compareFolderNumbers;
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
@@ -140,6 +141,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
 
   @override
   void dispose() {
+    _reread?.cancel();
     for (final c in [_number, _date, _unit, _subject, _inRef, _folderNo, _spec]) {
       c.dispose();
     }
@@ -244,7 +246,53 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     if (files.isEmpty || !mounted) return;
     final first = _pages.isEmpty;
     setState(() => _pages.addAll(files));
+    // القراءة تبدأ فوراً، واتجاه الصور يُفحص معها: المقلوبة تُعدَّل وتُقرأ من جديد
+    _straight = _straight.then((_) => _straighten(files));
     if (first) await _readPage();
+  }
+
+  Future<void> _straighten(List<File> files) async {
+    for (final f in files) {
+      if (!mounted) return;
+      if (!_pages.contains(f)) continue;
+      final up = await widget.ctx.upright(f);
+      // حُذفت أو دوّرها المستخدم بنفسه أثناء الفحص: اختياره هو الباقي
+      if (!mounted || up.path == f.path) continue;
+      if (_swap(f, up)) _snack('كانت الصورة مقلوبة، فعُدّلت');
+    }
+  }
+
+  /// الصورة [was] صارت [now] بعد تدويرها. الأصل يُقرأ من جديد.
+  bool _swap(File was, File now) {
+    final i = _pages.indexOf(was);
+    if (i < 0) return false;
+    setState(() => _pages[i] = now);
+    if (i == 0) {
+      _reread?.cancel();
+      // ضغطتان متتاليتان (نصف دورة) تُقرآن مرة واحدة
+      _reread = Timer(const Duration(milliseconds: 900), () {
+        if (mounted && _pages.firstOrNull == now) _readPage();
+      });
+    }
+    return true;
+  }
+
+  Future<void> _straight = Future.value();
+  Timer? _reread;
+  File? _turning;
+
+  Future<void> _turn(int i) async {
+    if (_turning != null || i >= _pages.length) return;
+    final f = _pages[i];
+    setState(() => _turning = f);
+    try {
+      final now = await turnPage(f, 1);
+      if (mounted) _swap(f, now);
+    } catch (e) {
+      _snack('تعذّر التدوير: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _turning = null);
+    }
   }
 
   /// يقرأ حقول الكتاب من صورته الأولى. ما كتبه المستخدم بنفسه لا يتغير، والمشكوك فيه يُعلَّم.
@@ -394,7 +442,13 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     if (i == 0 && _pages.isNotEmpty) _readPage();
   }
 
-  Future<void> _viewPage(int i) => showPageZoom(context, _pages[i], i == 0 ? 'الكتاب' : 'مرفق ${screenDigits('$i')}');
+  Future<void> _viewPage(int i) {
+    var f = _pages[i];
+    return showPageZoom(context, f, i == 0 ? 'الكتاب' : 'مرفق ${screenDigits('$i')}', onTurn: (n) {
+      if (mounted) _swap(f, n);
+      f = n;
+    });
+  }
 
   // ───── الحفظ ─────
 
@@ -493,6 +547,9 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
     }
     setState(() => _busy = true);
     try {
+      // فحص اتجاه الصور لم ينتهِ بعد: تُحفظ معدولة
+      await _straight;
+      _reread?.cancel();
       final created = t.folder == null;
       if (created) _new.keepKey(s, keyIsNumber: true);
       final typedName = _new.name.text.trim();
@@ -787,7 +844,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                 height: math.max(300, MediaQuery.sizeOf(context).height * 0.52),
                 child: ColoredBox(
                   color: cs.surfaceContainerHighest,
-                  child: Image.file(_pages.first, fit: BoxFit.contain, cacheWidth: 1400, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_rounded, size: 48))),
+                  child: Image.file(_pages.first, gaplessPlayback: true, fit: BoxFit.contain, cacheWidth: 1400, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_rounded, size: 48))),
                 ),
               ),
             ),
@@ -811,7 +868,7 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           onTap: () => _viewPage(i),
-                          child: Image.file(_pages[i], fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 320, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded)),
+                          child: Image.file(_pages[i], gaplessPlayback: true, fit: BoxFit.cover, alignment: Alignment.topCenter, cacheWidth: 320, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_rounded)),
                         ),
                       ),
                       // ⭐ الأصل. الضغط على نجمة أي مرفق يجعله الأصل
@@ -845,6 +902,17 @@ class _ManualDocScreenState extends State<ManualDocScreen> with DocIntake<Manual
                           iconSize: 16,
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () => _removePage(i),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        bottom: 4,
+                        end: 4,
+                        child: IconButton.filled(
+                          key: Key('page_turn_$i'),
+                          tooltip: 'تدوير',
+                          iconSize: 22,
+                          icon: _turning == _pages[i] ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)) : const Icon(Icons.rotate_right_rounded),
+                          onPressed: _turning != null ? null : () => _turn(i),
                         ),
                       ),
                     ]),

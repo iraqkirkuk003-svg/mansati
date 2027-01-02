@@ -116,7 +116,7 @@ String _docTitle(ArchiveDoc d) =>
     '${d.kind.label} ${d.number.isEmpty ? 'بدون رقم' : showNumber(d.number)}${d.date.isEmpty ? '' : ' • ${d.date}'}${d.isDeleted ? ' (محذوفة)' : ''}';
 
 /// الفروقات بين وثيقتين (القديم ← الجديد)، بالحقول الي تبين بالنماذج.
-List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, String? inFolder}) {
+List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, String? inFolder, bool turned = false}) {
   String st(ArchiveDoc x) => x.isDeleted ? 'محذوفة' : (x.status == DocStatus.approved ? 'مرحّلة' : 'جديدة');
   return [
     if (local.kind != d.kind) 'النوع: ${local.kind.label} ← ${d.kind.label}',
@@ -130,8 +130,20 @@ List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, St
     if (local.series != d.series) 'السلسلة: «${ArchiveStore.seriesLabel(local.series)}» ← «${ArchiveStore.seriesLabel(d.series)}»',
     if (st(local) != st(d)) 'الحالة: ${st(local)} ← ${st(d)}',
     if (d.pages.length > local.pages.length) 'صفحات زائدة في الوارد: ${d.pages.length - local.pages.length}',
+    if (turned) 'صورة الكتاب: عُدّلت',
     if (localFolder != null && inFolder != null && localFolder != inFolder) 'الإضبارة: $localFolder ← $inFolder',
   ];
+}
+
+/// بصمات صور الوارد ([j] = archive.json) بمساراتها كما هي فيه.
+Map<String, String> sumsIn(Map<String, dynamic> j) => {for (final e in ((j['sums'] as Map?) ?? const {}).entries) '${e.key}'.replaceAll(RegExp(r'[\\/]+'), '/'): '${e.value}'};
+
+/// الصفحات التي تغيّرت صورتها (تدوير، أو تبديل الأصل) بين الموجودة والواردة. بلا بصمة لكل الصور من الجهتين: لا يُحكم.
+List<int> changedPages(ArchiveStore s, ArchiveDoc local, List<String> incoming, Map<String, String> sums) {
+  if (incoming.length != local.pages.length) return const [];
+  final a = [for (final p in local.pages) s.sumAt(p)], b = [for (final p in incoming) sums[p.replaceAll(RegExp(r'[\\/]+'), '/')]];
+  if (a.contains(null) || b.contains(null)) return const [];
+  return [for (var i = 0; i < a.length; i++) if (a[i] != b[i]) i];
 }
 
 /// يقارن الأرشيف الموجود [s] ويه أرشيف جاي (محتوى archive.json من الحزمة أو المجلد) **بدون ما يغيّر شي**،
@@ -212,7 +224,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
     sNode.children.add(n);
   }
   // ── الوثائق ──
-  final matched = <String>{}, match = DocMatcher(s), localNumber = {for (final x in s.folders) x.id: x.number}, inNumber = {for (final x in inFolders) x.id: x.number};
+  final matched = <String>{}, match = DocMatcher(s), localNumber = {for (final x in s.folders) x.id: x.number}, sums = sumsIn(j), inNumber = {for (final x in inFolders) x.id: x.number};
   for (final d in inDocs) {
     final fNode = folderNode[d.folderId];
     if (fNode == null) {
@@ -226,7 +238,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
       n = DiffNode('doc', _docTitle(d), DiffStatus.add, id: d.id, notes: [if (d.subject.isNotEmpty) d.subject]);
     } else {
       matched.add(local.id);
-      final ch = docChanges(local, d, localFolder: localNumber[local.folderId], inFolder: folderLocal[d.folderId]?.number ?? inNumber[d.folderId]);
+      final ch = docChanges(local, d, localFolder: localNumber[local.folderId], inFolder: folderLocal[d.folderId]?.number ?? inNumber[d.folderId], turned: changedPages(s, local, d.pages, sums).isNotEmpty);
       if (ch.isEmpty) {
         n = DiffNode('doc', _docTitle(d), DiffStatus.same, id: d.id);
       } else if (incomingNewer(local, d)) {

@@ -20,6 +20,7 @@ import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_undo.dart';
 import '../../core/archive/folder_refs.dart' show learnAllFolderRefs;
 import '../../core/archive/page_prep.dart';
+import '../../core/archive/page_upright.dart';
 import '../../core/archive/reader.dart';
 import '../../core/archive/other/other_forms.dart' show OtherStore;
 import '../../core/convert/pdf_tools.dart';
@@ -632,6 +633,18 @@ class ArchiveCtx {
     _engineTried = true;
     _engine = await localOcrEngine();
     return _engine;
+  }
+
+  /// صورة كتاب مقلوبة أو على جنب تُعدَّل وحدها (بلا إنترنت، في أقل من ثانية للمعدولة). غير المحسومة تبقى كما هي.
+  Future<File> upright(File f) async {
+    try {
+      final e = await engine();
+      if (e == null) return f;
+      final q = await uprightTurns(e, await f.readAsBytes());
+      return q == 0 ? f : await turnPage(f, q);
+    } catch (_) {
+      return f;
+    }
   }
 
   /// ملف اللغة العربية ينسخ من داخل البرنامج لمجلد البيانات (مرة وحدة).

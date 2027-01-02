@@ -18,6 +18,7 @@ import 'core/prefs_guard.dart';
 import 'core/temp_files.dart';
 import 'features/archive/archive_ctx.dart';
 import 'features/archive/archive_auto_sync.dart';
+import 'features/common/keyboard_gap.dart';
 import 'features/common/device_identity.dart';
 import 'features/common/incoming.dart';
 import 'features/common/task_hub.dart';
@@ -172,7 +173,8 @@ class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
           themeAnimationDuration: const Duration(milliseconds: 120),
           themeMode: state.themeMode,
           // أندرويد 15+ يرسم البرنامج تحت شريط التنقل السفلي: نحجز مكانه حتى آخر سطر بكل قائمة يبين
-          builder: (context, child) => ColoredBox(
+          builder: (context, child) => KeyboardGap(
+            child: ColoredBox(
             color: Theme.of(context).colorScheme.surface,
             child: GlassBackdrop(
               child: SafeArea(
@@ -188,6 +190,7 @@ class _MansatiAppState extends State<MansatiApp> with WidgetsBindingObserver {
               ]),
             ),
             ),
+          ),
           ),
           home: const _LockGate(),
         ),

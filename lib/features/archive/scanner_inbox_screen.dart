@@ -56,6 +56,10 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
   late String _dir = widget.dir;
   late ScannerWatch _w;
   final _pages = <File>[];
+
+  /// ما دوّره المستخدم: نسخة معدّلة تُضاف بدل الملف (ملف المجلد نفسه لا يتغير).
+  final _turned = <String, File>{};
+  File _shown(File f) => _turned[f.path] ?? f;
   Timer? _timer;
   bool _busy = false, _polling = false, _missing = false;
   int _added = 0, _polls = 0;
@@ -117,7 +121,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
     if (groups.isEmpty || _busy) return;
     setState(() => _busy = true);
     try {
-      final n = await widget.onAdd(groups, keepOriginal);
+      final n = await widget.onAdd([for (final g in groups) [for (final f in g) _shown(f)]], keepOriginal);
       if (n.isNotEmpty) {
         final done = [for (final (i, g) in groups.indexed) if (n.contains(i)) ...g];
         await _w.markDone(done);
@@ -319,7 +323,7 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: Image.file(_pages[i],
+                                child: Image.file(_shown(_pages[i]),
                                     fit: BoxFit.cover,
                                     cacheWidth: 320,
                                     errorBuilder: (_, __, ___) => Container(
@@ -347,7 +351,16 @@ class _ScannerInboxScreenState extends State<ScannerInboxScreen> {
                                 ),
                               ),
                             ),
-                          PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(key: Key('scanner_zoom_$i'), page: _pages[i], title: _pages[i].path.split(RegExp(r'[\\/]')).last)),
+                          PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(
+                                  key: Key('scanner_zoom_$i'),
+                                  page: _shown(_pages[i]),
+                                  title: _pages[i].path.split(RegExp(r'[\\/]')).last,
+                                  onTurn: _pages[i].path.toLowerCase().endsWith('.pdf')
+                                      ? null
+                                      : () {
+                                          final of = _pages[i].path;
+                                          return (File n) => setState(() => _turned[of] = n);
+                                        }())),
                           // النجمة: تنقل الأصل لهذه الصورة، والأصل السابق يصير مرفقاً
                           if (_marking ? (w != null && w.$2 > 0) : i > 0)
                             PositionedDirectional(

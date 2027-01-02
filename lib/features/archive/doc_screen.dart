@@ -7,6 +7,7 @@ import '../common/pick.dart' show messengerOf;
 import '../common/pick_files.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/archive/page_upright.dart';
 import '../../core/archive/archive_store.dart';
 import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
@@ -251,6 +252,30 @@ class _DocScreenState extends State<DocScreen> {
     }
   }
 
+  int _turns = 0;
+
+  /// تدوير الصفحة الظاهرة ربع دورة: تُحفظ بمكانها، والسابقة ترجع من «تراجع» في شاشة الأرشفة.
+  Future<void> _turn(int q) async {
+    if (_busy || d.pages.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final i = _page.clamp(0, d.pages.length - 1), ref = d.pages[i], bytes = await s.pageBytes(ref);
+      if (bytes == null) throw const FormatException('الصورة غير موجودة');
+      final (out, ext) = await turnBytes(bytes, q, png: ref.toLowerCase().endsWith('.png'));
+      await s.replacePage(d, i, out, ext);
+      await widget.ctx.commit();
+      // المسار نفسه بصورة جديدة: لا تبقى القديمة في الذاكرة
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      _turns++;
+    } catch (e) {
+      _snack('تعذّر التدوير: ${friendlyError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// الكتاب يذكر «المرفقات» وعددها يختلف عن المرفقات المضافة: تنبيه + زر إضافة مرفق.
   Widget _attachWarning() {
     final names = d.attachNames;
@@ -334,7 +359,7 @@ class _DocScreenState extends State<DocScreen> {
     if (files.isEmpty) return;
     setState(() => _busy = true);
     try {
-      final n = await s.addAttachments(d, files);
+      final n = await s.addAttachments(d, [for (final f in files) await widget.ctx.upright(f)]);
       await widget.ctx.commit();
       _snack('أُضيف ${counted(n, 'مرفق')} إلى الكتاب');
     } catch (e) {
@@ -909,10 +934,20 @@ class _DocScreenState extends State<DocScreen> {
           )
         : Column(children: [
             Expanded(
-              child: InteractiveViewer(
-                maxScale: 6,
-                child: ArchivePageImage(store: s, ref: pageRef),
-              ),
+              child: Stack(fit: StackFit.expand, children: [
+                InteractiveViewer(
+                  maxScale: 6,
+                  child: ArchivePageImage(key: ValueKey('$pageRef|$_turns'), store: s, ref: pageRef),
+                ),
+                PositionedDirectional(
+                  bottom: 6,
+                  end: 6,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    for (final (key, q, icon, tip) in const [('archive_turn_right', 1, Icons.rotate_right_rounded, 'تدوير لليمين'), ('archive_turn_left', 3, Icons.rotate_left_rounded, 'تدوير لليسار')])
+                      IconButton.filledTonal(key: Key(key), tooltip: tip, icon: Icon(icon), onPressed: _busy ? null : () => _turn(q)),
+                  ]),
+                ),
+              ]),
             ),
             if (d.pages.length > 1)
               Wrap(spacing: 6, children: [

@@ -4,7 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'archive_delete.dart' show removeFromArchive;
-import 'archive_diff.dart' show DocMatcher, docChanges, incomingNewer;
+import 'archive_diff.dart' show DocMatcher, changedPages, docChanges, incomingNewer, sumsIn;
 import 'archive_stamp.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
@@ -401,7 +401,7 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
   // الوثائق: بالمعرّف، أو نفس الكتاب (النوع + الرقم + التاريخ بنفس السنة) إذا انكتب بالجهازين، حتى ما يتكرر.
   // المطابقة بنفس دالة المقارنة ([DocMatcher]) حتى الي تشوفه بالمقارنة هو الي يصير بالضبط.
   final match = DocMatcher(s), folderById = {for (final f in s.folders) f.id: f}, yearOfSec = {for (final x in s.sections) x.id: x.yearId};
-  final matched = <String>{};
+  final matched = <String>{}, sums = sumsIn(j);
   for (final x in (j['docs'] as List? ?? [])) {
     final d = ArchiveDoc.fromJson(Map<String, dynamic>.from(x));
     final fid = folderMap[d.folderId] ?? d.folderId;
@@ -433,7 +433,8 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     // ماكو فرق بالحقول = مطابقة (نفس حكم المقارنة [planMerge])، ما تتغير.
     final newer = incomingNewer(local, d);
     if (!newer && !forced) continue;
-    if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number).isEmpty) continue;
+    final turned = changedPages(s, local, incomingPages, sums);
+    if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number, turned: turned.isNotEmpty).isEmpty) continue;
     final was = s.folderOf(local), wasApproved = local.status == DocStatus.approved;
     local
       ..kind = d.kind
@@ -467,6 +468,15 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     if (incomingPages.length > local.pages.length) {
       await s.putPages(local, await _temps(incomingPages.sublist(local.pages.length), entry));
     } else {
+      // صور عُدّلت هناك (تدوير مثلاً): الأحدث يأخذ مكانها هنا، والسابقة تبقى للتراجع
+      for (final i in turned) {
+        final b = entry(incomingPages[i]);
+        if (b == null || b.isEmpty) continue;
+        final name = incomingPages[i].split(RegExp(r'[\\/]')).last, dot = name.lastIndexOf('.');
+        final at = local.editedAt;
+        await s.replacePage(local, i, b, dot < 0 ? '.jpg' : name.substring(dot));
+        local.editedAt = at; // نفس وقت الجهاز الذي عدّلها، فلا ترجع بينهما
+      }
       await s.place(local);
     }
     rep.updated++;

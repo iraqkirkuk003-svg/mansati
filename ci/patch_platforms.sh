@@ -183,6 +183,11 @@ class MainActivity : FlutterFragmentActivity() {
                     if (call.arguments == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     result.success(true)
                 }
+                // ارتفاع لوحة المفاتيح الآن من النظام نفسه (0 = مغلقة)
+                "ime" -> {
+                    val now = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+                    result.success(now?.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime())?.bottom ?: -1)
+                }
                 "info" -> {
                     val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).absolutePath
                     val ok = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()

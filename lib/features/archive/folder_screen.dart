@@ -734,7 +734,7 @@ class _GroupPagesScreenState extends State<GroupPagesScreen> {
                       child: Stack(children: [
                         Positioned.fill(child: Image.file(_pages[i], cacheWidth: 360, fit: BoxFit.contain)),
                         PositionedDirectional(top: 4, start: 4, child: IgnorePointer(child: PageMark(key: one && i == 0 ? const Key('group_original_badge') : null, index: marks[i]))),
-                        PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(key: Key('group_zoom_$i'), page: _pages[i], title: labels[i])),
+                        PositionedDirectional(bottom: 0, end: 0, child: PageZoomButton(key: Key('group_zoom_$i'), page: _pages[i], title: labels[i], onTurn: (f) => setState(() => _pages[i] = f))),
                         if (!main)
                           PositionedDirectional(
                             top: 0,

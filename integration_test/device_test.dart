@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:nexa/core/archive/archive_index.dart';
 import 'package:nexa/core/archive/archive_move.dart';
 import 'package:nexa/core/archive/archive_store.dart';
 import 'package:nexa/core/archive/archive_sync.dart';
+import 'package:nexa/core/archive/page_upright.dart';
 import 'package:nexa/core/archive/reader.dart';
 import 'package:nexa/core/checker/checker.dart';
 import 'package:nexa/core/ooxml/docx_parser.dart';
@@ -746,6 +748,34 @@ void main() {
       var info = await DeviceFolder.info();
       expect(info, isNotNull, reason: 'قناة nexa/storage');
       step('archive: device docs ${info!.docs} granted=${info.granted}');
+      // لوحة المفاتيح: النظام يجيب عن ارتفاعها الآن
+      expect(await const MethodChannel('nexa/storage').invokeMethod<int>('ime'), 0, reason: 'لوحة المفاتيح مغلقة');
+      // كتاب مقلوب من الكاميرا: القارئ المدمج في الهاتف يعرف أعلاه ويعدّله
+      final clock = Stopwatch()..start(), rec = ui.PictureRecorder(), cv = ui.Canvas(rec);
+      cv.drawRect(const Rect.fromLTWH(0, 0, 1240, 1754), Paint()..color = const Color(0xFFFFFFFF));
+      (TextPainter(
+        textDirection: TextDirection.rtl,
+        text: const TextSpan(
+          style: TextStyle(color: Color(0xFF000000), fontSize: 38, height: 1.9, fontFamily: 'NotoNaskh'),
+          text: 'وزارة التجربة\nمديرية الاختبار العامة\nالعدد: ١٢٣\nالتاريخ: ٢٠٢٧/١/٢\nإلى/ قسم التدقيق\nالموضوع/ كتاب تجريبي\n'
+              'نرسل إليكم القوائم المرفقة مع هذا الكتاب للتفضل بالاطلاع واتخاذ الإجراءات اللازمة وإعلامنا النتائج خلال المدة المحددة في التعليمات النافذة مع التقدير والاحترام.',
+        ),
+      )..layout(maxWidth: 1040))
+          .paint(cv, const Offset(100, 120));
+      final pic = await rec.endRecording().toImage(1240, 1754);
+      final letter = (await pic.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+      final flat = File('${(await getTemporaryDirectory()).path}/letter_ok.png')..writeAsBytesSync(letter);
+      expect((await ArchiveCtx.current!.upright(flat)).path, flat.path, reason: 'المعدول لا يُدار');
+      step('archive: upright check ${clock.elapsedMilliseconds}ms');
+      for (final q in const [1, 2, 3]) {
+        final f = File('${(await getTemporaryDirectory()).path}/letter_$q.jpg')..writeAsBytesSync((await turnBytes(letter, q)).$1);
+        clock.reset();
+        final back = await ArchiveCtx.current!.upright(f);
+        expect(back.path, isNot(f.path), reason: 'المدوّر $q يُعدَّل');
+        final im = await decodeImageFromList(await back.readAsBytes());
+        expect((im.width, im.height), (1240, 1754));
+        step('archive: turned $q fixed in ${clock.elapsedMilliseconds}ms');
+      }
       for (var i = 0; i < 60 && !info!.granted; i++) {
         await Future<void>.delayed(const Duration(seconds: 1));
         info = await DeviceFolder.info();

@@ -1909,6 +1909,16 @@ class ArchiveStore {
     return files.length;
   }
 
+  /// صورة الصفحة [i] تُستبدل (تدويرها مثلاً): السابقة تبقى محفوظة للتراجع، والوثيقة تصير الأحدث فتنتقل للأجهزة.
+  Future<void> replacePage(ArchiveDoc d, int i, List<int> bytes, String ext) => exclusive(() async {
+        final old = d.pages[i], rel = await stageBytes(bytes, ext);
+        d.pages[i] = rel;
+        dropPages([old]);
+        await _relocate([d]);
+        _touch(d);
+        _log('تدوير صورة', d.number.isEmpty ? d.id : showNumber(d.number));
+      });
+
   /// تعديل حقول وثيقة. إذا تغير رقمها أو اضبارتها أو نوعها، مجلدها ينتقل معها.
   Future<void> updateDoc(ArchiveDoc d,
       {String? number, String? fileRef, String? date, String? subject, String? unit, DocKind? kind, ArchiveFolder? folder}) async {

@@ -104,6 +104,7 @@ void main() {
     final a = await add('1/1', '10', pages: 3), b = await add('1/1', '11', pages: 1), e = await add('4/1', '12');
     await check('إضافة وثيقة بصور', () => add('1/2', '20', pages: 2));
     await check('إضافة وثيقة بلا صور', () => add('1/2', '21'));
+    await check('تدوير صورة', () async => s.replacePage(a, 1, await (await page('turned', 77)).readAsBytes(), '.jpg'));
     await check('تعديل', () => s.updateDoc(a, number: '100', subject: 'موضوع جديد', date: '2027/02/02'));
     await check('نقل وثيقة', () => s.updateDoc(b, folder: fol('4/1')));
     await check('حذف إلى السلة', () async => s.trash(a));
