@@ -91,16 +91,21 @@ class OpLog {
   /// عمليتان معاً (واحدة بالخلفية وتراجع عن أخرى) لا تكتبان الملف نفسه في اللحظة نفسها: حفظ واحد يجمعهما.
   Future<void> _save() {
     _dirty = true;
-    return _saving ??= _saveLoop().whenComplete(() => _saving = null);
+    return _saving ??= _saveLoop();
   }
 
   Future<void> _saveLoop() async {
-    while (_dirty) {
-      _dirty = false;
-      await _file.parent.create(recursive: true);
-      final tmp = File('${_file.path}.tmp');
-      await tmp.writeAsString(jsonEncode([for (final e in _entries!) e.toJson()]));
-      await tmp.rename(_file.path);
+    await Future<void>.value(); // الحفظ الجاري مسجّل قبل أن يبدأ
+    try {
+      while (_dirty) {
+        _dirty = false;
+        await _file.parent.create(recursive: true);
+        final tmp = File('${_file.path}.tmp');
+        await tmp.writeAsString(jsonEncode([for (final e in _entries!) e.toJson()]));
+        await tmp.rename(_file.path);
+      }
+    } finally {
+      _saving = null; // في اللحظة نفسها، فلا تضيع عملية تأتي بعدها
     }
   }
 

@@ -280,6 +280,7 @@ class Crawler {
     SharedPreferences.setMockInitialValues({'onboarded': true, 'theme_mode': (const bool.fromEnvironment('dark') ? ThemeMode.dark : ThemeMode.light).index, 'theme_gold': true, ...prefs});
     OpLog.resetForTest();
     AppTrash.resetForTest();
+    store.resetForTest();
     if (before != null) await t.runAsync(before);
     final p = await SharedPreferences.getInstance();
     final state = AppState(p);
@@ -426,7 +427,7 @@ class Crawler {
     // (بالوقت لا بالعدد: قرص جهاز الفحص قد يكون بطيئاً، وتركه هنا يُسقط كل ما بعده)
     final wait = Stopwatch()..start();
     await drain();
-    expect(store.saving || OpLog.saving || AppTrash.busy, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving}، السجل ${OpLog.saving}، السلة ${AppTrash.busy}');
+    expect(store.saving || OpLog.saving || AppTrash.busy, isFalse, reason: 'حفظ لا ينتهي: الملفات ${store.saving} (${store.saveStage}، ${Directory(store.baseDir).existsSync() ? 'المجلد موجود' : 'المجلد محذوف'})، السجل ${OpLog.saving}، السلة ${AppTrash.busy}');
     if (wait.elapsed.inSeconds > 2) debugPrint('حفظ أخير: ${wait.elapsedMilliseconds} ms');
     t.takeException();
   }

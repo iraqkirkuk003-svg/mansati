@@ -126,18 +126,33 @@ class FileStore {
   /// ولا تكتب عمليتان الملف نفسه في اللحظة نفسها.
   Future<void> _save() {
     _dirty = true;
-    return _saving ??= _saveLoop().whenComplete(() => _saving = null);
+    return _saving ??= _saveLoop();
   }
 
+  /// أين وصل الحفظ الجاري (للتشخيص).
+  String saveStage = '';
+
   Future<void> _saveLoop() async {
-    while (_dirty) {
-      _dirty = false;
-      final tmp = File('${_index.path}.tmp');
-      await tmp.writeAsString(jsonEncode([for (final f in _files) f.toJson(_base)]), flush: true);
-      await tmp.rename(_index.path);
+    await Future<void>.value(); // الحفظ الجاري مسجّل قبل أن يبدأ
+    try {
+      while (_dirty) {
+        _dirty = false;
+        final tmp = File('${_index.path}.tmp');
+        saveStage = 'كتابة';
+        await tmp.writeAsString(jsonEncode([for (final f in _files) f.toJson(_base)]), flush: true);
+        saveStage = 'تبديل';
+        await tmp.rename(_index.path);
+        saveStage = '';
+      }
+    } finally {
+      // في اللحظة نفسها: تغيير يأتي بعدها يبدأ حفظاً جديداً، ولا يُظن أنه ضمن الحفظ المنتهي فيضيع
+      _saving = null;
     }
     changes.value++;
   }
+
+  /// للاختبار: حفظ علق في زمن اختبار انتهى لا يوقف ما بعده.
+  void resetForTest() => _saving = null;
 
   /// الملفات مرتبة: آخر مفتوح أولاً.
   List<StoredFile> get files {

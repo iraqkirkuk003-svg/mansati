@@ -167,5 +167,5 @@ void main() {
     // ignore: avoid_print
     print('انقطاعات: $crashes • كتب ${s.docs.length}');
     expect(crashes, greaterThan(40));
-  });
+  }, timeout: const Timeout(Duration(minutes: 4))); // 300 حفظ على القرص، وجهاز الفحص يشغّل غيره معه
 }
