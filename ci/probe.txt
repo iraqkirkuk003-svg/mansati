@@ -1,1 +1,2 @@
-test/page_contrast_test.dart
+test_deep/sweep_rest_test.dart
+test/archive_crash_fuzz_test.dart
