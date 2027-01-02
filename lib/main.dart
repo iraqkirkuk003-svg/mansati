@@ -236,6 +236,7 @@ class _LockGateState extends State<_LockGate> with WidgetsBindingObserver {
       _pausedAt = null;
       if (p != null && DateTime.now().difference(p).inSeconds >= 30) state.lock();
       unawaited(state.recheckLicense());
+      unawaited(ArchiveAutoSync.instance.onResume());
     }
   }
 

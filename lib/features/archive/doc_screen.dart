@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../common/hint.dart';
 import '../common/pick.dart' show messengerOf;
 import '../common/pick_files.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/archive/page_upright.dart';
@@ -15,6 +16,7 @@ import '../../core/convert/pdf_builder.dart' show imagesToPdf, ImageFit;
 import '../../core/errors.dart';
 import '../common/output.dart';
 import '../ids/scan_editor.dart' show scanPagesAuto;
+import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 import 'folder_screen.dart' show applyRead, fieldName;
 import 'zone_editor.dart';
@@ -35,7 +37,7 @@ class DocScreen extends StatefulWidget {
   State<DocScreen> createState() => _DocScreenState();
 }
 
-class _DocScreenState extends State<DocScreen> {
+class _DocScreenState extends State<DocScreen> with ArrivedWork<DocScreen> {
   late final _number = TextEditingController(text: widget.doc.number);
   late final _fileRef = TextEditingController(text: widget.doc.fileRef);
   late final _date = TextEditingController(text: widget.doc.date);
@@ -50,6 +52,44 @@ class _DocScreenState extends State<DocScreen> {
 
   ArchiveStore get s => widget.ctx.store;
   ArchiveDoc get d => widget.doc;
+
+  List<(TextEditingController, String)> get _boxes => [(_number, d.number), (_fileRef, d.fileRef), (_date, d.date), (_subject, d.subject), (_unit, d.unit), (_inRef, d.inRef)];
+
+  /// قيم الوثيقة كما ظهرت هنا: ما لم تغيّره أنت يتحدث إذا عُدّل من جهاز آخر.
+  late List<String> _seen;
+  late DocKind _seenKind;
+  late List<String> _seenPages;
+  void _remember() {
+    _seen = [for (final b in _boxes) b.$2];
+    _seenKind = d.kind;
+    _seenPages = [...d.pages];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _remember();
+  }
+
+  @override
+  void onArrived(String text) {
+    var clash = false, changed = d.kind != _seenKind;
+    for (final (i, (c, now)) in _boxes.indexed) {
+      if (now == _seen[i]) continue;
+      changed = true;
+      // ما كتبته ولم تحفظه يبقى أمامك
+      c.text == _seen[i] ? c.text = now : clash = clash || c.text != now;
+    }
+    if (d.kind != _seenKind && _kind == _seenKind) _kind = d.kind;
+    if (!listEquals(d.pages, _seenPages) || changed) {
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      _turns++;
+      _snack(clash ? 'عُدّلت هذه الوثيقة الآن من جهاز آخر، وما كتبته هنا باقٍ أمامك: راجعه قبل الحفظ' : 'تحدّثت هذه الوثيقة من جهاز آخر');
+    }
+    setState(_remember);
+  }
 
   @override
   void dispose() {

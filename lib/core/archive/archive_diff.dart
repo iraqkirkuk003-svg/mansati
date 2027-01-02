@@ -1,4 +1,4 @@
-import 'archive_stamp.dart' show lastOf;
+import 'archive_stamp.dart' show lastOf, sameDocsOf;
 import 'archive_store.dart';
 import 'archive_text.dart';
 
@@ -80,7 +80,7 @@ String? docKey(ArchiveDoc d) {
 /// فهرس وثائق الأرشيف للمطابقة: آلاف الوثائق بلا مرور على الأرشيف كله لكل واحدة.
 /// يُبنى مرة قبل المقارنة أو الدمج (الوثائق التي تُضاف بعده لا تُطابق بالمفتاح، كما يجب).
 class DocMatcher {
-  DocMatcher(ArchiveStore s) {
+  DocMatcher(ArchiveStore s) : _same = sameDocsOf(s.extra) {
     final yearOfSec = {for (final x in s.sections) x.id: x.yearId}, yearOfFolder = {for (final f in s.folders) f.id: yearOfSec[f.sectionId]};
     for (final l in s.docs) {
       _byId[l.id] = l;
@@ -88,16 +88,36 @@ class DocMatcher {
       if (k != null && y != null) (_byKey['$y|$k'] ??= []).add(l);
     }
   }
+  final Map<String, String> _same;
   final _byId = <String, ArchiveDoc>{};
   final _byKey = <String, List<ArchiveDoc>>{};
 
   ArchiveDoc? find(ArchiveDoc d, String? localYearId, Set<String> used) {
-    final byId = _byId[d.id];
+    final byId = _byId[d.id] ?? _byId[_same[d.id]];
     if (byId != null) return byId;
     final k = docKey(d);
     if (k == null || localYearId == null) return null;
-    return _byKey['$localYearId|$k']?.where((l) => !used.contains(l.id)).firstOrNull;
+    return _byKey['$localYearId|$k']?.where((l) => !used.contains(l.id) && sameLetter(l, d)).firstOrNull;
   }
+}
+
+/// النوع والرقم والتاريخ واحد: أهو الكتاب نفسه كُتب في الجهازين، أم كتابان (رقم ٥ من وحدتين في اليوم نفسه)؟
+/// الشك يبقيهما معاً، فلا يضيع كتاب، والبرنامج ينبّه إلى تشابههما.
+bool sameLetter(ArchiveDoc a, ArchiveDoc b) {
+  if (a.series != b.series) return false;
+  Set<String> words(String x) => {
+        for (final w in arabicKey(x).split(RegExp(r'\s+')))
+          if (w.isNotEmpty) w.length > 4 && w.startsWith('ال') ? w.substring(2) : w
+      };
+  double near(String x, String y) {
+    final p = words(x), q = words(y);
+    if (p.isEmpty || q.isEmpty) return p.isEmpty && q.isEmpty ? 1 : -1; // -1 = لا يُعرف
+    return p.intersection(q).length / (p.length < q.length ? p.length : q.length);
+  }
+
+  final subject = near(a.subject, b.subject), unit = a.kind == DocKind.incoming ? near(a.unit, b.unit) : 1.0;
+  if (subject < 0) return unit != 0; // أحدهما بلا موضوع بعد
+  return subject >= 0.5 && unit != 0 || subject >= 0.25 && unit >= 0.5;
 }
 
 /// الجاية أحدث من المحلية؟ (نفس قاعدة الدمج: المعتمدة تغلب الجديدة، وإلا الأحدث بالوقت)
@@ -116,7 +136,7 @@ String _docTitle(ArchiveDoc d) =>
     '${d.kind.label} ${d.number.isEmpty ? 'بدون رقم' : showNumber(d.number)}${d.date.isEmpty ? '' : ' • ${d.date}'}${d.isDeleted ? ' (محذوفة)' : ''}';
 
 /// الفروقات بين وثيقتين (القديم ← الجديد)، بالحقول الي تبين بالنماذج.
-List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, String? inFolder, bool turned = false}) {
+List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, String? inFolder, PageUnion? pages}) {
   String st(ArchiveDoc x) => x.isDeleted ? 'محذوفة' : (x.status == DocStatus.approved ? 'مرحّلة' : 'جديدة');
   return [
     if (local.kind != d.kind) 'النوع: ${local.kind.label} ← ${d.kind.label}',
@@ -129,8 +149,10 @@ List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, St
     if (numberKey(local.inRef) != numberKey(d.inRef)) 'رقم الوارد: ${showNumber(local.inRef)} ← ${showNumber(d.inRef)}',
     if (local.series != d.series) 'السلسلة: «${ArchiveStore.seriesLabel(local.series)}» ← «${ArchiveStore.seriesLabel(d.series)}»',
     if (st(local) != st(d)) 'الحالة: ${st(local)} ← ${st(d)}',
-    if (d.pages.length > local.pages.length) 'صفحات زائدة في الوارد: ${d.pages.length - local.pages.length}',
-    if (turned) 'صورة الكتاب: عُدّلت',
+    if (pages == null && d.pages.length > local.pages.length || pages != null && pages.changes && pages.out.length > local.pages.length)
+      'صفحات زائدة في الوارد: ${(pages?.out.length ?? d.pages.length) - local.pages.length}'
+    else if (pages?.changes ?? false)
+      'صورة الكتاب: عُدّلت',
     if (localFolder != null && inFolder != null && localFolder != inFolder) 'الإضبارة: $localFolder ← $inFolder',
   ];
 }
@@ -138,12 +160,51 @@ List<String> docChanges(ArchiveDoc local, ArchiveDoc d, {String? localFolder, St
 /// بصمات صور الوارد ([j] = archive.json) بمساراتها كما هي فيه.
 Map<String, String> sumsIn(Map<String, dynamic> j) => {for (final e in ((j['sums'] as Map?) ?? const {}).entries) '${e.key}'.replaceAll(RegExp(r'[\\/]+'), '/'): '${e.value}'};
 
-/// الصفحات التي تغيّرت صورتها (تدوير، أو تبديل الأصل) بين الموجودة والواردة. بلا بصمة لكل الصور من الجهتين: لا يُحكم.
-List<int> changedPages(ArchiveStore s, ArchiveDoc local, List<String> incoming, Map<String, String> sums) {
-  if (incoming.length != local.pages.length) return const [];
-  final a = [for (final p in local.pages) s.sumAt(p)], b = [for (final p in incoming) sums[p.replaceAll(RegExp(r'[\\/]+'), '/')]];
-  if (a.contains(null) || b.contains(null)) return const [];
-  return [for (var i = 0; i < a.length; i++) if (a[i] != b[i]) i];
+/// صفحات الكتاب بعد دمج الجهازين: ما أُضيف في أي منهما يبقى، والصورة التي عُدّلت (تدوير) تأخذ مكان سابقتها، والترتيب للأحدث.
+class PageUnion {
+  PageUnion(this.mine, this.theirs, this.out, this.was);
+
+  /// البصمات: هنا، وفي الوارد، والناتج.
+  final List<String> mine, theirs, out;
+  final Map<String, String> was;
+  static bool _same(List<String> a, List<String> b) => a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
+
+  /// ما هنا يتغيّر بالدمج؟
+  bool get changes => !_same(mine, out);
+}
+
+/// null = صورة بلا بصمة (إصدار قديم): تُعرف الزيادة بالعدد فقط.
+PageUnion? unionPages(ArchiveStore s, ArchiveDoc local, ArchiveDoc d, Map<String, String> sums, {required bool newer}) {
+  final a = [for (final p in local.pages) s.sumAt(p)], b = [for (final p in d.pages) sums[p.replaceAll(RegExp(r'[\\/]+'), '/')]];
+  if (a.contains(null) || b.contains(null)) return null;
+  final mine = a.cast<String>(), theirs = b.cast<String>();
+  final (first, firstWas, second, secondWas) = newer ? (theirs, d.was, mine, local.was) : (mine, local.was, theirs, d.was);
+  String? follow(String x, Map<String, String> was) {
+    final seen = <String>{};
+    while (was.containsKey(x) && seen.add(x)) {
+      x = was[x]!;
+    }
+    return x.isEmpty ? null : x;
+  }
+
+  final out = <String>[];
+  for (final x in first) {
+    if (!secondWas.containsKey(x)) {
+      out.add(x);
+      continue;
+    }
+    final y = follow(x, secondWas);
+    // كل جهاز بدّل صورة الآخر (دوّرها هنا، وتراجع هناك): الأحدث
+    if (y == null ? second.any(firstWas.containsKey) : firstWas.containsKey(y) || !second.contains(y)) {
+      out.add(x);
+    } else if (y != null && !out.contains(y)) {
+      out.add(y);
+    }
+  }
+  for (final y in second) {
+    if (!out.contains(y) && !firstWas.containsKey(y)) out.add(y);
+  }
+  return PageUnion(mine, theirs, out, {...secondWas, ...firstWas}..removeWhere((k, _) => out.contains(k)));
 }
 
 /// يقارن الأرشيف الموجود [s] ويه أرشيف جاي (محتوى archive.json من الحزمة أو المجلد) **بدون ما يغيّر شي**،
@@ -238,7 +299,7 @@ ArchiveDiff planMerge(ArchiveStore s, Map<String, dynamic> j) {
       n = DiffNode('doc', _docTitle(d), DiffStatus.add, id: d.id, notes: [if (d.subject.isNotEmpty) d.subject]);
     } else {
       matched.add(local.id);
-      final ch = docChanges(local, d, localFolder: localNumber[local.folderId], inFolder: folderLocal[d.folderId]?.number ?? inNumber[d.folderId], turned: changedPages(s, local, d.pages, sums).isNotEmpty);
+      final ch = docChanges(local, d, localFolder: localNumber[local.folderId], inFolder: folderLocal[d.folderId]?.number ?? inNumber[d.folderId], pages: unionPages(s, local, d, sums, newer: incomingNewer(local, d)));
       if (ch.isEmpty) {
         n = DiffNode('doc', _docTitle(d), DiffStatus.same, id: d.id);
       } else if (incomingNewer(local, d)) {

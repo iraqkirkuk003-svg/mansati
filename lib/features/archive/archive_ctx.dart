@@ -620,7 +620,11 @@ class ArchiveCtx {
     unwritten.removeWhere((k, _) => k != 'photos' && !k.contains(':') && !store.folders.any((f) => f.id == k));
     formsIssue.value++;
     await store.save();
+    committed?.call();
   }
+
+  /// بعد كل حفظ (المزامنة بين الأجهزة ترفعه بعد ثوانٍ).
+  static void Function()? committed;
 
   // ───── القارئ ─────
 

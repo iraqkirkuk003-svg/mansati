@@ -14,6 +14,7 @@ import '../../core/archive/archive_text.dart';
 import '../../core/archive/reader.dart';
 import '../../core/errors.dart';
 import '../common/output.dart';
+import 'archive_auto_sync.dart';
 import 'archive_ctx.dart';
 import 'doc_intake.dart';
 import 'doc_screen.dart';
@@ -42,7 +43,7 @@ class FolderScreen extends StatefulWidget {
   State<FolderScreen> createState() => _FolderScreenState();
 }
 
-class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen> {
+class _FolderScreenState extends State<FolderScreen> with DocIntake<FolderScreen>, ArrivedWork<FolderScreen> {
   _Filter _filter = _Filter.all;
   String _query = '';
   bool _busy = false;

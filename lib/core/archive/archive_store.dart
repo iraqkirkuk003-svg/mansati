@@ -164,8 +164,10 @@ class ArchiveDoc {
     this.editedAt,
     this.returnedAt,
     Map<String, String>? cells,
+    Map<String, String>? was,
     this.src = '',
   })  : pages = pages ?? [],
+        was = was ?? {},
         cells = cells ?? {},
         okDups = okDups ?? {},
         readVals = readVals ?? {},
@@ -195,6 +197,10 @@ class ArchiveDoc {
 
   /// الصفحات (نسبةً لمجلد الأرشيف). الأولى = الأساسية، والباقي مرفقات.
   final List<String> pages;
+
+  /// صور تبدّلت (تدوير أو تراجع): بصمة السابقة ← بصمة بديلها، وفارغ = أُزيلت. منها يعرف الجهاز الآخر أن ما عنده
+  /// نسخة قديمة من الصفحة نفسها، لا مرفق إضافي.
+  final Map<String, String> was;
   DocStatus status;
 
   /// الحقول المشكوك بيها (تحتاج مراجعة قبل الاعتماد).
@@ -273,6 +279,7 @@ class ArchiveDoc {
         if (returnedAt != null) 'returnedAt': returnedAt!.toIso8601String(),
         if (cells.isNotEmpty) 'cells': cells,
         if (src.isNotEmpty) 'src': src,
+        if (was.isNotEmpty) 'was': was,
       };
   static ArchiveDoc fromJson(Map<String, dynamic> j) => ArchiveDoc(
         id: j['id'],
@@ -300,6 +307,7 @@ class ArchiveDoc {
         returnedAt: j['returnedAt'] == null ? null : DateTime.tryParse('${j['returnedAt']}'),
         cells: {for (final e in ((j['cells'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
         src: '${j['src'] ?? ''}',
+        was: {for (final e in ((j['was'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'},
       );
 }
 
@@ -1912,7 +1920,10 @@ class ArchiveStore {
   /// صورة الصفحة [i] تُستبدل (تدويرها مثلاً): السابقة تبقى محفوظة للتراجع، والوثيقة تصير الأحدث فتنتقل للأجهزة.
   Future<void> replacePage(ArchiveDoc d, int i, List<int> bytes, String ext) => exclusive(() async {
         final old = d.pages[i], rel = await stageBytes(bytes, ext);
+        final was = sumAt(old) ?? (await pageBytes(old, heal: false).then((b) => b == null ? null : sumOf(b)));
         d.pages[i] = rel;
+        if (was != null) d.was[was] = sumOf(bytes);
+        d.was.remove(sumOf(bytes));
         dropPages([old]);
         await _relocate([d]);
         _touch(d);

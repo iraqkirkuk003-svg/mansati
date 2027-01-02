@@ -142,6 +142,7 @@ class ArchiveUndo {
     // أوقات المزامنة ليست من المحتوى: وثيقة رجعت بالتراجع هي نفسها، فيُتراجع عمّا قبلها أيضاً
     final j = jsonEncode({...d.toJson(), 'pages': sums, 'ext': [for (final p in d.pages) _ext(p)]}
       ..remove('editedAt')
+      ..remove('was')
       ..remove('returnedAt'));
     _docCache[d.id] = (h, j);
     return j;
@@ -501,7 +502,15 @@ class ArchiveUndo {
       final t = d == null ? DateTime.now() : lastOf(d).add(const Duration(milliseconds: 1)), at = DateTime.now().isAfter(t) ? DateTime.now() : t;
       final back = d != null && d.status == DocStatus.approved && want.status != DocStatus.approved;
       if (left.isNotEmpty) s.dropPages(left);
-      final out = d ?? want, returned = d?.returnedAt;
+      final out = d ?? want;
+      // ما أُزيل بالتراجع (مرفق أو صورة مدوّرة): لا يعيده الجهاز الآخر
+      final placed = [for (final x in sums) if (d != null && !d.pages.any((p) => s.sumAt(p) == x)) x];
+      for (final (i, p) in left.indexed) {
+        final x = s.sumAt(p);
+        if (x != null) out.was[x] = i < placed.length ? placed[i] : '';
+      }
+      out.was.removeWhere((k, _) => sums.contains(k));
+      final returned = d?.returnedAt;
       if (d != null) d.take(want);
       out
         ..pages.clear()

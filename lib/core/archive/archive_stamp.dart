@@ -84,10 +84,15 @@ bool isBuiltinForm(String v) => v.contains('نموذج ترحيل صنف ج.xlsx
 /// وثائق حُذفت نهائياً هنا: المعرّف ← وقت حذفها.
 Map<String, String> goneDocsOf(Object? extra) => {for (final e in _m(_m(extra)['goneDocs']).entries) '${e.key}': '${e.value}'};
 
+/// كتاب واحد كُتب في جهازين: معرّفه هناك ← معرّفه هنا.
+Map<String, String> sameDocsOf(Object? extra) => {for (final e in _m(_m(extra)['sameDocs']).entries) '${e.key}': '${e.value}'};
+
 void noteGoneDocs(ArchiveStore s, Iterable<ArchiveDoc> docs) {
   if (docs.isEmpty) return;
   final t = stampTime();
-  s.extra['goneDocs'] = {...goneDocsOf(s.extra), for (final d in docs) d.id: t};
+  // ومعرّفاتها في الأجهزة الأخرى (كتاب واحد كُتب في جهازين)
+  final ids = {for (final d in docs) d.id}, same = sameDocsOf(s.extra);
+  s.extra['goneDocs'] = {...goneDocsOf(s.extra), for (final i in ids) i: t, for (final e in same.entries) if (ids.contains(e.value)) e.key: t};
 }
 
 /// آخر شيء حصل للوثيقة: إضافة أو ترحيل أو تعديل أو حذف.

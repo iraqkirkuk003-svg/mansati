@@ -61,7 +61,8 @@ class FakeDrive {
       items.add(f);
       return json({'id': f.id});
     }
-    final i = items.firstWhere((x) => x.id == p.split('/').last);
+    final i = items.where((x) => x.id == p.split('/').last && (r.method != 'GET' || !x.trashed)).firstOrNull;
+    if (i == null) return json({'error': {'message': 'not found'}}, 404);
     if (r.method == 'GET') return http.Response.bytes(i.bytes!, 200);
     if (r.method == 'PATCH') {
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;

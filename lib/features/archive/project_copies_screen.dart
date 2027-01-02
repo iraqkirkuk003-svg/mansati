@@ -13,7 +13,7 @@ import '../../core/cloud/drive_client.dart';
 import '../../core/cloud/google_account.dart';
 import '../../core/errors.dart';
 import '../../core/file_kind.dart' show formatSize;
-import '../../core/temp_files.dart' show dropSendFile, sendFileFor;
+import '../../core/temp_files.dart' show dropSendFile;
 import '../backup/backup_screen.dart';
 import '../common/ui.dart';
 import 'archive_auto_sync.dart';
@@ -209,9 +209,8 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
 
   /// ما في الجهاز الآخر وليس هنا، وما يختلف. المربوط: مزامنة بعدها؛ وغير المربوط: يُدمج المحدد وحده بلا ربط.
   Future<String?> _compare(SyncPeer p) async {
-    final zip = await sendFileFor('sync.zip');
+    final zip = (await ArchiveAutoSync.fetch(c, p.file, all: true)).zip;
     try {
-      await GoogleAccount.instance.drive().downloadTo(p.file.id, zip);
       if (!mounted) return null;
       final r = await reviewMerge(context, c, zip, p.name, linked: p.linked);
       if (r == null) return null;
@@ -338,7 +337,7 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
             FormGroup(
               title: 'الأجهزة الأخرى (مزامنة عبر Google Drive)',
               icon: Icons.devices_rounded,
-              subtitle: 'بحساب Google نفسه على الجهازين. الأحدث يغلب، وما تحذفه نهائياً على جهاز يذهب إلى السلة على الآخر.',
+              subtitle: 'بحساب Google نفسه على كل الأجهزة، في أقسام مختلفة أو في القسم نفسه. ما يُضاف في أي جهاز يجتمع، وتعديل الكتاب نفسه للأحدث، وما تحذفه نهائياً على جهاز يذهب إلى السلة على الآخر.',
               children: [
                 if (!GoogleAccount.supported)
                   _line(Icons.cloud_off_rounded, 'هذا الجهاز لا يدعم Google Drive.')
@@ -351,7 +350,7 @@ class _ProjectCopiesScreenState extends State<ProjectCopiesScreen> {
                     key: const Key('sync_auto'),
                     contentPadding: EdgeInsets.zero,
                     title: const Text('مزامنة تلقائية'),
-                    subtitle: const Text('عند الفتح، وكل 10 دقائق، وعند الخروج. شغّلها على الجهازين.'),
+                    subtitle: const Text('عملك يُرفع بعد ثوانٍ، وعمل الأجهزة الأخرى يصل خلال دقيقة والبرنامج مفتوح. شغّلها على كل الأجهزة.'),
                     value: _auto,
                     onChanged: _busy != null
                         ? null

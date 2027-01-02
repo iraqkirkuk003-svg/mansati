@@ -65,7 +65,14 @@ class ArchiveScreen extends StatefulWidget {
 /// من هذا العرض وفوك (الحاسبة، التابلت بالعرض): لوحة جانبية للأقسام وشبكة للأضابير.
 const wideArchiveWidth = 1000.0;
 
-class _ArchiveScreenState extends State<ArchiveScreen> {
+class _ArchiveScreenState extends State<ArchiveScreen> with ArrivedWork<ArchiveScreen> {
+  @override
+  void onArrived(String text) {
+    setState(() {});
+    // الرسالة للشاشة الظاهرة (الوثيقة المفتوحة لها رسالتها)
+    if (ModalRoute.of(context)?.isCurrent ?? true) _snack(text);
+  }
+
   ArchiveCtx? _ctx;
   bool _loading = true;
   String? _yearId;

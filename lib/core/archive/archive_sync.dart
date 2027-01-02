@@ -4,7 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'archive_delete.dart' show removeFromArchive;
-import 'archive_diff.dart' show DocMatcher, changedPages, docChanges, incomingNewer, sumsIn;
+import 'archive_diff.dart' show DocMatcher, docChanges, incomingNewer, sumsIn, unionPages;
 import 'archive_stamp.dart';
 import 'archive_store.dart';
 import 'archive_text.dart';
@@ -431,11 +431,14 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
     }
     // موجودة بالجهتين: الأحدث يغلب (المعتمدة على الجديدة، والحذف إذا صار بعد آخر اعتماد).
     // ماكو فرق بالحقول = مطابقة (نفس حكم المقارنة [planMerge])، ما تتغير.
-    final newer = incomingNewer(local, d);
-    if (!newer && !forced) continue;
-    final turned = changedPages(s, local, incomingPages, sums);
-    if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number, turned: turned.isNotEmpty).isEmpty) continue;
+    if (local.id != d.id) s.extra['sameDocs'] = {...sameDocsOf(s.extra), d.id: local.id};
+    final newer = incomingNewer(local, d), fields = newer || forced;
+    // صور الكتاب تجتمع من الجهازين مهما كان الأحدث: مرفق أُضيف هنا وتعديل هناك لا يلغي أحدهما الآخر
+    final pages = fields || sync ? unionPages(s, local, d, sums, newer: fields) : null;
+    if (!fields && !(pages?.changes ?? false)) continue;
+    if (docChanges(local, d, localFolder: s.folderOf(local).number, inFolder: folder.number, pages: pages).isEmpty) continue;
     final was = s.folderOf(local), wasApproved = local.status == DocStatus.approved;
+    if (fields) {
     local
       ..kind = d.kind
       ..number = d.number
@@ -464,19 +467,39 @@ Future<MergeReport> mergeArchiveData(ArchiveStore s, Map<String, dynamic> j, Uin
       if (local.isDeleted) local.deletedAt = now;
       if (wasApproved && local.status != DocStatus.approved) local.returnedAt = now;
     }
-    // صفحات ناقصة (مرفق انضاف بالجهاز الثاني)
-    if (incomingPages.length > local.pages.length) {
+    }
+    if (pages != null && pages.changes) {
+      final left = [...local.pages], mine = [...pages.mine], next = <String>[];
+      var lost = false;
+      for (final x in pages.out) {
+        final at = mine.indexOf(x);
+        if (at >= 0) {
+          mine.removeAt(at);
+          next.add(left.removeAt(at));
+          continue;
+        }
+        final i = pages.theirs.indexOf(x), b = i < 0 ? null : entry(incomingPages[i]);
+        if (b == null || b.isEmpty) {
+          lost = true; // صورتها ليست في الحزمة: تبقى صور هذا الجهاز كما هي
+          break;
+        }
+        final name = incomingPages[i].split(RegExp(r'[\\/]')).last, dot = name.lastIndexOf('.');
+        next.add(await s.stageBytes(b, dot < 0 ? '.jpg' : name.substring(dot)));
+      }
+      if (!lost) {
+        local.pages
+          ..clear()
+          ..addAll(next);
+        local.was
+          ..clear()
+          ..addAll(pages.was);
+        if (left.isNotEmpty) s.dropPages(left);
+      }
+      await s.place(local);
+    } else if (pages == null && incomingPages.length > local.pages.length) {
+      // إصدار قديم بلا بصمات: الزائد في الوارد مرفق أُضيف هناك
       await s.putPages(local, await _temps(incomingPages.sublist(local.pages.length), entry));
     } else {
-      // صور عُدّلت هناك (تدوير مثلاً): الأحدث يأخذ مكانها هنا، والسابقة تبقى للتراجع
-      for (final i in turned) {
-        final b = entry(incomingPages[i]);
-        if (b == null || b.isEmpty) continue;
-        final name = incomingPages[i].split(RegExp(r'[\\/]')).last, dot = name.lastIndexOf('.');
-        final at = local.editedAt;
-        await s.replacePage(local, i, b, dot < 0 ? '.jpg' : name.substring(dot));
-        local.editedAt = at; // نفس وقت الجهاز الذي عدّلها، فلا ترجع بينهما
-      }
       await s.place(local);
     }
     rep.updated++;

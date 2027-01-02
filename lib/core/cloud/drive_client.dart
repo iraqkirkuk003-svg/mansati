@@ -175,13 +175,13 @@ class DriveClient {
   Future<List<DriveFile>> list(String folderId) async {
     final out = <DriveFile>[];
     String? page;
-    // كل الصفحات (أكثر من 100 نسخة ما تختفي القديمة)
+    // كل الصفحات (أكثر من 1000 ملف ما يختفي القديم)
     for (var i = 0; i < 50; i++) {
       final r = await _send('GET', Uri.https('www.googleapis.com', '/drive/v3/files', {
         'q': "'${_q(folderId)}' in parents and trashed = false",
         'orderBy': 'modifiedTime desc',
         'fields': 'nextPageToken,files($_fields)',
-        'pageSize': '100',
+        'pageSize': '1000',
         if (page != null) 'pageToken': page,
       }));
       final j = jsonDecode(r.body) as Map<String, dynamic>;
